@@ -5817,3 +5817,102 @@ msgstr "Дайте зданию своё имя: оно видно на его �
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "Оставьте пустым, чтобы вернуть зданию исходное имя."
+
+msgid "The code mods load in a different order than when this was saved"
+msgstr "Код-моды загружаются в другом порядке, чем при сохранении"
+
+msgid "{1} ('{2}') is new to this save"
+msgstr "{1} ('{2}') — новый для этого сохранения"
+
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr "{1} ('{2}') работал при сохранении, а сейчас нет; его сохранённые данные сохранены, но не используются"
+
+msgid "no version"
+msgstr "нет версии"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
+msgstr "{1} ('{2}') при сохранении был версии {3}, а сейчас {4} (старше, чем в сохранении)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr "{1} ('{2}') при сохранении был версии {3}, а сейчас {4} (крупное обновление: сохранённые данные могут не подойти)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr "{1} ('{2}') при сохранении был версии {3}, а сейчас {4}"
+
+msgid "Exit Game"
+msgstr "Выйти из игры"
+
+msgid "Character Stats"
+msgstr "Характеристики персонажа"
+
+msgid "-Backpack-"
+msgstr "-Рюкзак-"
+
+msgid "the world"
+msgstr "мир"
+
+msgid "terrain"
+msgstr "ландшафт"
+
+msgid "terrain colour map (first start only)"
+msgstr "цветовая карта ландшафта (только при первом запуске)"
+
+msgid "terrain textures"
+msgstr "текстуры ландшафта"
+
+msgid "sky"
+msgstr "небо"
+
+msgid "weather"
+msgstr "погода"
+
+msgid "weather effects"
+msgstr "погодные эффекты"
+
+msgid "water"
+msgstr "вода"
+
+msgid "buildings"
+msgstr "здания"
+
+msgid "foliage"
+msgstr "растительность"
+
+msgid "lighting"
+msgstr "освещение"
+
+msgid "people"
+msgstr "люди"
+
+msgid "the interface"
+msgstr "интерфейс"
+
+msgid "paths"
+msgstr "пути"
+
+msgid "characters"
+msgstr "персонажи"
+
+msgid "finishing"
+msgstr "завершение"
+
+msgid "the view"
+msgstr "вид"
+
+msgid "the save"
+msgstr "сохранение"
+
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] "{1,num} проблема с данными игры, см. log.txt"
+msgstr[1] "{1,num} проблемы с данными игры, см. log.txt"
+msgstr[2] "{1,num} проблем с данными игры, см. log.txt"
+
+msgid "Day {1,num}"
+msgstr "День {1,num}"
+
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] "{1,num} человек"
+msgstr[1] "{1,num} человека"
+msgstr[2] "{1,num} человек"

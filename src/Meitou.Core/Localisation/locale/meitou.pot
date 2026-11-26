@@ -43,6 +43,10 @@ msgstr ""
 msgid "-Avg. Price"
 msgstr ""
 
+#: src/Meitou.Core/Localisation/Loc.cs
+msgid "-Backpack-"
+msgstr ""
+
 #: src/Meitou.Game/Ui/TooltipRuntime.cs
 msgid "-Combat skills bonus"
 msgstr ""
@@ -89,10 +93,6 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/GraphicsPage.cs src/Meitou.Game/Settings/LookBar.cs
 msgid "1 change from the game"
-msgstr ""
-
-#: src/Meitou.Game/Title/TitleMenu.cs
-msgid "1 game data problem, see log.txt"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
@@ -349,10 +349,6 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "A wounded prisoner on a pole or in a cage keeps the pole's or cage's pose. In the game it clutches its wounds there instead."
-msgstr ""
-
-#: src/Meitou.Game/Ui/SquadPanel.cs
-msgid "ADD SQUAD"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SkillXp.cs
@@ -1017,6 +1013,10 @@ msgstr ""
 msgid "Character"
 msgstr ""
 
+#: src/Meitou.Core/Localisation/Loc.cs
+msgid "Character Stats"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs src/Meitou.Game/Settings/LookPresets.cs src/Meitou.Game/Settings/SettingHints.cs
 msgid "Character draw distance"
 msgstr ""
@@ -1377,6 +1377,10 @@ msgstr ""
 msgid "Date added"
 msgstr ""
 
+#: src/Meitou.Game/Title/TitleMenu.cs
+msgid "Day {1,num}"
+msgstr ""
+
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Decapitation"
 msgstr ""
@@ -1663,6 +1667,10 @@ msgstr ""
 
 #: src/Meitou.Core/Content/CoveredMods.cs
 msgid "Execution"
+msgstr ""
+
+#: src/Meitou.Core/Localisation/Loc.cs
+msgid "Exit Game"
 msgstr ""
 
 #: src/Meitou.Game/Settings/SettingsCanvas.cs
@@ -5509,6 +5517,10 @@ msgstr ""
 msgid "The clipboard holds no preset code (MT1:…). Copy one with Share first."
 msgstr ""
 
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "The code mods load in a different order than when this was saved"
+msgstr ""
+
 #: src/Meitou.Game/Building/BuildingSelection.cs
 msgid "The door will lock when it closes."
 msgstr ""
@@ -6443,6 +6455,10 @@ msgstr ""
 msgid "bounced light"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "buildings"
+msgstr ""
+
 #: src/Meitou.Game/Mods/ModHost.cs
 msgid "built for another version of the game"
 msgstr ""
@@ -6459,6 +6475,10 @@ msgstr ""
 msgid "by size"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "characters"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/WorldFrame.cs
 msgid "clamp (as the game)"
 msgstr ""
@@ -6473,6 +6493,10 @@ msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "day and night"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "finishing"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -6493,6 +6517,10 @@ msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "foam, waves"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "foliage"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -6571,6 +6599,10 @@ msgstr ""
 msgid "lighter haze keeps far mountains visible"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "lighting"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "low resolution"
 msgstr ""
@@ -6601,6 +6633,10 @@ msgstr ""
 
 #: src/Meitou.Game/Mods/ModDataChanges.cs
 msgid "no string id"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "no version"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Rows.cs
@@ -6651,6 +6687,14 @@ msgstr ""
 msgid "own animation"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "paths"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "people"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "per layer"
 msgstr ""
@@ -6677,6 +6721,10 @@ msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "shadowed haze"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "sky"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -6707,8 +6755,20 @@ msgstr ""
 msgid "target"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "terrain"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "terrain colour map (first start only)"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "terrain only"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "terrain textures"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -6943,12 +7003,28 @@ msgstr ""
 msgid "the game's water meets what stands in it without a mark; Meitou clings foam to rocks, posts and legs at the waterline, from the scene's depth behind the surface, and the posed bodies of the characters and animals in the water near the camera push a simulated surface: legs raise bow waves and ripples that spread, slow in the shallows, stop at the shore and leave a wake with foam behind (Vulkan; needs the depth the refraction copies; docs/render-water.md \"Contact foam, wakes and ripples\")"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "the interface"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "the meshes' own"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "the probes' grid leaves many probes inside walls, where they only go dark; Meitou moves them out of the geometry, lets the clouds shade the bounced light and the light shafts, and adds a world-space cache of short traced rays, small cells near the eye, for the fine indirect light the probes are too coarse for (corners, under tables) (--gi-hybrid picks the parts; docs/render-gi.md \"Hybrid GI\")"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "the save"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "the view"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "the world"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -6975,8 +7051,20 @@ msgstr ""
 msgid "walls, floors, objects"
 msgstr ""
 
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "water"
+msgstr ""
+
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
 msgid "waves and surf"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "weather"
+msgstr ""
+
+#: src/Meitou.Game/GameHost.Loading.cs
+msgid "weather effects"
 msgstr ""
 
 #: src/Meitou.Game/Rendering/Frame/Enhancements.cs
@@ -7003,9 +7091,21 @@ msgstr ""
 msgid "with camera"
 msgstr ""
 
+#: src/Meitou.Game/Title/TitleMenu.cs
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/Meitou.Game/Ui/ProductionWindows.cs src/Meitou.Game/Ui/TooltipRuntime.cs
 msgid "{1,num} hrs"
 msgstr ""
+
+#: src/Meitou.Game/Title/TitleMenu.cs
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/Meitou.Game/Ui/InventoryLayout.cs
 msgid "{1,num} secs"
@@ -7017,6 +7117,26 @@ msgstr ""
 
 #: src/Meitou.Game/Ui/HudPanels.cs
 msgid "{1,num}m left"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "{1} ('{2}') is new to this save"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr ""
+
+#: src/Meitou.Core/Content/CodeModEnvironment.cs
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
 msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkPage.cs

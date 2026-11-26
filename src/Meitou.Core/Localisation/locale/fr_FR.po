@@ -5814,3 +5814,100 @@ msgstr "Donnez au bâtiment un nom à vous, affiché sur son panneau, son invent
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "Laissez vide pour le nom d'origine du bâtiment."
+
+msgid "The code mods load in a different order than when this was saved"
+msgstr "Les mods de code se chargent dans un autre ordre que lors de la sauvegarde"
+
+msgid "{1} ('{2}') is new to this save"
+msgstr "{1} ('{2}') est nouveau dans cette sauvegarde"
+
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr "{1} ('{2}') tournait lors de la sauvegarde et ne tourne plus ; ses données sauvegardées sont conservées mais inutilisées"
+
+msgid "no version"
+msgstr "aucune version"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
+msgstr "{1} ('{2}') était en {3} lors de la sauvegarde et est en {4} maintenant (plus ancien que celui de la sauvegarde)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr "{1} ('{2}') était en {3} lors de la sauvegarde et est en {4} maintenant (une mise à jour majeure : ses données sauvegardées peuvent ne pas convenir)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr "{1} ('{2}') était en {3} lors de la sauvegarde et est en {4} maintenant"
+
+msgid "Exit Game"
+msgstr "Quitter le jeu"
+
+msgid "Character Stats"
+msgstr "Statistiques du personnage"
+
+msgid "-Backpack-"
+msgstr "-Sac à dos-"
+
+msgid "the world"
+msgstr "le monde"
+
+msgid "terrain"
+msgstr "terrain"
+
+msgid "terrain colour map (first start only)"
+msgstr "carte des couleurs du terrain (premier lancement seulement)"
+
+msgid "terrain textures"
+msgstr "textures du terrain"
+
+msgid "sky"
+msgstr "ciel"
+
+msgid "weather"
+msgstr "météo"
+
+msgid "weather effects"
+msgstr "effets météo"
+
+msgid "water"
+msgstr "eau"
+
+msgid "buildings"
+msgstr "bâtiments"
+
+msgid "foliage"
+msgstr "végétation"
+
+msgid "lighting"
+msgstr "éclairage"
+
+msgid "people"
+msgstr "habitants"
+
+msgid "the interface"
+msgstr "l'interface"
+
+msgid "paths"
+msgstr "chemins"
+
+msgid "characters"
+msgstr "personnages"
+
+msgid "finishing"
+msgstr "finalisation"
+
+msgid "the view"
+msgstr "la vue"
+
+msgid "the save"
+msgstr "la sauvegarde"
+
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] "{1,num} problème de données du jeu, voir log.txt"
+msgstr[1] "{1,num} problèmes de données du jeu, voir log.txt"
+
+msgid "Day {1,num}"
+msgstr "Jour {1,num}"
+
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] "{1,num} membre"
+msgstr[1] "{1,num} membres"

@@ -25,7 +25,6 @@ Cannot save to {path}: {e.Message}
 Cannot save {path}
 Choose the control for {SettingsMenu.ActionLabel(action).ToLowerInvariant()}.
 Could not read {FileName}: {e.Message}
-Day {i.Day}
 Debug: local news/, {posts.Count} posts
 Delete {files} billboard atlases ({bytes / 1048576.0:0} MB) in {cache.Root}?
 Delete {look.Name}? Its file goes; the look goes back to Meitou.
@@ -133,7 +132,6 @@ v{ParseVersion(version).Number} nightly
 warmer {v * 100:0}
 world grid {coarseSize}² every {CoarseStep * WorldLayout.SampleSpacing} units; 
 {BuildQueue.Count} placed
-{DataProblems} game data problems, see log.txt
 {FileName} is not a JSON object.
 {Keys("", InputAction.TogglePhotoMode)} / Esc leave
 {Keys("Tab / H", InputAction.ToggleInterface)} hide    {Keys("Enter", InputAction.Screenshot)} picture    

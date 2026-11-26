@@ -6644,3 +6644,98 @@ msgstr "给建筑起一个自己的名字，显示在它的面板、库存以及
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "留空则使用建筑原本的名字。"
+
+msgid "The code mods load in a different order than when this was saved"
+msgstr "代码模组的加载顺序与保存时不同"
+
+msgid "{1} ('{2}') is new to this save"
+msgstr "{1}（'{2}'）是此存档中新加入的"
+
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr "{1}（'{2}'）在保存时正在运行，现在没有；其保存的数据会保留但不再使用"
+
+msgid "no version"
+msgstr "无版本"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
+msgstr "{1}（'{2}'）保存时为 {3}，现在为 {4}（比存档中的旧）"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr "{1}（'{2}'）保存时为 {3}，现在为 {4}（重大更新：其保存的数据可能不再适用）"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr "{1}（'{2}'）保存时为 {3}，现在为 {4}"
+
+msgid "Exit Game"
+msgstr "退出游戏"
+
+msgid "Character Stats"
+msgstr "角色属性"
+
+msgid "-Backpack-"
+msgstr "-背包-"
+
+msgid "the world"
+msgstr "世界"
+
+msgid "terrain"
+msgstr "地形"
+
+msgid "terrain colour map (first start only)"
+msgstr "地形颜色图（仅首次启动）"
+
+msgid "terrain textures"
+msgstr "地形纹理"
+
+msgid "sky"
+msgstr "天空"
+
+msgid "weather"
+msgstr "天气"
+
+msgid "weather effects"
+msgstr "天气效果"
+
+msgid "water"
+msgstr "水体"
+
+msgid "buildings"
+msgstr "建筑"
+
+msgid "foliage"
+msgstr "植被"
+
+msgid "lighting"
+msgstr "光照"
+
+msgid "people"
+msgstr "人物"
+
+msgid "the interface"
+msgstr "界面"
+
+msgid "paths"
+msgstr "路径"
+
+msgid "characters"
+msgstr "角色"
+
+msgid "finishing"
+msgstr "收尾"
+
+msgid "the view"
+msgstr "视角"
+
+msgid "the save"
+msgstr "存档"
+
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] "{1,num} 个游戏数据问题，请查看 log.txt"
+
+msgid "Day {1,num}"
+msgstr "第 {1,num} 天"
+
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] "{1,num} 名成员"

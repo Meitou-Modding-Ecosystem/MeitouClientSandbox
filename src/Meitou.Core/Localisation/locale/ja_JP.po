@@ -5811,3 +5811,98 @@ msgstr "建物に独自の名前を付けます。パネル、インベントリ
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "空にすると建物本来の名前に戻ります。"
+
+msgid "The code mods load in a different order than when this was saved"
+msgstr "コード Mod の読み込み順が保存時と異なります"
+
+msgid "{1} ('{2}') is new to this save"
+msgstr "{1}（'{2}'）はこのセーブに新しく加わりました"
+
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr "{1}（'{2}'）は保存時に動いていましたが、今は動いていません。保存データは残りますが使われません"
+
+msgid "no version"
+msgstr "バージョンなし"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
+msgstr "{1}（'{2}'）は保存時 {3} で、今は {4} です（セーブのものより古い）"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr "{1}（'{2}'）は保存時 {3} で、今は {4} です（メジャーアップデート：保存データが合わない可能性があります）"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr "{1}（'{2}'）は保存時 {3} で、今は {4} です"
+
+msgid "Exit Game"
+msgstr "ゲーム終了"
+
+msgid "Character Stats"
+msgstr "キャラクターステータス"
+
+msgid "-Backpack-"
+msgstr "-バックパック-"
+
+msgid "the world"
+msgstr "世界"
+
+msgid "terrain"
+msgstr "地形"
+
+msgid "terrain colour map (first start only)"
+msgstr "地形カラーマップ（初回起動時のみ）"
+
+msgid "terrain textures"
+msgstr "地形テクスチャ"
+
+msgid "sky"
+msgstr "空"
+
+msgid "weather"
+msgstr "天候"
+
+msgid "weather effects"
+msgstr "天候エフェクト"
+
+msgid "water"
+msgstr "水"
+
+msgid "buildings"
+msgstr "建物"
+
+msgid "foliage"
+msgstr "植生"
+
+msgid "lighting"
+msgstr "ライティング"
+
+msgid "people"
+msgstr "人々"
+
+msgid "the interface"
+msgstr "インターフェース"
+
+msgid "paths"
+msgstr "経路"
+
+msgid "characters"
+msgstr "キャラクター"
+
+msgid "finishing"
+msgstr "仕上げ"
+
+msgid "the view"
+msgstr "視点"
+
+msgid "the save"
+msgstr "セーブ"
+
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] "ゲームデータの問題 {1,num} 件、log.txt を参照"
+
+msgid "Day {1,num}"
+msgstr "{1,num} 日目"
+
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] "{1,num} 人"

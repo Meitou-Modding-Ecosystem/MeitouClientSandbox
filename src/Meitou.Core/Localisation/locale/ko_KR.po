@@ -5811,3 +5811,98 @@ msgstr "건물에 직접 이름을 붙입니다. 패널, 인벤토리, 그 건�
 #. machine-translated
 msgid "Leave it empty for the building's own name."
 msgstr "비워 두면 건물의 원래 이름을 씁니다."
+
+msgid "The code mods load in a different order than when this was saved"
+msgstr "코드 모드가 저장 당시와 다른 순서로 로드됩니다"
+
+msgid "{1} ('{2}') is new to this save"
+msgstr "{1}('{2}')은(는) 이 저장에 새로 추가되었습니다"
+
+msgid "{1} ('{2}') was running when this was saved and is not now; its saved data is kept but unused"
+msgstr "{1}('{2}')은(는) 저장 당시 실행 중이었지만 지금은 아닙니다. 저장된 데이터는 유지되지만 사용되지 않습니다"
+
+msgid "no version"
+msgstr "버전 없음"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (older than the save's)"
+msgstr "{1}('{2}')은(는) 저장 당시 {3}였고 지금은 {4}입니다(저장 파일의 버전보다 오래됨)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now (a major update: its saved data may not fit)"
+msgstr "{1}('{2}')은(는) 저장 당시 {3}였고 지금은 {4}입니다(메이저 업데이트: 저장된 데이터가 맞지 않을 수 있음)"
+
+msgid "{1} ('{2}') was {3} when this was saved and is {4} now"
+msgstr "{1}('{2}')은(는) 저장 당시 {3}였고 지금은 {4}입니다"
+
+msgid "Exit Game"
+msgstr "게임 종료"
+
+msgid "Character Stats"
+msgstr "캐릭터 능력치"
+
+msgid "-Backpack-"
+msgstr "-배낭-"
+
+msgid "the world"
+msgstr "세계"
+
+msgid "terrain"
+msgstr "지형"
+
+msgid "terrain colour map (first start only)"
+msgstr "지형 색상 맵(첫 실행 시에만)"
+
+msgid "terrain textures"
+msgstr "지형 텍스처"
+
+msgid "sky"
+msgstr "하늘"
+
+msgid "weather"
+msgstr "날씨"
+
+msgid "weather effects"
+msgstr "날씨 효과"
+
+msgid "water"
+msgstr "물"
+
+msgid "buildings"
+msgstr "건물"
+
+msgid "foliage"
+msgstr "식생"
+
+msgid "lighting"
+msgstr "조명"
+
+msgid "people"
+msgstr "사람들"
+
+msgid "the interface"
+msgstr "인터페이스"
+
+msgid "paths"
+msgstr "경로"
+
+msgid "characters"
+msgstr "캐릭터"
+
+msgid "finishing"
+msgstr "마무리"
+
+msgid "the view"
+msgstr "시점"
+
+msgid "the save"
+msgstr "저장 파일"
+
+msgid "{1,num} game data problem, see log.txt"
+msgid_plural "{1,num} game data problems, see log.txt"
+msgstr[0] "게임 데이터 문제 {1,num}개, log.txt 참조"
+
+msgid "Day {1,num}"
+msgstr "{1,num}일째"
+
+msgid "{1,num} member"
+msgid_plural "{1,num} members"
+msgstr[0] "{1,num}명"
