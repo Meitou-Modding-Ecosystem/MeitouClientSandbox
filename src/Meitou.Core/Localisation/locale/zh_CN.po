@@ -6801,3 +6801,15 @@ msgstr "按所选画面比例用黑边框住世界画面，如同电影银幕，
 #. machine-translated
 msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
 msgstr "原版游戏的画面铺满屏幕；Meitou 可以按黑边画面比例（默认 2.39:1，电影宽银幕）用黑边框住世界画面，绘制在界面之下，适用于所有相机（docs/render-post.md \"Letterbox\"）"
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "显卡"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "游戏用来绘制的显卡。自动：选择可用的最快类型，独立显卡优先于处理器内置显卡，绝不使用 CPU。"
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou 正在用 CPU（{1}）而不是显卡绘制，因此运行非常缓慢。请安装或更新显卡驱动，或在 设置 > 显示 > 显卡 中选择显卡。"

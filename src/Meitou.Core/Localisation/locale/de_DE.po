@@ -5971,3 +5971,15 @@ msgstr "Die Welt zwischen schwarzen Balken im gewählten Bildformat einrahmen, w
 #. machine-translated
 msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
 msgstr "das Bild des Spiels füllt den Bildschirm; Meitou kann die Welt zwischen schwarzen Balken im Letterbox-Seitenverhältnis einrahmen (2,39:1, das Breitbild des Kinos, sofern nicht geändert), unter der Oberfläche, in jeder Kamera (docs/render-post.md \"Letterbox\")"
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "Grafikkarte"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "Die Grafikkarte, auf der das Spiel zeichnet. Automatisch: die schnellste vorhandene Art, eine eigene Grafikkarte vor einer im Prozessor eingebauten, nie die CPU."
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitou zeichnet auf deiner CPU ({1}), nicht auf deiner Grafikkarte, und läuft deshalb sehr langsam. Installiere oder aktualisiere den Treiber der Grafikkarte oder wähle die Karte unter Einstellungen, Anzeige, Grafikkarte."
