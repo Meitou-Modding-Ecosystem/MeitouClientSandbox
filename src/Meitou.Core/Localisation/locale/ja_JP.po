@@ -5968,3 +5968,15 @@ msgstr "すべてのカメラで、選んだ画面比率になるようワール
 #. machine-translated
 msgid "the game's picture fills the screen; Meitou can frame the world between black bars at the Letterbox aspect (2.39 to 1, the cinema's widescreen, unless changed), under the interface, in every camera (docs/render-post.md \"Letterbox\")"
 msgstr "ゲームの画面は画面全体に表示されます。Meitou はレターボックスのアスペクト比（変更しない限り 2.39:1、映画のワイドスクリーン）でワールドを黒帯で囲めます。インターフェースの下に描かれ、すべてのカメラで有効です（docs/render-post.md \"Letterbox\"）"
+
+#. machine-translated
+msgid "Graphics card"
+msgstr "グラフィックカード"
+
+#. machine-translated
+msgid "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU."
+msgstr "ゲームが描画に使うグラフィックカード。自動：利用できる最も速い種類を選び、プロセッサー内蔵のものより専用カードを優先し、CPUは使いません。"
+
+#. machine-translated
+msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
+msgstr "Meitouはグラフィックカードではなく CPU（{1}）で描画しているため、非常に遅くなっています。グラフィックカードのドライバーをインストールまたは更新するか、設定 > ディスプレイ > グラフィックカードでカードを選んでください。"
