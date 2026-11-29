@@ -396,6 +396,11 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public Items.StoragePriority PriorityFor(Items.StorageUse use) => use == Items.StorageUse.Put ? PutPriority : TakePriority;
     /// <summary>
+    /// The player's Make until / Resume at setting (<see cref="ProductionHold"/>) of a machine that makes an item; off by default. Engine setting,
+    /// not in the original.
+    /// </summary>
+    public ProductionHold Hold { get; } = new();
+    /// <summary>
     /// The save's <c>broken</c> (UseableStuff <c>+0x3b6</c>, docs/game/buildings-production.md "Broken machines"): set by every dismantle step
     /// (<c>Building::addDismantleProgress</c>), cleared by a build step that leaves progress above 0, by completion and by the ruin's first tick. A
     /// broken turret cannot be manned.
@@ -499,6 +504,7 @@ public sealed class Machine : IPowerDraw
             h.Add((int)TakePriority);
         }
 
+        Hold.Hash(ref h);
         if (Data.IsFurnace) { h.Add(Burning ? 1 : 0); h.Add(BurnLevel); }
         foreach (var i in Inputs) { h.Add(i.Count); h.Add(i.Level); }
         if (Output is { } o) { h.Add(o.Count); h.Add(o.Progress); }

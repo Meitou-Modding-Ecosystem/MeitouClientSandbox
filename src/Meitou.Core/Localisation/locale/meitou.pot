@@ -933,7 +933,7 @@ msgstr ""
 msgid "Built into Meitou: {1}; this mod is not run"
 msgstr ""
 
-#: src/Meitou.Game/Building/RenameBuildingDialog.cs src/Meitou.Game/PlayerInterface.cs src/Meitou.Game/Title/FrontendScreens.cs src/Meitou.Game/Ui/StackSplitDialog.cs
+#: src/Meitou.Game/Building/TextEntryDialog.cs src/Meitou.Game/PlayerInterface.cs src/Meitou.Game/Title/FrontendScreens.cs src/Meitou.Game/Ui/StackSplitDialog.cs
 msgid "CANCEL"
 msgstr ""
 
@@ -1163,6 +1163,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Clear cached files?"
+msgstr ""
+
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
 msgstr ""
 
 #: src/Meitou.Game/Host/Photo/PhotoPanel.cs
@@ -2953,7 +2957,7 @@ msgstr ""
 msgid "Leave fading tracks on the ground after walking through fresh blood."
 msgstr ""
 
-#: src/Meitou.Game/Building/RenameBuildingDialog.cs
+#: src/Meitou.Game/Building/TextEntryDialog.cs
 msgid "Leave it empty for the building's own name."
 msgstr ""
 
@@ -3188,6 +3192,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs
 msgid "Maintained by"
+msgstr ""
+
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Make until"
 msgstr ""
 
 #: src/Meitou.Game/Building/BuildingDescriptions.cs
@@ -3893,6 +3901,10 @@ msgstr ""
 msgid "On: render below the screen's size and upscale (MetalFX or TAA), with a render scale to choose. Off: render at the screen's size, or in full screen at a fraction of it with a resolution to choose."
 msgstr ""
 
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr ""
+
 #: src/Meitou.Game/Ui/TooltipRuntime.cs
 msgid "Only for:"
 msgstr ""
@@ -4075,6 +4087,10 @@ msgstr ""
 
 #: src/Meitou.Game/Building/BuildingSelection.cs
 msgid "Paused"
+msgstr ""
+
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Paused: the operators go on to their next job."
 msgstr ""
 
 #: src/Meitou.Game/SettingsMenu.cs
@@ -4265,6 +4281,10 @@ msgstr ""
 msgid "Production far away"
 msgstr ""
 
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr ""
+
 #: launcher/Meitou.Launcher/MainWindow.axaml
 msgid "Propose an order where each enabled mod loads after the mods it needs; nothing moves until you accept"
 msgstr ""
@@ -4453,7 +4473,7 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
-#: src/Meitou.Game/Building/BuildingSelection.cs src/Meitou.Game/Building/RenameBuildingDialog.cs
+#: src/Meitou.Game/Building/BuildingSelection.cs src/Meitou.Game/Building/TextEntryDialog.cs
 msgid "Rename"
 msgstr ""
 
@@ -4547,6 +4567,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkResultsPanel.cs
 msgid "Results"
+msgstr ""
+
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Resume at"
 msgstr ""
 
 #: src/Meitou.Game/Title/FrontendScreens.cs
@@ -6069,6 +6093,10 @@ msgstr ""
 msgid "Type a value    Enter applies it    Esc cancels    Time of day as 13:30"
 msgstr ""
 
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr ""
+
 #: src/Meitou.Game/Host/Photo/PhotoPanel.cs
 msgid "Type the preset's name, Enter keeps it, Esc cancels."
 msgstr ""
@@ -7217,6 +7245,10 @@ msgstr ""
 
 #: launcher/Meitou.Launcher/Benchmarks/BenchmarkRunner.cs
 msgid "{1} has no game in its download."
+msgstr ""
+
+#: src/Meitou.Game/Building/ProductionHoldRows.cs
+msgid "{1} in storage: {2,num}"
 msgstr ""
 
 #: launcher/Meitou.Launcher/MainWindow.axaml.cs

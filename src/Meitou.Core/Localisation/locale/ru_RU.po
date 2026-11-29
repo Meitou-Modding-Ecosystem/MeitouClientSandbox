@@ -5986,3 +5986,35 @@ msgstr "Видеокарта, на которой рисует игра. Авт�
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou рисует на процессоре ({1}), а не на видеокарте, поэтому работает очень медленно. Установите или обновите драйвер видеокарты или выберите её в разделе Настройки, Экран, Видеокарта."
+
+#. machine-translated
+msgid "Make until"
+msgstr "Делать до"
+
+#. machine-translated
+msgid "Resume at"
+msgstr "Возобновить при"
+
+#. machine-translated
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr "Производство приостанавливается, когда на складах аванпоста набирается столько продукции этой машины."
+
+#. machine-translated
+msgid "{1} in storage: {2,num}"
+msgstr "{1} на складе: {2,num}"
+
+#. machine-translated
+msgid "Paused: the operators go on to their next job."
+msgstr "Приостановлено: работники переходят к следующему заданию."
+
+#. machine-translated
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr "После паузы производство ждёт, пока на складах аванпоста не останется столько или меньше. Выкл.: возобновляется, как только запас опустится ниже «Делать до»."
+
+#. machine-translated
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
+msgstr "Нажмите - или +, чтобы изменить на 1, Shift+щелчок — на 10, или щёлкните по строке, чтобы ввести число."
+
+#. machine-translated
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr "Введите количество или оставьте поле пустым, чтобы выключить."

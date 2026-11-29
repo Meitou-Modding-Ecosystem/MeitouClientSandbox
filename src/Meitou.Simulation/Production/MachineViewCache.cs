@@ -116,12 +116,25 @@ sealed class MachineViewCache
         Flag(m.Broken);
         Number((int)m.PutPriority);
         Number((int)m.TakePriority);
+        RecordHold(m.Hold);
         Flag(m.Burning);
         Real(m.Metal);
         Real(m.Health);
         Real(m.Power);
         Real(m.Rain);
         Flag(m.Active);
+    }
+
+    /// <summary>
+    /// The production hold's settings, its shown item and stock and whether that item is held.
+    /// </summary>
+    void RecordHold(ProductionHold hold)
+    {
+        Number(hold.MakeUntil ?? -1);
+        Number(hold.ResumeAt ?? -1);
+        Ref(hold.ShownItem);
+        Number(hold.ShownStock);
+        Flag(hold.Holds(hold.ShownItem));
     }
 
     /// <summary>

@@ -243,7 +243,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// <summary>
     /// Meitou's rename dialog for a building the player built.
     /// </summary>
-    internal Building.RenameBuildingDialog RenameBuildingDialog => field ??= new(this);
+    internal Building.TextEntryDialog TextEntryDialog => field ??= new(this);
 
     #endregion
 
@@ -632,6 +632,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
         public IReadOnlyList<(string Key, string Value)>? TooltipRows { get; init; }
+        /// <summary>
+        /// A production hold row's kind (<see cref="Building.ProductionHoldRows.Until"/> or <see cref="Building.ProductionHoldRows.Resume"/>): its
+        /// - and + buttons and its row's box replace the arrows; null for any other row.
+        /// </summary>
+        public string? Hold { get; init; }
     }
 
     /// <summary>

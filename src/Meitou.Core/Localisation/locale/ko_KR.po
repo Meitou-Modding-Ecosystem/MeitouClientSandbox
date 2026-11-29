@@ -5980,3 +5980,35 @@ msgstr "게임이 그리는 데 쓰는 그래픽 카드입니다. 자동: 가장
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou가 그래픽 카드가 아닌 CPU({1})로 그리고 있어 매우 느립니다. 그래픽 카드 드라이버를 설치하거나 업데이트하거나, 설정 > 디스플레이 > 그래픽 카드에서 카드를 고르세요."
+
+#. machine-translated
+msgid "Make until"
+msgstr "생산 목표"
+
+#. machine-translated
+msgid "Resume at"
+msgstr "재개 수량"
+
+#. machine-translated
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr "전초기지 저장고에 이 기계의 생산품이 이만큼 쌓이면 생산을 일시 정지합니다."
+
+#. machine-translated
+msgid "{1} in storage: {2,num}"
+msgstr "저장고의 {1}: {2,num}"
+
+#. machine-translated
+msgid "Paused: the operators go on to their next job."
+msgstr "일시 정지됨: 작업자는 다음 작업으로 넘어갑니다."
+
+#. machine-translated
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr "일시 정지되면 전초기지 저장고의 재고가 이 수량 이하가 될 때까지 생산을 기다립니다. 끔: 재고가 생산 목표 아래로 떨어지면 바로 재개합니다."
+
+#. machine-translated
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
+msgstr "- 또는 +를 클릭하면 1씩, Shift+클릭하면 10씩 바뀌며, 행을 클릭하면 직접 입력할 수 있습니다."
+
+#. machine-translated
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr "수량을 입력하거나 비워 두어 끄세요."

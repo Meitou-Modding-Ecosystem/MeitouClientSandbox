@@ -5983,3 +5983,35 @@ msgstr "La carte graphique sur laquelle le jeu dessine. Automatique : le type le
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou dessine avec votre CPU ({1}) et non votre carte graphique, il est donc très lent. Installez ou mettez à jour le pilote de la carte graphique, ou choisissez la carte dans Paramètres, Affichage, Carte graphique."
+
+#. machine-translated
+msgid "Make until"
+msgstr "Produire jusqu'à"
+
+#. machine-translated
+msgid "Resume at"
+msgstr "Reprendre à"
+
+#. machine-translated
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr "La production s'interrompt dès que le stockage de l'avant-poste contient cette quantité de ce que fabrique la machine."
+
+#. machine-translated
+msgid "{1} in storage: {2,num}"
+msgstr "{1} en stock : {2,num}"
+
+#. machine-translated
+msgid "Paused: the operators go on to their next job."
+msgstr "En pause : les opérateurs passent à leur tâche suivante."
+
+#. machine-translated
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr "Une fois en pause, la production attend que le stockage de l'avant-poste en contienne cette quantité ou moins. Désactivé : elle reprend dès que le stock passe sous « Produire jusqu'à »."
+
+#. machine-translated
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
+msgstr "Cliquez sur - ou + pour changer de 1, Maj+clic de 10, ou cliquez sur la ligne pour saisir la valeur."
+
+#. machine-translated
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr "Saisissez une quantité, ou laissez vide pour désactiver."

@@ -38,6 +38,11 @@ sealed class BuildingSelection(PlayerInterface player)
     internal BuildingModButtons ModButtons { get; } = new(player);
 
     /// <summary>
+    /// A machine's Make until and Resume at rows and their controls.
+    /// </summary>
+    internal ProductionHoldRows HoldRows { get; } = new(player);
+
+    /// <summary>
     /// A left click on the ground ends the building's selection (Advanced settings "Click away deselects"); false: it stays, as in the game.
     /// </summary>
     public bool DeselectBuildings { get; set; } = true;
@@ -942,6 +947,7 @@ sealed class BuildingSelection(PlayerInterface player)
         rows.Add(Bar(Loc.Tr(door is null ? "Condition" : "Building Condition"), fraction, progressValue, tip));
 
         if (complete && PanelMachine(focus)?.Farm is { } farm) FarmPanel.AddRows(farm, rows);
+        if (complete && HoldOf(focus) is { } hold) rows.AddRange(ProductionHoldRows.Rows(hold));
         if (complete) rows.AddRange(ModButtons.Rows(focus));
 
         // A wind generator's rows (WindGeneratorBuilding::getGUIPower section 4): Wind, its share as a whole percent and the bar; Power Output,
@@ -988,6 +994,17 @@ sealed class BuildingSelection(PlayerInterface player)
         // house shows it.
         static PlayerInterface.MedicalRow Bar(string name, float fraction, string value, string tooltip) =>
             new(name, 0, fraction, 0, value, "", false, Loc.Tr(tooltip));
+    }
+
+    /// <summary>
+    /// The production hold of a complete machine the player built that makes an item (<see cref="Simulation.Production.MachineSnapshot.Hold"/>);
+    /// null for any other building.
+    /// </summary>
+    Simulation.Production.ProductionHoldView? HoldOf(SelectedBuilding focus)
+    {
+        if (focus.SiteId is not { } id || Simulation.Production.ProductionSystem.IsNatural(id)) return null;
+
+        return player.Production.Machine(id)?.Hold;
     }
 
     /// <summary>
@@ -1090,7 +1107,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (action == "building-rename" && site is { LevelPlacement: null })
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.RenameBuildingDialog.Ask(id, site.CustomName ?? player.Build.ShownSiteName(site));
+            player.TextEntryDialog.AskName(id, site.CustomName ?? player.Build.ShownSiteName(site));
         }
         else if (action == "building-dismantle" && site?.LevelPlacement is null)
         {
@@ -1117,6 +1134,8 @@ sealed class BuildingSelection(PlayerInterface player)
         }
         else if (action is "building-put-priority" or "building-take-priority" && player.Production.Machine(id) is { IsStorage: true } storage)
             SetPriority(id, storage, action == "building-put-priority", player.SlowModifier);
+        else if (action.StartsWith(ProductionHoldRows.ActionPrefix, StringComparison.Ordinal) && player.Production.Machine(id)?.Hold is { } hold)
+            HoldRows.Press(id, hold, action, player.SlowModifier);
         else if (action == "building-pause" && site is { Complete: false })
             player.Say(new Simulation.Construction.PauseSite(id, !site.Paused) { Tick = player.Session.World.Tick });
         else if (action == "building-doors") player.Say(new Simulation.Locks.ToggleDoorsOrder(id) { Tick = player.Session.World.Tick });
