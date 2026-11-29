@@ -98,6 +98,7 @@ public static class SaveLoader
         var assembly = new CharacterAssembly(data);
         var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
         LoadTowns(world, save, data, context);
+        TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
 
         // Stolen items name their owners once those are made (the rest as NPC platoons are).
@@ -167,7 +168,8 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// The player: its faction (renamed or not), money, squad AI switches, bed and town knowledge, known factions and uniques; returns its faction.
+    /// The player: its faction (renamed or not), money, squad AI switches, bed, dialogue line uses and town knowledge, known factions and uniques;
+    /// returns its faction.
     /// </summary>
     static int LoadPlayer(World world, SaveGame save, PopulationData data, SaveLoadOptions options)
     {
@@ -189,6 +191,7 @@ public static class SaveLoader
         // The original's loader reads `bl` only from a save holding the advanced options (float `cod`; docs/game/character-stats.md).
         world.Player.BanditsLoot = !camera.Record.Floats.ContainsKey("cod") || camera.Record.Bools.GetValueOrDefault("bl", true);
         BedSave.Read(camera.Record, world);
+        LineUseSave.Read(camera.Record, world, data.Dialogue);
         LoadTownKnowledge(save, data, world.Player);
         world.Player.KnownFactions = KnownFactions(playerFaction, data, world.Player, options);
         LoadUniques(camera.Record, data, world.Uniques);
@@ -275,6 +278,7 @@ public static class SaveLoader
         ReadNests(save, data, context);
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
+        ReadSlaveLists(save, context);
 
         return context;
     }
@@ -284,13 +288,15 @@ public static class SaveLoader
     /// </summary>
     static void LoadTowns(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
-        // The towns' replacements (replacementTown: the TOWN in their place, "" none).
+        // The towns' replacements (replacementTown: the TOWN in their place, "" none) and the code mods' guest flags, before anything houses them.
         data.ClearReplacements();
 
         foreach (var site in data.Sites)
         {
-            if (site.InstanceId.Length > 0 && context.TownStates.TryGetValue(site.InstanceId, out var state)
-                && state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 } replacement
+            if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
+
+            data.Guests.Read(site.Index, state);
+            if (state.Strings.GetValueOrDefault("replacementTown") is { Length: > 0 } replacement
                 && data.Db.Find(replacement) is { Type: FcsRecordType.Town } record)
             {
                 data.SetReplacement(site.Index, TownData.From(record));
@@ -501,6 +507,20 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// The slaves each platoon's slave list names (<see cref="SavedPopulation.ListedSlaves"/>); a slave two lists name stays with the first.
+    /// </summary>
+    static void ReadSlaveLists(SaveGame save, SavedPopulation context)
+    {
+        foreach (var platoon in save.Platoons)
+        {
+            if (platoon.Handle.IsNull) continue;
+
+            foreach (var slave in SlaveListSave.Read(platoon.Record))
+                context.ListedSlaves.TryAdd((slave.C, slave.I), (platoon.Handle.C, platoon.Handle.Cs));
+        }
+    }
+
+    /// <summary>
     /// Makes a player platoon of the save a squad in the world with its characters.
     /// </summary>
     static void LoadPlayerPlatoon(World world, SavePlatoon platoon, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
@@ -557,6 +577,7 @@ public static class SaveLoader
 
         world.Squads.Add(squad);
         loaded.PlayerPlatoons.Add(new LoadedPlatoon(platoon, squad));
+        if (!platoon.Handle.IsNull) context.PlayerSquads.TryAdd((platoon.Handle.C, platoon.Handle.Cs), squad.Id);
     }
 
     /// <summary>

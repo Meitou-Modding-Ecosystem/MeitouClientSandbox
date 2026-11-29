@@ -2046,16 +2046,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         for (int i = 0; i < state.Queue.Count; i++) positions.Add(state.Queue[i].Id, i);
 
         if (!positions.TryGetValue(move.Research, out int from) || !positions.TryGetValue(move.Target, out int to) || from == to) return;
-        if (!CanMoveResearch(state, positions, from, to)) return;
+        if (!CanMoveResearch(state, positions, from, to, world.ResearchOrderFix)) return;
 
         state.Move(from, to);
     }
 
     /// <summary>
     /// The original drop check (<c>FUN_14049f320</c>): look up prerequisites with the endpoints swapped and compare against each dependent's
-    /// original index.
+    /// original index. An unmet prerequisite not in the queue refuses every drop there; <paramref name="skipUnqueued"/> (the Fixes setting,
+    /// <see cref="World.ResearchOrderFix"/>) passes over it instead.
     /// </summary>
-    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to)
+    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool skipUnqueued)
     {
         var queue = state.Queue;
         for (int i = 0; i < queue.Count; i++)
@@ -2066,7 +2067,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             {
                 if (_db.Find(id) is not { } record || RequirementMet(state, record)) continue;
 
-                if (!positions.TryGetValue(id, out int index)) return false;
+                if (!positions.TryGetValue(id, out int index))
+                {
+                    if (skipUnqueued) continue;
+
+                    return false;
+                }
 
                 int swapped = index == from ? to
                     : index == to ? from
@@ -2106,11 +2112,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return false;
         }
 
-        if (item.Seconds > data.Hours(_constants, Settings.ResearchOption, world.Research.Times(data.Id)) * (MachineData.DaySeconds / 24))
+        int times = research.Times(data.Id);
+        if (item.Seconds > data.Hours(_constants, Settings.ResearchOption, times) * (MachineData.DaySeconds / 24))
         {
             research.Complete(_db, item.Id);
             _publishedResearch = null;
-            world.Post(Loc.Tr("Research complete: {1}", ShownText.Record(data.Id, data.Name)));
+            world.Post(Loc.Tr("Research complete: {1}", ShownResearchName(data, times)));
         }
 
         return true;
@@ -2149,11 +2156,27 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The research the player may queue now (<b>Observed</b>, <c>FUN_1408333b0</c>): not blueprint-only, not exhausted (every repetition done) or
-    /// queued, <c>level</c> within the tech level, requirements met.
+    /// queued, <c>level</c> within the tech level, requirements met, no unmet requirement blueprint-only.
     /// </summary>
     public bool Available(World world, ResearchData r) =>
         !r.BlueprintOnly && !world.Research.Exhausted(_db, r.Id) && !world.Research.IsQueued(r.Id)
-            && r.LevelAt(world.Research.Times(r.Id)) <= world.Research.TechLevel && Met(world, r.Requirements, lenient: true);
+            && r.LevelAt(world.Research.Times(r.Id)) <= world.Research.TechLevel && Met(world, r.Requirements, lenient: true)
+            && !AwaitsBlueprint(world, r.Requirements);
+
+    /// <summary>
+    /// Whether an unmet requirement is <c>blueprint only</c> (<b>Verified</b>, <c>FUN_140830490</c> with its flag set): the research list leaves
+    /// such research out until that blueprint is learned, though the lenient check passes it (Nodachi before Katanas).
+    /// </summary>
+    bool AwaitsBlueprint(World world, IEnumerable<string> requirements)
+    {
+        foreach (var req in requirements)
+        {
+            if (_db.Find(req) is not { } record || RequirementMet(world.Research, record)) continue;
+            if (record.GetBool("blueprint only")) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the research's requirements are all met.
@@ -2243,24 +2266,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Queue(World world, string id)
     {
         if (Research(id) is not { } r || !Available(world, r)) return;
-        int level = r.LevelAt(world.Research.Times(id));
+        int times = world.Research.Times(id);
+        int level = r.LevelAt(times);
         if (level > world.Research.BenchLevel)
         {
             world.Post(world.Research.BenchLevel == 0
                 ? "Research needs a research bench."
-                : $"{ShownText.Record(r.Id, r.Name)} needs a level {level} research bench.");
+                : $"{ShownResearchName(r, times)} needs a level {level} research bench.");
             return;
         }
 
         if (!Affordable(world, r))
         {
-            world.Post($"Not enough materials in the research benches for {ShownText.Record(r.Id, r.Name)}.");
+            world.Post($"Not enough materials in the research benches for {ShownResearchName(r, times)}.");
             return;
         }
 
         if (!world.Research.Paid.Contains(id, StringComparer.Ordinal))
         {
-            foreach (var (item, count) in r.CostAt(world.Research.Times(id)))
+            foreach (var (item, count) in r.CostAt(times))
             {
                 int left = count;
                 foreach (var m in Benches(world))
@@ -2292,6 +2316,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     string ShownItemName(string record) => _items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
 
     /// <summary>
+    /// The name of research <paramref name="r"/>'s repetition <paramref name="times"/> as the mods' text sources show it (<see cref="ResearchData.NameAt"/>).
+    /// </summary>
+    static string ShownResearchName(ResearchData r, int times) => ResearchData.NameAt(ShownText.Record(r.Id, r.Name), times);
+
+    /// <summary>
     /// A queued research as the host shows it: its id, name (as the mods' text sources show it), the share done and its hours at the current
     /// repeat (0 for one the data lost).
     /// </summary>
@@ -2299,8 +2328,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (Research(id) is not { } d) return (id, id, 0, 0);
 
-        float hours = d.Hours(_constants, Settings.ResearchOption, state.Times(id));
-        return (id, ShownText.Record(id, d.Name), Math.Clamp(seconds / (hours * (MachineData.DaySeconds / 24)), 0, 1), hours);
+        int times = state.Times(id);
+        float hours = d.Hours(_constants, Settings.ResearchOption, times);
+        return (id, ShownResearchName(d, times), Math.Clamp(seconds / (hours * (MachineData.DaySeconds / 24)), 0, 1), hours);
     }
 
     /// <summary>
@@ -2368,7 +2398,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float hours = r.Hours(_constants, Settings.ResearchOption, times);
         float progress = state.Partial.TryGetValue(r.Id, out float done) ? Math.Clamp(done / (hours * (MachineData.DaySeconds / 24)), 0, 1) : 0;
         bool paid = state.Paid.Contains(r.Id, StringComparer.Ordinal);
-        string name = ShownText.Record(r.Id, r.Name);
+        string name = ShownResearchName(r, times);
         string category = ShownText.Record(r.Id, r.Category, "category");
 
         return new ResearchOption(r.Id, name, category, level, hours, Affordable(world, r), level > state.BenchLevel, progress)
@@ -2376,13 +2406,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Description = ShownText.Record(r.Id, r.Description, "description"),
             Paid = paid,
             Cost = paid ? [] : ResearchCost(world, r, times),
-            // The description lists the RESEARCH requirements only (FUN_140495e00 looks them up as type 21).
-            Requirements = [.. r.Requirements.Select(_db.Find).Where(q => q is { Type: FcsRecordType.Research })
-                .Select(q => (q!.ShownName(), state.IsDone(q.StringId), state.IsQueued(q.StringId)))],
-            Unlocks = [.. r.Unlocks.Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
+            Requirements = ResearchRequirements(state, r, times),
+            Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
                 .Where(u => u.Name is not null)
                 .Select(u => (u.Field, u.Name!))],
         };
+    }
+
+    /// <summary>
+    /// The requirements research <paramref name="r"/>'s description lists at repeat <paramref name="times"/>: its RESEARCH requirements only
+    /// (<c>FUN_140495e00</c> looks them up as type 21), then for a repetition past the first the one before it, finished (the loader adds it to each
+    /// copy's <c>requirements</c>, <b>Verified</b>, <c>FUN_140834b70</c>).
+    /// </summary>
+    (string Name, bool Finished, bool Queued)[] ResearchRequirements(ResearchState state, ResearchData r, int times)
+    {
+        var requirements = r.Requirements.Select(_db.Find)
+            .Where(q => q is { Type: FcsRecordType.Research })
+            .Select(q => (q!.ShownName(), state.IsDone(q.StringId), state.IsQueued(q.StringId)));
+        if (times < 1) return [.. requirements];
+
+        return [.. requirements, (ShownResearchName(r, times - 1), true, false)];
     }
 
     /// <summary>

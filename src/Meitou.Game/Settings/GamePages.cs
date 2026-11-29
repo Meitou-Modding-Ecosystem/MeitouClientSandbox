@@ -477,6 +477,10 @@ sealed class GamePages(SettingsMenu menu)
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
                 OnOff: true)));
+        result.Add(new("Low video memory warning",
+            "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
+            Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,
+                v => menu.Player.MemoryWarning.Enabled = menu.Config.MemoryWarning = v, OnOff: true)));
         result.Add(new("Hardware mouse",
             "Use the Windows cursor instead of the game's drawn pointer (no hover pointers unless Enhanced hardware mouse is on).",
             Toggle: new("Hardware mouse", () => menu.Config.HardwareMouse, v => menu.Config.HardwareMouse = v)));
@@ -795,9 +799,9 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Builders keep what they fetch",
             "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, "
             + "and a hauling job puts them away once the building is done. "
-            + "A builder with no room for a material first takes resources to storage when Ditch items is on, else does its other jobs for a while. "
-            + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, "
-            + "and a builder with a full inventory walks to the storage and back, over and over.",
+            + "A builder with no room for a material first takes resources to storage when Ditch items is on. "
+            + "Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, "
+            + "and a builder with a full inventory does its other jobs until something makes room.",
             Toggle: new("Builders keep what they fetch", () => menu.Config.FixKeepMaterials,
                 v => { menu.Config.FixKeepMaterials = v; menu.KeepMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Freed slaves stay free",
@@ -805,6 +809,16 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
                 v => { menu.Config.FixFreedSlaves = v; menu.FreedSlavesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Sleepers stay in bed",
+            "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. "
+            + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
+            Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
+                v => { menu.Config.FixSleepersStay = v; menu.SleepersStayChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Reorder research freely",
+            "You can drag research in the queue to a new place even when something queued needs research you have not queued. "
+            + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
+            Toggle: new("Reorder research freely", () => menu.Config.FixResearchOrder,
+                v => { menu.Config.FixResearchOrder = v; menu.ResearchOrderChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

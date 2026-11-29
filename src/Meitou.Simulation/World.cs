@@ -532,9 +532,9 @@ public sealed partial class World : IDisposable
     public bool FetchAllFix { get; set; } = true;
     /// <summary>
     /// A "Hauling to" job leaves a material the character's running build work carries while its site still needs work (owed or not), and a
-    /// builder with no room for a material ditches resources (Ditch items on) or rests its builder job instead of walking to the storage for
-    /// nothing (Fixes settings, Meitou, #1675); off, the haul puts the material back as soon as it is carried and a full builder walks to the
-    /// storage and back, both over and over (docs/game/buildings-production.md "Hauling").
+    /// builder job with no room for a material ditches resources first (Ditch items on, a storage near; Fixes settings, Meitou, #1675); off, the
+    /// haul puts the material back as soon as it is carried, over and over, and a full builder skips its builder job until it has room, as the
+    /// game's plan fails on state 82 (docs/game/buildings-production.md "Hauling").
     /// </summary>
     public bool KeepMaterialsFix { get; set; } = true;
     /// <summary>
@@ -543,6 +543,19 @@ public sealed partial class World : IDisposable
     /// (docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>
     public bool FreedSlaveFix { get; set; } = true;
+    /// <summary>
+    /// An NPC lying in its bed keeps its bed goal (153, 239) while the goal's hours run and it still wants to sleep, and one loaded lying in its bed
+    /// takes that goal up again (Fixes settings, Meitou, #1670; <see cref="Ai.TierRungs"/>); off, a goal that outscores the bed, as a leader's
+    /// throne does, gets it up once the bed goal's commitment runs out, and at once after a load, as the game does (docs/optional-fixes.md "Leaders
+    /// get up from bed to reign").
+    /// </summary>
+    public bool SleepersStayFix { get; set; } = true;
+    /// <summary>
+    /// A research queue drop ignores a queued research's unmet requirement that is not in the queue, which no order can satisfy (Fixes settings,
+    /// Meitou, #1703; <see cref="Production.ProductionSystem"/>); off, such a requirement refuses every drop, as the game does
+    /// (docs/optional-fixes.md "Research queue stuck by a missing prerequisite").
+    /// </summary>
+    public bool ResearchOrderFix { get; set; } = true;
     /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter

@@ -86,7 +86,8 @@ the game ([Loading](#loading)). The Metal backend's types (macOS builds only) ar
   (`CodeModManifest`). `id`: letters, digits, `. _ -`, at most 64; it keys the mod's save data, Harmony instance and log lines.
   `assemblies`: DLL file names in the mod folder, loaded in order. `entry`: the full name of the `IMod` type. Comments and trailing
   commas are allowed. API 2 adds optional `version`, `dependencies`, `loadAfter`, `incompatible` and `gameVersion`
-  ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below).
+  ([dependencies](modding-dependencies.md)). Optional `lighting`: the mod's lighting hook ("Lighting hooks" below). Optional
+  `characterSurface`: the mod's character surface hook ("Character surface hooks" below).
 - `ModInfo.HasCode` reports it beside `HasNativePlugin`; the launcher marks such mods.
 - Load set: the enabled mods of `mods.cfg` in order, filtered to those with a manifest. A disabled mod's DLL is never opened. Changes take
   effect at the next launch, like data mods.
@@ -155,8 +156,8 @@ is the consent, as in RimWorld: the game loads every enabled code mod's code, wi
   refused in the late pass is skipped. The log names it "late data pass".
 - `ModDataContext`: `Id`, `Name`, `Folder`, `Manifest`, `Log`/`LogError`, the merged `Data` to read (the files, translations
   and the earlier mods' changes), and changes in the form of a `.mod` file's records: `Edit(id)` (a change of a loaded record, returned to
-  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` and `EditLateData` (later they throw). They are queued; when
-  `EditData` returns they are copied and checked whole (an id on each, no null name, value, reference target or instance), then merged in
+  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` and `EditLateData` (later they throw).
+  They are queued; when a pass returns they are copied and checked whole (an id on each, no null name, value, reference target or instance), then merged in
   order by the
   record rules of a data file listed after every loaded one ([fcs-mod](formats/fcs-mod.md#merging); the loader's byte rules for reading a
   file do not apply), counted as made by the mod's own `.mod` file (`ModifiedBy`, problems in `Issues`), which is not listed again in
@@ -422,6 +423,30 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   reflections on (the two pictures differ as the game's own two do, at the shadows' edges), the lamps' light kept at night; `hookAlbedo`
   saturating and `hookLit` tinting every lit surface, each by its parameter; a clamped ramp image and a tiling hatch image read by
   `hookLight` on the terrain, the buildings and the foliage; switched off, the picture is the same as without the mod, pixel for pixel.
+- **Character surface hooks:** `"characterSurface": { "file": "wounds.glsl" }` in `meitou.json` (`CodeModCharacterSurface`) puts a mod's GLSL
+  into the characters' colour program (`CharacterShaders.FragmentBody`, `CharacterSurfaceHooks`), with no Harmony patch on the shader text or
+  the draw code. The file defines `void hookSurface(inout vec3 albedo, inout float gloss, inout float metal, inout float alpha, vec2 uv, vec4
+  meshColour, vec3 bind)`: the part's surface once its material, the blood and the wounds are laid and before it is lit (`albedo`, `gloss`,
+  `metal`), `uv` the mesh's, `meshColour` the mesh's own vertex colour as the file holds it (`vMeshColour`, in every view, which the colour
+  program's `vColour` is not), `bind` the vertex as modelled. It runs only on the parts the mod marks:
+  `context.CharacterSurface` (`CharacterSurface`, null without an installed hook) has `Mark(Func<CharacterSurfaceAsk, bool> applies,
+  bool overlay = false)`, asked when a part's material is made (a look built or rebuilt; `CharacterSurfaceAsk`: the look, the part and its mesh's
+  path), the first mark of every mod's in registration order that accepts the part winning. A marked part's material record carries the hook's
+  number (`vestCount` bits 8 to 15). With `overlay` the part is an overlay, a mesh laid over another (a bruise over the skin): the main view
+  draws it in its blended see-through pass alone (`DrawSeeThrough`), over what lies under it by the hook's `alpha` (0 discards), whichever
+  way the characters are drawn (the colour pass or the visibility buffer); the colour pass, the depth prepass, the visibility buffer's id pass,
+  the motion pass and the shadow casters leave it out (`vestCount` bit 16), and so do a portrait and an icon, which have no blended pass. A
+  part that is not an overlay keeps an `alpha` of 1. The file is checked as a lighting hook's is (no `#version`, `uniform`, `in`, `out`,
+  `discard`, derivatives; its file-scope names renamed `meitouSurface<n>_<name>`) and compiled with the others in a scratch program; one that
+  fails is left out with a log line, as are hooks past the 32nd. The files are read at the game's start
+  (`GameMods.InstallCharacterSurfaceHooks`), before any character program is compiled. Without an installed hook the character programs
+  are the game's own, but for the overlay bit the depth programs test, which no material carries then. An older game ignores the key.
+  Engine API, not in the original.
+  **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
+  helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.
+  **Observed** in the game (2026-11-29, Windows, Vulkan, the Brutality mod's wounds in a sandbox fight): its bruise, scar and blood-run
+  overlays marked as overlays and drawn by the hook as thin feathered streaks over the skin and the clothing, with the colour pass and with the
+  visibility buffer (`MEITOU_CHARACTER_VISIBILITY=1`), no slab of solid triangles and no shader error.
 - **Hits before they land:** a registered system implementing `ICombatHitFilter` receives `HitLanding(World, ref PendingHit)` for each melee
   blow about to hit (after the defender's block and dodge are decided), bolt about to strike a body and execution blow on a captive, before
   armour and toughness: the tick, the `CombatHitSource`, attacker and victim, the sequence and blow as in `CombatHit`, whether the victim
@@ -1044,10 +1069,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   below it; one mod per number, also refused when another mod holds it as a goal type; a mod may hold one number as both). The mod
   puts such jobs in `CharacterCold.Jobs` and runs them itself (an `IJobSource` its system registers, Chooser goals and jobs below); like the
   game's jobs, they are worked only while the character's jobs switch is on. Taking a mod job off the list does not stop a task the mod already
-  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`, and so does the HUD's Goal line
-  while the character runs one (a task from its job list, `TaskSource.Job`, of that type) and nothing else names its goal (`AiSystem.ActivityText`;
-  **Verified** by `ModJobGoalLineTests`): the job's movement task, often Idle, would read Aimless. A save keeps each in its place in the list
-  under Meitou keys (`meitou mjob<k>`, [save](formats/save.md)), out of the original's `pjob` list, with its building id but not a character
+  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`, and so does the HUD's Goal line while
+  the character runs one and nothing else names its goal (`AiSystem.ActivityText`): a task from its job list (`TaskSource.Job`) whose job
+  (`RunningTask.Job`), else whose row, is the type, on whatever movement task, Idle included, which would read Aimless. A save keeps each in its
+  place in the list under Meitou keys (`meitou mjob<k>`, [save](formats/save.md)), out of the original's `pjob` list, with its building id but not a character
   target; a load puts it back while the type is registered and drops it otherwise.
   `AddJobOffer(new ModJobOffer(type, buildings, caption, takers))` (engine API, not in the original; after the type's `AddJobType`, one offer per
   type) lets the player give such a job: the menu of a finished building of the player's faction (any faction's with
@@ -1586,7 +1611,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `_`; false otherwise; **Observed**, 2026-11-24 scratch check of `ModTranslations`). Catalogues are looked up by the English text in the
   order added. Then the mod's
   `UiNode` texts (not a text box's), right-click menu rows, squad AI options and building panel buttons (captions and tooltips), its settings'
-  labels, hints, sub-groups, buttons and choices (a choice is still saved by its own text) and its key actions' labels show through them, the
+  labels, hints, sub-groups, buttons and choices (a choice is still saved by its own text), its key actions' labels and its job types'
+  names in the jobs panel show through them, the
   game's own lookup after as before; other texts the mod passes through `context.Tr(english)` (the mod's catalogues, then the game's and
   Meitou's, else unchanged; any thread), `Tr(english, args)` (`{1}` placeholders, as `Loc.Tr`), `TrIn(context, english)` (`msgctxt`) and
   `Plural(singular, plural, n, args)` (the catalogue's `Plural-Forms`). Without catalogues every text shows as written. Engine API, not in the
@@ -1824,10 +1850,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   dead, imprisoned or a nest's. The engine knows no vassals: a mod's vassal is a faction like any other, so its squads may defect to the faction it
   was copied from (or any NPC faction) and back; nothing remembers a former faction. A save writes the new faction for a save's own platoons and
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
-  running a wandering trader package to a player town for a stay of N hours, counted from its first step there after the command (on the way it
+  running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
+  town, [player-faction towns](game/factions-squads-towns.md#player-faction-towns)) for a stay of N hours, counted from its first step there after the command (on the way it
   stops at no other town; it leaves a town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for
   other factions: set, an NPC must afford it from its squad purse and
-  pays the player once it lies in the bed, and a visitor in a player town picks the nearest bed it can afford before the NPC bed search (null
+  pays the player once it lies in the bed, and a visitor in a town of the player's faction picks the nearest bed it can afford before the NPC bed search (null
   keeps the original: NPCs never pay). Non-finite delays, hours, points and radii are refused. **Verified** by `ModHookTests` (synthetic
   world): the spawn ring, purse and refusals, a never-loaded spawn kept and reloaded with its tag, and the campaign queue.
 - **Placing characters** (engine API, not in the original; serial phases and `IWorldReady`, once per event): `CharacterPlacement.Place(world,
@@ -1867,7 +1894,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves its shop and home, is not in the host's pools, does not stop the host making its own residents, is left alone by the host's later changes; saved, its members come
   back round the host's centre), and those still homeless when every observer has heard are despawned (with Towns change far away off, as in the
   game, they are refused when they would come back instead). `OffscreenSwitches` counts changes made off
-  screen.
+  screen. `ApplyTownVersion(world, site, townId, keepResidents: true)` changes the town without emptying it: its own platoons stay its
+  residents under the new version, in their homes, with their characters, uniques, purses, shops and factions (move them to the new owner's
+  with `DefectSquad` first), its zone is not reset, and the observers hear the change with an empty homeless list. The new version makes
+  residents only as any town does: none for a town made once, its own at the first load of one never made. Refusals are the plain call's.
+  A town of the player's faction makes no residents, as in the game (its bar squads still come).
+  `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
+  then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
+  none would be the player's and is skipped), in the buildings the player was not given (bought or taken over); checked each time the town
+  makes residents, and a town whose new residents are still to be made has its homes laid out for them again. Saved with the town in the
+  mod's name ([save](formats/save.md) "Guest residents"), read before the loading screen makes the town; a load without that mod releases it
+  with a log line. True for the town's current value too; false for an unknown town or one another mod flagged. **Verified** by
+  `OffscreenOverrideTests` (synthetic town): a kept change brings the same squads back, and no second set, at the next load and after a save;
+  a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its
   stand-in's travel (it still unloads, and despawns as any platoon but a mod's spawn). `HoldPlatoon(world, platoon, context.Id, held)` takes
   the hold in the mod's name: only that mod sends or releases it, another mod's hold (named or not) refuses it, and it is saved with its goal
@@ -1936,9 +1975,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   package's other goals, or an order (Ordering characters, below).
 - **Chooser goals and jobs** (`Meitou.Simulation.Ai`, [rules](simulation.md#engine-goals) "Code mods' goals"; **Observed**, by reading
   `ChooserRegistry`, `ModGoal`, `DutyGoals` and `AiSystem`): `AddGoalType(type, name)` and `AddJobType(type, name)` claim task type numbers from
-  1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); `name`
-  names a job in the jobs panel and on the HUD's Goal line (Mod jobs above); a goal's is for log lines and notices (the Goal line shows the AI_TASK
-  record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
+  1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); a job's
+  `name` is shown in the jobs panel and on the Goal line (Mod jobs above), a goal's is for log lines and notices (the HUD's Goal line shows the
+  AI_TASK record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
   made, in system order, and calls `Goal(type, IModGoal)` for a goal type and `Jobs(type, IJobSource)` for a job type its mod claimed. A type not
   claimed, another mod's or registered twice, or a call outside `Register`, throws, and a throw drops everything that system registered, with a
   log line, and stops the system (Tick systems above). A system added later (`World.AddSystem`) registers job contributors only.

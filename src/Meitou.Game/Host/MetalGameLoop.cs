@@ -835,6 +835,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.FetchAllFix = host.Config.FixFetchAll;
         host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
         host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
+        host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
+        host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
         host.Session.World.CounterTalk = host.Config.CounterTalk;
         host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
         host.Session.World.DropFromLoot = host.Config.DropFromLoot;
@@ -1184,6 +1186,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FeedbackButtonInPlay = host.Config.FeedbackButton,
             XpLabel = Settings.SkillXp.Label(host.Config),
         };
+        _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
+        _hud.MemoryWarning.Enabled = host.Config.MemoryWarning;
         host.Player = _hud;
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
@@ -1409,6 +1413,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FetchAllChanged = on => host.Session.World.FetchAllFix = on,
             KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
+            SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
+            ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
             DropFromLootChanged = on => host.Session.World.DropFromLoot = on,
@@ -1740,7 +1746,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         toggles.AddRange(WorldFrame.GiHybridToggles(post));
         toggles.Add(SwitchToggle("traced"));
         toggles.Add(new Toggle(WorldFrame.TracedGrassSwitch, () => post.TracedGrass, v => post.TracedGrass = v));
-        toggles.Add(new Toggle(WorldFrame.TracedFarCascadesSwitch, () => post.TracedFarCascades, v => post.TracedFarCascades = v));
         toggles.Add(SwitchToggle("lampshadows"));
         toggles.Add(new Toggle(WorldFrame.GiCharactersSwitch, () => post.CharacterOcclusion, v => post.CharacterOcclusion = v));
     }

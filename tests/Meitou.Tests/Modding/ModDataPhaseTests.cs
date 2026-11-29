@@ -12,28 +12,50 @@ namespace Meitou.Tests.Modding;
 public class ModDataPhaseTests
 {
     /// <summary>
-    /// A clip mod: links its animation file to every race loaded when it runs, in the first pass and, when <see cref="Late"/>, again in the late pass.
+    /// A clip mod: links its animation file to every race loaded when it runs, in the first pass and, when <see cref="Late"/>, again in the
+    /// late pass.
     /// </summary>
     sealed class ClipMod : IMod, IModDataPhase
     {
+        /// <summary>
+        /// Whether the late pass links the races again.
+        /// </summary>
         public bool Late { get; init; }
 
+        /// <summary>
+        /// Whether the late pass throws.
+        /// </summary>
         public bool ThrowLate { get; init; }
 
+        /// <summary>
+        /// The races linked, in the order both passes reached them.
+        /// </summary>
         public List<string> Seen { get; } = [];
 
+        /// <summary>
+        /// Nothing to do: the test drives the data phase only.
+        /// </summary>
         public void Initialize(ModContext context)
         {
         }
 
+        /// <summary>
+        /// Links the races loaded so far.
+        /// </summary>
         public void EditData(ModDataContext context) => Link(context);
 
+        /// <summary>
+        /// Throws when <see cref="ThrowLate"/>, else links every race again when <see cref="Late"/>.
+        /// </summary>
         public void EditLateData(ModDataContext context)
         {
             if (ThrowLate) throw new InvalidOperationException("late pass failed");
             if (Late) Link(context);
         }
 
+        /// <summary>
+        /// Points every loaded race's <c>animation files</c> at the mod's clip file.
+        /// </summary>
         void Link(ModDataContext context)
         {
             foreach (var race in context.Data.OfType(FcsRecordType.Race))
@@ -49,19 +71,31 @@ public class ModDataPhaseTests
     /// </summary>
     sealed class RaceMod : IMod, IModDataPhase
     {
+        /// <summary>
+        /// Nothing to do: the test drives the data phase only.
+        /// </summary>
         public void Initialize(ModContext context)
         {
         }
 
+        /// <summary>
+        /// Adds the race <c>Wolfkin</c>.
+        /// </summary>
         public void EditData(ModDataContext context) => context.Add("1-races.mod", FcsRecordType.Race, "Wolfkin");
     }
 
+    /// <summary>
+    /// A loaded code mod named <paramref name="name"/> whose entry is <paramref name="entry"/>.
+    /// </summary>
     static LoadedMod Mod(string name, IMod entry)
     {
         var info = new ModInfo(name, Path.Combine(Path.GetTempPath(), name, name + ".mod"), ModSource.Local);
         return new LoadedMod(info, new CodeModManifest(name.ToLowerInvariant(), 3, [name + ".dll"], "X.Y")) { Instance = entry };
     }
 
+    /// <summary>
+    /// Game data holding one race, <c>Greenlander</c>.
+    /// </summary>
     static GameDatabase Data()
     {
         var db = new GameDatabase();
@@ -69,6 +103,9 @@ public class ModDataPhaseTests
         return db;
     }
 
+    /// <summary>
+    /// The animation files <paramref name="race"/> references in <paramref name="db"/>.
+    /// </summary>
     static string[] Clips(GameDatabase db, string race) =>
         [.. db.Find(race)!.GetReferences("animation files").Select(r => r.TargetStringId)];
 
