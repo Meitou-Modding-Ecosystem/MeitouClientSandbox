@@ -268,6 +268,13 @@ public readonly record struct WindView(float Share, float Speed, (float Min, flo
 public readonly record struct FurnaceView(bool Burning, float Metal);
 
 /// <summary>
+/// A machine's production hold on its panel (<see cref="ProductionHold"/>): its Make until and Resume at amounts (null: off), whether it waits now
+/// (its shown item is held: a bench's first craft, whose item is held only when every queued one is), and the item shown with its stock in the
+/// outpost (null and 0 while the hold is off or nothing is queued).
+/// </summary>
+public sealed record ProductionHoldView(int? MakeUntil, int? ResumeAt, bool Held, string? Item, string? ItemName, int Stock);
+
+/// <summary>
 /// A machine of a complete player building after a tick (docs/simulation.md "Production"); <see cref="Site"/> is the building's instance id.
 /// <see cref="Storage"/>'s items are published only for a machine the host shows (<see cref="PlayerState.ShownMachines"/>, docs/simulation.md
 /// "Snapshots"); every other machine's is null and <see cref="StorageSize"/> and <see cref="StorageEmpty"/> stand in.
@@ -320,6 +327,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// A storage's take priority, set on its panel (<see cref="Machine.TakePriority"/>).
     /// </summary>
     public Items.StoragePriority TakePriority { get; init; }
+    /// <summary>
+    /// The production hold of a machine that makes an item (<see cref="ProductionHolds.CanHold"/>); null for any other machine.
+    /// </summary>
+    public ProductionHoldView? Hold { get; init; }
     /// <summary>
     /// Its BUILDING_FUNCTIONALITY <c>function</c> (-1: none; 12 a turret, 14 a furnace).
     /// </summary>
@@ -473,6 +484,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             IsStorage = m.Data.IsStorage,
             PutPriority = m.PutPriority,
             TakePriority = m.TakePriority,
+            Hold = HoldOf(m, Name),
             Function = m.Data.Function,
             StorageLimitName = m.Data.StorageLimit is [var only] ? Name(only) : null,
             StorageCapacity = m.Data.StorageLimit is [_] ? (int)m.Data.StackBonusMult : 0,
@@ -494,6 +506,18 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
                 Active = m.Active,
             }
         };
+    }
+
+    /// <summary>
+    /// The production hold's view of a machine that makes an item, its shown item named by <paramref name="name"/>; null for any other machine.
+    /// </summary>
+    static ProductionHoldView? HoldOf(Machine m, Func<string, string> name)
+    {
+        if (!ProductionHolds.CanHold(m)) return null;
+
+        var hold = m.Hold;
+        string? item = hold.ShownItem;
+        return new(hold.MakeUntil, hold.ResumeAt, hold.Holds(item), item, item is null ? null : name(item), hold.ShownStock);
     }
 
     /// <summary>

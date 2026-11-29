@@ -5980,3 +5980,35 @@ msgstr "ゲームが描画に使うグラフィックカード。自動：利用
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitouはグラフィックカードではなく CPU（{1}）で描画しているため、非常に遅くなっています。グラフィックカードのドライバーをインストールまたは更新するか、設定 > ディスプレイ > グラフィックカードでカードを選んでください。"
+
+#. machine-translated
+msgid "Make until"
+msgstr "生産上限"
+
+#. machine-translated
+msgid "Resume at"
+msgstr "再開数"
+
+#. machine-translated
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr "前哨基地の保管庫にこのマシンの生産物がこの数だけたまると、生産を一時停止します。"
+
+#. machine-translated
+msgid "{1} in storage: {2,num}"
+msgstr "保管庫の{1}：{2,num}"
+
+#. machine-translated
+msgid "Paused: the operators go on to their next job."
+msgstr "一時停止中：作業員は次の仕事に移ります。"
+
+#. machine-translated
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr "一時停止後、前哨基地の保管庫の在庫がこの数以下になるまで生産を待ちます。オフ：在庫が生産上限を下回るとすぐに再開します。"
+
+#. machine-translated
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
+msgstr "- か + をクリックで1ずつ、Shift+クリックで10ずつ変更します。行をクリックすると数値を入力できます。"
+
+#. machine-translated
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr "数量を入力してください。空欄にするとオフになります。"

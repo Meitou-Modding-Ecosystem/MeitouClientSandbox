@@ -8,11 +8,12 @@ using Meitou.Simulation.Construction;
 namespace Meitou.Game.Building;
 
 /// <summary>
-/// Meitou's rename dialog for a building the player built (docs/game/ui-screens.md "Selected building"): the panel's Rename opens the message box
-/// with a text box holding the building's name; Rename sends <see cref="RenameSite"/> with the text typed (empty gives back the record's name),
-/// Cancel or Esc changes nothing.
+/// Meitou's text entry dialog on the building panel (docs/game/ui-screens.md "Selected building"): the message box with a hint and a text box,
+/// whose accept button hands the text typed on, Cancel or Esc changing nothing. The panel's Rename (<see cref="AskName"/>) sends
+/// <see cref="RenameSite"/> with it (empty gives back the record's name); a click on a production hold's number (<see cref="ProductionHoldRows"/>)
+/// asks for an amount.
 /// </summary>
-sealed class RenameBuildingDialog(PlayerInterface player)
+sealed class TextEntryDialog(PlayerInterface player)
 {
     /// <summary>
     /// The text box's widget name.
@@ -25,9 +26,19 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     const string Screen = "message";
 
     /// <summary>
-    /// The name typed so far.
+    /// The text typed so far.
     /// </summary>
-    string _name = "";
+    string _text = "";
+
+    /// <summary>
+    /// The hint over the box.
+    /// </summary>
+    string _hint = "";
+
+    /// <summary>
+    /// The most characters the box takes.
+    /// </summary>
+    int _maxLength = RenameSite.MaxLength;
 
     /// <summary>
     /// Whether the text box still has to take the typing focus (the first frame after opening).
@@ -35,14 +46,25 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     bool _focusPending;
 
     /// <summary>
-    /// Opens the dialog for site <paramref name="site"/> with <paramref name="current"/> in the box.
+    /// Opens the rename dialog for site <paramref name="site"/> with <paramref name="current"/> in the box.
     /// </summary>
-    internal void Ask(string site, string current)
+    internal void AskName(string site, string current) =>
+        Ask(Loc.Tr("Rename"), Loc.Tr("Leave it empty for the building's own name."), current, RenameSite.MaxLength,
+            text => player.Say(new RenameSite(site, text) { Tick = player.Session.World.Tick }));
+
+    /// <summary>
+    /// Opens the dialog captioned <paramref name="caption"/> (also its accept button) with <paramref name="hint"/> over the box and
+    /// <paramref name="current"/> in it, at most <paramref name="maxLength"/> characters; accepting plays the click and hands the text to
+    /// <paramref name="accept"/>.
+    /// </summary>
+    internal void Ask(string caption, string hint, string current, int maxLength, Action<string> accept)
     {
-        _name = current;
+        _text = current;
+        _hint = hint;
+        _maxLength = maxLength;
         _focusPending = true;
-        var caption = Loc.Tr("Rename").ToUpperInvariant();
-        player.Frontend.PendingConfirmation = new(caption, "", () => Rename(site), caption, Cancel: TitleMenu.UpperTr("CANCEL")) { NameEntry = true };
+        var upper = caption.ToUpperInvariant();
+        player.Frontend.PendingConfirmation = new(upper, "", () => Accept(accept), upper, Cancel: TitleMenu.UpperTr("CANCEL")) { NameEntry = true };
         player.FaithfulScreens.Open(Screen);
         player.FaithfulScreens.SetText(Screen, Box, current);
         player.UpdateMenuPause();
@@ -55,7 +77,7 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     {
         if (e.Widget != Box) return false;
 
-        if (e.Action == "text") _name = e.Text;
+        if (e.Action == "text") _text = e.Text;
         return true;
     }
 
@@ -75,7 +97,7 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     /// <summary>
     /// The hint over the box, centred in the Main colour.
     /// </summary>
-    static void AddHint(List<UiControl> controls, UiRect at)
+    void AddHint(List<UiControl> controls, UiRect at)
     {
         var properties = new Dictionary<string, string>
         {
@@ -84,12 +106,11 @@ sealed class RenameBuildingDialog(PlayerInterface player)
             ["TextAlign"] = "Center",
             ["WordWrap"] = "true",
         };
-        controls.Add(new("rename-hint", "TextBox", at, Loc.Tr("Leave it empty for the building's own name."), "", "", true, properties,
-            Vector4.Zero, Pickable: false));
+        controls.Add(new("rename-hint", "TextBox", at, _hint, "", "", true, properties, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
-    /// The text box with the name typed, focused on the first frame, with the caret while it has the focus.
+    /// The text box with the text typed, focused on the first frame, with the caret while it has the focus.
     /// </summary>
     void AddBox(List<UiControl> controls, UiRect at)
     {
@@ -98,9 +119,9 @@ sealed class RenameBuildingDialog(PlayerInterface player)
             ["FontName"] = "Kenshi_StandardFont_Medium",
             ["TextColour"] = PlayerInterface.MainColour,
             ["TextAlign"] = "Left VCenter",
-            ["MaxTextLength"] = RenameSite.MaxLength.ToString(CultureInfo.InvariantCulture),
+            ["MaxTextLength"] = _maxLength.ToString(CultureInfo.InvariantCulture),
         };
-        var box = new UiControl(Box, "EditBox", at, _name, "", "Kenshi_EditBox", true, properties, Vector4.Zero);
+        var box = new UiControl(Box, "EditBox", at, _text, "", "Kenshi_EditBox", true, properties, Vector4.Zero);
         if (_focusPending)
         {
             _focusPending = false;
@@ -128,11 +149,11 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Rename: the site takes the name typed, with the click sound.
+    /// The accept button: the click sound, then the text typed goes to <paramref name="accept"/>.
     /// </summary>
-    void Rename(string site)
+    void Accept(Action<string> accept)
     {
         player.InterfaceSounds.Sound("General_Click");
-        player.Say(new RenameSite(site, _name) { Tick = player.Session.World.Tick });
+        accept(_text);
     }
 }

@@ -6813,3 +6813,35 @@ msgstr "游戏用来绘制的显卡。自动：选择可用的最快类型，独
 #. machine-translated
 msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs very slowly. Install or update the graphics card's driver, or choose the card under Settings, Display, Graphics card."
 msgstr "Meitou 正在用 CPU（{1}）而不是显卡绘制，因此运行非常缓慢。请安装或更新显卡驱动，或在 设置 > 显示 > 显卡 中选择显卡。"
+
+#. machine-translated
+msgid "Make until"
+msgstr "生产至"
+
+#. machine-translated
+msgid "Resume at"
+msgstr "恢复于"
+
+#. machine-translated
+msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
+msgstr "前哨站仓库中该机器的产物达到此数量时，生产暂停。"
+
+#. machine-translated
+msgid "{1} in storage: {2,num}"
+msgstr "仓库中的{1}：{2,num}"
+
+#. machine-translated
+msgid "Paused: the operators go on to their next job."
+msgstr "已暂停：操作员会去做下一项工作。"
+
+#. machine-translated
+msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
+msgstr "暂停后，生产会等待前哨站仓库的存量降到此数量或更少。关闭：存量一低于“生产至”就立即恢复。"
+
+#. machine-translated
+msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
+msgstr "点击 - 或 + 每次改变 1，Shift+点击每次改变 10，或点击该行直接输入。"
+
+#. machine-translated
+msgid "Type an amount, or leave it empty to turn it off."
+msgstr "输入数量，留空则关闭。"
