@@ -29,15 +29,16 @@ public static class TerrainMaterialCache
 sealed class MaterialCache : IDisposable
 {
     /// <summary>
-    /// The levels, their side in texels, the snap step of a level's origin in texels, the rows a refresh bakes a frame and the rows a first bake
-    /// bakes a frame.
+    /// The levels (at most the 8 of <see cref="BakeOrigins"/>), the snap step of a level's origin in texels, the rows a refresh bakes a frame and the
+    /// rows a first bake bakes a frame.
     /// </summary>
-    const int CacheLevels = 4, CacheStep = 64, CacheRows = 64, CacheBuildRows = 256;
+    const int CacheLevels = 7, CacheStep = 64, CacheRows = 64, CacheBuildRows = 256;
 
     /// <summary>
-    /// Level 0's texel (world units); level k's is this × 2^k.
+    /// Level 0's texel (world units); level k's is this × 2^k. Finer than a layer's texel (about 0.049: 2048 over 100 units), so a close pixel
+    /// reads the cache as sharp as the layers; at 0.25 every pixel within about 23 m of a 1080p camera shaded the layers live.
     /// </summary>
-    const float CacheTexel = 0.25f;
+    const float CacheTexel = 0.03125f;
 
     /// <summary>
     /// The levels' albedo and normal (2D arrays of RGBA8, one layer per level; null until the first <see cref="Record"/> with the biomes loaded).
@@ -70,14 +71,14 @@ sealed class MaterialCache : IDisposable
     readonly Vector4[] _cacheOrigin = new Vector4[CacheLevels];
 
     /// <summary>
-    /// Per level: the origin a first bake draws to.
+    /// Per level: the origin a first bake draws to, or will once it starts (the eye's, followed each frame until then).
     /// </summary>
     readonly Vector2[] _cacheTarget = new Vector2[CacheLevels];
 
     /// <summary>
     /// Per level: a first bake's rows done (-1: none running).
     /// </summary>
-    readonly int[] _cacheBuilt = [-1, -1, -1, -1];
+    readonly int[] _cacheBuilt = [.. Enumerable.Repeat(-1, CacheLevels)];
 
     /// <summary>
     /// Per level: a refresh's next row, and its rows left.
@@ -138,7 +139,7 @@ sealed class MaterialCache : IDisposable
     int CacheSide { get; }
 
     /// <summary>
-    /// The levels' bytes: albedo and normal, RGBA8, <see cref="CacheLevels"/> × <see cref="CacheSide"/>² each (128 MB).
+    /// The levels' bytes: albedo and normal, RGBA8, <see cref="CacheLevels"/> × <see cref="CacheSide"/>² each (224 MB at 2048²).
     /// </summary>
     long CacheBytes => 2L * CacheLevels * CacheSide * CacheSide * 4;
 
@@ -222,7 +223,7 @@ sealed class MaterialCache : IDisposable
         if (current.W > 0)
         {
             var have = new Vector2(current.X, current.Y);
-            if (MathF.Abs(want.X - have.X) >= side || MathF.Abs(want.Y - have.Y) >= side)
+            if (Apart(want, have, side))
             {
                 // Nothing of it is still in place (a jump): built again.
                 _cacheOrigin[k] = default;
@@ -234,9 +235,21 @@ sealed class MaterialCache : IDisposable
                 return;
             }
         }
+
+        // A first bake the eye has left by a whole side starts again round it: finished, it would hold none of what is drawn.
+        if (_cacheBuilt[k] >= 0 && Apart(want, _cacheTarget[k], side)) _cacheBuilt[k] = -1;
+
+        // Until its first bake starts, the square it will bake follows the eye: Apply passes it as pending, so its pixels shade the layers.
+        if (_cacheBuilt[k] < 0) _cacheTarget[k] = want;
+
         if (build <= 0) return;
         BakeFirstChunk(k, want, texel, rects, ref cmd, ref c, ref build);
     }
+
+    /// <summary>
+    /// Whether two origins of a level of side <paramref name="side"/> share no texel.
+    /// </summary>
+    static bool Apart(Vector2 a, Vector2 b, float side) => MathF.Abs(a.X - b.X) >= side || MathF.Abs(a.Y - b.Y) >= side;
 
     /// <summary>
     /// The strips a level gained as it moved from <paramref name="have"/> to <paramref name="want"/>, and its share of the refresh rows.
@@ -452,7 +465,9 @@ sealed class MaterialCache : IDisposable
 
     /// <summary>
     /// The cache's levels for the patches' colour programs (<see cref="TerrainRenderer.MaterialConstants"/>); none in the texture field (its tiles
-    /// are not blended) or a debug view.
+    /// are not blended) or a debug view. A level not yet whole goes as pending (the square its first bake is for, the side negated): a pixel there
+    /// shades the layers. Read from the next coarser level instead, the ground went blurred and flat for every frame of the bake (issue #1614:
+    /// a zoom moved the eye a whole side of the finer levels).
     /// </summary>
     public void Apply(ref TerrainConstants c)
     {
@@ -460,8 +475,9 @@ sealed class MaterialCache : IDisposable
         bool any = false;
         for (int k = 0; k < CacheLevels; k++)
         {
-            c.BakeOrigin[k] = _cacheOrigin[k];
-            any |= _cacheOrigin[k].W > 0;
+            bool whole = _cacheOrigin[k].W > 0;
+            c.BakeOrigin[k] = whole ? _cacheOrigin[k] : new Vector4(_cacheTarget[k], CacheTexel * (1 << k), -CacheSide);
+            any |= whole;
         }
         if (!any) return;
         (c.BakeAlbedo, c.BakeNormal, c.BakeLevels, c.BakeReach, c.BakeBias) =

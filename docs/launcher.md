@@ -30,7 +30,7 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
   outside `news/`, `site/`, `launcher/`, `docs/` and `.github/workflows/` changed since the newest game tag (nightly or full). Only the newest 14
   nightlies are kept, so the releases page and the launcher's Versions list stay short. Each nightly's commit list, and each full or launcher release's changelog section, is posted to Discord
   as the Tinfist bot (secret `DISCORD_BOT_TOKEN`, repository variable `DISCORD_NIGHTLY_CHANNEL`), else through the `DISCORD_WEBHOOK_URL`
-  channel webhook, when set. The launcher shows them with the Nightly builds checkbox beside Play ticked ("Play latest nightly"; ticking it asks first, with Yes under the pointer, warning of crashes and corrupted saves) (GitHub pre-releases; `IncludePrereleases` in `launcher.json`). Installed versions stay listed either way; an update is offered only for a release newer than the newest installed. An installed version GitHub does not list (a build made from source and copied into `versions/`, e.g. `99.0.0-dev`; `Releases.LocalReleases`) is a row at the top of the Versions list, selectable, uninstallable and openable like the others, and is the arrow menu's "Latest" while it is the newest.
+  channel webhook, when set. The launcher shows them with the Nightly builds checkbox beside Play ticked ("Play latest nightly"; ticking it asks first, with Yes under the pointer, warning of crashes and corrupted saves) (GitHub pre-releases; `IncludePrereleases` in `launcher.json`). Installed versions stay listed either way; an update is offered only for a release newer than the newest installed. An installed version GitHub does not list (a build made from source and copied into `versions/`, e.g. `99.0.0-dev`; `Releases.LocalReleases`) is a row at the top of the Versions list, selectable, uninstallable and openable like the others, and is the arrow menu's "Latest" while it is the newest. Double-clicking a row of the Versions list installs it (not while a download runs), or selects it to play when installed.
 - Game assets: `Meitou-<version>-<rid>.zip`, `<rid>` as .NET's `RuntimeInformation.RuntimeIdentifier` (`win-x64`, `linux-x64`,
   `osx-x64`, `osx-arm64`). Legacy Mac assets append `-legacy` to the RID. The legacy launcher selects only those assets and uses
   matching Velopack channels (`osx-x64-legacy`, `osx-arm64-legacy`), so self-updates stay on .NET 10. Its pack ID and app title are
@@ -215,28 +215,35 @@ setting reaches the launcher with its release; the launcher knows none of them. 
 - A section's `groups` (null in older schemas: flat rows) are the menu's features (`FeatureGrouping.FeatureGroups`): one row headed by
   a setting (`header`) or a `title` and `description`, with an arrow folding its `members` under it (closed until opened; open ones stay
   open while the launcher runs), named without the feature's name they repeat, as in the game. The Display section has two: the upscaler (render scale and its custom value, sharpness, DLSS preset) and HDR output (white and peak brightness).
-- The Look row is the game's look bar: Faithful | Meitou, the preset (`looks.presets`, then the player's files, then the enabled mods'
-  `presets/*.json`, marked with the mod's name and not saved over or deleted), the changes from it
+- The Look row is the game's look bar: Faithful | Meitou, the look (Faithful, `looks.presets`, then the player's files, then the enabled
+  mods' `presets/*.json`, marked with the mod's name and not saved over or deleted; a Faithful preset marked so, choosing it turns
+  Faithful on), the changes from it
   (`looks.keys`, the look tabs' settings: Revert; Save for the player's own), Save as (a name), Share (an `MT1:` code on the clipboard),
   Paste, Delete (two clicks). Files and codes are the game's (`LookPresetFile`, Meitou.Core); a saved preset holds what differs from
-  `looks.meitou`, marked `looks.made`. A preset's `mods` values ([modding](modding.md), "Look presets") are written to `modSettings` when
+  `looks.meitou` and, on Faithful (`look`: `faithful`), from `looks.faithful` with the technique choices above `looks.faithfulCaps`, marked `looks.made`; Share
+  copies the look as it is now. A preset's `mods` values ([modding](modding.md), "Look presets") are written to `modSettings` when
   it is chosen, those the look before held and it does not removed (the mod's default); they go with the preset when it is saved or
   shared. The launcher shows no mod setting and knows none but those a preset holds: one changed in the game stays as it is, and the game
   counts it as a change from the preset (`LookChoices`). **Observed** (2026-11-27, Windows, the Debug launcher on a 0.22.2 nightly's
   schema, a preset file put in an enabled mod's folder): the picker listed Meitou, the schema's two examples, the player's preset and the
   mod's; choosing the mod's showed the mod's name beside it with no Save or Delete, and wrote `lookPreset`, its `values` and its `mods`
   values under `modSettings`; choosing Meitou took `lookPreset` and those mod values out again.
-- `looks` (null in older schemas: no row) is the Look row: Faithful (`faithfulLook` true) or a Meitou look preset (`lookPreset`: one of
-  `looks.presets`, the first saved as no key, or a player's JSON file in `looks.folder` beside `meitou.user.json`, its `name` and
-  `values`). A look is a set of `graphics` values, as the game's menu applies it: `looks.faithful` (every Faithful / Meitou effect
-  switch off but the performance ones, the look sliders at the game's value) or `looks.meitou` with the preset's own values over them (the quality tier's
-  switches are left to the tier). Choosing one writes them, so the rows show it at once and the game counts no change from it; at Low
-  the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
-  reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look slider's Default writes the look's value.
+- `looks` (null in older schemas: no row) is the Look row: Faithful (`faithfulLook` true) or Meitou, either with a look preset
+  (`lookPreset`: one of `looks.presets`, the first saved as no key, or a player's JSON file in `looks.folder` beside `meitou.user.json`, its
+  `name`, `look` and `values`; under plain Faithful it keeps a Meitou preset's name for the Meitou button). A look is a set of `graphics`
+  values, as the game's menu applies it: `looks.faithful` (every Faithful / Meitou effect switch off but the performance ones, the look
+  sliders at the game's value) or `looks.meitou` with the preset's own values over them (the quality tier's switches are left to the tier);
+  a Faithful preset's own values go over `looks.faithful`. Faithful also caps the technique choices at `looks.faithfulCaps`
+  (`WorldFrame.FaithfulChoices`: sun shadows 1, the game's cascades; ambient occlusion type 0; global illumination 0; not those a Faithful
+  preset sets), keeping one already below (shadows off stay off): the game reads a saved choice over the switches it stands for, so without the cap a
+  saved indirect light stayed on under Faithful. Choosing one writes them, so the rows show it at once and the game counts no change from
+  it; at Low the game still holds the tier's look switches off at start unless kept on (`QualityTiers.ApplySavedPreset`). No `faithfulLook`
+  reads Faithful when every switch Faithful turns off and Meitou turns on is saved off, as the game does (unsaved, not written back). A look
+  slider's Default writes the look's value.
 - `presets` (null in older schemas: no row) is the Quality preset row over the top-level `graphicsPreset`. The game saves the preset its
   settings sit at (Custom when none) and at start applies a saved one they do not sit at (not under `--low-end`, `--benchmark-baseline`, `--meitou` or `--faithful`), so a preset chosen in
-  the launcher takes effect on the next start; the rows show the old values until then. Changing a row the preset sets (`presets.keys`)
-  saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
+  the launcher takes effect on the next start; the rows show the old values until then. Changing a row the preset sets (`presets.keys`,
+  the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
   videoMemoryMb, memoryMb, cores, problem }`; the launcher saves `preset` as above and shows `summary`. Without Vulkan (a Metal-only
@@ -487,8 +494,8 @@ within rounding, sound length matches), and the win-x64 publish contains libvpx 
 The Benchmark page (`Benchmarks/`) runs the game's launcher benchmarks and submits them to the reports service
 (`https://gear-pastry-chorus.cloudovna.app`, the game's `FeedbackSender.ServiceUrl`). Everything it writes is under `benchmark/` in the data
 folder, never in the installed versions or Kenshi's save folder:
-`builds/<version>-<rid>/` (the build, with its `benchmark-scenarios.json`), `downloads/` (the save zip, kept), `save/` (the unpacked save),
-`save-copy/` (made fresh before each run), `proton-prefix/`, `sessions/<version>/<platform>/<scenario>/<tier>/run1|run2/` (the game's
+`builds/<version>-<rid>/` (the build, with its `benchmark-scenarios.json`), `downloads/` (a published save's zip, kept), `save/<name>/` (each unpacked save),
+`save-copy/<name>/` (made fresh before each run), `proton-prefix/`, `sessions/<version>/<platform>/<scenario>/<tier>/run1|run2/` (the game's
 `--benchmark-out`; `submitted.txt` holds the service's id once submitted).
 
 - Build: every game release GitHub lists, marked target or not from `GET /bench/targets`; the newest target is chosen. Install (shown when
@@ -509,7 +516,9 @@ folder, never in the installed versions or Kenshi's save folder:
   and tier, each its `seconds` plus 90 s (8 min while the list is unknown).
 - Start: before the first target benchmark (`AutoSubmit` unset in `launcher.json`), a dialog asks whether to submit results automatically
   after finishing (with an optional handle field); the choice is saved and can be toggled on the Run row. Start then ensures the build and
-  list, downloads/unpacks the save only when a ticked scenario has `save` (checked against `ceb2fb18…`, redownloaded once on mismatch), runs
+  list, unpacks the save of each ticked scenario that has one (`BenchmarkSave`), checked against its hash: `bench-bases-2026-10-27` (`ceb2fb18…`) is
+  downloaded from DemitriX's release and redownloaded once on mismatch; `stress-base-2026-11-26` (`c672e73c…`) is embedded in the launcher
+  (`assets/benchmark/`). A scenario whose save the launcher does not know is skipped with a notice. Then it runs
   `--benchmark-probe <file>` (kept as `Hardware` in `launcher.json`, seeding `MachineId` if empty), then per scenario and tier runs two
   launches of `--benchmark <tier> --benchmark-scenario <id> --benchmark-out <run dir>` plus `--load <save copy>` for a scenario with a save.
   The native game works from the data folder like Play; neither gets Steam's app id variables. Exit 5 (no ray queries) and 7 (unknown

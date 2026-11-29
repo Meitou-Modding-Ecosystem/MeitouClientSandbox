@@ -220,9 +220,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var p = site.Position;
         if (data.Farm is { } farm)
         {
-            // Every farm alike (FUN_1400e8420): the fertility effect 0 of a hydroponic one makes the ground matter only at or below the minimum, the
-            // biome's water usage applies, and the crop match is the biome's unless the farm stands inside a building.
+            // Every farm alike (FUN_1400e8420 -> FUN_1400e82a0 -> ProductionBuilding::setupResources FUN_14029c670): a non-player farm gets
+            // ProductionBuilding's 0 -> 0.5 fallback before FertilityFactor (FUN_1400e4320), the fertility effect 0 of a hydroponic one makes the
+            // ground matter only at or below the minimum, the biome's water usage applies, and the crop match is the biome's unless the farm stands
+            // inside a building.
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
+            if (fertility == 0 && site.Owner != world.Player.Faction) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
             m.Indoors = IsIndoors(data, site);   // the power tick keeps it
             m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, m.Indoors);
@@ -292,6 +295,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         void Drop(ItemInstance? item) { if (item is not null) world.GroundItems.Drop(item, at, 0); }
         foreach (var i in old.Inputs)
         {
+            foreach (var stray in i.Strays) Drop(_items.Create(stray.Item, stray.Count));
             if (i.Count <= 0) continue;
             if (Array.Find(m.Inputs, n => n.Item == i.Item) is { } into) { into.Count += i.Count; into.Level = Math.Max(into.Level, i.Level); }
             else Drop(_items.Create(i.Item, i.Count));
@@ -343,7 +347,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var at = m.Position;
         void Drop(ItemInstance? item) { if (item is not null) world.GroundItems.Drop(item, at, 0); }
-        foreach (var i in m.Inputs) if (i.Count > 0) Drop(_items.Create(i.Item, i.Count));
+        foreach (var i in m.Inputs)
+        {
+            foreach (var stray in i.Strays) Drop(_items.Create(stray.Item, stray.Count));
+            if (i.Count > 0) Drop(_items.Create(i.Item, i.Count));
+        }
+
         if (m.Output is { Count: > 0 } o) Drop(_items.Create(o.Recipe.Item, o.Count));
         if (m.Storage is { } s) foreach (var item in s.Items.ToList()) Drop(item);
         if (m.Craft is { } c) foreach (var item in c.Done) Drop(item);
@@ -386,11 +395,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region Orders and the operators' walk
 
     /// <summary>
-    /// The gunner spots of the player's turrets, as their walks found them, with each turret's <c>use range</c> and whether the spot was found on
-    /// the stand-in of a zone whose navmesh was not loaded (<see cref="IWalkability.AwaitsMesh"/>; derived from the site and the ground; not saved,
-    /// not hashed).
+    /// The gunner spots of the player's turrets, as their walks found them, with each turret's marker (its usage node), <c>use range</c> and
+    /// whether the spot was found on the stand-in of a zone whose navmesh was not loaded (<see cref="IWalkability.AwaitsMesh"/>; derived from the
+    /// site and the ground; not saved, not hashed).
     /// </summary>
-    readonly Dictionary<string, (Vector3 Spot, float Range, bool Provisional)> _turretSpots = [];
+    readonly Dictionary<string, (Vector3 Spot, Vector3 Marker, float Range, bool Provisional)> _turretSpots = [];
 
     /// <summary>
     /// The seats that play a bed's clip, lain on at their use nodes with <see cref="World.SeatBedFix"/>.
@@ -635,7 +644,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction && TurretPostOf(site) is { } post)
         {
             var spot = AiSystem.TurretSpot(world, post);
-            _turretSpots[site.Id] = (spot, post.UseRange, world.Walkability.AwaitsMesh(post.Position.X, post.Position.Z));
+            _turretSpots[site.Id] = (spot, post.Marker, post.UseRange, world.Walkability.AwaitsMesh(post.Position.X, post.Position.Z));
             return spot;
         }
 
@@ -842,12 +851,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
-        // A turret's gunner walks to its spot (once its walk has found it) and mans the turret from within its use range of the turret, doubled when
-        // stopped, as any machine (AI::isWithinChoppingRange has no settle slack; a 150 slack let gunners man turrets from 15 m off, #580). The height
-        // is the spot's, which may stand above the turret's origin.
+        // A turret's gunner walks to its spot (once its walk has found it) and mans the turret from within its use range of the turret's marker (its
+        // usage node), doubled when stopped, as any machine (AI::isWithinChoppingRange has no settle slack; a 150 slack let gunners man turrets from
+        // 15 m off, #580). The height is the spot's, which may stand above the turret's origin.
         if (_turretSpots.TryGetValue(site.Id, out var turret))
         {
-            bool near = Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack || SiteReach.Within(n, Gap(n.Position, site.Position), turret.Range);
+            bool near = Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack || SiteReach.Within(n, Gap(n.Position, turret.Marker), turret.Range);
             return near && MathF.Abs(n.Position.Y - turret.Spot.Y) < SiteReach.HeightLimit(door: false, site.Parent is not null && !site.Outside);
         }
 
@@ -1913,7 +1922,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <c>FarmBuilding::dontNeedWorkRightNow</c> (vfunc <c>0x4e8</c>, <c>FUN_1400f6e00</c>, <b>Verified</b>): a farm with no plants left to harvest
     /// or clear and no empty water input (a growing watered crop, or one whose last plant was just finished before the next tick replants it).
     /// </summary>
-    static bool FarmNeedsNoWork(Machine m)
+    internal static bool FarmNeedsNoWork(Machine m)
     {
         if (m.Farm is not { } f) return false;
         if (f.Harvested < f.Plants.Length && (f.Death >= m.Data.Farm!.DeathThreshold || f.Growth >= 1)) return false;
@@ -2654,8 +2663,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         if (take.Slot == -2) return m.Output is { } output ? (output.Recipe.Item, Clamp(output.Count)) : ("", 0);
 
-        return take.Slot >= 0 && take.Slot < m.Inputs.Length ? (m.Inputs[take.Slot].Item, Clamp(m.Inputs[take.Slot].Count)) : ("", 0);
+        if (take.Slot < 0 || take.Slot >= m.Inputs.Length) return ("", 0);
+
+        var (record, units) = InputHeld(m.Inputs[take.Slot]);
+        return (record, Clamp(units));
     }
+
+    /// <summary>
+    /// What a take out of an input section gets: its first leftover stack (<see cref="InputSlot.Strays"/>), else its own items.
+    /// </summary>
+    static (string Item, int Count) InputHeld(InputSlot input) =>
+        input.Strays is [var first, ..] ? (first.Item, first.Count) : (input.Item, input.Count);
 
     /// <summary>
     /// The units of <paramref name="record"/> an inventory holds, bags included.
@@ -2682,13 +2700,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         (string Item, int Count) held = take.Slot == -2
             ? (m.Output?.Recipe.Item ?? "", m.Output?.Count ?? 0)
-            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? (m.Inputs[take.Slot].Item, m.Inputs[take.Slot].Count) : ("", 0);
+            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? InputHeld(m.Inputs[take.Slot]) : ("", 0);
         if (take.Count > 0) held.Count = Math.Min(held.Count, take.Count);
         if (held.Count <= 0 || _items.Create(held.Item, held.Count) is not { } made) return;
         made.Mark = mark;
         int moved = Placed(root, made, BagFirst(world, cold, take));
         if (moved <= 0) return;
         if (take.Slot == -2) m.Output!.Count -= moved;
+        else if (m.Inputs[take.Slot].Strays.Count > 0) m.Inputs[take.Slot].TakeStray(held.Item, moved);
         else m.Inputs[take.Slot].Count -= moved;
         world.Machines.Touch();
     }
@@ -2719,7 +2738,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Slot == -2 && m.Craft is not null) return true;
 
         string record = take.Slot == -2 ? m.Output?.Recipe.Item ?? ""
-            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? m.Inputs[take.Slot].Item
+            : take.Slot >= 0 && take.Slot < m.Inputs.Length ? InputHeld(m.Inputs[take.Slot]).Item
             : "";
         if (_items.Create(record, 1) is not { } unit) return true;
 

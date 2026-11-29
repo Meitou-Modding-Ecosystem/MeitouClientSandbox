@@ -782,6 +782,21 @@ sealed class GamePages(SettingsMenu menu)
             + "The game counts it as stolen from whoever owns the building you stand in, even when the item belongs to someone else.",
             Toggle: new("Pick-up thefts from the owner", () => menu.Config.FixPickUpTheft,
                 v => { menu.Config.FixPickUpTheft = v; menu.PickUpTheftChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders name missing materials",
+            "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. "
+            + "The game always says it has no building materials, even when it carries Building Materials and the site wants something else.",
+            Toggle: new("Builders name missing materials", () => menu.Config.FixMissingMaterials,
+                v => { menu.Config.FixMissingMaterials = v; menu.MissingMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Builders fetch all they need",
+            "A builder fetching materials from a storage takes all the building still needs of them that it has room for. "
+            + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
+            Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
+                v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Freed slaves stay free",
+            "A slave you set free from a cage stops obeying its owner, so it can run off. "
+            + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
+            Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
+                v => { menu.Config.FixFreedSlaves = v; menu.FreedSlavesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -801,6 +816,16 @@ sealed class GamePages(SettingsMenu menu)
             + "The game starts it collapsed every time.",
             Toggle: new("Information panel stays open", () => menu.Config.KeepInfoPanel, v => menu.Config.KeepInfoPanel = v, Remaster: true,
                 OnOff: true)));
+        result.Add(new("Building window above the information panel",
+            "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the "
+            + "building's buttons such as Upgrade. The game always places it above the collapsed panel.",
+            Toggle: new("Building window above the information panel", () => menu.Config.FixBuildingWindowClear,
+                v => menu.Player.FixBuildingWindowClear = menu.Config.FixBuildingWindowClear = v, Remaster: true, OnOff: true)));
+        result.Add(new("One storage window at a time",
+            "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected "
+            + "building's window alone. The game opens the selected building's window as well, so two storage windows show at once.",
+            Toggle: new("One storage window at a time", () => menu.Config.FixReplaceTargetWindow,
+                v => menu.Player.FixReplaceTargetWindow = menu.Config.FixReplaceTargetWindow = v, Remaster: true, OnOff: true)));
         result.Add(new("Lockpick chance on the pointer",
             "Pointing at a lock too hard to pick shows 0%, as its Pick Lock menu entry does, since the character cannot pick it. "
             + "The game shows the chance before that limit there, such as 3% for a lock the menu gives 0%.",

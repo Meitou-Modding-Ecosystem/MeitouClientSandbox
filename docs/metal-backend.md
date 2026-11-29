@@ -69,7 +69,8 @@ bindings start at 0.
 **Observed**, macOS Metal with `Haircut08-hobo`: the shaded, depth-tested editor loses hair layers while an unlit mask agrees with native Kenshi 1.0.68 D3D11.
 Writing the unchanged `gl_FragCoord.z` to `gl_FragDepth` restores 98.9% mask overlap at matched cameras, with depth testing and writes enabled;
 the source alpha in mip levels 0–3, channel selection, threshold and bone transforms agree. `MetalShaders.DiscardNeedsLateDepth` requests this output
-from the character colour shader; the interface default is false. Disabling fast math alone does not fix it.
+from the character colour shader; the interface default is false. Disabling fast math alone does not fix it. The main view draws a depth prepass
+first instead and its colour pass writes no depth ([character-renderer](character-renderer.md#depth-prepass-meitou-metal)).
 
 **The one binding table per stage.** Metal maps a resource to its MSL index by the binding
 decoration alone, set ignored, so two sets with the same binding number would land on one
@@ -744,6 +745,12 @@ stage applies race, gender, slider and clothes changes instead of the interface-
 host callbacks `ConfigurePlayerInterface` supplies (build services, rocks, factions, tooltips, editor previews); the
 character editor opens on a new game. The settings panel, title, New Game, save/load and audio are wired; the panel
 keys and pointer hover/clicks/scroll work, and camera movement, selection and orders belong to the interactive loop.
+The panel makes its own switch rows over Metal's renderers (`MetalGameLoop.CreateMetalSettings`); each named as a catalogue switch
+(`Enhancements`) takes that switch's Faithful / Meitou marks (`WorldFrame.MarkFromCatalogue`), so the Faithful look turns off the same
+switches as on Vulkan. Without them it skipped every hand-made row: the sky's, the indirect light, the foliage modes and dithering
+(**Observed**: Metal's Faithful left clouds, high altitude clouds, night air and night sky on). The skin and item icon
+rows had their own names; layout 7 moves `Meitou: Skin scattering` and `Meitou: Enhanced item icons` to the shared `Meitou: Skin` and
+`Meitou: Item icons`, the keys the launcher writes.
 
 ### 6. The remaining effects
 

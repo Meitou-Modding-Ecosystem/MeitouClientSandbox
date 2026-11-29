@@ -608,6 +608,9 @@ msgstr "Le personnage {1} sur {2} a tenté d'apparaître dans un mur !"
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Les personnages ayant la tâche de médecin soignent aussi les personnages à terre des factions non hostiles"
 
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "Les personnages ayant le travail de médecin soigneront aussi les personnages non alliés que vos personnages portent"
+
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Les personnages ayant la tâche de médecin soignent tout personnage à terre, ennemis compris"
 
@@ -1387,6 +1390,9 @@ msgstr "La tête se retourne"
 
 msgid "Heal All"
 msgstr "Soigner tout le monde"
+
+msgid "Heal Carried"
+msgstr "Soigner les personnes portées"
 
 msgid "Heal Neutrals"
 msgstr "Soigner les neutres"
@@ -5973,6 +5979,54 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "l'image du jeu remplit l'écran ; Meitou peut encadrer le monde entre des bandes noires au Format des bandes noires (2,39:1, le format large du cinéma, sauf changement), sous l'interface, dans toutes les caméras (docs/render-post.md \"Letterbox\")"
 
 #. machine-translated
+msgid "Builders name missing materials"
+msgstr "Les bâtisseurs nomment les matériaux manquants"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "Un bâtisseur à qui l'on ordonne de construire quelque chose sans en avoir les matériaux dit lesquels manquent, comme des plaques de fer. Le jeu dit toujours qu'il n'a pas de matériaux de construction, même quand il porte des matériaux de construction et que le chantier demande autre chose."
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "Les esclaves libérés restent libres"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Un esclave que vous libérez d'une cage cesse d'obéir à son propriétaire et peut s'enfuir. Dans le jeu, il obéit toujours, et un esclave de ferme retourne aussitôt dans sa cage, qui se verrouille derrière lui."
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "Jeu de base, modifié par : {1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "Mod : {1}, modifié par : {2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "Les bâtisseurs prennent tout le nécessaire"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "Un bâtisseur qui va chercher des matériaux dans un stockage prend tout ce dont le bâtiment a encore besoin et qu'il a la place de porter. Dans le jeu, il en prend deux à la fois et fait l'aller-retour au stockage pour chaque paire de plaques de fer ou de récoltes."
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "Fenêtre du bâtiment au-dessus du panneau d'informations"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "La fenêtre d'un bâtiment s'ouvre au-dessus du panneau d'informations quand il est déplié, et se déplace avec lui, pour ne pas masquer les boutons du bâtiment comme Améliorer. Le jeu la place toujours au-dessus du panneau replié."
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "Une seule fenêtre de stockage à la fois"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "Sélectionner un bâtiment pendant qu'un stockage ou un conteneur est ouvert à côté de l'inventaire d'un personnage les ferme et affiche seule la fenêtre du bâtiment sélectionné. Le jeu ouvre aussi la fenêtre du bâtiment sélectionné, si bien que deux fenêtres de stockage s'affichent en même temps."
+
+#. machine-translated
 msgid "Graphics card"
 msgstr "Carte graphique"
 
@@ -6015,3 +6069,43 @@ msgstr "Cliquez sur - ou + pour changer de 1, Maj+clic de 10, ou cliquez sur la 
 #. machine-translated
 msgid "Type an amount, or leave it empty to turn it off."
 msgstr "Saisissez une quantité, ou laissez vide pour désactiver."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} supprimé ; le style est Original."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "Supprimer {1} ? Son fichier est effacé ; le style revient à {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "Le jeu tel qu'il est livré, ou Meitou ; l'un comme l'autre avec un préréglage de style."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Style Meitou : {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Style Original : {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas reste tel que le jeu le livre."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Ton style tel qu'il est maintenant : {1}{2}. Ce qu'il ne règle pas continue de suivre Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Base de stress"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Caméra et simulation sur une grande base"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Base de stress : caméra et simulation sur une grande base"
