@@ -8,7 +8,7 @@ namespace Meitou.Game.Building;
 /// <summary>
 /// Meitou's search row over the build window (docs/game/ui-screens.md "Build menu search"): a text box, a clear button and a tick for each of
 /// categories, buildings and subtypes, which choose what the query looks through (<see cref="BuildMenuSearch"/>). The query and ticks stay while the
-/// game runs, also after the window closes.
+/// game runs, also after the window closes. Only the Meitou interface has the row; the Faithful one shows the original's window, unfiltered.
 /// </summary>
 sealed class BuildSearchBar(PlayerInterface player)
 {
@@ -45,9 +45,23 @@ sealed class BuildSearchBar(PlayerInterface player)
     static readonly BuildSearchScope[] Ticks = [BuildSearchScope.Categories, BuildSearchScope.Buildings, BuildSearchScope.Subtypes];
 
     /// <summary>
-    /// The query and what it looks through.
+    /// The query and what it looks through, kept while the Faithful interface hides the row.
     /// </summary>
-    internal BuildMenuSearch Filter { get; private set; } = BuildMenuSearch.Empty;
+    BuildMenuSearch _filter = BuildMenuSearch.Empty;
+
+    /// <summary>
+    /// The filter the lists go through: the row's under the Meitou interface, none under the Faithful one.
+    /// </summary>
+    internal BuildMenuSearch Filter
+    {
+        get => Shown ? _filter : BuildMenuSearch.Empty;
+        private set => _filter = value;
+    }
+
+    /// <summary>
+    /// Whether the window has the row: the Meitou interface's alone.
+    /// </summary>
+    bool Shown => player.UiMode == UiMode.Meitou;
 
     #endregion
 
@@ -125,6 +139,8 @@ sealed class BuildSearchBar(PlayerInterface player)
     /// </summary>
     internal void AddRow(List<UiControl> controls, UiRect window)
     {
+        if (!Shown) return;
+
         float s = player.UiScale;
         float height = 34 * s, pad = 4 * s;
         var row = new UiRect(window.X, window.Y - height, window.Width, height);
@@ -216,12 +232,11 @@ sealed class BuildSearchBar(PlayerInterface player)
                 new Dictionary<string, string> { ["Checked"] = ticked, ["StateSelected"] = ticked }, Vector4.Zero));
 
             var text = new UiRect(tick.X + tickSize + 5 * s, area.Y, slot - tickSize - 6 * s, area.Height);
-            controls.Add(new("build-search-tick-label-" + index, "TextBox", text, TickLabel(Ticks[i]).ToUpperInvariant(), "", "Kenshi_TextboxPaintedText", true,
-                label,
+            string caption = TickLabel(Ticks[i]).ToUpperInvariant();
+            controls.Add(new("build-search-tick-label-" + index, "TextBox", text, caption, "", "Kenshi_TextboxPaintedText", true, label,
                 Vector4.Zero, Pickable: false));
         }
     }
-
 
     /// <summary>
     /// The label of the tick for <paramref name="scope"/>.

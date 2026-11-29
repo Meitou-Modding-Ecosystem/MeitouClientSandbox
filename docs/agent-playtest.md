@@ -53,6 +53,7 @@ c help                                # one usage line per command; `c help <nam
 - A "script" is just a list of commands you send one after the other, stopping at the first error reply; `hold <s>` between lines is pacing only. Do not use `sleep` for waiting on game state: use `wait-for`.
 - `wait-for <key>=<value> [timeout=<s>]`: keys `screen`, `settings-page`, `loaded`, `widget`, `no-widget`, `mode`; replies at once if true, else after the timeout with an error. `step <n>` (paused game only) runs n ticks (30 per game second) synchronously.
 - `screenshot <png path>` saves a frame; use a **absolute** path, shrink it (`magick x.png -resize '1280x1280>' -quality 85 x.jpg`) and look only when the picture is the question.
+- Entity ids: `c:<slot>.<generation>` for a character, `b:<key>` for a building. A level building's key is `<zone x>.<zone y>:<instance id>` as `world` and `town` print it; every command takes it without a `world` listing round the building first.
 - UI clicks go by name: `ui-tree` (list of `{i,label,rect,id,screen}`), then `ui-click --id <id>` / `--label <text>`; indices change per page, run a fresh `ui-tree` first.
 
 ### Player towns
@@ -79,7 +80,7 @@ c help                                # one usage line per command; `c help <nam
 | `navnear` | `navnear <x> <z> [radius]` |
 | `door` | `door <fixture id> \| door nearest <x> <z> [--lock] [--unlock] [--close] [--open] [--break] [--repair] [--all]` |
 | `doors` | `doors [building key]` |
-| `entity-screen` | `entity-screen <id>` |
+| `entity-screen` | `entity-screen <id>` (`rect` is the part on screen; `center` is where a click on it goes: a building's is a point where a pick takes that building when it has one) |
 | `equip` | `equip <item name or record>` |
 | `events` | `events on\|off` |
 | `find-item` | `find-item <text> [--type armour\|weapon\|item\|crossbow\|container] [--limit n] [--stats]` |
@@ -128,10 +129,11 @@ c help                                # one usage line per command; `c help <nam
 | `root-scan` | `root-scan <x> <z> <radius> [spacing] [length]` (counts free/slid/cut/refused root steps over a grid) |
 | `prospect` | `prospect` |
 | `putdown` | `putdown` |
-| `quickload` | `quickload [name]` |
+| `quickload` | `quickload [name [reset]]` |
 | `quicksave` | `quicksave [name]` |
 | `quit` | `quit` |
 | `ragdoll-dump` | `ragdoll-dump [--id <c:slot.gen>]` (the first selected character's ragdoll: each body's world place and each joint's twist and swing against its limits, degrees) |
+| `relation` | `relation <faction> <other\|all> [value]` (print two factions' relation both ways, or set it both ways, -100 to 100; `player` for the player's faction) |
 | `research` | `research [list \| queue <tech>]` |
 | `resume` | `resume` |
 | `say` | `say <text> [--id <c:slot.gen>]` |

@@ -68,8 +68,9 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
         {
             var spec = MaterialOf(database, r, material);
             string dye = ColourOf(database, r, spec, colour)?.StringId ?? "";
-            // An item with no material of its own is drawn with its first; Meitou's saved pictures are named by that one.
             if (WornWeaponPicture(r, dye) is { } worn) return new(ItemIconSource.File, worn);
+
+            // An item with no material of its own is drawn with its first; Meitou's saved pictures are named by that one.
             if (cache.Find(record, material.Length > 0 ? material : spec?.StringId ?? "", dye) is { } saved)
                 return new(ItemIconSource.File, saved);
             return ItemIconStyle.MeshOf(r).Length > 0 ? new(ItemIconSource.Render, Colour: dye) : default;

@@ -104,7 +104,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -645,6 +645,26 @@ sealed class UserConfig
     /// </summary>
     public bool FixPickUpTheft { get; set; } = true;
     /// <summary>
+    /// A builder told to build a site it has no material for names the materials the site still owes (Fixes settings; off: "I don't have any
+    /// building materials." whatever the site lacks, as the game says; docs/game/buildings-production.md "Missing-material speech").
+    /// </summary>
+    public bool FixMissingMaterials { get; set; } = true;
+    /// <summary>
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings; off: 2 units a
+    /// trip, as the game does; docs/game/buildings-production.md "Material delivery").
+    /// </summary>
+    public bool FixFetchAll { get; set; } = true;
+    /// <summary>
+    /// A "Hauling to" job leaves what a builder fetched for its site, so a builder with that job above its builder job delivers it (Fixes settings;
+    /// off: the job takes it back to the storage and the builder fetches it again, over and over; docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool FixKeepMaterials { get; set; } = true;
+    /// <summary>
+    /// A slave the player sets free stops obeying its owner, so it stays out of its cage (Fixes settings; off: it walks back in, as the game does;
+    /// docs/optional-fixes.md "Freed slaves walk back into a cage").
+    /// </summary>
+    public bool FixFreedSlaves { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -689,6 +709,16 @@ sealed class UserConfig
     /// off: the bare chance, as the game does; docs/game/ui-input.md "Pointer chance label").
     /// </summary>
     public bool FixLockpickLabel { get; set; } = true;
+    /// <summary>
+    /// A selected building's own window sits above the information panel while it is extended and follows its ^ button (Fixes settings; off: above
+    /// the collapsed panel, over the extended panel's state lines, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixBuildingWindowClear { get; set; } = true;
+    /// <summary>
+    /// Selecting another building while an order's storage or container is open beside the inventory closes them and shows the selected building's
+    /// window alone (Fixes settings; off: its window opens beside them, two storage windows at once, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixReplaceTargetWindow { get; set; } = true;
     /// <summary>
     /// The information panel was last left extended (its ^ button), written at every press; read at start while <see cref="KeepInfoPanel"/> is on.
     /// </summary>
@@ -1164,6 +1194,24 @@ sealed class UserConfig
         if (from < 4) MigrateShadowCascades(json);
         if (from < 5) MigrateTickAhead(json);
         if (from < 6) MigrateMetalDisplayDefaults(json);
+        if (from < 7) MigrateMetalSwitchNames(json);
+    }
+
+    /// <summary>
+    /// Layout 7 saves Metal's skin and icon switches under the shared catalogue's names, as Vulkan and the launcher do: <c>Meitou: Skin
+    /// scattering</c> becomes <c>Meitou: Skin</c> and <c>Meitou: Enhanced item icons</c> <c>Meitou: Item icons</c>.
+    /// </summary>
+    static void MigrateMetalSwitchNames(JsonObject json)
+    {
+        if (json["graphics"] is not JsonObject graphics) return;
+
+        foreach (var (old, now) in new[] { ("Meitou: Skin scattering", "Meitou: Skin"), ("Meitou: Enhanced item icons", "Meitou: Item icons") })
+        {
+            if (graphics[old] is not { } value) continue;
+
+            graphics.Remove(old);
+            graphics[now] ??= value;
+        }
     }
 
     /// <summary>

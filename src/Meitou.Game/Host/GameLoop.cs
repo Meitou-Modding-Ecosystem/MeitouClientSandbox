@@ -542,6 +542,10 @@ sealed class GameLoop(GameHost host)
             CagedAnimalsChanged = on => host.Session.World.CagedAnimalFix = on,
             BagSearchChanged = on => host.Session.World.BagSearchFix = on,
             PickUpTheftChanged = on => host.Session.World.PickUpTheftFix = on,
+            MissingMaterialsChanged = on => host.Session.World.MissingMaterialsFix = on,
+            FetchAllChanged = on => host.Session.World.FetchAllFix = on,
+            KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
+            FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,
             DropFromLootChanged = on => host.Session.World.DropFromLoot = on,
@@ -654,6 +658,7 @@ sealed class GameLoop(GameHost host)
         }
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
+        if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
     }
 
     /// <summary>
@@ -797,7 +802,7 @@ sealed class GameLoop(GameHost host)
     void OnScreenAction(MyGuiEvent e)
     {
         if (e.Action == "save") host.Saves.SaveRequestedFolder = Data.Save.SaveCatalog.Folder(Simulation.Saving.QuickSave.DefaultRoot, e.Text);
-        else if (e.Action == "load") host.Saves.LoadRequestedFolder = e.Text;
+        else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
         else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
         else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
         else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);

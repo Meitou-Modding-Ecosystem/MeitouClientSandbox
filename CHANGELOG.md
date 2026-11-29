@@ -3,6 +3,53 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.24.2
+
+- Picks a real GPU over a software renderer, lists every device in log.txt; Graphics card setting and `--gpu` (#1634)
+- Look presets on Faithful too; mods ship look presets, and the look row lists the enabled mods' presets
+- Stress-base benchmark: camera and simulation segments on a 163-character base
+- Code mods: move NPCs to another faction (Defect, DefectSquad), take over a town building (#1613, #1644)
+- Crafting benches keep leftover ingredients on a recipe switch for operators to carry off; critical weapon crafts give the next model up (#1631, #1553)
+- Operators take output for a higher job at once and check inventory room first, so full inventories no longer loop (#1624, #1652)
+- Builders fetch all a site still owes of a material (Fixes option); engineers repair every damaged door, and doors save their progress (#1545)
+- Medics keep up with carried patients and turn back from treated ones; Heal Carried AI option (#1562, #1572, #1645)
+- Caged prisoners: loaded ones no longer fight and vanish; picking, Use Tools and Use Strength reach neighbouring cages (#1594, #1605, #1618)
+- Turrets: watchtower roof nodes, 270-degree turn off walls, gunners at the use node, bolts no longer stuck in the mount (#1592, #1595, #1598, #1604)
+- Navmesh: Drowned Ruins shop and walkway, open ruins (Outposts s-I..s-V, Broken Watchtower), wall crests, Gunge trees, open bases (#1582, #1633, #1651, #1657)
+- Movement: walkers no longer cut through thin walls, onto parapets or zigzag short of ramps; dogs no longer shove their owners (#1570, #1585, #1587, #1602)
+- Raids: platoons wait outside closed gates, ransackers move on after a bash, raids aim outside outpost gates (#1570, #1589, #1642)
+- Building placement: Slopeless placements work; town block tests the nearest town; tilted rocks no longer mined from afar (#1550, #1643)
+- An attacked talker breaks off its conversation; corpse jobs skip bodies behind closed gates (#1638, #1640)
+- Saves: carried residents, chosen race and gender, mod factions and bar beds keep; Reset squad positions uses the saved camera (#1567, #1603, #1623, #1625)
+- Nav cache no longer freezes zones when squads are far apart; interior furniture effects (Hive hut campfire) (#1639, #1646)
+- Night rain as bright as the game's; terrain material cache shades correctly mid-bake; a mod's looping music no longer stacks (#1586, #1591, #1614)
+- The previous run's native crash is logged at start (#1619)
+- Town farms on barren ground grow (Flotsam Village) and their farmers no longer stall; sparring no longer wears down nearby doors (#1649, #1650)
+- Console: relation reads or sets two factions' relation (#1608)
+- UI: selecting a building no longer opens a second storage window; building window clear of the extended info panel (#1544, #1590)
+- Base-game records a mod changes read "Base game, changed by"; editor limits XML found by bare name, MyGUI attributes need no spaces (#1552, #1583)
+- AI: raid leaders leave slope dead ends; town gate points and Remove Intruder carriers fixed; fight speed capped as the original (#1554, #1559, #1563, #1584)
+- Woken dogs take orders sooner; bodies work out of overlaps after a fight; travelled platoons appear at ground level (#1601)
+- Campaign columns no longer wait on a platoon with every member down; carrying a body while swimming works (#1617)
+- Ray-traced sun no longer aliased by later passes (#1615); wall tops joining over a sloped parapet is an optional fix
+- The title tornado easter egg is rarer: one landed blow in 10,000
+
+## v0.24.1
+
+- Code mods: full-screen post passes, lighting hooks with their own textures, look presets with mod settings, and mod settings on the Graphics tabs
+- Letterbox setting; graphics presets reworked; launcher look row lists the enabled mods' presets
+- VRAM rework stutters fixed; terrain shadow map no longer stalls the render thread on rebuilds
+- macOS: Metal terrain, haze, water and character depth fixes and speedups
+- Lua mods call loaded functions instead of recompiling each frame; the Lua HUD no longer closes on Escape
+- Build menu search bar (Meitou interface); rain collectors refused on building floors
+- Builders name missing materials; turrets and crossbows leave targets hidden in other buildings alone (#1548, #1557)
+- Repair offered on any damaged or broken door; an own locked door shows Unlock alone (#1571)
+- Freed slaves stay free and no longer walk back into cages (#1575)
+- Ragdolls resting on nothing no longer freeze in mid-air; loaded characters no longer start in the bash swing pose (#1574)
+- Parallel thinks no longer crash reading shared beds (#1568)
+- The lost-limb line is said at the cut, however the limb comes off; worn fist weapons show their material's icon at every grade
+- Meitou's paper text stays readable under UI mods that darken it
+
 ## v0.24.0
 
 - Much lower VRAM use: texture quality split by kind, compressed formats and buffers, aliased render targets, leaner ray tracing and streaming
