@@ -6018,3 +6018,7 @@ msgstr "Нажмите - или +, чтобы изменить на 1, Shift+щ�
 #. machine-translated
 msgid "Type an amount, or leave it empty to turn it off."
 msgstr "Введите количество или оставьте поле пустым, чтобы выключить."
+
+#. machine-translated
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
+msgstr "Производство приостановлено: на аванпосте столько, сколько задано в «Делать до». Оно возобновится, когда запас уменьшится."

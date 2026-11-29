@@ -6015,3 +6015,7 @@ msgstr "Fai clic su - o + per cambiarlo di 1, Maiusc+clic di 10, oppure fai clic
 #. machine-translated
 msgid "Type an amount, or leave it empty to turn it off."
 msgstr "Digita una quantità o lascia vuoto per disattivarlo."
+
+#. machine-translated
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
+msgstr "La produzione è in pausa: l'avamposto ne contiene quanto chiede «Produci fino a». Riprende appena la scorta cala."
