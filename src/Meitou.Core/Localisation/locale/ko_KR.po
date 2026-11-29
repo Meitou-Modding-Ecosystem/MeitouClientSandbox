@@ -6110,3 +6110,11 @@ msgstr "스트레스 기지: 대규모 기지에서의 카메라와 시뮬레이
 #. machine-translated
 msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
 msgstr "생산이 일시 정지되었습니다: 전초기지에 생산 목표만큼 쌓여 있습니다. 재고가 줄면 재개합니다."
+
+#. machine-translated
+msgid "Builders keep what they fetch"
+msgstr "건축가가 가져온 자재를 지킴"
+
+#. machine-translated
+msgid "A builder with a hauling job above its building job takes the materials it fetched to the building. Without this, the hauling job takes over as soon as the builder carries them and puts them back in the storage, so the builder fetches them again, over and over."
+msgstr "건축 작업보다 운반 작업이 위에 있는 건축가는 가져온 자재를 건물로 가져갑니다. 이것이 없으면 자재를 드는 순간 운반 작업이 넘겨받아 창고에 도로 넣고, 건축가는 그것을 계속해서 다시 가지러 갑니다."
