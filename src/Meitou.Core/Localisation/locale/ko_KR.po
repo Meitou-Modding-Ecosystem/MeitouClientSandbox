@@ -6106,3 +6106,7 @@ msgstr "대규모 기지에서의 카메라와 시뮬레이션"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "스트레스 기지: 대규모 기지에서의 카메라와 시뮬레이션"
+
+#. machine-translated
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
+msgstr "생산이 일시 정지되었습니다: 전초기지에 생산 목표만큼 쌓여 있습니다. 재고가 줄면 재개합니다."

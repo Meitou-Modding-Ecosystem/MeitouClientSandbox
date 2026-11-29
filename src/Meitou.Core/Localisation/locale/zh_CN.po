@@ -6939,3 +6939,7 @@ msgstr "大型基地中的镜头与模拟"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "压力测试基地：大型基地中的镜头与模拟"
+
+#. machine-translated
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
+msgstr "生产已暂停：前哨站的存量已达到“生产至”的数量。存量下降后会恢复。"

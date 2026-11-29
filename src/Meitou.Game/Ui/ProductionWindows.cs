@@ -1170,6 +1170,10 @@ sealed class ProductionWindows(PlayerInterface player)
         // RainCollectorBuilding slot 114 (FUN_140301410): unless the output is full, Collecting while it rains, else Not Raining.
         if (m.Efficiency is { Rain: { } rain } && m.Status != 1)
             (status, bad) = rain > 0 ? ("Collecting", false) : ("Not Raining", true);
+
+        // Meitou's production hold: Paused while the machine waits on Make until.
+        if (HoldPaused(m)) (status, bad) = ("Paused", false);
+
         if (m.Efficiency is { } e) AddClassLines(m, e, rich?.Resource ?? 0, stats, extended, e.Active, gun);
 
         // Power, in the original's words where it has them (GeneratorBuilding vfunc_114, vfunc_153); "No power" and "Low power" are Meitou's.
@@ -1182,6 +1186,17 @@ sealed class ProductionWindows(PlayerInterface player)
 
         // FurnaceBuilding::getGUIData section 0xf (FUN_14030b750): Total Metals (one decimal, Good from 1), then the Active button with its warning.
         if (m.Furnace is { } furnace) AddFurnaceLines(furnace, stats, own);
+    }
+
+    /// <summary>
+    /// Whether a machine waits on its production hold (Meitou's Make until, docs/simulation.md "Production hold"), so its status word is Paused
+    /// (the power words still come after it): its shown item is held, and for a farm the crop is all harvested (a held farm still harvests).
+    /// </summary>
+    internal static bool HoldPaused(MachineSnapshot m)
+    {
+        if (m.Hold is not { Held: true }) return false;
+
+        return m.Farm is not { } f || f.Harvested >= f.Plants;
     }
 
     /// <summary>

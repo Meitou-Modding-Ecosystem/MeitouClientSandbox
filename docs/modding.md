@@ -146,9 +146,16 @@ is the consent, as in RimWorld: the game loads every enabled code mod's code, wi
   one is read from the assemblies' metadata (no code run); a base class in another assembly (a framework's) does not give a mod a data phase,
   and only the mods found that way are called, whatever other mods are enabled. A loaded entry that is an `IModDataPhase` the scan did not
   find gets a log line saying its `EditData` does not run.
+- Late pass: once every such mod's `EditData` has returned and been merged, each of those mods' `EditLateData(ModDataContext)` runs, in the
+  same order, on a new context whose `Data` holds every mod's changes, so a mod can change records that mods below it in `mods.cfg` added
+  (a mod's clips linked to races another mod makes in its data phase). It is a default interface method that does nothing: mods that leave it
+  out are unchanged, and a mod built with it still loads on a game without the pass, where it is not called (name the releases that have it
+  in `gameVersion` when the mod needs it). Its changes are checked and merged as `EditData`'s; a throw or a bad change refuses the mod, its
+  first pass's changes staying merged. A mod skipped or refused in the first pass gets no late pass; one whose required dependency is
+  refused in the late pass is skipped. The log names it "late data pass".
 - `ModDataContext`: `Id`, `Name`, `Folder`, `Manifest`, `Log`/`LogError`, the merged `Data` to read (the files, translations
   and the earlier mods' changes), and changes in the form of a `.mod` file's records: `Edit(id)` (a change of a loaded record, returned to
-  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` (later they throw). They are queued; when
+  fill), `Add(id, type, name)`, `Remove(id)` and `Apply(FcsRecord)`, allowed only during `EditData` and `EditLateData` (later they throw). They are queued; when
   `EditData` returns they are copied and checked whole (an id on each, no null name, value, reference target or instance), then merged in
   order by the
   record rules of a data file listed after every loaded one ([fcs-mod](formats/fcs-mod.md#merging); the loader's byte rules for reading a
@@ -1037,7 +1044,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   below it; one mod per number, also refused when another mod holds it as a goal type; a mod may hold one number as both). The mod
   puts such jobs in `CharacterCold.Jobs` and runs them itself (an `IJobSource` its system registers, Chooser goals and jobs below); like the
   game's jobs, they are worked only while the character's jobs switch is on. Taking a mod job off the list does not stop a task the mod already
-  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`. A save keeps each in its place in the list
+  started from it, so the mod checks that the job is still listed. The jobs panel names them `name`, and so does the HUD's Goal line
+  while the character runs one (a task from its job list, `TaskSource.Job`, of that type) and nothing else names its goal (`AiSystem.ActivityText`;
+  **Verified** by `ModJobGoalLineTests`): the job's movement task, often Idle, would read Aimless. A save keeps each in its place in the list
   under Meitou keys (`meitou mjob<k>`, [save](formats/save.md)), out of the original's `pjob` list, with its building id but not a character
   target; a load puts it back while the type is registered and drops it otherwise.
   `AddJobOffer(new ModJobOffer(type, buildings, caption, takers))` (engine API, not in the original; after the type's `AddJobType`, one offer per
@@ -1928,7 +1937,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Chooser goals and jobs** (`Meitou.Simulation.Ai`, [rules](simulation.md#engine-goals) "Code mods' goals"; **Observed**, by reading
   `ChooserRegistry`, `ModGoal`, `DutyGoals` and `AiSystem`): `AddGoalType(type, name)` and `AddJobType(type, name)` claim task type numbers from
   1000 up, one owning mod per number across both (a mod may claim one number as both, so it can be its goal type and its act-out's row); `name`
-  is for log lines and notices (the HUD's Goal line shows the AI_TASK record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
+  names a job in the jobs panel and on the HUD's Goal line (Mod jobs above); a goal's is for log lines and notices (the Goal line shows the AI_TASK
+  record's name). A registered system implementing `IChooserOwner` gets `Register(ChooserRegistry)` once when the world is
   made, in system order, and calls `Goal(type, IModGoal)` for a goal type and `Jobs(type, IJobSource)` for a job type its mod claimed. A type not
   claimed, another mod's or registered twice, or a call outside `Register`, throws, and a throw drops everything that system registered, with a
   log line, and stops the system (Tick systems above). A system added later (`World.AddSystem`) registers job contributors only.

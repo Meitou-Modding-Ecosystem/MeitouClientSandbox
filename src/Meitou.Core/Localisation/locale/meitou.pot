@@ -4153,7 +4153,7 @@ msgstr ""
 msgid "Pause while loading"
 msgstr ""
 
-#: src/Meitou.Game/Building/BuildingSelection.cs
+#: src/Meitou.Game/Building/BuildingSelection.cs src/Meitou.Game/Ui/ProductionWindows.cs src/Meitou.Game/Ui/TooltipRuntime.cs
 msgid "Paused"
 msgstr ""
 
@@ -4347,6 +4347,10 @@ msgstr ""
 
 #: src/Meitou.Game/Settings/GamePages.cs
 msgid "Production far away"
+msgstr ""
+
+#: src/Meitou.Game/Ui/TooltipRuntime.cs
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
 msgstr ""
 
 #: src/Meitou.Game/Building/ProductionHoldRows.cs

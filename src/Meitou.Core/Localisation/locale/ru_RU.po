@@ -6112,3 +6112,7 @@ msgstr "Камера и симуляция на большой базе"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "Стресс-база: камера и симуляция на большой базе"
+
+#. machine-translated
+msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
+msgstr "Производство приостановлено: на аванпосте столько, сколько задано в «Делать до». Оно возобновится, когда запас уменьшится."
