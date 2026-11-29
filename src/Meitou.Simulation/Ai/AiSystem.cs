@@ -769,6 +769,26 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         : cold.Ai is { Goal: { } goal } && Holds(n, cold) ? GoalText(goal) : null;
 
     /// <summary>
+    /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, or where that has none, the
+    /// name a mod registered (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (docs/modding.md
+    /// "Mod jobs"), whatever movement task it runs it on; null for the rest (the HUD then names the movement task).
+    /// </summary>
+    public static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
+        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs);
+
+    /// <summary>
+    /// The registered name of the mod job <paramref name="cold"/> runs (a running task from its job list, of a type from
+    /// <see cref="SimulationExtensions.FirstModCode"/> up that <paramref name="modJobs"/> names); null otherwise.
+    /// </summary>
+    public static string? ModJobText(CharacterCold cold, IReadOnlyDictionary<TaskType, string>? modJobs)
+    {
+        if (modJobs is null || cold.Running is not { Source: TaskSource.Job, Row: var row }) return null;
+        if ((int)row < SimulationExtensions.FirstModCode) return null;
+
+        return modJobs.GetValueOrDefault(row);
+    }
+
+    /// <summary>
     /// A goal's HUD text: the TaskData display text (<see cref="TaskBehaviours.Text"/>), or for a code mod's type (from 1000 up) its AI_TASK
     /// record's name.
     /// </summary>
