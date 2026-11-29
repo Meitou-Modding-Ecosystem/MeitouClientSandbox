@@ -220,7 +220,8 @@ internal sealed class ZoneGeometry
     public List<NavSolid> Solids { get; } = [];
 
     /// <summary>
-    /// Placed triangle meshes of map features: the walkable spans inside them are removed (<see cref="NavMeshSolid"/>).
+    /// Placed triangle meshes of map features, walkable foliage and open walkable buildings: the walkable spans inside them are removed
+    /// (<see cref="NavMeshSolid"/>).
     /// </summary>
     public List<NavMeshSolid> MeshSolids { get; } = [];
 
@@ -230,9 +231,10 @@ internal sealed class ZoneGeometry
     public List<NavVolume> Painters { get; } = [];
 
     /// <summary>
-    /// Exterior doors' outer markers with the height of the door's base, until every surface is gathered (then they become <see cref="Seeds"/>).
+    /// Exterior doors' markers at the height of the door shape's centre, until every surface is gathered (then, dropped, they become
+    /// <see cref="Seeds"/>).
     /// </summary>
-    public List<(Vector2 At, float Base)> DoorMarkers { get; } = [];
+    public List<Vector3> DoorMarkers { get; } = [];
 
     /// <summary>
     /// The first doors of the gates placed in the zone (placement key, door record, door frame, node), until every surface is gathered (then they
@@ -261,6 +263,12 @@ internal sealed class ZoneGeometry
     /// Seed points: regions of the mesh near one stay, the rest is pruned (docs/game/pathfinding.md, Generator "Seeds" and `regionPruningSettings`).
     /// </summary>
     public List<Vector3> Seeds { get; } = [];
+
+    /// <summary>
+    /// How many of the first <see cref="Seeds"/> stand on a gathered surface (the exterior door markers, dropped as the original drops them): the
+    /// pruner matches them within the original's seed distance in height too, not the slack an authored height needs.
+    /// </summary>
+    public int SurfaceSeeds { get; set; }
 
     /// <summary>
     /// For an interior mesh: its building's first shopkeeper or general node, else (no door either) the original's ray seed on its floor, the seed

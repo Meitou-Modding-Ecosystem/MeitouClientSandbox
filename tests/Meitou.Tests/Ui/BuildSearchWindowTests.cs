@@ -111,6 +111,7 @@ public class BuildSearchWindowTests
         var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: []);
         Unlock(session);
         var ui = Interface(session);
+        ui.UiMode = UiMode.Meitou;
         ui.Build.SetBuildMode(true);
         return (session, ui);
     }

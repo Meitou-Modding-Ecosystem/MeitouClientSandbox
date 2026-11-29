@@ -7,7 +7,7 @@ namespace Meitou.Tests.Game;
 /// <summary>
 /// The indoor and outdoor rules of <see cref="PlacementCheck"/> (docs/game/buildings-production.md "Placement").
 /// </summary>
-public class PlacementCheckTests
+public sealed class PlacementCheckTests
 {
     /// <summary>
     /// Flat empty ground at height 0 with no footprints, towns or other buildings.
@@ -19,6 +19,9 @@ public class PlacementCheckTests
         StaticAround = (_, _) => [],
     };
 
+    /// <summary>
+    /// A ghost of <paramref name="building"/> at the origin on the open ground, placed by the player.
+    /// </summary>
     static PlacementQuery Ghost(BuildingBuildData building) =>
         new(building, Vector3.Zero, Quaternion.Identity, 0, 0, [], [], [], [], [], "player", Open);
 
@@ -27,6 +30,9 @@ public class PlacementCheckTests
     /// </summary>
     static GhostFloor OwnedFloor() => new("house", [new(-100, -100), new(100, -100), new(100, 100), new(-100, 100)], 0, "house-1", true);
 
+    /// <summary>
+    /// A bare building, a rain collector when <paramref name="rain"/>.
+    /// </summary>
     static BuildingBuildData Building(bool rain) => new() { Id = "b", Name = "b", IsRainCollector = rain };
 
     [Fact]

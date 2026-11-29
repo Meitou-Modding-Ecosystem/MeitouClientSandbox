@@ -178,6 +178,12 @@ sealed class BuildMode(PlayerInterface player)
     /// The <c>node type</c> of <c>Node Turret</c>, the snap node a building with a <c>gun turret</c> snaps to (<b>Verified</b>, <c>0x1404dd250</c>).
     /// </summary>
     const int TurretNodeType = 3;
+    /// <summary>
+    /// The turn a turret takes on a snap node about its own up, after the node's: 270 degrees, which faces it off the wall (<b>Verified</b>:
+    /// the node search <c>0x1404dda21</c> yaws a <c>gun turret</c> ghost 180 through <c>0x1404d4f80</c>, then the snapping ghost's position
+    /// update <c>0x1404dde0b</c> yaws it a further 90; every base-game level turret on a <c>Node Turret</c> stands at its node's turn - 90).
+    /// </summary>
+    const float TurretNodeTurn = 1.5f * MathF.PI;
 
     #endregion
 
@@ -502,7 +508,8 @@ sealed class BuildMode(PlayerInterface player)
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
-        var rotation = GhostTilt(host, building, on is not null || surface is not null, new Vector2(origin.X, origin.Z), box);
+        bool level = on is not null || surface is not null || PlacementCheck.SnappingGhost(building);
+        var rotation = GhostTilt(host, building, level, new Vector2(origin.X, origin.Z), box);
 
         // A ceiling light hangs CeilingHang below the ceiling over the floor point (its mesh hangs below its origin, so on the floor it was buried
         // under it).
@@ -554,8 +561,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost's turn: <see cref="_ghostYaw"/>, tilted to the ground under its footprint box at <paramref name="at"/> (none when it stands
-    /// <paramref name="level"/>, on a floor or walkway), all the way for a building that matches the slope, else by the player's tilt factor, never
-    /// more than its slope limit.
+    /// <paramref name="level"/>: on a floor or walkway, or a snapping ghost, <see cref="PlacementCheck.SnappingGhost"/>), all the way for a building
+    /// that matches the slope, else by the player's tilt factor, never more than its slope limit.
     /// </summary>
     Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector2 at, (Vector2 Min, Vector2 Max) box)
     {
@@ -621,14 +628,13 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// 180 degrees about its own up (<b>Verified</b>, <c>0x1404dda21</c>: a <c>gun turret</c> ghost's yaw gains 180 through <c>0x1404d4f80</c>
-    /// after it takes the node's). Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall
-    /// piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
+    /// so the next wall piece's footprint reaches it).
     /// </summary>
     PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
-        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI) : target.Rotation;
+        var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
         return q with
         {
             Position = target.Position,
@@ -916,7 +922,11 @@ sealed class BuildMode(PlayerInterface player)
                 player.Notice(PlacementCheck.Message(bad.Failure, bad.Refusal), error: true);
                 return true;
             }
-            foreach (var (piece, _, hull, _) in WallPieces) BuildQueue.Add(new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull));
+            foreach (var (piece, _, hull, _) in WallPieces)
+            {
+                var boxes = Boxes(piece.Data, piece.Position, piece.Rotation);
+                BuildQueue.Add(new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull) { Boxes = boxes });
+            }
             WallLine = null;
             if (_wallEndSnap is null && line.Master.LinkType != 3)
             {
@@ -1085,6 +1095,13 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// The footprint boxes of <paramref name="building"/> queued at <paramref name="position"/> turned by <paramref name="rotation"/>, which later ghosts
+    /// on the terrain are tested against; null without the build services.
+    /// </summary>
+    FootprintBox[]? Boxes(BuildingBuildData building, Vector3 position, Quaternion rotation) =>
+        Services is { } host ? PlacementCheck.FootprintBoxes(host.Parts(building.Id), host.Placement.PartBounds, position, rotation) : null;
+
+    /// <summary>
     /// Queues the ghost as it stands (the original's click: the ghost joins the queue and a new one starts).
     /// </summary>
     void QueueGhost()
@@ -1093,7 +1110,8 @@ sealed class BuildMode(PlayerInterface player)
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
-        BuildQueue.Add(new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside));
+        var boxes = Boxes(g.Building, g.Position, g.Rotation);
+        BuildQueue.Add(new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes });
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
         _ghostLift = 0;
     }

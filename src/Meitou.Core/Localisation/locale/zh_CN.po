@@ -2791,8 +2791,14 @@ msgstr "治疗中立者"
 msgid "Heal All"
 msgstr "治疗所有人"
 
+msgid "Heal Carried"
+msgstr "治疗被搬运者"
+
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "有医疗工作的角色也会救治非敌对派系中倒下的人"
+
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "拥有医疗工作的角色也会治疗你的角色正在搬运的非盟友角色"
 
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "有医疗工作的角色会救治任何倒下的人，包括敌人"
@@ -6803,6 +6809,54 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "原版游戏的画面铺满屏幕；Meitou 可以按黑边画面比例（默认 2.39:1，电影宽银幕）用黑边框住世界画面，绘制在界面之下，适用于所有相机（docs/render-post.md \"Letterbox\"）"
 
 #. machine-translated
+msgid "Builders name missing materials"
+msgstr "建造者说出缺少的材料"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "被命令建造却没有材料的建造者会说出缺少哪些材料，例如铁板。游戏中他总是说自己没有建筑材料，即使他带着建筑材料而工地需要的是别的东西。"
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "被释放的奴隶保持自由"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "你从笼子里释放的奴隶不再服从主人，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "原版游戏，修改者：{1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "模组：{1}，修改者：{2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "建造者取足所需材料"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "从仓库取材料的建造者会拿走建筑仍需要的、且自己装得下的全部材料。游戏中一次只拿两个，因此每两块铁板或作物都要在仓库之间来回跑一趟。"
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "建筑窗口位于信息面板上方"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "信息面板展开时，建筑的窗口在其上方打开并随之移动，不会遮住建筑的按钮（如升级）。游戏中它总是放在收起的面板上方。"
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "一次只开一个储存窗口"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "在角色物品栏旁打开着储存或容器时选择一座建筑，会将它们关闭，只显示所选建筑的窗口。游戏中所选建筑的窗口会一并打开，因此同时出现两个储存窗口。"
+
+#. machine-translated
 msgid "Graphics card"
 msgstr "显卡"
 
@@ -6845,6 +6899,46 @@ msgstr "点击 - 或 + 每次改变 1，Shift+点击每次改变 10，或点击�
 #. machine-translated
 msgid "Type an amount, or leave it empty to turn it off."
 msgstr "输入数量，留空则关闭。"
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} 已删除；外观回到忠实。"
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "删除 {1}？其文件将被删除；外观回到 {2}。"
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "按原版游戏的样子，或 Meitou；两者都可用外观预设。"
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Meitou 外观：{1}。"
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "忠实外观：{1}。"
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "你当前的外观：{1}{2}。它未设置的部分保持游戏原样。"
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "你当前的外观：{1}{2}。它未设置的部分继续跟随 Meitou。"
+
+#. machine-translated
+msgid "Stress base"
+msgstr "压力测试基地"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "大型基地中的镜头与模拟"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "压力测试基地：大型基地中的镜头与模拟"
 
 #. machine-translated
 msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."

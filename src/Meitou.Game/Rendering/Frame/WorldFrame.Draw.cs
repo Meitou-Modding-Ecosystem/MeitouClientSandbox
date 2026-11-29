@@ -303,7 +303,7 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// Keeps the hybrid radiance cache only while in use and sizes it to the device's memory tier.
+    /// Keeps the hybrid radiance cache only while in use, sizing a fresh cache to the device's memory tier.
     /// </summary>
     static Gi.GiCache? PrepareGiCache(WorldGpu gpu, IGpuContext gpuContext, bool enabled)
     {
@@ -315,10 +315,9 @@ static partial class WorldFrame
             return null;
         }
 
-        int capacity = Gi.GiCache.CapacityFor(context.VideoMemoryBudget, gpu.Guard?.Pressure == true);
-        if (gpu.GiCache?.SlotCount != capacity)
+        if (gpu.GiCache is null)
         {
-            gpu.GiCache?.Dispose();
+            int capacity = Gi.GiCache.CapacityFor(context.VideoMemoryBudget, gpu.Guard?.Pressure == true);
             gpu.GiCache = new Gi.GiCache(context, gpu.Gi, gpu.Probes, capacity);
         }
 
@@ -609,6 +608,7 @@ static partial class WorldFrame
         if (gpu.Particles is { } updated)
         {
             (updated.WeatherParticles, updated.World.Density) = (gpu.WeatherParticles, gpu.ParticleDensity);
+            if (gpu.Objects is { } objects) updated.HideLayoutEffects(objects.LayoutEffectHides);   // with their furniture (InteriorView)
             updated.Update(f.Time * SecondsPerTimeUnit, camera);
         }
 
@@ -664,7 +664,11 @@ static partial class WorldFrame
         var gpu = f.Gpu;
         UpdateLamps(ref f);
 
-        // The traced scene of the global illumination: its acceleration structures for this eye (docs/render-gi.md).
+        // The traced scene of the global illumination: its acceleration structures for this eye (docs/render-gi.md), kept only while something
+        // reads it (the indirect light off at High kept it for nothing: 0.9-1.3 ms of GPU, Radeon 8060S at 1080p).
+        var options = f.Post.Options;
+        bool probesOn = gpu.Probes is { Enabled: true } || gpu.ProbeGi is { Enabled: true };
+        gpu.GiWanted = probesOn || options.TracedSun || options.LampShadows || gpu.GiDebug > 0;
         if (gpu.Probes is { } probesActive) probesActive.Active = gpu.GiActive;
         var objects = f.Render.Objects ? gpu.Objects : null;
         if (gpu.Gi is { } gi && gpu.GiActive) UpdateGiScene(ref f, gi, objects);
@@ -1234,13 +1238,14 @@ static partial class WorldFrame
         terrain.FogCull = f.Gpu.FogVolumes;
         terrain.InteriorCut = f.Gpu.InteriorMask;
 
-        // The resolved colour (PostProcess.TerrainResolveTargets): the patches' prepass in a pass of its own, into the scene's depth (cleared by
+        // The resolved colour (IWorldPostChain.TerrainResolveTargets): the patches' prepass in a pass of its own, into the scene's depth (cleared by
         // the scene's pass, which closes for it) and the target that holds the resolve's inputs; DrawSceneLate then shades the patches over the
-        // picture.
+        // picture, after the relief pass's march where the terrain wants it.
         f.TerrainColour = null;
-        if (TerrainLateColour.Enabled && f.Gpu.Post is Post.PostProcess resolving
-            && resolving.TerrainResolveTargets(out var prepass, out var colour, out var inputs))
+        if (TerrainLateColour.Enabled
+            && f.Post.TerrainResolveTargets(terrain.ReliefPassWanted, out var prepass, out var colour, out var relief, out var inputs))
         {
+            terrain.ReliefTargets = relief;
             DrawTerrainPrepass(ref f, s, prepass, inputs);
             f.TerrainColour = colour;
         }
@@ -1259,7 +1264,7 @@ static partial class WorldFrame
     /// The terrain patches' prepass for the resolved colour, outside the scene's pass: into <paramref name="prepass"/> with the resolve's
     /// <paramref name="inputs"/>; the scene's pass opens again after it.
     /// </summary>
-    static void DrawTerrainPrepass(ref FrameState f, in SceneView s, PassTargets prepass, (uint G, uint Depth) inputs)
+    static void DrawTerrainPrepass(ref FrameState f, in SceneView s, PassTargets prepass, Post.TerrainResolveIndices inputs)
     {
         var terrain = f.Gpu.Terrain;
         f.Host.Close();
@@ -1342,6 +1347,7 @@ static partial class WorldFrame
         else gpu.Terrain.DrawDeferred();
 
         gpu.Terrain.ResolveInputs = null;
+        gpu.Terrain.ReliefTargets = null;
         if (gpu.Debris is { } debris)
         {
             var relative = f.RelativeRotation * s.Jittered;

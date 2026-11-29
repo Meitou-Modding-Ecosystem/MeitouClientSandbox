@@ -660,6 +660,9 @@ sealed partial class GameHost(
         Session.World.CagedAnimalFix = Config.FixCagedAnimals;
         Session.World.BagSearchFix = Config.FixBagSearch;
         Session.World.PickUpTheftFix = Config.FixPickUpTheft;
+        Session.World.MissingMaterialsFix = Config.FixMissingMaterials;
+        Session.World.FetchAllFix = Config.FixFetchAll;
+        Session.World.FreedSlaveFix = Config.FixFreedSlaves;
         Session.World.CounterTalk = Config.CounterTalk;
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
@@ -864,6 +867,8 @@ sealed partial class GameHost(
         Player.Floaters = Config.Floaters;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs;
         Player.FixLockpickLabel = Config.FixLockpickLabel;
+        Player.FixBuildingWindowClear = Config.FixBuildingWindowClear;
+        Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow;
         Player.FeedbackButtonInPlay = Config.FeedbackButton;
         Player.XpLabel = SkillXp.Label(Config);
         Player.Frontend.FixLoadButton = Config.FixLoadButton;
@@ -1299,7 +1304,7 @@ sealed partial class GameHost(
         // Kept per item with the shown text revision it was made at, since the race names in it are shown text.
         var specialFoodRaces = new System.Collections.Concurrent.ConcurrentDictionary<string, (int Revision, string Text)>(StringComparer.Ordinal);
         ui.TooltipRuntime.ItemRecordOf = id => PopData?.Db.Find(id);
-        ui.TooltipRuntime.RecordMods = record => PopData?.Db.ModsOf(record) ?? [];
+        ui.TooltipRuntime.RecordModsLine = record => PopData?.Db is { } db ? Ui.RecordModsText.Of(db, record) : "";
         ui.TooltipRuntime.SpecialFoodRaces = id =>
         {
             if (PopData is not { } d) return "";
@@ -1494,15 +1499,16 @@ sealed partial class GameHost(
     }
 
     /// <summary>
-    /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest past <see cref="NavCacheZones"/>, once no other batch is
-    /// being dropped.
+    /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest left ones past <see cref="NavCacheZones"/>, once no other batch
+    /// is being dropped. A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
+    /// asks for more than the cache holds, and dropping wanted zones left them unloaded, their characters dormant).
     /// </summary>
     void DropStaleZones(Simulation.Navigation.NavSystem nav, long now)
     {
         var stale = NavZones.Where(e => Stopwatch.GetElapsedTime(e.Value, now).TotalSeconds > NavCacheSeconds).Select(e => e.Key).ToList();
-        int overCache = NavZones.Count - stale.Count - NavCacheZones;
-        if (overCache > 0)
-            stale.AddRange(NavZones.Where(e => !stale.Contains(e.Key)).OrderBy(e => e.Value).Take(overCache).Select(e => e.Key));
+        var cached = NavZones.Where(e => e.Value != now && !stale.Contains(e.Key)).OrderBy(e => e.Value).ToList();
+        int overCache = cached.Count - NavCacheZones;
+        if (overCache > 0) stale.AddRange(cached.Take(overCache).Select(e => e.Key));
 
         if (stale.Count == 0 || _navUnloading.Count > 0) return;
 

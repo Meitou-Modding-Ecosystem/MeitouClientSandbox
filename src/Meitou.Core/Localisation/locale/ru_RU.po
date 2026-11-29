@@ -608,6 +608,9 @@ msgstr "Персонаж {1} из {2} пытался появиться внут
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "Персонажи с работой медика будут лечить и упавших персонажей невраждебных фракций"
 
+msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
+msgstr "Персонажи с работой медика будут лечить и несоюзных персонажей, которых несут ваши персонажи"
+
 msgid "Characters with the medic job will heal any downed character, enemies included"
 msgstr "Персонажи с работой медика будут лечить любого упавшего персонажа, включая врагов"
 
@@ -1387,6 +1390,9 @@ msgstr "Голова поворачивается обратно"
 
 msgid "Heal All"
 msgstr "Лечить всех"
+
+msgid "Heal Carried"
+msgstr "Лечить переносимых"
 
 msgid "Heal Neutrals"
 msgstr "Лечить нейтральных"
@@ -5976,6 +5982,54 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "картинка игры занимает весь экран; Meitou может обрамлять мир чёрными полосами под «Формат кадра с полосами» (2,39:1, широкий экран кино, если не изменён), под интерфейсом, в любой камере (docs/render-post.md \"Letterbox\")"
 
 #. machine-translated
+msgid "Builders name missing materials"
+msgstr "Строители называют недостающие материалы"
+
+#. machine-translated
+msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
+msgstr "Строитель, которому велели строить без материалов, называет, каких материалов не хватает, например железных пластин. В игре он всегда говорит, что у него нет стройматериалов, даже когда несёт стройматериалы, а стройке нужно другое."
+
+#. machine-translated
+msgid "Freed slaves stay free"
+msgstr "Освобождённые рабы остаются свободными"
+
+#. machine-translated
+msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
+
+#. machine-translated
+msgid "Base game, changed by: {1}"
+msgstr "Базовая игра, изменения: {1}"
+
+#. machine-translated
+msgid "Mod: {1}, changed by: {2}"
+msgstr "Мод: {1}, изменения: {2}"
+
+#. machine-translated
+msgid "Builders fetch all they need"
+msgstr "Строители берут всё нужное"
+
+#. machine-translated
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "Строитель, берущий материалы со склада, забирает всё, что ещё нужно зданию и на что у него есть место. В игре он берёт по два за раз и ходит к складу и обратно за каждыми двумя железными пластинами или урожаем."
+
+#. machine-translated
+msgid "Building window above the information panel"
+msgstr "Окно постройки над панелью сведений"
+
+#. machine-translated
+msgid "A building's window opens above the information panel while the panel is extended, and moves with it, so it does not cover the building's buttons such as Upgrade. The game always places it above the collapsed panel."
+msgstr "Окно постройки открывается над панелью сведений, пока она развёрнута, и движется вместе с ней, чтобы не закрывать кнопки постройки, например «Улучшить». В игре оно всегда стоит над свёрнутой панелью."
+
+#. machine-translated
+msgid "One storage window at a time"
+msgstr "Одно окно хранилища за раз"
+
+#. machine-translated
+msgid "Selecting a building while a storage or container is open beside a character's inventory closes them and shows the selected building's window alone. The game opens the selected building's window as well, so two storage windows show at once."
+msgstr "Если выбрать здание, пока рядом с инвентарём персонажа открыто хранилище или контейнер, они закрываются и окно выбранного здания показывается одно. В игре окно выбранного здания открывается вдобавок, и на экране сразу два окна хранилищ."
+
+#. machine-translated
 msgid "Graphics card"
 msgstr "Видеокарта"
 
@@ -6018,6 +6072,46 @@ msgstr "Нажмите - или +, чтобы изменить на 1, Shift+щ�
 #. machine-translated
 msgid "Type an amount, or leave it empty to turn it off."
 msgstr "Введите количество или оставьте поле пустым, чтобы выключить."
+
+#. machine-translated
+msgid "{1} deleted; the look is Faithful."
+msgstr "{1} удалён; стиль — Оригинал."
+
+#. machine-translated
+msgid "Delete {1}? Its file goes; the look goes back to {2}."
+msgstr "Удалить {1}? Его файл будет удалён; стиль вернётся к {2}."
+
+#. machine-translated
+msgid "The game as it ships, or Meitou; either with a look preset."
+msgstr "Игра как в оригинале или Meitou; любой из них — со своим стилем."
+
+#. machine-translated
+msgid "Meitou look: {1}."
+msgstr "Стиль Meitou: {1}."
+
+#. machine-translated
+msgid "Faithful look: {1}."
+msgstr "Стиль Оригинал: {1}."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set stays as the game ships it."
+msgstr "Ваш стиль сейчас: {1}{2}. То, что он не задаёт, остаётся как в оригинальной игре."
+
+#. machine-translated
+msgid "Your look as it is now: {1}{2}. What it does not set keeps following Meitou."
+msgstr "Ваш стиль сейчас: {1}{2}. То, что он не задаёт, по-прежнему следует Meitou."
+
+#. machine-translated
+msgid "Stress base"
+msgstr "Стресс-база"
+
+#. machine-translated
+msgid "Camera and simulation on a large base"
+msgstr "Камера и симуляция на большой базе"
+
+#. machine-translated
+msgid "Stress base: camera and simulation on a large base"
+msgstr "Стресс-база: камера и симуляция на большой базе"
 
 #. machine-translated
 msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
