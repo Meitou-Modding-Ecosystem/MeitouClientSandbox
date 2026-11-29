@@ -150,6 +150,10 @@ public sealed class ModHost
     /// </summary>
     public IReadOnlyList<IUiExtension> UiExtensions => _registry.Ui;
     /// <summary>
+    /// The translations of each custom job type's owning mod (<see cref="ModContext.AddJobType"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, Localisation.ModTranslations> JobTypeTexts => _registry.JobTypeTexts;
+    /// <summary>
     /// Every mod's debug menu commands, in load order.
     /// </summary>
     public IReadOnlyList<ModDebugCommand> DebugCommands => _registry.DebugCommands;
@@ -493,9 +497,9 @@ public sealed class ModHost
     /// The data phase (docs/modding.md "Data phase"): each prepared mod named in <paramref name="phased"/> (the mods <see cref="ModDataScan"/> found
     /// declaring <see cref="IModDataPhase"/>, by name), in load order, edits <paramref name="data"/>; its queued changes are checked whole and then
     /// merged when it returns, so the next mod reads them; then each mod's late pass (<see cref="IModDataPhase.EditLateData"/>) in the same order.
-    /// One that throws or queues a change that cannot be merged has none of that pass's changes merged and is refused; a mod with a required dependency that was refused or skipped here, directly or through others, is skipped (its own
-    /// dependency check then refuses it at <see cref="Start"/>). Never throws for a mod's fault. On the thread reading the data, before anything is
-    /// built from it.
+    /// One that throws or queues a change that cannot be merged has none of that pass's changes merged and is refused; a mod with a required
+    /// dependency that was refused or skipped here, directly or through others, is skipped (its own dependency check then refuses it at
+    /// <see cref="Start"/>). Never throws for a mod's fault. On the thread reading the data, before anything is built from it.
     /// </summary>
     public void EditData(GameDatabase data, IReadOnlySet<string> phased)
     {
@@ -617,7 +621,8 @@ public sealed class ModHost
     /// <summary>
     /// A data phase's checked changes (<paramref name="changes"/>, the copy of the mod's queue) into <paramref name="data"/>, in order, as made by
     /// the mod's own data file, and their fingerprint into <see cref="GameDatabase.CodeEdits"/>. False when the merge threw, which the check before
-    /// it rules out; the changes merged before the throw then stay (a merge cannot be undone in place), and the line says so; <paramref name="late"/> names the late pass in the log.
+    /// it rules out; the changes merged before the throw then stay (a merge cannot be undone in place), and the line says so;
+    /// <paramref name="late"/> names the late pass in the log.
     /// </summary>
     static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data, bool late)
     {
@@ -871,6 +876,7 @@ public sealed class ModHost
         catch
         {
             Game.Rendering.Sky.LightingHooks.Switch(context.Id, false);
+            Game.Rendering.Characters.CharacterSurfaceHooks.Unmark(context.Id);
             _registry.Graphics.Drop(context.Id);
             if (context.HasHarmony) context.Harmony.UnpatchAll(context.Id);
             _registry.Effects.Drop(context.Id);

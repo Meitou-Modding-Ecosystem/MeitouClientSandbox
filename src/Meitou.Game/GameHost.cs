@@ -538,6 +538,7 @@ sealed partial class GameHost(
     {
         CreateFeatures();
         Modding.InstallLightingHooks();
+        Modding.InstallCharacterSurfaceHooks();
         ActionLogs.Scope = WorldOptions.ActionLog;
         try
         {
@@ -664,6 +665,8 @@ sealed partial class GameHost(
         Session.World.FetchAllFix = Config.FixFetchAll;
         Session.World.KeepMaterialsFix = Config.FixKeepMaterials;
         Session.World.FreedSlaveFix = Config.FixFreedSlaves;
+        Session.World.SleepersStayFix = Config.FixSleepersStay;
+        Session.World.ResearchOrderFix = Config.FixResearchOrder;
         Session.World.CounterTalk = Config.CounterTalk;
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
@@ -871,6 +874,8 @@ sealed partial class GameHost(
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow;
         Player.FeedbackButtonInPlay = Config.FeedbackButton;
+        Player.MemoryWarning.GuardActive = () => Gpu.Guard?.Active == true;
+        Player.MemoryWarning.Enabled = Config.MemoryWarning;
         Player.XpLabel = SkillXp.Label(Config);
         Player.Frontend.FixLoadButton = Config.FixLoadButton;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings;

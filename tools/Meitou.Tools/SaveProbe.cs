@@ -147,6 +147,9 @@ static class SaveProbe
                     a.Count > 5 ? a[5] : null);
                 return true;
             case ("cage", _): PutInCage(probe, a.Count > 0 ? a[0] : null); return true;
+            case ("kill", >= 1):
+                KillProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10, a.Count > 2 ? int.Parse(a[2]) : 40, a.Skip(3).Contains("unarm"));
+                return true;
             case ("escape", >= 1):
                 Vector3? walk = a.Count > 4 ? new(float.Parse(a[3]), 0, float.Parse(a[4])) : null;
                 Escape(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 20, a.Count > 2 ? int.Parse(a[2]) : 20, walk);
@@ -383,7 +386,29 @@ static class SaveProbe
                     + $"dy={p.Y - at.Y:F1} {FightLine(s)}");
             }
 
+            PrintTurretsAt(probe, combat, slot);
             probe.Tick(interval);
+        }
+    }
+
+    /// <summary>
+    /// The character's goal and fight threat, then each manned turret aiming at it: its gunner, gap, harpoons fired and whom its last shot alerted
+    /// (#1689: a campaign squad that stood under turret fire).
+    /// </summary>
+    static void PrintTurretsAt(ProbeWorld probe, CombatSystem combat, int slot)
+    {
+        var t = probe.Characters;
+        var at = t.Next[slot].Position;
+        var senses = probe.World.SystemOf<Meitou.Simulation.Aggro.AggroSystem>()?.SensesOf(slot);
+        float threat = combat.FightThreat(probe.World, slot, senses);
+        Console.WriteLine($"  goal={t.Cold(slot)?.Ai?.Goal?.Task.Type} threat={threat:F2}");
+        foreach (var turret in combat.TurretStates)
+        {
+            if (!turret.Manned || turret.Target != slot) continue;
+
+            float gap = Vector2.Distance(new(turret.Position.X, turret.Position.Z), new(at.X, at.Z));
+            string gunner = probe.Who(turret.Gunner);
+            Console.WriteLine($"  turret {turret.Key} gunner={gunner} gap={gap:F0} shots={turret.Shots} alerted={turret.PushedOn.Slot}");
         }
     }
 
@@ -590,6 +615,18 @@ static class SaveProbe
     }
 
     /// <summary>
+    /// The door, gate or wall the character bashes with the door's progress left and lock (#1689: a raider at a locked gate stands still while it
+    /// swings), or "-".
+    /// </summary>
+    static string Bash(ProbeWorld probe, CharacterCold c)
+    {
+        if (c.Bashing is not { } id) return "-";
+        if (c.BashWall || probe.World.Fixtures.Find(id) is not { } door) return id;
+
+        return $"{id}@{door.DoorProgress:F2}{(door.Lock is { EffectivelyLocked: true } ? "/locked" : "")}";
+    }
+
+    /// <summary>
     /// The door, gate or lock the character works (a bash, or its way through a locked door): the fixture with its owner and place, whether it is
     /// a way through, an errand or an order, the building the character stands in and its goal; "-" when it works none.
     /// </summary>
@@ -656,7 +693,7 @@ static class SaveProbe
                     + $"orders=[{string.Join(", ", c.OrderQueue.Select(o => o.Row))}] saved={c.SavedOrders?.Count} target={Target(probe, i)} "
                     + $"hunger={c.Medical?.Hunger:F2} fed={c.Medical?.Fed:F2} mode={probe.Characters.Next[i].Mode} own mode={c.RunSpeed} "
                     + $"speed={probe.Characters.Next[i].Velocity.Length():F1} running={Running(c)} follows={Followed(probe, i)} "
-                    + $"race={c.Race?.StringId ?? "none"}");
+                    + $"bash={Bash(probe, c)} body={(Down(c) is "" ? "up" : Down(c)[1..])} race={c.Race?.StringId ?? "none"}");
                 if (c.Decision is { } d) Console.WriteLine($"  decision {d.Tick} {d.Winner}: {string.Join("; ", d.Lines)}");
             }
 
@@ -783,7 +820,7 @@ static class SaveProbe
                 + $"@{Vector3.Distance(t.Next[m.Slot].Position, at):F0}");
         return $"sq {squad.Id} '{squad.Name}' {probe.Faction(squad.Faction)} platoon={squad.PlatoonId} leader={(CharacterTask)t.Next[lead].Task} "
             + $"behaviour={c.Ai?.Behaviour} goal={c.Ai?.Goal?.Task.Type} fight={c.Ai?.FightGoal} "
-            + $"target={Target(probe, lead)} package={squad.Ai?.Current?.Name} town={TownLabel(squad.Ai?.InTown)} "
+            + $"target={Target(probe, lead)} package={squad.Ai?.Current?.Name} intact={squad.Ai?.Intact} town={TownLabel(squad.Ai?.InTown)} "
             + $"home={squad.HomeCentre:F0}/{squad.HomeRadius:F0} building={HomeName(probe, squad.Ai?.OwnHome ?? squad.HomeBuilding)} "
             + $"ai-home={HomeName(probe, squad.Ai?.Home)} table={squad.Ai?.BarTable} pinned={squad.Pinned} pos={at:F0} "
             + $"[{string.Join(" ", members)}]";
@@ -800,7 +837,10 @@ static class SaveProbe
     /// </summary>
     static string Down(CharacterCold c) =>
         c.Medical is { Dead: true } ? "/dead"
+        : c.Medical is { PlayingDead: true } ? "/playdead"
         : c.Medical is { Unconscious: true } ? "/ko"
+        : c.Medical is { Crawling: true } ? "/crawl"
+        : c.Medical is { StayingLow: true } ? "/low"
         : "";
 
     /// <summary>
@@ -1741,6 +1781,23 @@ static class SaveProbe
                 + $"powerOn={m.PowerOn} active={m.Active} mult={upgrade.ProductionMult} operators={m.LastOperators}");
             if (world.Buildings.Find(m.Site) is { } site) Grid(world, site.Town);
         }
+
+        ResearchOffer(world);
+    }
+
+    /// <summary>
+    /// The research on offer as the research tab lists it: category, name, hours, then what its description names as requirements and unlocks.
+    /// </summary>
+    static void ResearchOffer(World world)
+    {
+        if (world.SystemOf<Meitou.Simulation.Production.ProductionSystem>() is not { } production) return;
+
+        foreach (var r in production.ResearchView(world).Available.OrderBy(r => r.Category).ThenBy(r => r.Name))
+        {
+            var requires = string.Join(", ", r.Requirements.Select(q => q.Finished ? q.Name : q.Name + " (unfinished)"));
+            var unlocks = string.Join(", ", r.Unlocks.Select(u => u.Name));
+            Console.WriteLine($"offer [{r.Category}] {r.Name} {r.Hours:F1}h level {r.Level}; requires: {requires}; unlocks: {unlocks}");
+        }
     }
 
     /// <summary>
@@ -1886,7 +1943,8 @@ static class SaveProbe
     /// <summary>
     /// <c>path [x y z] x y z</c>: the path a human walker gets, as the game asks it, from the leader (or the first point when six numbers are given)
     /// to a point: whether one was found, where its provisional part starts, its points and how far its end is from the goal; one that stops short of
-    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by. Needs <c>--nav</c>.
+    /// it, with the polygon chain a search without clearance takes there and the widest walker each step lets by; and the gate route between the
+    /// two points (<see cref="GateRoute"/>). Needs <c>--nav</c>.
     /// </summary>
     static void PathTo(ProbeWorld probe, List<string> a)
     {
@@ -1899,8 +1957,23 @@ static class SaveProbe
         foreach (var p in path.Points) Console.WriteLine($"  {p:F1}");
         if (path.Points.Count > 0) Console.WriteLine($"  end {Vector3.Distance(path.Points[^1], to):F1} from the goal");
 
+        GateRoute(probe, from, to);
+
         bool arrived = path.Points.Count > 0 && Vector3.Distance(path.Points[^1], to) <= 2;
         if (!arrived) NavmeshTool.DescribeNoPath(probe.Nav.Walkability.World, from, to, verbose: true);
+    }
+
+    /// <summary>
+    /// The gate codes of the two points (above 0: inside town walls), the gate route's state between them (1 open, 2 or more shut) and whether
+    /// state 90 DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS holds (<see cref="LockSystem.NotBlocked"/>).
+    /// </summary>
+    static void GateRoute(ProbeWorld probe, Vector3 from, Vector3 to)
+    {
+        if (probe.World.SystemOf<LockSystem>() is not { Regions: { } regions } locks) return;
+
+        int a = regions.CodeAt(from), b = regions.CodeAt(to);
+        int state = locks.RouteState(probe.World, a, b, new Vector2(from.X, from.Z), out var first);
+        Console.WriteLine($"gates {a} -> {b}: route state {state} via {first?.Building ?? "-"}, not blocked {locks.NotBlocked(probe.World, from, to)}");
     }
 
     /// <summary>
@@ -2296,7 +2369,8 @@ static class SaveProbe
               cost [rounds] [interval] [slow ms]  what a tick costs every interval (300) ticks: characters, mean and slowest tick, ms by phase,
                                        system and part; each tick over slow ms (20) with the paths it asked for
               crowd <radius> [rounds] [interval]  characters near the leader every interval (40) ticks: down, water state, goal, load, fight target
-              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed
+              fight <slot> [rounds] [interval]  a character's combat state and body, and everyone targeting it: gap, blows thrown and landed;
+                                         its goal, fight threat and the turrets aiming at it
               crime <name> [rounds] [interval]  a character's saved squad memory, then its pending crime, bounties and who targets it with which tags
               meet <name> <near> [gap] [rounds] [interval] [forget] [dress]  heals <name>, puts it gap from <near> (forget: its squad drops TEMP_ENEMY; dress: wears its uniforms),
                                        then the lines said and how that squad senses, fights and remembers it
@@ -2328,6 +2402,8 @@ static class SaveProbe
               force <name> <tools|strength> [fixture id]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); 120 ticks of it
               free <name> [rounds] [unlocked]  the squad's Set Free (110) on a caged character, its lock opened first or not: its hold and who frees it
               cage [cage id]           the carrying player character puts its load in a cage; 600 ticks of it
+              kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
+                                       random prisoner (step, weapon, fists) and the Kill jobs on the leader; unarm takes their weapons first
               escape <cage id> [rounds] [interval] [x z]  the leader is caged, sneaks out and walks to x z: who sees, has spotted or fights it (#776)
               wars [start <campaign> | arrive | resave <folder>]...  campaigns and Upcoming Events after each step: start one against the
                                        nearest player town, its raiders at it, or a save and load through the folder (#861)
@@ -2354,7 +2430,7 @@ static class SaveProbe
               machines <radius>        town buildings' machines near the leader: status, output, inputs, farm growth and operators
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town
-              research                 the research state and each bench's rate factors
+              research                 the research state, each bench's rate factors and the research on offer
               resave [folder]          re-write the buildings into the save and list ids held by two zones; with a folder, write the save there
               heights <x> <z>...       terrain and navmesh heights at each point (needs --nav)
               layout <building key> [buy [save folder]]  a town building (zone:instance id): layout names now, ruin state, its interior layout's

@@ -339,6 +339,10 @@ sealed class UserConfig
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
     /// <summary>
+    /// The low video memory warning at the top left during play (Interface settings, default on); off, the memory guard still acts, unannounced.
+    /// </summary>
+    public bool MemoryWarning { get; set; } = true;
+    /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>
     [BenchmarkNeutral]
@@ -655,9 +659,9 @@ sealed class UserConfig
     /// </summary>
     public bool FixFetchAll { get; set; } = true;
     /// <summary>
-    /// A builder keeps what it fetched while its site needs work, and one with no room for a material ditches resources or rests its builder job
-    /// (Fixes settings, <see cref="Simulation.World.KeepMaterialsFix"/>; off: the haul takes it back and a full builder walks to the storage for
-    /// nothing, over and over; docs/game/buildings-production.md "Hauling").
+    /// A builder keeps what it fetched while its site needs work, and one with no room for a material ditches resources first (Fixes settings,
+    /// <see cref="Simulation.World.KeepMaterialsFix"/>; off: the haul takes it back, and a full builder skips its builder job until it has room;
+    /// docs/game/buildings-production.md "Hauling").
     /// </summary>
     public bool FixKeepMaterials { get; set; } = true;
     /// <summary>
@@ -665,6 +669,18 @@ sealed class UserConfig
     /// docs/optional-fixes.md "Freed slaves walk back into a cage").
     /// </summary>
     public bool FixFreedSlaves { get; set; } = true;
+    /// <summary>
+    /// An NPC lying in its bed stays there for its bed hours, also after a load (Fixes settings, <see cref="Simulation.World.SleepersStayFix"/>;
+    /// off: a goal that outscores the bed, as a leader's throne, gets it up, as the game does; docs/optional-fixes.md "Leaders get up from bed to
+    /// reign").
+    /// </summary>
+    public bool FixSleepersStay { get; set; } = true;
+    /// <summary>
+    /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued (Fixes settings,
+    /// <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does; docs/optional-fixes.md "Research queue
+    /// stuck by a missing prerequisite").
+    /// </summary>
+    public bool FixResearchOrder { get; set; } = true;
     /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).

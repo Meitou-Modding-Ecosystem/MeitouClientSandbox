@@ -161,6 +161,8 @@ public sealed class WorldSession : IDisposable
         next.FetchAllFix = World.FetchAllFix;
         next.KeepMaterialsFix = World.KeepMaterialsFix;
         next.FreedSlaveFix = World.FreedSlaveFix;
+        next.SleepersStayFix = World.SleepersStayFix;
+        next.ResearchOrderFix = World.ResearchOrderFix;
         next.CounterTalk = World.CounterTalk;
         next.TakeIntoBackpack = World.TakeIntoBackpack;
         next.DropFromLoot = World.DropFromLoot;

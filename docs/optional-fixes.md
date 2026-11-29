@@ -57,8 +57,36 @@ original's behaviour), or is to get one.
 
 ## Haulers take back a builder's materials (#1675)
 
-- **Original** (**Verified**, the TaskData rows): row 124 Hauling to has no done states and needs `2 67 1`, and a job higher in the list takes
-  over at the next choice ([perma-jobs](game/ai-tasks.md#perma-jobs)), so a builder with a 124 job above its builder job puts back what it
-  fetched from that storage once it carries it. Its fetch (`Task_EmptyMachine_BuildMats`) moves units only while the character has room and
-  ends when it moves none, so a builder with a full inventory walks to the source and back on every job pass.
+- **Original** (**Verified**, the TaskData rows and `haveSomeResourcesFor` `FUN_1405a45f0`, which spares only a last food unit): row 124
+  Hauling to has no done states and needs `2 67 1`, row 125 does not commit, and a job higher in the list takes over at the next choice
+  ([perma-jobs](game/ai-tasks.md#perma-jobs)), so a builder with a 124 job above its builder job puts back what it fetched from that storage once
+  it carries it. A builder with no room for the material passes its builder job over until something makes room
+  ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
+
+## Leaders get up from bed to reign (#1670)
+
+- **Original** (**Verified**, decompile and the data): a package leader with a throne scores 255 Reigning at 1.0 (desire AI slot 67 and the
+  throne finder, both 1.0, [town goals](game/ai-tasks.md#town-goals); weight 1, val2 0) against its bed goal 153's 0.4 x 1 (Rebirth's
+  `Cannibals at home- skinbandits THRONE`: `Go home go to bed` 23 to 7 at val2 40). It goes to bed only once the throne's commitment (0.2 to 1 h)
+  has run out, and stays there only while 153's commitment (2 to 10 h) runs ([desire and commitment](game/ai-tasks.md#desire-and-commitment)); then
+  the throne wins again in the middle of the night. A save keeps neither the current goal nor the commitment
+  ([NPC goals across a load](formats/save.md#npc-goals-across-a-load)), so a load gets the sleeper up at once. **Observed** (headless probe of
+  #1670's save, the Savant in the skin bandits' HQ at night with the player's squad sent off and back): in bed at 01:21, up for the throne at 04:15; laid
+  in bed and saved, up at the first think after the load.
+- **Fix** (Fixes setting "Sleepers stay in bed", `World.SleepersStayFix`, on by default): an NPC lying in its bed whose bed goal (153, 239) is in
+  its hours with a desire above 0 stays committed to it (`TierRungs.KeepsSleeping` holds its commitment and task timer a game minute ahead), so
+  only a higher tier gets it up (danger, a fight); one lying in its bed with no goal (loaded, or laid in) takes that goal up through the committed
+  stop. **Observed** (the same probe with the fix): in bed through the night and across a save and load, up for the throne at 07:00.
+
+## Research queue stuck by a missing prerequisite (#1703)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`; a headless probe of #1703's save): the queue click (`FUN_1404976c0`) checks
+  requirements leniently, so a research whose requirement is unfinished but itself available queues alone (`FUN_1408348a0` queues only the one;
+  [research](game/buildings-production.md#research)). The drop check (`FUN_14049f320`, [queue drag](game/ui-screens.md#research-tab)) refuses a drop
+  when a queued research's unmet requirement is not found earlier in the queue, so one queued research with an unqueued unfinished requirement
+  refuses every drop. In #1703's save Rain Collector (needs Wells II) and Crossbow Turret Spotlight Fitting (needs Mounted Crossbows II) are queued
+  without their requirements, and moving Electrical Crafting from last to first is refused.
+- **Fix** (Fixes setting "Reorder research freely", `World.ResearchOrderFix`, on by default): the drop check passes over an unmet requirement that is not
+  queued, which no order can satisfy; a research still cannot move ahead of a queued requirement. **Observed** (the same probe with the fix): the move
+  puts Electrical Crafting first.

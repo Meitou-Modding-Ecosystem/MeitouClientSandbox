@@ -19,10 +19,24 @@ public class StairFootTests
     /// </summary>
     sealed class Bughouse(Vector3[] path) : IWalkability
     {
+        /// <summary>
+        /// The ground floor everywhere.
+        /// </summary>
         public float GroundHeight(float x, float z) => 0;
+
+        /// <summary>
+        /// Everywhere is walkable.
+        /// </summary>
         public bool IsWalkable(float x, float z) => true;
+
+        /// <summary>
+        /// The fixed path the test gives, from anywhere.
+        /// </summary>
         public PathResult FindPath(Vector3 from, Vector3 to) => new(path);
 
+        /// <summary>
+        /// The surface at (<paramref name="x"/>, <paramref name="z"/>) nearest <paramref name="nearY"/>.
+        /// </summary>
         public float GroundHeight(float x, float z, float nearY)
         {
             float best = float.NaN;
@@ -32,12 +46,18 @@ public class StairFootTests
             return best;
         }
 
+        /// <summary>
+        /// Stands on the surface nearest <paramref name="nearY"/>.
+        /// </summary>
         public bool TryStand(float x, float z, float nearY, out float y)
         {
             y = GroundHeight(x, z, nearY);
             return true;
         }
 
+        /// <summary>
+        /// The heights of every surface at (<paramref name="x"/>, <paramref name="z"/>).
+        /// </summary>
         static IEnumerable<float> Layers(float x, float z)
         {
             bool stair = x >= 8 && x <= 108 && MathF.Abs(z) <= 3;
@@ -47,6 +67,9 @@ public class StairFootTests
         }
     }
 
+    /// <summary>
+    /// The foot and first step lie behind a walker still running away from them: it turns back and climbs.
+    /// </summary>
     [Fact]
     public void A_walker_at_the_foot_moving_away_from_the_first_steps_turns_back_and_climbs()
     {
@@ -56,6 +79,9 @@ public class StairFootTests
         AssertClimbs(path, new(-40, 0, 0), 80);
     }
 
+    /// <summary>
+    /// A fast walker coming at the foot from beside the stair climbs it rather than cutting along the ground beside it.
+    /// </summary>
     [Fact]
     public void A_fast_walker_coming_at_the_foot_from_beside_the_stair_climbs_it()
     {
@@ -87,6 +113,7 @@ public class StairFootTests
 
         w.Commands.Enqueue(new MoveOrder([id], path[^1]) { Tick = 0 });
         float lowestUnderTheFloor = float.MaxValue;
+
         for (int k = 0; k < 30 * 10; k++)
         {
             w.RunTick();

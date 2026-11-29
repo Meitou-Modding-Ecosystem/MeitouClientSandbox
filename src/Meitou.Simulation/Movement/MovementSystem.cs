@@ -1695,6 +1695,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float CornerMargin = 1, CornerLength = 10;
 
     /// <summary>
+    /// The speed a turn onto a stair is taken at (units/s; engine choice: a turning radius at <see cref="PathAcceleration"/> of a few units, inside
+    /// a stair's width).
+    /// </summary>
+    const float StairTurnSpeed = 30;
+
+    /// <summary>
+    /// How far ahead (units along the path) a walker looks for a turn onto a stair (<see cref="StairEntrySpeed"/>; engine choice).
+    /// </summary>
+    const float StairLookAhead = 40;
+
+    /// <summary>
     /// The <see cref="CharacterCold.ArriveWithin"/> of a walk to a spot (engine choice: a barman stands at his node behind the counter, not a stride
     /// off it).
     /// </summary>
@@ -2154,23 +2165,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                     (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, PathAcceleration(cold));
             }
 
-            if (!cold.InCombat) s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, PathAcceleration(cold)));
+            if (!cold.InCombat)
+                s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, PathAcceleration(cold)));
         }
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
     }
-
-    /// <summary>
-    /// The speed a turn onto a stair is taken at (units/s; engine choice: a turning radius at <see cref="PathAcceleration"/> of a few units, inside
-    /// a stair's width).
-    /// </summary>
-    const float StairTurnSpeed = 30;
-
-    /// <summary>
-    /// How far ahead (units along the path) a walker looks for a turn onto a stair (<see cref="StairEntrySpeed"/>; engine choice).
-    /// </summary>
-    const float StairLookAhead = 40;
 
     /// <summary>
     /// The most a walker heading for waypoint <paramref name="cursor"/> (<paramref name="dist"/> away) may run so that it can brake to
@@ -2191,7 +2192,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         float along = dist;
         for (int k = cursor; k + 1 < cold.Path.Length && along <= StairLookAhead; k++)
         {
-            Vector3 a = cold.Path[k], b = cold.Path[k + 1];
+            Vector3 a = cold.Path[k];
+            Vector3 b = cold.Path[k + 1];
             if (TurnsOntoStair(heading, a, b)) return MathF.Sqrt(StairTurnSpeed * StairTurnSpeed + 2 * acceleration * along);
 
             along += Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
