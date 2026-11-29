@@ -526,6 +526,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         "Working" => WorkingTip(machine),
         "Switched off" => "This machine is switched off.",
+        "Paused" => "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls.",
         "Out of fuel" => "It has ran out of fuel. Find some more fuel and fill it up.",
         "No Wind" => "There is currently not enough wind to drive the machine.",
         "Fully Charged" => "This battery is fully charged.",
