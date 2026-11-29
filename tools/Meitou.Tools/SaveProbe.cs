@@ -29,13 +29,14 @@ static class SaveProbe
     const int SettleTicks = 300;
 
     /// <summary>
-    /// The command line: <c>&lt;save folder&gt; &lt;mode&gt; [mode arguments] [--ticks n] [--nav] [--stream] [--speed s] [--at x,z] [--seed n] [--load-order file] [--mod-dir folder]...</c>. Returns 0, 1 for a save without a player character, or 2 for a bad command line.
+    /// The command line: <c>&lt;save folder&gt; &lt;mode&gt; [mode arguments] [--ticks n] [--nav] [--stream] [--speed s] [--at x,z] [--seed n] [--load-order file] [--mod-dir folder]... [--mods]</c>. Returns 0, 1 for a save without a player character, or 2 for a bad command line.
     /// </summary>
     public static int Run(GameInstall install, string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         var rest = new List<string>(args);
         bool stream = rest.Remove("--stream");
+        bool mods = rest.Remove("--mods");
         bool nav = rest.Remove("--nav") || stream;
         int ticks = ProbeLoadOrder.TakeOption(rest, "--ticks") is { } t ? int.Parse(t) : SettleTicks;
         Vector2? at = ProbeLoadOrder.TakeOption(rest, "--at") is { } spot ? Spot(spot) : null;
@@ -44,7 +45,7 @@ static class SaveProbe
         var order = ProbeLoadOrder.Take(install, rest);
         if (rest.Count < 2) return Usage();
 
-        if (ProbeWorld.Load(install, order, rest[0], nav, at, seed, stream) is not { } loaded) return 1;
+        if (ProbeWorld.Load(install, order, rest[0], nav, at, seed, stream, mods) is not { } loaded) return 1;
         using var probe = loaded;
         probe.World.PhysicsSpeed = speed;
         probe.Tick(ticks);
@@ -92,6 +93,7 @@ static class SaveProbe
                 return true;
             case ("bait", >= 1): Bait(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("squads", >= 1): Squads(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
+            case ("fetchtrace", >= 1): FetchTraceProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 600); return true;
             case ("watch", >= 1): Watch(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("medic", >= 1): MedicProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 30, a.Count > 2 ? int.Parse(a[2]) : 20); return true;
             case ("treat", >= 1):
@@ -2289,7 +2291,7 @@ static class SaveProbe
     static int Usage()
     {
         Console.Error.WriteLine("""
-            meitou-tools probe <save folder> <mode> [args] [--ticks n (default 300)] [--nav] [--stream] [--speed s (default 1)] [--at x,z] [--seed n (default 1)] [--load-order <file>] [--mod-dir <folder>]...
+            meitou-tools probe <save folder> <mode> [args] [--ticks n (default 300)] [--nav] [--stream] [--speed s (default 1)] [--at x,z] [--seed n (default 1)] [--load-order <file>] [--mod-dir <folder>]... [--mods]
               near <radius>            characters near the player's squad leader
               cost [rounds] [interval] [slow ms]  what a tick costs every interval (300) ticks: characters, mean and slowest tick, ms by phase,
                                        system and part; each tick over slow ms (20) with the paths it asked for
@@ -2302,6 +2304,7 @@ static class SaveProbe
                                        nests within it of the leader and where each stands as a town
               bait <radius> [rounds]   send the player's squad after the nearest other squad each round, listing squads as squads does
               squads <radius> [rounds]  the other squads near the leader: leader state, goal, members' spread every 40 ticks
+              fetchtrace <name> [ticks]  a builder each tick it changes: task, site and what it owes, fetch source and its stock, inventory and backpack (600 ticks)
               watch <name> [rounds]    a character's task, AI, fight target, hunger, walk mode, speed, running plan, follow, race and decision trace every 40 ticks (default 10 rounds)
               medic <name> [rounds] [interval]  a medic's treatment and decision every interval (20) ticks; each downed character in sight: need, senses, sight test, ray (#843)
               treat <medic> [patient|-] [rounds] [interval]  order a treatment (- or none: itself); task, posture and each leg every interval (20) ticks (#898)
@@ -2358,6 +2361,7 @@ static class SaveProbe
                                        objects and the camp round it; buy: the player buys it and the camp is listed again; a save folder: its
                                        rebuild finished, the world is saved there (needs --nav)
             --stream: build only the player's box first and stream the other zones in as the game does, ticks at game speed (implies --nav)
+            --mods: run the install's enabled code mods (data phase, saved mod settings, their save data) as the game does; the install's load order
             --speed: the game speed (1, 2, 5): the world runs as the game's at that speed, and --stream ticks that many times faster
             """);
         return 2;
