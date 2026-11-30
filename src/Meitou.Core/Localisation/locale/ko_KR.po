@@ -6146,3 +6146,11 @@ msgstr "기계 작업 바"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "캐릭터가 스토브, 제작대, 연구대 같은 기계를 다루는 동안 머리 위에 진행 바를 표시합니다. 기계 창의 바와 같이 채워집니다. 원래 게임에는 없습니다."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "업힌 분대원 내려놓기"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "같은 분대의 일원을 업고 있는 캐릭터는 그 일원이 의식을 되찾고 걸을 수 있게 되면 내려놓습니다. 게임에서는 대부분의 분대가 내려놓지 않아서, 지휘관이 어깨 위에서 깨어난 습격대는 공격하지 않고 기지 밖에서 계속 기다립니다."

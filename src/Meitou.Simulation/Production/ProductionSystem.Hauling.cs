@@ -499,7 +499,8 @@ public sealed partial class ProductionSystem
     /// carry.
     /// </summary>
     bool HaulCarries(Machine store, Inventory inv, string record) =>
-        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && Fits(store.Storage!, unit) && inv.HasRoomFor(unit);
+        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && store.Storage is { } grid && Fits(grid, unit)
+            && inv.HasRoomFor(unit);
 
     /// <summary>
     /// Where <paramref name="site"/>'s output <paramref name="item"/> goes (the per-item storage finder <c>FUN_14059acd0</c>, <b>Verified</b>): the
@@ -514,14 +515,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A candidate of the per-item storage finder that takes <paramref name="item"/> (slot <c>0x4a0</c>, <b>Verified</b>): a storage that accepts it
-    /// and has room (<c>StorageBuilding</c>, <c>FUN_1402988c0</c>), or a machine of the finder's mask (<see cref="FillSources.InMask"/>) not of the
+    /// A candidate of the per-item storage finder that takes <paramref name="item"/> (slot <c>0x4a0</c>, <b>Verified</b>): a function 2 storage that
+    /// accepts it and has room (<c>StorageBuilding</c>, <c>FUN_1402988c0</c>; a function 13 one fails the finder's vfunc <c>0x2f8</c> cast,
+    /// <see cref="MachineData.IsStorageBuilding"/>), or a machine of the finder's mask (<see cref="FillSources.InMask"/>) not of the
     /// served machine's record <paramref name="own"/> (the finder skips that record, vfunc <c>0x18</c>) whose input of it has room
     /// (<see cref="InputTakes"/>).
     /// </summary>
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
-        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (m.Data.IsStorage)
+            return m.Data.IsStorageBuilding && m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
 
         return m.Data.Id != own && FillSources.InMask(m.Data.Function) && InputTakes(m, item.Record);
     }
@@ -547,7 +550,8 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Where an input's item is fetched from (the fill finder <c>FUN_14059d9b0</c> -> <c>FUN_14059d000</c>, <b>Verified</b>): the player's nearest
-    /// complete storage holding it in its main grid, else its nearest machine whose output holds it (a well's water; a bench whose list names it,
+    /// complete function 2 storage holding it in its main grid (the finder's vfunc <c>0x2f8</c> cast drops a function 13 one), else its nearest
+    /// machine whose output holds it (a well's water; a bench whose list names it,
     /// <see cref="BenchOffers"/>; the split is the building's
     /// vfunc <c>0x3b0</c>, null for a <c>StorageBuilding</c>), each within <see cref="ConstructionSystem.SourceRangeSquared"/> (3D, inclusive) of
     /// the machine (ties: the lower site id); no building of the machine's own record (vfunc <c>0x18</c>, the record, against the excluded target's).
@@ -560,7 +564,7 @@ public sealed partial class ProductionSystem
     {
         string? own = world.Machines.Find(from.Id)?.Data.Id;
         bool Fetchable(BuildSite s, Machine m) => s.Id != from.Id && m.Data.Id != own && InSourceRange(s.Position, from.Position);
-        StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorage && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
+        StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorageBuilding && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
         bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record));

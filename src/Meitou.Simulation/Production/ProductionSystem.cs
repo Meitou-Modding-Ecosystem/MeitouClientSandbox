@@ -446,8 +446,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
-                        // On a storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no job.
-                        if (machine.Data.IsStorage && !machine.Data.Operable)
+                        // On a function 2 storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no
+                        // job; a function 13 one has no 124 (FUN_1407a6bc0 offers it only with the vfunc 0x2f8 cast).
+                        if (machine.Data.IsStorageBuilding && machine.Storage is not null && !machine.Data.Operable)
                         {
                             foreach (var id in Who(world, order.Characters))
                             {
@@ -579,7 +580,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (order.Row == TaskType.Prospecting) return Able(cold) && cold.WaterState != 3 ? OrderCheck.Run : OrderCheck.Blocked();
         if (order.Site is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
-        if (order.Row == TaskType.OperateStorage) return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateStorage)
+        {
+            if (!m.Data.IsStorage || m.Storage is null) return OrderCheck.Gone;
+            return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
+        }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
         if (cold.OperateSite == id) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
@@ -648,7 +653,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return spot;
         }
 
-        if (_naturalBounds.ContainsKey(site.Id)) return RockGoal(world.Walkability, site, from);
+        if (_naturalBounds.ContainsKey(site.Id)) return RockGoal(world.Walkability, site.Position, from);
 
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
@@ -707,13 +712,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Where a rock's operator at <paramref name="from"/> walks to (<c>getPosWithinChoppingRange</c> <c>FUN_14059bf30</c>, the foliage branch,
-    /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position toward the walker, put on the navmesh (<see cref="RockSnap"/>), at the
-    /// height found there; the rock's position when no surface lies within reach. The rock's middle or position is no goal: a large rock's lies
-    /// inside its pile, off the mesh, and no path led there (#1391).
+    /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position <paramref name="origin"/> toward the walker, put on the navmesh
+    /// (<see cref="RockSnap"/>), at the height found there; the rock's position when no surface lies within reach. The rock's middle or position is
+    /// no goal: a large rock's lies inside its pile, off the mesh, and no path led there (#1391). The interface's Loot walks there too (#1715).
     /// </summary>
-    static Vector3 RockGoal(IWalkability walk, BuildSite site, Vector3 from)
+    public static Vector3 RockGoal(IWalkability walk, Vector3 origin, Vector3 from)
     {
-        var origin = site.Position;
         var toward = from - origin;
         var aim = toward.LengthSquared() > 1e-6f ? origin + Vector3.Normalize(toward) * RockApproach : origin;
         return RockSnap(walk, aim) ?? origin;
@@ -2390,8 +2394,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
-        // queueing or paying at once.
-        bool recent = (ulong)(world.Tick - _researchBuilt) < ResearchRefreshTicks;
+        // queueing or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
+        ulong since = (ulong)(world.Tick - _researchBuilt);
+        bool recent = since is > 0 and < ResearchRefreshTicks;
         return _researchLists == lists && recent ? _publishedResearch : null;
     }
 

@@ -6149,3 +6149,11 @@ msgstr "Arbeitsbalken an Maschinen"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "Ein Fortschrittsbalken über deinem Charakter, während er eine Maschine bedient, etwa einen Herd, eine Werkbank oder einen Forschungstisch, gefüllt wie im Fenster der Maschine. Das Spiel zeigt keinen."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Getragene Truppmitglieder werden abgesetzt"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Wer ein Mitglied des eigenen Trupps trägt, setzt es ab, sobald es wieder bei Bewusstsein ist und laufen kann. Im Spiel tun das die meisten Trupps nie, sodass ein Überfall, dessen Anführer auf einer Schulter aufgewacht ist, vor deiner Basis wartet, ohne je anzugreifen."
