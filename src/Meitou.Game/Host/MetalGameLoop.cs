@@ -1184,6 +1184,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs,
             MachineBars = host.Config.MachineBars,
             FixLockpickLabel = host.Config.FixLockpickLabel,
+            FixDyingLabel = host.Config.FixDyingLabel,
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
