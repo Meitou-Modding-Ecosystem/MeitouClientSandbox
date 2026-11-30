@@ -26,6 +26,11 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
     public bool Gains;
 
     /// <summary>
+    /// Whether each round lists every body part (flesh, treated pool, stun, rig, max HP, vital) of each watched character.
+    /// </summary>
+    public static bool ShowParts;
+
+    /// <summary>
     /// Whether changes are recorded yet: off while the probe settles.
     /// </summary>
     bool _recording;
@@ -119,7 +124,16 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
         if (probe.Characters.Cold(i) is not { Medical: { } med } cold) return;
 
         Console.WriteLine($"  {probe.Who(i)} hunger={med.Hunger:F3} blood={med.Blood:F2} bleeding={med.Bleeding:F3} running={cold.Running?.Row}"
-            + $" ko={med.Unconscious} worst={med.WorstPart:F2}");
+            + $" ko={med.Unconscious} worst={med.WorstPart:F2} koTimer={med.KoTimer:F1} coma={med.Coma} dead={med.Dead} dying={med.ProbablyDying}"
+            + $" legKo={med.LegKoPoint:F2} playDead={med.PlayingDead} sensesFaded={CharacterFacts.Senses(probe.World, i)?.Faded} enemies={CharacterFacts.Senses(probe.World, i)?.Enemies} allies={CharacterFacts.Senses(probe.World, i)?.Allies}");
+        if (ShowParts)
+        {
+            foreach (var p in med.Parts)
+            {
+                Console.WriteLine($"    part {p.Template.Name}: flesh={p.Flesh:F2} bandage={p.Bandage:F2} stun={p.Stun:F2} rig={p.Rig:F2} max={p.MaxHp:F2}"
+                    + $" vital={p.Template.Vital}");
+            }
+        }
         var now = MaxHps(probe, i);
         var before = maxHp[i];
         for (int p = 0; p < now.Length && p < before.Length; p++)
