@@ -48,7 +48,8 @@ static class SaveProbe
         // The health probe watches from the world's first tick, so it is made before the load.
         if (rest[1] == "health")
         {
-            HealthProbe.Pending = new HealthProbe { Filter = rest.Count > 2 && rest[2] != "-" ? rest[2] : null, Gains = rest.Contains("gains") };
+            string? filter = rest.Count > 2 && rest[2] != "-" ? rest[2] : null;
+            HealthProbe.Pending = new HealthProbe { Filter = filter, Gains = rest.Contains("gains") };
             HealthProbe.ShowParts = rest.Contains("parts");
         }
 
@@ -62,9 +63,18 @@ static class SaveProbe
             return 0;
         }
 
+        if (rest[1] == "carry" && rest.Count >= 4)
+        {
+            Vector2? moveTo = rest.Count >= 6 ? new(float.Parse(rest[4]), float.Parse(rest[5])) : null;
+            CarryProbe.Run(probe, install, order, ticks, rest[2], rest[3], moveTo);
+            return 0;
+        }
+
         if (rest[1] == "health")
         {
-            HealthProbe.Pending!.Run(probe, rest.Count > 3 ? int.Parse(rest[3]) : 20, rest.Count > 4 ? int.Parse(rest[4]) : 100);
+            int rounds = rest.Count > 3 ? int.Parse(rest[3]) : 20;
+            int interval = rest.Count > 4 ? int.Parse(rest[4]) : 100;
+            HealthProbe.Pending!.Run(probe, rounds, interval);
             return 0;
         }
 
@@ -1294,8 +1304,8 @@ static class SaveProbe
 
     /// <summary>
     /// The caged character <paramref name="name"/> (a name, or <c>#slot</c>) is let out at once as the player's leader's Set Free lets it out
-    /// (<see cref="LockSystem.FreeBy"/>), then every 5 ticks, <paramref name="rounds"/> times, its task, hold, slave state and obedience, its squad's package, mission
-    /// target and its goal (#1575).
+    /// (<see cref="LockSystem.FreeBy"/>), then every 5 ticks, <paramref name="rounds"/> times, its task, hold, slave state, obedience, freed mark,
+    /// role, master, its squad's package and mission target, and its goal (#1575).
     /// </summary>
     static void Release(ProbeWorld probe, string name, int rounds)
     {
@@ -1449,7 +1459,7 @@ static class SaveProbe
     /// The player character nearest a character named like <paramref name="name"/> is ordered to talk to it; up to 60 s for the conversation
     /// to open, then each line said with its choices, clicking <paramref name="choices"/> in turn (#737: a caged prisoner's talk).
     /// </summary>
-    static void Converse(ProbeWorld probe, string name, List<int> choices)
+    internal static void Converse(ProbeWorld probe, string name, List<int> choices)
     {
         var t = probe.Characters;
         var players = Enumerable.Range(0, t.HighWater).Where(j => t.Next[j].Alive && t.Cold(j) is { IsPlayer: true }).ToList();
@@ -1485,7 +1495,7 @@ static class SaveProbe
     /// The talk lines and bubbles said since the last call, and the dialogue log's talk, say and bubble entries (a Talk that ends at once shows no
     /// window, only its bubble).
     /// </summary>
-    static void PrintTalk(World world)
+    internal static void PrintTalk(World world)
     {
         foreach (var line in world.TakeSaid()) Console.WriteLine($"  SAID {line.Owner}: {line.Text}");
         foreach (string line in world.DialogueLines.Take()) Console.WriteLine($"  LOG {line}");
@@ -1706,8 +1716,27 @@ static class SaveProbe
         {
             Console.WriteLine($"site {site.Id} '{site.Name}' at {site.Position:F1} floor={site.Floor} parent={site.Parent} complete={site.Complete} "
                 + $"level={site.LevelPlacement is not null} town={site.Town}");
-            if (probe.World.Machines.Find(site.Id) is { } m) Console.WriteLine($"  {MachineLine(m)}");
+            var m = probe.World.Machines.Find(site.Id);
+            if (m is not null) Console.WriteLine($"  {MachineLine(m)}");
+            if (m?.Craft is not null) CraftRows(probe, site.Id);
         }
+    }
+
+    /// <summary>
+    /// A crafting bench's ITEMS rows as the Craft tab lists them (listed, best level first), with how many options the bench publishes.
+    /// </summary>
+    static void CraftRows(ProbeWorld probe, string site)
+    {
+        if (probe.World.SystemOf<Meitou.Simulation.Production.ProductionSystem>() is not { } production) return;
+
+        var options = production.CraftOptions(probe.World, site);
+        var rows = options
+            .Where(o => o.Listed)
+            .OrderBy(o => o.Kind)
+            .ThenByDescending(o => o.Level)
+            .ThenBy(o => o.Name, StringComparer.Ordinal)
+            .Select(o => o.Unlocked ? o.Name : o.Name + " (locked)");
+        Console.WriteLine($"  items {options.Count(o => o.Listed)} of {options.Count}: {string.Join(", ", rows)}");
     }
 
     /// <summary>
@@ -2420,11 +2449,15 @@ static class SaveProbe
               force <name> <tools|strength> [fixture id] [rounds]  a character cuts or breaks a fixture's lock (a prisoner its own cage's); rounds (6) of 20 ticks
               free <name> [rounds] [unlocked]  the squad's Set Free (110) on a caged character, its lock opened first or not: its hold and who frees it
               cage [cage id]           the carrying player character puts its load in a cage; 600 ticks of it
+              carry <name> <folder> [x z]  the leader picks up a character named so (knocked out beside it), its squad moves to x z, the
+                                       world is saved into the folder and loaded: the carry links before and after (#1748)
               kill <cage id> [rounds] [interval] [unarm]  the leader is caged and every kill timer held due: the cage owner's people on 135 Kill
                                        random prisoner (step, weapon, fists) and the Kill jobs on the leader; unarm takes their weapons first
               escape <cage id> [rounds] [interval] [x z]  the leader is caged, sneaks out and walks to x z: who sees, has spotted or fights it (#776)
-              wars [start <campaign> | arrive | resave <folder>]...  campaigns and Upcoming Events after each step: start one against the
-                                       nearest player town, its raiders at it, or a save and load through the folder (#861)
+              wars [start <campaign> | arrive | resave <folder> | follow <rounds> <interval> | converse <name> [choice...]]...
+                                       campaigns and Upcoming Events after each step: start one against the nearest player town, its
+                                       raiders at it, a save and load through the folder (#861), the campaigns and lines said over time,
+                                       or a talk with a character clicking the choices (#1735)
               uniques [name]           the unique-character table (claimed, state, handle) and every character made from each record
               recruit <name>           a character joins the player, its save platoon unloads: the members it would make again
               hire <name|-|#platoon> <jump|walk> <dx> [rounds] [interval] [save folder]
@@ -2433,7 +2466,8 @@ static class SaveProbe
               path [x y z] <x y z>     the path a walker gets from the leader (or a point) to a point (needs --nav): points, end, provisional part; short of it, the polygon chain
               walk <name> [x y z] [rounds]  a character walks (to a point, at its height): position, goal, goal height, walk end (needs --nav)
               pick <eye x y z> [radius]  the mouse ray from a camera eye to each player site near it (needs --nav): the site's and the terrain's
-                                       distance, and its house's mask cut, box exit, shown floors' first hit and the site's floor (#1049)
+                                       distance, and its house's mask cut, box exit, shown floors' first hit and the site's floor (#1049); then each
+                                       character near it with the building masks before its middle and whether it is in the open (#1750)
               ray <x y z> <x y z>      the sight ray between two points (needs --nav): where it first hits the terrain or a building
               sightlines <x y z> <radius> [step] [spread]  walkable points whose spot-meter ray reaches the spot (or each spot within spread), with places
               sees <radius>            NPCs near the leader: place, sight range, the plain sight test and with the sight ray (needs --nav)
@@ -2444,7 +2478,7 @@ static class SaveProbe
               containers <radius> [ticks]  containers near the leader: their items, lock (own and published), building shop stock in each and its
                                        restock, again after ticks more; homes with vendor lists and trader window
               shopgrid <squad>         a building shop's trader window as a trade builds it: items, cells, the grid as text
-              sites <radius>           the player's buildings near the leader with floor and parent, and each machine's state and craft queue
+              sites <radius>           the player's buildings near the leader with floor and parent, each machine's state and craft queue, a bench's items
               machines <radius>        town buildings' machines near the leader: status, output, inputs, farm growth and operators
               mine <building> <x> <y> <z> [rounds]  the leader ordered to mine that rock: its task and the rock's machine and yield
               platoons <radius>        the save's platoons near the leader: faction, template, file, characters, base and home town

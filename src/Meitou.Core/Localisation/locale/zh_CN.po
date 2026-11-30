@@ -1385,6 +1385,9 @@ msgstr "每个目标的攻击人数"
 msgid "Default settings restored."
 msgstr "已恢复默认设置。"
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}。"
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "该按键已被占用。请另选一个键，或按 Esc 取消。"
 
@@ -6758,30 +6761,6 @@ msgstr "护甲穿模修复"
 msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
 msgstr "调整女性角色穿戴的仅男性护甲网格以避免与身体穿模，并在未提供重叠网格时将长外套下的厚重腿甲向内收拢。适用于新加载或重新装备的角色。"
 
-#. machine-translated
-msgid "I don't have any {1}."
-msgstr "我没有{1}。"
-
-#. machine-translated
-msgid "Search buildings"
-msgstr "搜索建筑"
-
-#. machine-translated
-msgid "Categories"
-msgstr "类别"
-
-#. machine-translated
-msgid "Subtypes"
-msgstr "子类型"
-
-#. machine-translated
-msgid "Shots into buildings"
-msgstr "射击建筑内目标"
-
-#. machine-translated
-msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
-msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的人；弩手会改为靠近。原版游戏中许多建筑的墙壁只在靠近地面处挡住射击，因此外面的炮塔会持续隔墙击中室内的人。"
-
 msgid "Letterbox"
 msgstr "黑边遮幅"
 
@@ -6802,12 +6781,36 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "原版游戏的画面铺满屏幕；Meitou 可以按黑边画面比例（默认 2.39:1，电影宽银幕）用黑边框住世界画面，绘制在界面之下，适用于所有相机（docs/render-post.md \"Letterbox\"）"
 
 #. machine-translated
+msgid "Search buildings"
+msgstr "搜索建筑"
+
+#. machine-translated
+msgid "Categories"
+msgstr "类别"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "子类型"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "我没有{1}。"
+
+#. machine-translated
 msgid "Builders name missing materials"
 msgstr "建造者说出缺少的材料"
 
 #. machine-translated
 msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
 msgstr "被命令建造却没有材料的建造者会说出缺少哪些材料，例如铁板。游戏中他总是说自己没有建筑材料，即使他带着建筑材料而工地需要的是别的东西。"
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "射击建筑内目标"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的人；弩手会改为靠近。原版游戏中许多建筑的墙壁只在靠近地面处挡住射击，因此外面的炮塔会持续隔墙击中室内的人。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -6989,17 +6992,17 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"
 
 #. machine-translated
-msgid "Animals eat severed limbs"
-msgstr "动物吃断肢"
-
-#. machine-translated
-msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
-msgstr "没有其他食物时，你饥饿的动物会像吃生肉一样吃掉附近地上的断肢。在游戏中只有骨犬和骨场狼会捡起断肢，你的其他动物会把它们留在原地。"
-
-#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "仅在流血时显示“垂死”"
 
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "失去肢体、血量低于零而昏迷的角色只在仍在流血时显示“垂死”。流血停止后血量会自行恢复，因此标题改为显示昏迷时间。游戏会一直显示“垂死”，直到血量回到零以上。"
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "动物吃断肢"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "没有其他食物时，你饥饿的动物会像吃生肉一样吃掉附近地上的断肢。在游戏中只有骨犬和骨场狼会捡起断肢，你的其他动物会把它们留在原地。"
