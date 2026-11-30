@@ -177,8 +177,13 @@ sealed class BuildingSync(GameHost host)
     {
         var current = new Dictionary<string, BuildingSnapshot>(StringComparer.Ordinal);
         foreach (var site in snapshot.Buildings)
+        {
+            // One stowed in a carrier's closed space is drawn by the carrier's mod (docs/modding.md "Carriers").
+            if (site.Stowed) continue;
+
             if (site.LevelPlacement is not { } level || !site.Destroyed || !host.TownChanges.LevelDestroyed(level))
                 current[site.Id] = site;   // a ruin the level already draws as one needs no overlay
+        }
         foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
         foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray())
         {
@@ -269,7 +274,10 @@ sealed class BuildingSync(GameHost host)
         }
         var placed = new List<PlacedLight>();
         WorldObjectLayout.Building(db, record, site.Id, site.Position, site.Rotation, new BuildingState { Identity = site.Id }, placed);
-        bool indoors = WorldLights.IsIndoors(record, site.Parent is not null && !site.Outside);
+
+        // Engine choice: a camp piece's parent only puts it in its home's interior for drawing; its lamp keeps the rule it had without one.
+        bool inBuilding = site.Parent is not null && !site.Outside && site.CampTown == FixtureTown.None;
+        bool indoors = WorldLights.IsIndoors(record, inBuilding);
         lamps.SetRuntime(site.Id, placed.Select(p => WorldLights.FromPlaced(p, interior: false, indoors: indoors)));
     }
 
@@ -293,7 +301,9 @@ sealed class BuildingSync(GameHost host)
     /// <summary>
     /// The render and navigation overlay type of a site (<c>StateId</c> null, <c>WorldY</c> the absolute height, the zone of its position). Its key
     /// is its own id: a player building's id is unique in the world (the simulation's registry reserves every saved id), and the overlays remove it
-    /// by that id. <c>PlayerOwned</c>: the site's owner is the player's faction (a nest's pieces are their camp's).
+    /// by that id. <c>PlayerOwned</c>: the site's owner is the player's faction (a nest's pieces are their camp's). A camp piece on its home is
+    /// contained in it as a player's site in a building is, but has no outside test of its own (the original sets its flag only for a destroyed
+    /// home) and no stored floor: the floor view takes the floor under it.
     /// </summary>
     BuildingPlacement Placement(BuildingSnapshot site)
     {
@@ -301,13 +311,15 @@ sealed class BuildingSync(GameHost host)
         if (site.LevelPlacement is { } level)
             return level with { Key = site.Id, WorldY = site.Position.Y, DestroyedOverride = site.Destroyed, PlayerOwned = mine };
 
+        bool contained = site.Parent is not null && !site.Outside;
+        bool camp = site.CampTown != FixtureTown.None;
         return new(WorldLayout.ZoneOf(site.Position.X, site.Position.Z), site.Id, site.Record, site.Position, site.Rotation, null, site.Position.Y)
         {
             Key = site.Id,
-            Contained = site.Parent is not null && !site.Outside,
-            OutsideWhenUncovered = site.Parent is not null && !site.Outside,
+            Contained = contained,
+            OutsideWhenUncovered = contained && !camp,
             ContainerId = site.Parent,
-            OwnFloor = site.Parent is not null ? site.Floor : null,
+            OwnFloor = site.Parent is not null && !camp ? site.Floor : null,
             PlayerOwned = mine,
         };
     }
@@ -342,6 +354,7 @@ sealed class BuildingSync(GameHost host)
         host.FarmCrops.ForgetFarms();
         foreach (string id in _navBuildings) host.Nav?.RemoveRuntimeBuilding(id);
         _navBuildings.Clear();
+        host.Modding.Mods?.Navigation.Forget();
         ShownBuildings.Clear();
         _constructionLook.Clear();
         _buildingsRevision = -1;
@@ -547,7 +560,7 @@ sealed class BuildingSync(GameHost host)
     /// What the mods' placement rules are asked about a ghost (docs/modding.md "Placement rules").
     /// </summary>
     static Modding.PlacementAsk Ask(Building.PlacementQuery q) =>
-        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece);
+        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece) { Carrier = q.Carrier };
 
     /// <summary>
     /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on.

@@ -117,6 +117,7 @@ static class SaveProbe
             case ("bait", >= 1): Bait(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("squads", >= 1): Squads(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("fetchtrace", >= 1): FetchTraceProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 600); return true;
+            case ("gates", >= 1): GateProbe.Run(probe, float.Parse(a[0]), a.Count > 1 ? int.Parse(a[1]) : 3, a.Count > 2 ? int.Parse(a[2]) : 300); return true;
             case ("watch", >= 1): Watch(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 10); return true;
             case ("medic", >= 1): MedicProbe.Run(probe, a[0], a.Count > 1 ? int.Parse(a[1]) : 30, a.Count > 2 ? int.Parse(a[2]) : 20); return true;
             case ("treat", >= 1):
@@ -2315,8 +2316,9 @@ static class SaveProbe
             string on = camp.TryGetValue(p.Id, out var piece) && piece.OnHome ? "on the house" : "on the ground";
             float tilt = piece is null ? 0 : MathF.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, piece.Rotation).Y, -1, 1)) * 180 / MathF.PI;
             float terrain = probe.World.Walkability.TerrainHeight(p.Position.X, p.Position.Z);
+            string floor = probe.World.Sight.HasRoom(b.Key) ? $"{probe.World.Sight.FloorAt(b.Key, p.Position)}" : "(no room)";
             Console.WriteLine($"    {p.Id} '{probe.Data.Db.Find(p.Record)?.Name}' at {p.Position:F0} ground {ground:F0} terrain {terrain:F0}, {on}, "
-                + $"tilt {tilt:F1}");
+                + $"tilt {tilt:F1}, floor {floor}, parent {p.Parent ?? "none"}{(p.Outside ? " (outside)" : "")}");
         }
 
         var at = new Vector2(b.Position.X, b.Position.Z);
@@ -2424,6 +2426,8 @@ static class SaveProbe
               bait <radius> [rounds]   send the player's squad after the nearest other squad each round, listing squads as squads does
               squads <radius> [rounds]  the other squads near the leader: leader state, goal, members' spread every 40 ticks
               fetchtrace <name> [ticks]  a builder each tick it changes: task, site and what it owes, fetch source and its stock, inventory and backpack (600 ticks)
+              gates <radius> [rounds] [interval]  the gate squads near the leader every interval (300) ticks: the gate's side, posts,
+                                       each member's place, facing, goal and held post (#1775)
               watch <name> [rounds]    a character's task, AI, fight target, hunger, walk mode, speed, running plan, follow, race and decision trace every 40 ticks (default 10 rounds)
               medic <name> [rounds] [interval]  a medic's treatment and decision every interval (20) ticks; each downed character in sight: need, senses, sight test, ray (#843)
               health [name|-] [rounds] [interval] [gains]  every health loss of the player's characters (or those named) with its cause (hit, body,

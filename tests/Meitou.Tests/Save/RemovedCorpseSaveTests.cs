@@ -57,6 +57,9 @@ public class RemovedCorpseSaveTests
         return loaded;
     }
 
+    /// <summary>
+    /// A reloaded NPC alive in the save, killed and its corpse removed, is not in its platoon's record in the next save nor made at the load after it.
+    /// </summary>
     [Fact]
     public void A_member_alive_in_the_save_that_died_and_decayed_is_left_out_of_the_next_save()
     {
