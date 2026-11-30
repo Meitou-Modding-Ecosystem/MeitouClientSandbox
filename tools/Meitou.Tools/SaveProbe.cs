@@ -47,7 +47,11 @@ static class SaveProbe
 
         // The health probe watches from the world's first tick, so it is made before the load.
         if (rest[1] == "health")
+        {
             HealthProbe.Pending = new HealthProbe { Filter = rest.Count > 2 && rest[2] != "-" ? rest[2] : null, Gains = rest.Contains("gains") };
+            HealthProbe.ShowParts = rest.Contains("parts");
+        }
+
         if (ProbeWorld.Load(install, order, rest[0], nav, at, seed, stream, mods) is not { } loaded) return 1;
         using var probe = loaded;
         probe.World.PhysicsSpeed = speed;
