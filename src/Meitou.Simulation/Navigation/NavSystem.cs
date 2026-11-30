@@ -144,6 +144,12 @@ public sealed class NavSystem : IDisposable
     public void RebuildZone(ZoneCoordinate zone) => _ = _service.Rebuild(zone);
 
     /// <summary>
+    /// Builds a loaded (or pending) zone again from scratch, bypassing its cache file; the task completes when the new mesh is live and is cancelled
+    /// for a zone that is neither.
+    /// </summary>
+    public Task<NavZoneReady> RebuildZoneFresh(ZoneCoordinate zone) => _service.RebuildFresh(zone);
+
+    /// <summary>
     /// The long-range grid's terrain: the heightmap downsampled by 2, read once, falling back to <paramref name="terrainHeight"/> off its window.
     /// </summary>
     static Func<float, float, float> ReadRouteTerrain(GameInstall install, Func<float, float, float> terrainHeight)
@@ -247,6 +253,31 @@ public sealed class NavSystem : IDisposable
             RebuildZone(zone);
 
         UpdatePlayerRoute();
+    }
+
+    /// <summary>
+    /// A shape that is no game building (a parked carrier's open floor, <see cref="NavRuntimeShape"/>) takes part in the navmesh, replacing the one of its
+    /// key: the zones it reaches (and those the replaced one reached) are built again. The long-range grid does not see it.
+    /// </summary>
+    public void AddRuntimeShape(NavRuntimeShape shape)
+    {
+        var old = Runtime.Shapes.Add(shape);
+        var zones = NavRuntimeBuildings.ZonesReached(shape.Position);
+        if (old is not null) zones = zones.Union(NavRuntimeBuildings.ZonesReached(old.Position));
+
+        foreach (var zone in zones.ToList())
+            RebuildZone(zone);
+    }
+
+    /// <summary>
+    /// The shape of <paramref name="key"/> is gone: the zones it shaped are built again without it.
+    /// </summary>
+    public void RemoveRuntimeShape(string key)
+    {
+        if (Runtime.Shapes.Remove(key) is not { } removed) return;
+
+        foreach (var zone in NavRuntimeBuildings.ZonesReached(removed.Position))
+            RebuildZone(zone);
     }
 
     /// <summary>

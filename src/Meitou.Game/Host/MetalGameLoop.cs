@@ -835,6 +835,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.MissingMaterialsFix = host.Config.FixMissingMaterials;
         host.Session.World.FetchAllFix = host.Config.FixFetchAll;
         host.Session.World.KeepMaterialsFix = host.Config.FixKeepMaterials;
+        host.Session.World.CoveredUpgradeFix = host.Config.FixCoveredUpgrade;
         host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
         host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
         host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
@@ -1417,6 +1418,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             MissingMaterialsChanged = on => host.Session.World.MissingMaterialsFix = on,
             FetchAllChanged = on => host.Session.World.FetchAllFix = on,
             KeepMaterialsChanged = on => host.Session.World.KeepMaterialsFix = on,
+            CoveredUpgradeChanged = on => host.Session.World.CoveredUpgradeFix = on,
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
             ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
@@ -1442,6 +1444,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             CameraRotateSpeedChanged = ApplyCameraRotateSpeed,
             CameraChanged = () => host.Config.ApplyCamera(host.Session.Camera.Settings),
             AudioChanged = host.Sound.AudioSettingsChanged,
+            AudioDevices = host.Sound.AudioDevices,
+            AudioDeviceChanged = host.Sound.AudioDeviceChanged,
             NoDiskWrites = host.GameOptions.Benchmark is not null,   // nor the look presets beside meitou.user.json
         };
         ApplySavedSettings(_settingsValues, _settings);
@@ -3357,6 +3361,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Modding.UpdateModHits();
         host.Modding.UpdateModFrames();
         host.Modding.UpdateModProjectiles();
+        host.Modding.UpdateModEffects();
         host.Modding.UpdateModFaults();
         if (_characters is not null)
         {
