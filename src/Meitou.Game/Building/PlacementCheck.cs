@@ -157,6 +157,11 @@ public sealed class PlacementServices
     /// </summary>
     public Func<string, Vector3, PlacementReadout?> Readout { get; init; } = (_, _) => null;
     /// <summary>
+    /// Whether a BUILDING record is one the cursor's ray meets and a ghost may stand on (<see cref="GhostSupport"/>): furniture or a <c>path mode</c>
+    /// IGNORE building, whose parts take the collision groups 19 to 26 the build ray's mask holds.
+    /// </summary>
+    public Func<string, bool> Supports { get; init; } = _ => false;
+    /// <summary>
     /// The bounds box (min, max) of a building part's mesh in its own space; null when it cannot be read (that part then takes no part in the
     /// vertical margins).
     /// </summary>
@@ -267,6 +272,11 @@ public sealed record PlacementQuery(
     /// and nodes read it.
     /// </summary>
     public float Lift { get; init; }
+    /// <summary>
+    /// The finished furniture whose top the ghost stands on (<see cref="GhostSupport"/>); null when it stands on a floor, a surface or the
+    /// terrain.
+    /// </summary>
+    public SupportHit? Support { get; init; }
 
     /// <summary>
     /// The ground height at (x, z) the ghost is measured against: the raised surface it stands on, else the terrain.
@@ -517,7 +527,7 @@ public static class PlacementCheck
 
             var footprint = q.Services.Footprint(other.Record);
             bool meets = boxes is not null
-                ? Meets(boxes, footprint, other.Position, other.Rotation)
+                ? Meets(OnTopOf(q, boxes, other.Record, other.Position), footprint, other.Position, other.Rotation)
                 : Overlap(hull, other.Hull) && Reaches(q, hull, footprint, other.Position, other.Rotation);
             if (meets) return true;
         }
@@ -538,7 +548,7 @@ public static class PlacementCheck
             if (q.Services.Footprint(site.Record) is not { } f) continue;
 
             bool meets = boxes is not null
-                ? Meets(boxes, f, site.Position, site.Rotation)
+                ? Meets(OnTopOf(q, boxes, site.Record, site.Position), f, site.Position, site.Rotation)
                 : (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, f))
                     && Overlap(hull, f.Place(site.Position, site.Rotation))
                     && Reaches(q, hull, f, site.Position, site.Rotation);
@@ -546,6 +556,20 @@ public static class PlacementCheck
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The ghost's <paramref name="boxes"/> tested against the furniture it stands on (<see cref="PlacementQuery.Support"/>): raised by
+    /// <see cref="StructureTolerance"/> (engine choice, as a footprint may touch a wall), so boxes resting on its top do not meet it and what rises
+    /// over the top still does. Any other building's are the boxes themselves.
+    /// </summary>
+    static FootprintBox[] OnTopOf(PlacementQuery q, FootprintBox[] boxes, string record, Vector3 position)
+    {
+        if (q.Support is not { } support || support.Record != record || Vector3.DistanceSquared(support.SupportPosition, position) > 1e-4f)
+            return boxes;
+
+        var lift = new Vector3(0, StructureTolerance, 0);
+        return [.. boxes.Select(box => box with { Centre = box.Centre + lift })];
     }
 
     /// <summary>
@@ -714,6 +738,9 @@ public static class PlacementCheck
     /// </summary>
     static PlacementFailure SlopeBlock(PlacementQuery q, BuildingBuildData b, Vector2 at, string? parent)
     {
+        // The face of the furniture the cursor meets leans more than 5 degrees from its up: the side of a table (Verified, FUN_1404d5420).
+        if (q.Support is { Level: false }) return PlacementFailure.NotLevel;
+
         bool snapping = SnappingGhost(b);
         if (snapping && (q.Snapped || parent is not null)) return PlacementFailure.None;
 
@@ -726,7 +753,7 @@ public static class PlacementCheck
         }
 
         // On a building's floor the slope block takes one ray at the origin (FUN_1404daa20, Verified; the indoor ghost matches the slope, so a normal
-        // further from the vertical than `max slope` fails it). Its 5 degree surface test is not read.
+        // further from the vertical than `max slope` fails it).
         if (parent is not null)
         {
             bool steep = b.MaxSlope > 0 && q.On?.Normal is { } floorNormal && AngleFromUp(floorNormal) > b.MaxSlope;
