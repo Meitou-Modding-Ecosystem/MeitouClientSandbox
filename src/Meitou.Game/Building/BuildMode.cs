@@ -507,7 +507,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     void PlaceGhost(BuildServices host, BuildingBuildData building, (Vector3 Origin, Vector3 Direction) ray, Vector3 terrainHit)
     {
-        var (hit, on, surface, support) = GhostStand(host, building, ray, terrainHit);
+        var (hit, on, surface) = GhostStand(host, building, ray, terrainHit);
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
@@ -527,8 +527,7 @@ sealed class BuildMode(PlayerInterface player)
             On = on,
             Surface = surface,
             Lift = _ghostLift,
-            Support = support,
-            PassThrough = surface is null || support is not null ? null : IsWall,
+            PassThrough = surface is null ? null : IsWall,
             // An unsnapped wall ghost outside a line passes queued connectors and wedges, not placed ones (Verified, FUN_1404283e0,
             // FUN_140428290); a snapped one passes every wall (SnapToWall).
             QueuedPassThrough = building.LinksTogether ? IsConnectorOrWedge : null,
@@ -545,74 +544,22 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Where the ghost stands under the cursor: the top of finished furniture the ray meets first (<see cref="OnSupport"/>), else a building's floor
-    /// along the ray, else a raised walkable surface outside the rooms (a wall top, as a move order picks it), else the terrain. A wall stands on
-    /// the terrain.
+    /// Where the ghost stands under the cursor: a building's floor along the ray, else a raised walkable surface outside the rooms (a wall top, as
+    /// a move order picks it), else the terrain. A wall stands on the terrain.
     /// </summary>
-    (Vector3 Hit, GhostFloor? On, float? Surface, SupportHit? Support) GhostStand(BuildServices host, BuildingBuildData building,
+    (Vector3 Hit, GhostFloor? On, float? Surface) GhostStand(BuildServices host, BuildingBuildData building,
         (Vector3 Origin, Vector3 Direction) ray, Vector3 terrainHit)
     {
-        if (building.LinksTogether) return (terrainHit, null, null, null);
+        if (building.LinksTogether) return (terrainHit, null, null);
 
         float length = Vector3.Distance(ray.Origin, terrainHit);
         float reach = player.Picking.FloorReach(ray.Origin, ray.Direction, terrainHit);
-        var floor = host.Placement.FloorAlong(ray.Origin, ray.Direction, reach);
-        float nearest = floor is { } f ? Vector3.Distance(ray.Origin, f.Position) : length;
-        if (GhostSupport.Along(ray.Origin, ray.Direction, nearest, SupportCandidates(host, ray, nearest)) is { } support)
-            return OnSupport(host, support);
-        if (floor is { } onFloor) return (onFloor.Position, onFloor.Floor, null, null);
+        if (host.Placement.FloorAlong(ray.Origin, ray.Direction, reach) is { } floor) return (floor.Position, floor.Floor, null);
 
         // Engine stand-in for the original's ghost meeting the physics shapes: walls have no rooms, so a turret over a wall top went to the terrain
         // inside the wall (#431).
         var top = player.Picking.SurfaceMoveHit?.Invoke(ray.Origin, ray.Direction, length);
-        return top is { } walkway ? (walkway, null, walkway.Y, null) : (terrainHit, null, null, null);
-    }
-
-    /// <summary>
-    /// How far over the point the ray met a piece of furniture the floor under it is looked for from (engine choice).
-    /// </summary>
-    const float SupportFloorStart = 1;
-
-    /// <summary>
-    /// How far down from there the floor under a piece of furniture is looked for (engine choice).
-    /// </summary>
-    const float SupportFloorReach = 400;
-
-    /// <summary>
-    /// The ghost on the furniture <paramref name="support"/>: at the point the ray met, on the floor of the building under it (so it is in that
-    /// building, on that floor), else outdoors with the furniture's top as its ground.
-    /// </summary>
-    (Vector3 Hit, GhostFloor? On, float? Surface, SupportHit? Support) OnSupport(BuildServices host, SupportHit support)
-    {
-        var start = support.Position + new Vector3(0, SupportFloorStart, 0);
-        if (host.Placement.FloorAlong(start, -Vector3.UnitY, SupportFloorReach) is { } under)
-            return (support.Position, under.Floor, null, support);
-
-        return (support.Position, null, support.Position.Y, support);
-    }
-
-    /// <summary>
-    /// The finished buildings the cursor's ray may meet and a ghost stand on (<see cref="PlacementServices.Supports"/>): the player's sites that are
-    /// complete and not ruined, and the level's buildings along the ray within <paramref name="length"/> that no site repairs.
-    /// </summary>
-    IEnumerable<SupportCandidate> SupportCandidates(BuildServices host, (Vector3 Origin, Vector3 Direction) ray, float length)
-    {
-        var placement = host.Placement;
-        var repaired = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var site in player.Session.CurrentSnapshot.Buildings)
-        {
-            if (site.LevelPlacement is { } level) repaired.Add(level.Key);
-            if (!site.Complete || site.Destroyed || !placement.Supports(site.Record)) continue;
-            if (placement.Footprint(site.Record) is { Triangles.Length: > 0 } footprint)
-                yield return new SupportCandidate(site.Record, site.Position, site.Rotation, footprint);
-        }
-
-        foreach (var other in placement.StaticAlong(ray.Origin, ray.Direction, length))
-        {
-            var at = other.Placement;
-            if (other.Plot || repaired.Contains(at.Key) || !placement.Supports(at.BuildingId) || placement.LevelDestroyed(at)) continue;
-            yield return new SupportCandidate(at.BuildingId, at.Position, at.Rotation, other.Footprint);
-        }
+        return top is { } walkway ? (walkway, null, walkway.Y) : (terrainHit, null, null);
     }
 
     /// <summary>
@@ -676,7 +623,6 @@ sealed class BuildMode(PlayerInterface player)
             Floor = 0,
             On = null,
             Surface = null,
-            Support = null,
             Snapped = true,
             NeedsSnap = needsSnap,
             PassThrough = record => building.SnapsTo.Contains(record) || onWall && IsWall(record),
@@ -700,7 +646,6 @@ sealed class BuildMode(PlayerInterface player)
             Floor = 0,
             On = null,
             Surface = null,
-            Support = null,
             PassThrough = turret ? IsWall : null,
             Snapped = true,
             SnappedOn = hostBuilding,

@@ -413,28 +413,12 @@ shows the first failing message in this order (**Verified** unless marked):
   update puts the origin at cursor point - (yaw-only turn x centre), then calls slot 21. A ramp, whose mesh lies in its wall's space
   ([snapping](#snapping-to-a-building)), thus sits under the cursor rather than 100 units beside it. Meitou: `BuildMode.GhostCentre`; walls
   (`PreviewBuilding_Wall`) keep their own placement.
-- **Standing on furniture** (**Verified**, build-mode update `FUN_1404e27e0`, cursor update slot 10 `FUN_1404d5420`, overlap `FUN_1404d2f40`):
-  the cursor ray's collision mask is `0x88c244` (groups 2, 6, 9, 14, 15, 19, 23: terrain, foliage, floor-0 building parts, walkable foliage,
-  floor-0 stairs, floor-0 furniture, floor-0 passable parts) plus each viewed upper floor's groups (table `DAT_141dd7390`), so it meets finished
-  furniture (groups 19-22: `is interior furniture` / `is exterior furniture`; 23-26: `passable` parts and `path mode` IGNORE buildings; a
-  building under construction is in group + 14, out of the mask). The ghost's bounds centre goes to the hit point, so a ghost goes on top of a
-  table; a terrain hit (group 2) takes the terrain height there, and any group but 2 and 14 resets the height offset. When the hit has an
-  object, the ghost is refused ("Ground needs to be more level.") if the hit normal leans more than 5 deg (`DAT_141685340`) from that object's
-  up (its orientation x Y) and the ghost has footprint groups (`+0x38`, **Observed**: the count the vertical margins also read); with no
-  object, if normal.y < 0.2. The footprint overlap still tests the furniture's shapes (group 19 is not one the floor rule passes, and the base
-  ghost's own test `FUN_1404d14a0` passes only a null object or the building it moves, `+0x50`). Meitou (`GhostSupport`,
-  `BuildMode.GhostStand`): the ray against the collision of the player's finished, unruined sites and the level buildings along it whose record
-  is furniture or `path mode` IGNORE (`PlacementServices.Supports`; the parts' own `passable` flag is not read), before the floor it meets; the
-  ghost stands on the nearest hit, in the building whose floor lies under that point (else outdoors with that height as its ground), and a face
-  more than 5 deg from the furniture's up fails it (NotLevel). The 3D overlap then passes the furniture's top as the indoor prism does (the
-  prism starts 2 over the ghost's base; outdoors the boxes are tested 1 higher against the furniture stood on, engine choice), so what rises over
-  the top (a shelf's back) still blocks.
 - **Slope** (slot 31 `FUN_1404daa20`): ground normal from four rays at the rotated bounding-box corners (outdoors) or
   one ray (indoors); slope = angle from vertical, compared with `max slope` in degrees. With `match slope` (forced for
   interior furniture and nodes) the ghost tilts to the ground and a slope over the limit fails; without it the tilt is
   blended by the player tilt factor and clamped, never failing. Also fails on an object surface more than 5 deg off
   the hit normal, or on ground with normal.y < 0.2 (`FUN_1404d5420`).
-  The slope block is wrapped in a call to vtable slot 3, which returns false for `PreviewBuilding`, `_Wall`, `_Resource` and `_Ceiling` (`FUN_14042de80`; only `_Snapping` overrides it with `FUN_1404fe140`, which returns 1, so a snapping ghost, every turret included, is never tilted to the ground nor failed by a slope: **Verified**, decompile), so it runs for an indoor ghost too (**Verified**, `vtables.txt`): one ray from 10 above the origin straight down against the viewed floors' collision, its hit normal (up if none) against `max slope`; the indoor ghost's forced `match slope` makes an over-steep floor (a stair) fail it (NotLevel). Meitou: `FloorSurfaces.NormalBelow` (a ray 10 above the origin straight down on the floors up to the viewed one, the nearest triangle's upward normal) in `GhostFloor.Normal`, and `PlacementCheck` fails NotLevel when its angle from vertical exceeds `max slope` (> 0); the 5 degree surface test applies to furniture tops only ([standing on furniture](#placement)).
+  The slope block is wrapped in a call to vtable slot 3, which returns false for `PreviewBuilding`, `_Wall`, `_Resource` and `_Ceiling` (`FUN_14042de80`; only `_Snapping` overrides it with `FUN_1404fe140`, which returns 1, so a snapping ghost, every turret included, is never tilted to the ground nor failed by a slope: **Verified**, decompile), so it runs for an indoor ghost too (**Verified**, `vtables.txt`): one ray from 10 above the origin straight down against the viewed floors' collision, its hit normal (up if none) against `max slope`; the indoor ghost's forced `match slope` makes an over-steep floor (a stair) fail it (NotLevel). Meitou: `FloorSurfaces.NormalBelow` (a ray 10 above the origin straight down on the floors up to the viewed one, the nearest triangle's upward normal) in `GhostFloor.Normal`, and `PlacementCheck` fails NotLevel when its angle from vertical exceeds `max slope` (> 0); the 5 degree surface test stays untraced.
 - **Vertical margins** (**Verified**, `FUN_1404d9c00`, `FUN_1404d21e0`, `FUN_1404d23c0`, `FUN_1404d9530`, `FUN_1404d2080`, `FUN_1404d1680`
   and the frame update `FUN_1404dba40`; Meitou: `PlacementCheck.Margins`, `Settle`):
   - **Groups and nodes.** One group per BUILDING_PART with `affects footprint` (`FUN_1407e5f80`); its `above ground` bool picks
