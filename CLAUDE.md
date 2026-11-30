@@ -83,6 +83,11 @@ drop-in replacement that runs original content and mods unchanged.
 
 - After merging a branch into master, remove its worktree (`git worktree remove`) and delete the branch
   (`git branch -d`) without asking, once the worktree has no uncommitted work.
+- Fork only (not part of upstream): `master` mirrors upstream and only fast-forwards; `fork` is the default branch. Branch a change
+  that may go upstream from `master`, not `fork`. Merge that branch into `fork` with a merge commit, and open the upstream PR from the
+  same branch, not a rebased copy. If upstream's master has moved on, merge it into the branch; don't rebase. Upstream then merges the
+  same commits, so the next upstream sync already has them. A rebased copy conflicts in the sync wherever the two copies differ.
+  Branch from `fork` only for work that needs fork-only code; that work stays in the fork.
 
 ## Rendering on both backends
 
