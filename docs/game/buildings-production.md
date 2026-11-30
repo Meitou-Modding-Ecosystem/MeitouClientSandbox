@@ -101,7 +101,7 @@ building mats" (effect 150, a target finder) <- 247 "Collecting resource". The 1
    town; `FUN_1408cbea0`, query mask 0x4002436 = functions 1, 2, 4, 5, 10, 13, 26, one bit per function, **Verified** by the bed
    search's 0x40 = function 6 and the cage finders' 0x100 = function 8) whose
    owner it may use, that is not of the excluded building's record (vfunc `0x18`, the RootObject's record `+0x40`), holds the item (vfunc `0x548`:
-   a storage's distinct records, a production building's output) and has items (vfunc `0x558`): storages (vfunc `0x3b0` null: `StorageBuilding`
+   a storage's distinct records, a production building's output) and has items (vfunc `0x558`), each through the vfunc `0x2f8` cast (so never a function 13 store, a plain `UseableStuff`): storages (vfunc `0x3b0` null: `StorageBuilding`
    returns 0, `ProductionBuilding` itself) first, then production buildings; the nearest of each within the AI's range, the bound inclusive
    (**Verified**, `FUN_14059d000`). An item matches when it is the same record, or, when either is an ITEM (type 4), only the same record; else
    any record of the same type.
@@ -178,10 +178,11 @@ location (**Verified**). At an object it is
   of the gun, **Observed**, [Manning](combat.md#turrets)) is below `getReachRange()` (slot 0x350), **doubled when not moving**, and the character is on the
   same floor (slot 0x60) or |dy| below a limit: 130 when the door byte (+0x1a0) is set or the building has a door child (slot 0x3e0), else 45 when its containing-building handle (slot 0x1d8) is null (outside any building) or slot 0x428 is true, else 15 (**Verified**, `AI::isWithinChoppingRange` `FUN_14059c6d0`, constants 130 / 45 / 15 in `data_values.txt`; what slot 0x428 is stays **Observed**: ceiling-mounted class).
 - Meitou: every cage test takes the level against the floor under the cage's use node nearest the character, not its origin (`FixtureRegistry.OnCageFloor`, [captives](../simulation.md#captives)): the player's cage orders and lock work (`LockSystem.AtWorkSpot`; doors and containers keep the flat reach), the captive jobs (`CaptiveSystem.Walk`) and the cage goals (arrest, kidnap, town duty: `FixtureRegistry.AtCage`). The town errands' containers and beds use `FixtureRegistry.AtFixture`: |dy| below 15 from the origin. Both: flat distance to the fixture's position below its `use range` (doubled when not moving); no slack (a fixture's position marker, the floor number and the outdoor 45 are not modelled). The town errands' player machines use the operators' test (`ProductionSystem.AtMachine`), their disposals the corpse job's (`ProductionSystem.AtDisposal`).
-- For a character (type 1): X/Z distance below 7 x 2 (x 3 when `FUN_1407d1440` is false), doubled when not moving, plus a value of the
-  target's (`FUN_1405c83b0`, not read), with |dy| < 10 or the same floor and |dy| < 35; else below 7 x 1.6 = 11.2 on the same floor or with
-  |dy| < 35 (**Verified** `FUN_14059c6d0`; 7 is `DAT_141e3c5d0`, a writable global, its initial value). Meitou's lift reach
-  `CarrySettings.Reach` 14 is the moving case.
+- For a character (type 1): X/Z distance below 7 x 2 (x 3 when `FUN_1407d1440` is false), doubled when not moving, plus the target's
+  radius (`FUN_1405c83b0`: its movement's `pathfind footprint radius` +0x364 x its size, slot 0x390; 0 without a movement), with |dy| < 10 or the same floor and |dy| < 35; else below 7 x 1.6 = 11.2 on the same floor or with
+  |dy| < 35 (**Verified** `FUN_14059c6d0`; 7 is `DAT_141e3c5d0`, a writable global, its initial value). The isAtLocation state (AI slot 11
+  `FUN_1405a2450`) takes this branch for every row's character target (**Verified**). Meitou: lifting and looting (`CarrySystem.ReachOf`, the step 7 x 2
+  being `CarrySettings.Reach` 14, `CharacterFacts.Down` the ragdoll test, a caged body the cage's reach) and first aid ([Medic jobs](ai-tasks.md), Reach) count from the target's radius. A body in a bed lies over the hole the bed cuts in the floor, so the walk ends beside the bed at about 15 (#1706).
 - Otherwise not; once the path has ended at the target it logs "Task impossible: X can't get to Y". There is no settle slack.
 - That notice (**Verified**, `FUN_14059c6d0`, also the failure handlers `FUN_14033da80` / `FUN_140332150`) calls `FUN_140796ed0`: the target's handle goes into the AI's ignore map (AI +0x20 -> +0x218) with the timer 20.0, and the squad blackboard is told. Readers skip the handle: the loose-item source finder `FUN_14059d000` (before the ownership test), the engineer finder `FUN_1409a6900` (first condition), the turret finder `FUN_1405b0da0`, the corpse-machine finder ([ai-tasks](ai-tasks.md)). Meitou `ConstructionSystem.NoteUnreachable` (`CharacterCold.Ignored`, not saved): a builder whose path ended short ignores that site or loose item for 20 s; a fetcher of a loose item (or one whose source is gone) decides again where it stands, as the planner replans row 2: to its site when the site is no longer stalled or it carries a material for it, else to another source, else the work ends (`FetchFailed`; walking back empty-handed only sent it for the same item again, #1487); a builder of the site itself ends the work (the plan step ends a task whose target the movement cannot reach, [combat](combat.md#combat-stance)), so the engineer job picks another site.
 
@@ -1383,7 +1384,9 @@ type to equal `itemtype limit` (and the item in `limit inventory` when listed); 
 code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
-it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player).
+it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player). 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
+`0x300`), so a function 13 store answers by its own slot `0x4a0` `FUN_140296ee0`, the inventory's section test and room (`FUN_14074afa0`): it takes
+stolen goods of any type a player could put in (**Verified**, decompile; `MachineData.TakesLoot`, [184](ai-tasks.md)).
 
 ### NPC town machines
 
@@ -1456,7 +1459,7 @@ it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player).
   original save's NPC mines keep their progress and output. A worker whose plan starts with
   87 operates it every tick (skill factor, operating XP: the player's operator lines), with 92 takes from its output into its inventory (the take below). A worker of 190 (221) operates it alike, whatever it holds. At a bench the work step makes
   nothing: a research bench's counts only for a player-owned one (`FUN_14029b8d0`) and a crafting bench's only for a queued craft (`FUN_1402b5a40`); the operator still trains its `stat used`. Ditching: rows 113 / 114 / 93 (`TownDutySystem.DitchStore` and the Ditch errand, [ai-tasks](ai-tasks.md#ditching)). Row 94 (`WANT_TO_FILL_MACHINE`, effect 66) and its finder `FUN_14059d9b0` (**Verified**: for each input of the target machine in list order, its empty ones (slot `0x560`, `FUN_140299d00`: a rate and none of the item) or, with none empty, those with room (slot `0x568`, `FUN_140299b60`), the first input with a source deciding, `FUN_14059d000` looks for a cached earlier pick, then loose ground items, then the nearest building whose production component's output lists the item (identity for ITEM records, same record type otherwise) with some in it, the buildings split by the owner test of vfunc `0x3b0`, within the sight range of the AI's range mode) give the chain 92 at the source, 94, 93 at the machine, 87: Meitou plans it (`PlanContext.Find` row 94, states 66 / 67 on machine targets), the worker walks to the source (`AiSystem.StepBuilding`), `TownWorkers` empties it (92), fills the inputs (93, `FillInputs`) and operates. Meitou's finder is `FillSources.Find` (the source order above: a loose item through `LooseSource.Nearest`, the construction's ground search,
-then the nearest storage of the mask, a container fixture or player storage the character may use, then the nearest workplace producer of the mask
+then the nearest function 2 storage of the mask, a container fixture or player storage the character may use, then the nearest workplace producer of the mask
 and another record). The cached pick (AI `+0x288`) is cleared by `FUN_1405112b0` before and after every chooser run, so it only spares repeat searches
 within one run; Meitou plans one 94 target per think and keeps none. Before its loop over the inputs (vfunc `0x560`, else `0x568`) the finder tests
 the item in the AI task system's hand (AI `+0x20`, its `+0x10` / `+0x18`); `FUN_14050ca70` copies the current goal's hand there only for goals 45,
@@ -1470,7 +1473,7 @@ a mixed storage can hand over another record than the one the finder looked for,
 storage is "carries its item" (`FUN_140597530`; `StorageBuilding` slot `0x550`, `FUN_14029ba60`: the record at `+0x448`, none for an ITEM
 storage), so 93 at the machine still lacks 67 and the next plan runs 92 at the same source again. The count is computed at the take, nothing is kept: over the
 buildings of mask `0x4002436` round the character's town (`FUN_1408cbea0`, a player outpost alike) that are complete (slot `0x228`, `+0x160`),
-not the source and not of its record, each that takes the item (slot `0x4a0`) adds the room of its input of it (`max` - count; 1 for `max`
+not the source and not of its record, each that the StorageBuilding cast (vfunc `0x2f8`) returns, so no function 13 store, and that takes the item (slot `0x4a0`) adds the room of its input of it (`max` - count; 1 for `max`
 -1 with room) when that is its first input; a storage (its entry 0 is empty) or a machine whose input of it comes later makes the count 5 at
 once (the inventory-room test `FUN_14074afa0` on the entry before). One more when the item is food (`item function` 3) and the character carries
 none (slot `0x2f0`, `FUN_1405972d0`: functions 3 and 15). A crafting bench source (class 6) with nothing wanted gives 1 of the last record the
@@ -1500,7 +1503,9 @@ inputs in list order as the finder does, takes storages before producers and ski
 - **Option** (**Verified**, string): "If they have nothing else to do, characters will automatically put any excess
   materials they are carrying into storage."
 - **Jobs** (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)): Shift with an order on a machine adds job 87 "Operating machine";
-  on a storage 124 "Hauling to" (several targets allowed); an automatic machine (152) adds 152 plus 124 on it (152 takes the output to a storage, 124 fills the inputs, [order pops](ai-tasks.md#finished-tests)). The first job in a
+  on a function 2 storage 124 "Hauling to" (several targets allowed; a function 13 store gets neither the job nor order 124 Auto-Haul: the
+  menu `FUN_1407a6bc0` adds 124, and the Shift dispatch `FUN_1407fa650` turns 26 into it, only with the vfunc `0x2f8` cast, **Verified**; Meitou
+  `MachineSnapshot.IsStorageBuilding`); an automatic machine (152) adds 152 plus 124 on it (152 takes the output to a storage, 124 fills the inputs, [order pops](ai-tasks.md#finished-tests)). The first job in a
   character's list that can run wins; operating is skipped while the machine's output is full or its inputs are empty (row 87's !63 and !62 unmet at the job's root,
   [perma-jobs](ai-tasks.md#perma-jobs)), so a character moves down its list and returns when the machine can work again.
 - **Fuel generators**: automatic with `consumes` (Small Generator, Generator II: Fuel 10, rate 100), so 152 Auto-Haul, with Shift 152 plus 124
@@ -1511,20 +1516,26 @@ inputs in list order as the finder does, takes storages before producers and ski
 - **Auto-Haul order** (152 without Shift, **Verified**, [order pops](ai-tasks.md#finished-tests)): leaves once the machine's output holds nothing
   a storage or machine takes ([storage pick](#hauling); Meitou's hauler carries it there first).
 - **Storage pick** (**Verified**, `FUN_14059acd0`, also called by the 242 ditch finder `FUN_1405a59a0`): the candidates are the current town's
-  buildings (the nearest-allies query, mask `0x4002436`) with a StorageBuilding cast, complete, of the character's faction, other than the served
+  buildings (the nearest-allies query, mask `0x4002436`) with a StorageBuilding cast (vfunc `0x2f8`: self, `FUN_1400f6da0`, for `StorageBuilding` and
+  the production classes; null, `FUN_1402adb10`, for `Building`, `UseableStuff`, doors, turrets, lights, gates, walls and research benches;
+  **Verified**, vtables), complete, of the character's faction, other than the served
   machine (the third argument; the ditch finder passes its target's) and of another record (vfunc `0x18`), whose slot `0x4a0`
   takes the item; the nearest to the character by squared 3D distance wins, within the AI's range-mode bound (ROAM_FAR 4.246733e7). Slot `0x4a0`
-  by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a production building
+  by class (**Verified**, decompile): a storage `FUN_1402988c0` (type limit and `limit inventory`, the AI rule under **Storage**); a plain `UseableStuff` (function 13, the factory `FUN_14057cc70`'s default class) `FUN_140296ee0`, its inventory's room for the record, which only
+  184's finder reaches: the cast drops every function 13 store (Secure Wooden Chest, Wooden Barrel), so this finder, the ditch finder and the take's count
+  `FUN_140356db0` (the same cast) never pick one; a production building
   `FUN_1402989b0` (`ProductionBuilding::canHaveSomeOfThese`): its first input entry (`+0x480` list, the one `FUN_140299d00` walks) of the item holds
   fewer than its max (`+0x8` above 0; else the input section's room test); a crafting bench `FUN_140298a80` the same, only while its vfunc `0x5d8`
   holds (KenshiLib name `hasCraftingQueued`, **Observed**). So refineries, generators and benches whose input takes the item are candidates as
   storages are, and a miner's output goes to the nearest of a storage and, say, a stone processor with room. Meitou: `ProductionSystem.StorageFor`
-  (`TakesOutput`), the operator's haul and the 152 finder; a machine target gets the carried output in its inputs (#1406).
+  (`TakesOutput`), the operator's haul and the 152 finder; a machine target gets the carried output in its inputs (#1406); this finder, the player's 242 (`TakesDitched`), the forage pick (`CarrySystem.Storable`),
+  the NPC finders (`TownDutySystem.DitchStore`, `OutputStore`) and `FillDemand` take only function 2 stores (`TownDutySystem.Takes`, `MachineData.IsStorageBuilding`).
 - **Observed** (the original 1.0.68, no mods, 2026-11-23): an operator's job 87 at an empty machine fetches nothing. A Copper Alloy Bench with
   its Copper input emptied by hand and a General Storage Chest in the same room holding Iron Plates (listed first) and 11 Copper: the operator,
   with jobs on and nothing else to do, stayed Aimless beside the bench for two game hours and never went to the chest.
 - **Sources of 124** (**Verified**, decompile): 124 needs state 67 at its storage, which row 94 Try filling machine achieves (its list A), so the
-  planner runs 94's finder `FUN_14059d9b0` on the storage, then 92 at the source found and 124 at the storage. The finder asks the target's
+  planner runs 94's finder `FUN_14059d9b0` on the storage, then 92 at the source found and 124 at the storage. The finder finds nothing for a target
+  without the vfunc `0x2f8` cast (a function 13 store); else it asks the target's
   `StorageBuilding` slot `0x560` (`FUN_140299c30`) for the records it wants: its item entry (`+0x448`) while that has room, the entry's item list
   when it has one; with none, slot `0x568` (`FUN_14029bab0`). Per record it calls `FUN_14059d000`, whose first pass is the loose items within
   1200 of the character ([NPC town machines](#npc-town-machines)), then the buildings. Row 92 at a loose item is `Task_Pickup`. Meitou

@@ -276,6 +276,7 @@ public sealed partial class World : IDisposable
             TargetScoreFilters.Register(this._systems[k], k);
             DitchItemFilters.Register(this._systems[k], k);
             BedFilters.Register(this._systems[k], k);
+            InventoryAccessFilters.Register(this._systems[k], k);
             JobScoreFilters.Register(this._systems[k], k);
             PartMaxFilters.Register(this._systems[k], k);
         }
@@ -500,6 +501,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SeatBedFix { get; set; } = true;
     /// <summary>
+    /// An NPC carrier puts down a member of its own squad that has come round on its shoulder and can walk, whatever its package lists (Fixes
+    /// settings, Meitou; <see cref="Carrying.PutDownGoals.OwnGoalOf"/>); off, only a package that lists goal 169 does, as the game does, so a raid
+    /// whose leader woke on a shoulder waits for good (docs/game/carry-loot.md "Goal 169", #1702).
+    /// </summary>
+    public bool WokenCarryFix { get; set; } = true;
+    /// <summary>
     /// A prisoner in a cage or on a pole plays only the fixture's pose, no hurt-part hold over it (Fixes settings, Meitou); off, it holds its wounds
     /// there as the game does (docs/animation.md "Injury holds").
     /// </summary>
@@ -706,6 +713,10 @@ public sealed partial class World : IDisposable
     /// The systems asked about the beds the bed search weighs (<see cref="Locks.IBedFilter"/>).
     /// </summary>
     internal Locks.BedFilters BedFilters { get; } = new();
+    /// <summary>
+    /// The systems asked how the player's characters may handle another character's inventory (<see cref="Carrying.IInventoryAccessFilter"/>).
+    /// </summary>
+    internal Carrying.InventoryAccessFilters InventoryAccessFilters { get; } = new();
     /// <summary>
     /// The systems asked to score the AI's job candidates (<see cref="Ai.IJobScoreFilter"/>).
     /// </summary>
@@ -1038,6 +1049,7 @@ public sealed partial class World : IDisposable
         TargetScoreFilters.Register(system, _systems.Count - 1);
         DitchItemFilters.Register(system, _systems.Count - 1);
         BedFilters.Register(system, _systems.Count - 1);
+        InventoryAccessFilters.Register(system, _systems.Count - 1);
         JobScoreFilters.Register(system, _systems.Count - 1);
         PartMaxFilters.Register(system, _systems.Count - 1);
         RegisterTasks(system, _systems.Count - 1);
@@ -1746,6 +1758,7 @@ public sealed partial class World : IDisposable
         TargetScoreFilters.HashFaults(ref h);
         DitchItemFilters.HashFaults(ref h);
         BedFilters.HashFaults(ref h);
+        InventoryAccessFilters.HashFaults(ref h);
         JobScoreFilters.HashFaults(ref h);
         PartMaxFilters.HashFaults(ref h);
         Decisions.HashFaults(ref h);

@@ -6979,3 +6979,11 @@ msgstr "机器工作进度条"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "角色操作机器（如炉灶、制作台或研究台）时，在其头顶显示进度条，填充程度与机器窗口一致。原版游戏不显示。"
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "放下被扛着的队友"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "扛着本小队成员的角色，会在对方恢复意识且能够行走后将其放下。游戏中大多数小队从不这样做，因此首领在肩上醒来的袭击队伍会一直等在你的基地外，始终不发起进攻。"

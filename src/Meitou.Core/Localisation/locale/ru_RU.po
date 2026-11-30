@@ -6152,3 +6152,11 @@ msgstr "Полосы работы на машинах"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "Полоса прогресса над персонажем, пока он работает на машине, например на плите, верстаке или исследовательском столе, заполненная как в окне машины. В игре её нет."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Очнувшихся бойцов отряда опускают на землю"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Тот, кто несёт бойца своего отряда, опускает его на землю, как только тот приходит в себя и может идти. В игре большинство отрядов этого не делает, поэтому набег, чей командир очнулся на чужом плече, ждёт у вашей базы и так и не нападает."

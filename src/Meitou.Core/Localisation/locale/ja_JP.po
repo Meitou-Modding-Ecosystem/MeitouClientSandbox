@@ -6146,3 +6146,11 @@ msgstr "機械作業バー"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "キャラクターがコンロ、作業台、研究台などの機械を操作している間、頭上に進捗バーを表示します。機械のウィンドウと同じだけ満たされます。ゲーム本来は表示しません。"
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "担がれた部隊の仲間を降ろす"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"

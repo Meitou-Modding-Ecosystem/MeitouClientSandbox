@@ -6149,3 +6149,11 @@ msgstr "Barres de travail des machines"
 #. machine-translated
 msgid "A progress bar over your character while it works a machine, such as a stove, a crafting bench or a research bench, filled as the machine's window fills. The game shows none."
 msgstr "Une barre de progression au-dessus de votre personnage pendant qu'il travaille sur une machine, comme un fourneau, un établi ou un banc de recherche, remplie comme dans la fenêtre de la machine. Le jeu n'en affiche aucune."
+
+#. machine-translated
+msgid "Carried squad mates are put down"
+msgstr "Les membres d'escouade portés sont déposés"
+
+#. machine-translated
+msgid "Someone carrying a member of their own squad puts them down once they have come round and can walk. In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking."
+msgstr "Quiconque porte un membre de sa propre escouade le dépose dès qu'il a repris connaissance et peut marcher. Dans le jeu, la plupart des escouades ne le font jamais, si bien qu'un raid dont le chef s'est réveillé sur une épaule attend devant votre base sans jamais attaquer."
