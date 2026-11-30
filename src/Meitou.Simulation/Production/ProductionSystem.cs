@@ -996,7 +996,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.HaulTo = null;
         cold.HaulItem = null;
         var goal = GoalOf(world, site, m, n.Position);
-        if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, goal);
+        bool turret = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction;
+        if (!(turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))) WalkToSite(ref n, cold, site, goal);
         _sweep = true;
     }
 
@@ -1102,8 +1103,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Approach(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
-        if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtSite(world, n, site, m))
+        bool turret = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction;
+        if (turret) FindTurretSpot(world, ref n, cold, site, m);
+        if (turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))
         {
             StopWalk(ref n, cold);
             return;
@@ -1121,6 +1123,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         n.Mode = cold.RunSpeed;
         n.TaskTime = PursuitSystem.RepathSeconds;
+    }
+
+    /// <summary>
+    /// Whether a gunner on its way to a turret has arrived: at its gunner spot (<see cref="AiSystem.TurretSlack"/>), or at the turret
+    /// (<see cref="AtSite"/>) once its walk there has ended short of the spot (engine choice: the original's gunner stops as soon as it is within
+    /// <c>use range</c> of the usage node, which beside a wall turret is the gun's side; Meitou walks it on to its place behind the gun).
+    /// </summary>
+    bool AtTurretSpot(World world, in CharacterHot n, BuildSite site, Machine m)
+    {
+        const ushort path = (ushort)MoveFlags.AnyPath;
+        if (_turretSpots.TryGetValue(site.Id, out var turret) && Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack) return true;
+
+        bool walkEnded = (n.Flags & path) == 0 && n.TaskTime > 0;
+        return walkEnded && AtSite(world, n, site, m);
     }
 
     /// <summary>
