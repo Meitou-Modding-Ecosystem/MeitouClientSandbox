@@ -924,6 +924,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         int kept = 0;
         for (int i = 1; i < via.Count - 1; i++) kept = RoadPoint(route, kept, At(via[i]), agent);
         Leg(route, route[^1], to, agent);
+
         return (route, true);
 
         Vector3 At(Vector2 p) => new(p.X, MathF.Max(_ground(p.X, p.Y), WorldWater.Height), p.Y);
@@ -960,8 +961,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     {
         var leg = Coarse.Find(a, b, agent.Water);
         if (leg.Count > 1) route.AddRange(leg.Skip(1));
-        else
-            route.Add(b);
+        else route.Add(b);
     }
 
     /// <summary>

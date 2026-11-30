@@ -465,16 +465,6 @@ sealed class BuildingSync(GameHost host)
             var r = db.Find(record);
             return nodeTypes[record] = r is { Type: Data.Fcs.FcsRecordType.Building } && r.GetBool("is node") ? r.GetInt("node type") : null;
         }
-        var supports = new Dictionary<string, bool>(StringComparer.Ordinal);
-        bool Supports(string record)
-        {
-            if (supports.TryGetValue(record, out bool known)) return known;
-
-            var r = db.Find(record);
-            bool furniture = r is { Type: Data.Fcs.FcsRecordType.Building }
-                && (r.GetBool("is interior furniture") || r.GetBool("is exterior furniture") || r.GetInt("path mode", 2) == 0);
-            return supports[record] = furniture;
-        }
         var snapNodes = new Dictionary<string, IReadOnlyList<PlacedSnapNode>>(StringComparer.Ordinal);
         IReadOnlyList<PlacedSnapNode> SnapNodesOf(string record) => snapNodes.TryGetValue(record, out var known) ? known
             : snapNodes[record] = db.Find(record) is { Type: Data.Fcs.FcsRecordType.Building } r ? WorldObjectLayout.SnapNodes(db, r) : [];
@@ -523,8 +513,11 @@ sealed class BuildingSync(GameHost host)
             }
             return snapHostsScratch;
         }
+        var plantBoxes = new Building.FarmPlantBoxes(db, host.ActiveGround);
         return new Building.PlacementServices
         {
+            PlantBox = plantBoxes.Of,
+            HasPlantBox = plantBoxes.Has,
             Ground = host.ActiveGround,
             Footprint = footprints.Of,
             CollisionMesh = footprints.Mesh,
@@ -544,7 +537,6 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
-            Supports = Supports,
             Readout = Readout,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,

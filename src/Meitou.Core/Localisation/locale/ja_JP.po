@@ -3259,6 +3259,9 @@ msgstr "テクスチャ品質 0-4（ゲーム）"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "テクスチャ解像度。地形の変更は再起動が必要です。"
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"
 
@@ -5925,30 +5928,6 @@ msgstr "防具の貫通修正"
 msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
 msgstr "女性キャラクターが装備した男性専用防具メッシュを体に干渉しないよう調整し、重複メッシュがない場合は長いコートの下でかさばる脚防具を内側に収めます。新しく読み込まれたキャラクターや装備し直したキャラクターに適用されます。"
 
-#. machine-translated
-msgid "I don't have any {1}."
-msgstr "{1}を持っていない。"
-
-#. machine-translated
-msgid "Search buildings"
-msgstr "建物を検索"
-
-#. machine-translated
-msgid "Categories"
-msgstr "カテゴリー"
-
-#. machine-translated
-msgid "Subtypes"
-msgstr "サブタイプ"
-
-#. machine-translated
-msgid "Shots into buildings"
-msgstr "建物内への射撃"
-
-#. machine-translated
-msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
-msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
-
 msgid "Letterbox"
 msgstr "レターボックス"
 
@@ -5969,12 +5948,36 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "ゲームの画面は画面全体に表示されます。Meitou はレターボックスのアスペクト比（変更しない限り 2.39:1、映画のワイドスクリーン）でワールドを黒帯で囲めます。インターフェースの下に描かれ、すべてのカメラで有効です（docs/render-post.md \"Letterbox\"）"
 
 #. machine-translated
+msgid "Search buildings"
+msgstr "建物を検索"
+
+#. machine-translated
+msgid "Categories"
+msgstr "カテゴリー"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "サブタイプ"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "{1}を持っていない。"
+
+#. machine-translated
 msgid "Builders name missing materials"
 msgstr "建築者が不足資材を名指しする"
 
 #. machine-translated
 msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
 msgstr "資材を持たずに建設を命じられた建築者は、鉄板など、どの資材が足りないかを言います。ゲームでは、建築資材を持っていて現場が別の物を必要としている場合でも、常に建築資材がないと言います。"
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "建物内への射撃"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -6156,17 +6159,17 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "同じ部隊の仲間を担いでいる者は、その仲間が意識を取り戻して歩けるようになると降ろします。ゲームではほとんどの部隊が降ろさないため、リーダーが肩の上で目を覚ました襲撃は、攻撃しないまま拠点の外で待ち続けます。"
 
 #. machine-translated
-msgid "Animals eat severed limbs"
-msgstr "動物が切断された手足を食べる"
-
-#. machine-translated
-msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
-msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"
-
-#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "出血中のみ「瀕死」"
 
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "手足を失って血液がゼロを下回り気絶しているキャラクターは、まだ出血している間だけ「瀕死」と表示されます。出血が止まれば血液は自然に戻るため、代わりに気絶の残り時間を表示します。ゲームでは血液がゼロを上回るまで「瀕死」と表示されます。"
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "動物が切断された手足を食べる"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "空腹の動物は、ほかに食べ物がないとき、近くに落ちている切断された手足を生肉と同じように食べます。ゲームでは手足を拾うのはボーンドッグとボーンヤードウルフだけで、ほかの動物は放置します。"

@@ -93,6 +93,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
 }
 
 /// <summary>
+/// The face of an object the cursor's ray met and a ghost stands on: the face's <paramref name="Normal"/> (towards the ray's origin) and the object's
+/// <paramref name="Up"/>, both unit vectors in the world.
+/// </summary>
+public readonly record struct ObjectSurface(Vector3 Normal, Vector3 Up);
+
+/// <summary>
 /// What the geometric checks read from the world: the terrain, the water, the footprints (<see cref="BuildingFootprints"/>) and the parts of a
 /// building.
 /// </summary>
@@ -157,15 +163,19 @@ public sealed class PlacementServices
     /// </summary>
     public Func<string, Vector3, PlacementReadout?> Readout { get; init; } = (_, _) => null;
     /// <summary>
-    /// Whether a BUILDING record is one the cursor's ray meets and a ghost may stand on (<see cref="GhostSupport"/>): furniture or a <c>path mode</c>
-    /// IGNORE building, whose parts take the collision groups 19 to 26 the build ray's mask holds.
-    /// </summary>
-    public Func<string, bool> Supports { get; init; } = _ => false;
-    /// <summary>
     /// The bounds box (min, max) of a building part's mesh in its own space; null when it cannot be read (that part then takes no part in the
     /// vertical margins).
     /// </summary>
     public Func<string, (Vector3 Min, Vector3 Max)?> PartBounds { get; init; } = _ => null;
+    /// <summary>
+    /// The box round the plants of a farm without collision (<see cref="FarmPlantBoxes.Of"/>: building id, record, position, rotation); null for
+    /// any other building.
+    /// </summary>
+    public Func<string, string, Vector3, Quaternion, FootprintBox?> PlantBox { get; init; } = (_, _, _, _) => null;
+    /// <summary>
+    /// Whether a BUILDING record's buildings have a <see cref="PlantBox"/> (<see cref="FarmPlantBoxes.Has"/>).
+    /// </summary>
+    public Func<string, bool> HasPlantBox { get; init; } = _ => false;
     /// <summary>
     /// The level data's buildings that link together (town walls) within a radius of a point (X, Z): key, record, absolute position and turn; empty
     /// without level data.
@@ -250,6 +260,11 @@ public sealed record PlacementQuery(
     /// </summary>
     public GhostFloor? On { get; init; }
     /// <summary>
+    /// The face of the object the ghost stands on (a finished piece of furniture the cursor's ray met before the floor); null on a floor, the
+    /// terrain or a raised surface.
+    /// </summary>
+    public ObjectSurface? StoodOn { get; init; }
+    /// <summary>
     /// The height of the raised walkable surface outside the rooms that the ghost stands on (a wall top): its ground, level, instead of the terrain;
     /// null on the terrain or a floor.
     /// </summary>
@@ -272,11 +287,6 @@ public sealed record PlacementQuery(
     /// and nodes read it.
     /// </summary>
     public float Lift { get; init; }
-    /// <summary>
-    /// The finished furniture whose top the ghost stands on (<see cref="GhostSupport"/>); null when it stands on a floor, a surface or the
-    /// terrain.
-    /// </summary>
-    public SupportHit? Support { get; init; }
 
     /// <summary>
     /// The ground height at (x, z) the ghost is measured against: the raised surface it stands on, else the terrain.
@@ -344,6 +354,14 @@ public static class PlacementCheck
     /// The slope the original refuses outright (the ground's normal Y below 0.2).
     /// </summary>
     const float SteepestNormalY = 0.2f;
+    /// <summary>
+    /// The most an object's face under the cursor may lean from the object's up, degrees (<b>Verified</b>, <c>FUN_1404d5420</c>, <c>DAT_141685340</c>).
+    /// </summary>
+    const float MaxObjectLean = 5;
+    /// <summary>
+    /// How far round the ghost's boxes level farms are looked for (<see cref="PlantBlocks"/>; engine choice: past any farm's plants).
+    /// </summary>
+    const float PlantReach = 1000;
 
     /// <summary>
     /// The first reason the ghost cannot stand (<see cref="GameVerdict"/>); None when it can. The code mods' placement rules (docs/modding.md
@@ -418,7 +436,7 @@ public static class PlacementCheck
         if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
             return PlacementFailure.MustBeOutside;
 
-        var overlap = hull is null ? PlacementFailure.None : HullBlock(q, hull, at, parent);
+        var overlap = HullBlock(q, hull, at, parent);
         if (Refused(q, overlap)) return overlap;
 
         var ground = GroundBlock(q, b);
@@ -500,37 +518,61 @@ public static class PlacementCheck
     /// <summary>
     /// What the ghost overlaps: the floor's edge, a building, a site, a queued ghost or a character; None when nothing. On the terrain (and snapped
     /// to a building's outside) its footprint boxes (<see cref="FootprintBoxes(PlacementQuery)"/>) are tested in 3D against the other buildings'
-    /// collision and the queued ghosts' boxes, as the original does; on a building's floor its footprint <paramref name="hull"/> (engine stand-in).
+    /// collision, the farms' plant boxes and the queued ghosts' boxes, as the original does, also when the ghost has no collision of its own (a
+    /// farm, #1732); on a building's floor its footprint <paramref name="hull"/> (engine stand-in), when it has one.
     /// </summary>
-    static PlacementFailure HullBlock(PlacementQuery q, Vector2[] hull, Vector2 at, string? parent)
+    static PlacementFailure HullBlock(PlacementQuery q, Vector2[]? hull, Vector2 at, string? parent)
     {
         // Engine stand-in for the original's node boxes against the building's walls: on a floor the footprint stays within the building's
         // indoor hull.
-        if (q.On is { } on && hull.Any(p => Distance(on.Footprint, p) > 0)) return PlacementFailure.TooCloseToBuilding;
-        if (CutsStructure(q, hull)) return PlacementFailure.TooCloseToBuilding;
+        if (q.On is { } on && hull is not null && hull.Any(p => Distance(on.Footprint, p) > 0)) return PlacementFailure.TooCloseToBuilding;
+        if (hull is not null && CutsStructure(q, hull)) return PlacementFailure.TooCloseToBuilding;
 
         var boxes = q.On is null ? FootprintBoxes(q) : null;
         if (StaticBlocks(q, hull, boxes, at, parent) || SiteBlocks(q, hull, boxes, parent) || QueuedBlocks(q, hull, boxes, parent))
             return PlacementFailure.TooCloseToBuilding;
+        if (boxes is { Length: > 0 } && PlantBlocks(q, boxes, at, parent)) return PlacementFailure.TooCloseToBuilding;
 
-        return CharacterBlock(q, hull);
+        return hull is null ? PlacementFailure.None : CharacterBlock(q, hull);
+    }
+
+    /// <summary>
+    /// Whether one of the ghost's <paramref name="boxes"/> meets the plant box of a farm without collision (<see cref="FarmPlantBoxes"/>, the
+    /// original's static box among the physics shapes): a site's or a level building's, not the one the ghost stands in nor one it passes.
+    /// </summary>
+    static bool PlantBlocks(PlacementQuery q, FootprintBox[] boxes, Vector2 at, string? parent)
+    {
+        foreach (var site in q.Sites)
+        {
+            if (site.Id == parent || q.Passes(site.Record, site.Position, site.Rotation)) continue;
+            if (q.Services.PlantBox(site.Id, site.Record, site.Position, site.Rotation) is { } box && Meets(boxes, [box])) return true;
+        }
+
+        float reach = BoxReach(boxes, at) + PlantReach;
+        foreach (var (key, record, position, rotation) in q.Services.PlacedAround(at, reach, q.Services.HasPlantBox))
+        {
+            if (key == parent || q.Passes(record, position, rotation)) continue;
+            if (q.Services.PlantBox(key, record, position, rotation) is { } box && Meets(boxes, [box])) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Whether a level building round <paramref name="at"/> meets the ghost: its collision cuts one of the ghost's <paramref name="boxes"/>, or on a
     /// floor (no boxes) its footprint overlaps <paramref name="hull"/> and its collision reaches into the ghost.
     /// </summary>
-    static bool StaticBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, Vector2 at, string? parent)
+    static bool StaticBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, Vector2 at, string? parent)
     {
-        float reach = MathF.Max(hull.Max(p => Vector2.Distance(p, at)), BoxReach(boxes, at)) + 150;
+        float reach = MathF.Max(hull?.Max(p => Vector2.Distance(p, at)) ?? 0, BoxReach(boxes, at)) + 150;
         foreach (var other in q.Services.StaticAround(at, reach))
         {
             if (!Blocks(q, other, parent)) continue;
 
             var footprint = q.Services.Footprint(other.Record);
             bool meets = boxes is not null
-                ? Meets(OnTopOf(q, boxes, other.Record, other.Position), footprint, other.Position, other.Rotation)
-                : Overlap(hull, other.Hull) && Reaches(q, hull, footprint, other.Position, other.Rotation);
+                ? Meets(boxes, footprint, other.Position, other.Rotation)
+                : hull is not null && Overlap(hull, other.Hull) && Reaches(q, hull, footprint, other.Position, other.Rotation);
             if (meets) return true;
         }
 
@@ -541,7 +583,7 @@ public static class PlacementCheck
     /// Whether a site meets the ghost, as <see cref="StaticBlocks"/> has it for a level building; a site on another floor of the building the ghost
     /// stands in, or one it passes, never does.
     /// </summary>
-    static bool SiteBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, string? parent)
+    static bool SiteBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, string? parent)
     {
         var ghostFootprint = q.Services.Footprint(q.Building.Id);
         foreach (var site in q.Sites)
@@ -550,8 +592,9 @@ public static class PlacementCheck
             if (q.Services.Footprint(site.Record) is not { } f) continue;
 
             bool meets = boxes is not null
-                ? Meets(OnTopOf(q, boxes, site.Record, site.Position), f, site.Position, site.Rotation)
-                : (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, f))
+                ? Meets(boxes, f, site.Position, site.Rotation)
+                : hull is not null
+                    && (q.SnappedOn is null && !site.Outside || OverlapsHeight(q.Position.Y, ghostFootprint, q.Building.BuildingHeight, site.Position.Y, f))
                     && Overlap(hull, f.Place(site.Position, site.Rotation))
                     && Reaches(q, hull, f, site.Position, site.Rotation);
             if (meets) return true;
@@ -561,24 +604,10 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// The ghost's <paramref name="boxes"/> tested against the furniture it stands on (<see cref="PlacementQuery.Support"/>): raised by
-    /// <see cref="StructureTolerance"/> (engine choice, as a footprint may touch a wall), so boxes resting on its top do not meet it and what rises
-    /// over the top still does. Any other building's are the boxes themselves.
-    /// </summary>
-    static FootprintBox[] OnTopOf(PlacementQuery q, FootprintBox[] boxes, string record, Vector3 position)
-    {
-        if (q.Support is not { } support || support.Record != record || Vector3.DistanceSquared(support.SupportPosition, position) > 1e-4f)
-            return boxes;
-
-        var lift = new Vector3(0, StructureTolerance, 0);
-        return [.. boxes.Select(box => box with { Centre = box.Centre + lift })];
-    }
-
-    /// <summary>
     /// Whether a queued ghost meets the ghost: one of its footprint boxes meets one of <paramref name="boxes"/> (the original tests box against box),
     /// else (on a floor, or a queued ghost without boxes) their footprints overlap at the same height.
     /// </summary>
-    static bool QueuedBlocks(PlacementQuery q, Vector2[] hull, FootprintBox[]? boxes, string? parent)
+    static bool QueuedBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, string? parent)
     {
         var ghostFootprint = q.Services.Footprint(q.Building.Id);
         foreach (var queued in q.Queued)
@@ -590,7 +619,7 @@ public static class PlacementCheck
                 if (Meets(boxes, theirs)) return true;
                 continue;
             }
-            if (queued.Hull is null) continue;
+            if (queued.Hull is null || hull is null) continue;
 
             var theirFootprint = q.Services.Footprint(queued.Building.Id);
             bool sameHeight = q.SnappedOn is null && !queued.Outside
@@ -740,9 +769,6 @@ public static class PlacementCheck
     /// </summary>
     static PlacementFailure SlopeBlock(PlacementQuery q, BuildingBuildData b, Vector2 at, string? parent)
     {
-        // The face of the furniture the cursor meets leans more than 5 degrees from its up: the side of a table (Verified, FUN_1404d5420).
-        if (q.Support is { Level: false }) return PlacementFailure.NotLevel;
-
         bool snapping = SnappingGhost(b);
         if (snapping && (q.Snapped || parent is not null)) return PlacementFailure.None;
 
@@ -759,7 +785,7 @@ public static class PlacementCheck
         if (parent is not null)
         {
             bool steep = b.MaxSlope > 0 && q.On?.Normal is { } floorNormal && AngleFromUp(floorNormal) > b.MaxSlope;
-            return steep ? PlacementFailure.NotLevel : PlacementFailure.None;
+            return steep || LeansOffObject(q) ? PlacementFailure.NotLevel : PlacementFailure.None;
         }
         // The vertical margins, after the nudge the original gives the ghost each frame (Settle); a margin left below 0 fails.
         if (Settle(q) is { After: { Down: < -MarginEpsilon } or { Up: < -MarginEpsilon } }) return PlacementFailure.NotLevel;
@@ -772,9 +798,25 @@ public static class PlacementCheck
     }
 
     /// <summary>
+    /// Whether the object face the ghost stands on leans more than <see cref="MaxObjectLean"/> from the object's up (<b>Verified</b>,
+    /// <c>FUN_1404d5420</c>): only a ghost with a footprint group (a part with <c>affects footprint</c>: the original's footprint list at ghost
+    /// <c>+0x30</c> is not empty) is refused.
+    /// </summary>
+    static bool LeansOffObject(PlacementQuery q) =>
+        q.StoodOn is { } face
+        && q.Parts.Any(p => p.Source.GetBool("affects footprint"))
+        && AngleBetween(face.Normal, face.Up) > MaxObjectLean;
+
+    /// <summary>
     /// The angle between a normal and straight up, in degrees.
     /// </summary>
-    static float AngleFromUp(Vector3 normal) => MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(normal), Vector3.UnitY), -1, 1)) * 180 / MathF.PI;
+    static float AngleFromUp(Vector3 normal) => AngleBetween(normal, Vector3.UnitY);
+
+    /// <summary>
+    /// The angle between two directions, in degrees.
+    /// </summary>
+    static float AngleBetween(Vector3 a, Vector3 b) =>
+        MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1, 1)) * 180 / MathF.PI;
 
     /// <summary>
     /// The ground's slope under the footprint's box (engine reading of the original's four rays at the rotated bounding-box corners): the angle from

@@ -726,7 +726,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 - **Data** (`Meitou.Data`, `CampaignData` from FACTION_CAMPAIGN, cached per inheritance mode): ranges × 10, `repeat limit` × 24, weighted
   trigger lists, phase packages. Fourth switch, **Raids as written** (`CampaignAncestorsOnce`): Meitou applies each ancestor's list entries
   once; Faithful twice, as the original (doubled weights and trigger chances).
-- **War manager** (serial, in faction order at the population look; every rule reads the game clock, so the cadence does not matter): the
+- **War manager** (serial, one faction a tick; every rule reads the game clock, so the cadence does not matter, but for the phase-0 wait on an
+  announcement, [campaigns](game/factions-squads-towns.md#campaigns)): the
   6 h roll, the chance with the linear falloff and `raidFrequencyMult`, targets among `World.Buildings.Towns` (biome groups, no-go zones; only a player town
   with a player character within 1250, slot 70; none with occupiers for a non-hostile campaign; the town level from its finished buildings), requests with due times, redirects (a running campaign too: `Redirect`) and retries, the
   `trigger player ally` help, and DIALOGUE_LINE `trigger campaign` (`TriggerFromDialogue`, keyed off the speaker and tick). Rolls
@@ -1062,7 +1063,7 @@ list and the threat sums. The fights read them: target choice (`CombatSystem.Cho
 `ImmediateThreat`), the urgent turret job (step 3), the chase give-up, playing dead, the arrival lines and IS_OUTNUMBERED. Then, for a player character that may attack on sight (Hold's 16, the 16 job), the
 look picks the best `Combat.TargetScore` among the entries it saw or heard (the original's attack-on-sight finder), not the nearest, and offers it to it and to its free mates whose own look takes
 it (`AggroSystem.Takes`). An NPC with a mind that senses a new enemy only asks itself, and its squad mates within twice their own R of it
-([squad-shared sightings](game/perception.md)), to think at the next tick: the combat goals decide in the chooser ([AI](#ai)). An NPC without a mind starts no fight on sight. Without the Aggro part
+(an engine replan trigger), to think at the next tick: the combat goals decide in the chooser ([AI](#ai)). An NPC without a mind starts no fight on sight. Without the Aggro part
 the look keeps the senses only.
 Being taken as a target alerts the same tick ([being targeted](game/combat.md#fight-lifecycle-and-orders)): the attacker is a threat of its target at once (`AggroSystem.Force`) and an NPC with a
 mind thinks at the next tick, where its 32 Self preservation fights back (row 13) or runs ([AI](#ai)); one without a mind does not answer. Others join
@@ -2011,15 +2012,15 @@ readout is also the ghost's popup, `BuildMode`, a floating tooltip centred over 
 rule, footprint overlap with static buildings, sites and queued ghosts (convex hulls of the collision shape, SAT),
 characters within 2.5 of the hull, LAND parts below the water level 98, slope (four rotated bounding-box corners, `max slope`,
 `match slope` tilts fully) and normal.y < 0.2. **Indoors:** the ghost (not walls) stands on the first building floor the
-cursor ray meets before the terrain, using the movement pick up to the viewed floor (the build window's floor arrows), untilted;
+cursor ray meets before the terrain, using the movement pick up to the viewed floor (the build window's floor arrows), untilted,
+or on a finished piece of furniture the ray meets first (a table's top, refused when its face leans over 5 deg from the furniture's up);
 it queues with that building as parent (a site's id, a level building's instance id) and its floor. The building must be
 a finished player site or a level building the player's faction owns (its state's `owner faction ID`, else its town's
 faction; else the original's "don't own" / "incomplete" texts); the parent is left out of the overlap tests, the slope test is skipped (floor taken as
 level), and interior-only furniture is refused only off a floor. Engine stand-in for the original's node boxes against the
 building's walls: the footprint must lie within the building's indoor hull. **Not decided** (never fail, so the ghost may
 show valid where the original refuses): snap nodes, usage nodes, blocked use nodes, the floor-number
-check above floor 0, vertical margins, the 5 deg object-surface rule on a building's own floor. A ghost whose cursor ray meets finished
-furniture first stands on its top (`GhostSupport`, [standing on furniture](game/buildings-production.md#placement)). A `ceiling placement` ghost hangs its origin 1 below the
+check above floor 0, vertical margins, the 5 deg object-surface rule on a building's own floors. A `ceiling placement` ghost hangs its origin 1 below the
 lowest collision over the floor point (a slab's or roof's underside, from 5 up; its meshes hang below their origin, Ceiling Lamp
 y -19..+4) and fails with the floor-number text when there is none. A site inside another (its parent) is picked through
 the parent's roof and walls while the interior view shows the parent; a site in a level building takes the usual town rules. Messages: `PlacementRules.Message`, else the original's text table in `PlacementCheck`.
@@ -2328,7 +2329,8 @@ home's stock containers for the trade (`StockFor`, [who trades](game/economy.md#
 Shop state is hashed; the open trade, the trader windows and the vendor list tables (`VendorTables`: per world and unsaved, as the original resets its list cache with every load, [economy](game/economy.md#building-shops-observed-decompile)) are not, except the buyback receipts (below). A shop is saved on its platoon (`Saving/ShopSave`: a squad shop's stock, fill count,
 `inventory refresh time`, [economy](game/economy.md#building-shops-observed-decompile)) and kept by a saved platoon that leaves the world; a save without it (the original's) keeps a building shop's goods until that time and gives a squad shop a fresh fill ([economy](game/economy.md#building-shops-observed-decompile)).
 Customer: the original buys into the character window the stock is dropped on (`FUN_140712490`, **Observed**). Meitou keeps one customer; the inventory window shows the lead
-selected character, also while trading. A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window) and the trade passes to them within
+selected character, also while trading, except that a trade opens with the customer's window, as the original's, and keeps it until the player selects one
+of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window) and the trade passes to them within
 `PassRange` 1000 of the trader (`TradeWith`; the original's unflagged item limit, [trading range](game/economy.md#trading-range)); farther nothing moves and "Out of trading range."
 is posted. With no window named the trade follows the selection (`FollowSelection`). The view prices the goods of every player character within that reach for its seller (`TradeView.GoodsOf`),
 so any of their windows shows sell prices and the fencing prompt and asks before a risky sale. An open trade stays open at any distance, through fights and knock-outs, as the original's, closing with every inventory window (`World.CloseInventories`: caught stealing or fencing, smuggling, a town alarm; [closing a trade](game/economy.md#trading-range)); opening needs the talk range (`DialogueSystem.InTalkRange`, the customer stops there, [opening a trade](game/economy.md#trading-range)), reached by the Trade order's walk (order 12, [order queue](#order-queue): follows the trader, dropped by another order). The context menu's Trade sends the selected standing character nearest the trader.
@@ -2570,7 +2572,7 @@ whose first step is neither the goal nor a step the engine carries out (`AiSyste
   machine; no finder gives one yet, the town workers' buildings are level data, [Blocked output](game/buildings-production.md#blocked-output)); every other state is false.
 
 Combat goals (`AiBehaviour.Fight`, `AiSystem.Fights.cs`; [combat goals](game/ai-tasks.md#combat-goals)): 16, 21, 144 and 34 attack whom their finder picks (`AggroSystem.FindFoe`:
-the looker's entries seen or heard at its last look, and its squad mates' within twice its range R, the shared sightings; 34 `FindTroubleMaker`), 143, 15 and 288 the attacker row 13 finds
+the looker's entries seen or heard at its last look, a player squad's shared sightings among them (`SharedSightings`, [summary](game/perception.md#summary)); 34 `FindTroubleMaker`), 143, 15 and 288 the attacker row 13 finds
 (`CombatSystem.BestAttackerOf`, within 150, a shooter within its gun's range) of the mate or ally with the highest fight threat (`CombatSystem.FightThreat`), and 32 Self preservation, when it does not run, its own attacker
 (row 13 on itself, `AiSystem.SelfDefencePick`). They are chosen like every goal; the think writes only its own
 mind's request (`AiMind.FightGoal`, `FightTarget`) and stands, and `SendFights` (serial, slot order) defers the fight for the next tick (`AttackOrder`, the goal's provenance; a defence for
@@ -2614,7 +2616,9 @@ member on the package cadence, and the wanderer walks to the nearest town. A bar
 one table per squad as the original (`AiSystem.PickTable`: public bars tried from a random one, first table no
 other bar squad holds; the outdoors kind: a free table placed outdoors in the town; a town without bars gives
 the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice),
-at an outdoor table they stand at it. A home node goal takes a
+at an outdoor table they stand (idle) at its origin, never sit: 214 operates the piece (row 87), and its functionality stands (`table` has no clip,
+`Corpse disposal` plays `stand 1`; **Verified**, gamedata.base). A walk that ends short of it counts as arrival (#1758: End Poem's corpse-disposal
+Holy Sinner Torch in a Holy Nation town: sitting there re-walked every 15 ticks). A home node goal takes a
 node of its kind, a guard post a general node next (as the original), then any node but a shopkeeper's
 (engine; only the shopkeeper goal falls back onto the counter). Static town guard (157) holds a guard post of its town
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,

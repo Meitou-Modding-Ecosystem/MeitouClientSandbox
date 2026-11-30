@@ -3,10 +3,11 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 
 /// <summary>
-/// The <c>health</c> mode of <c>meitou-tools probe</c>: every health change of the player's characters (or those named like a filter) over a run,
-/// with what made it (<see cref="HealthChangeKind"/>) and, for a hit, who struck it, and each round a summary per character: the changes by kind and value, its task, hunger,
-/// blood and bleeding, and any part whose max HP moved. For "my characters lose a little health with nobody attacking them". The world's weather
-/// and the renderer's effect zones are not in a probe (<see cref="World.Weather"/> is null), so weather damage does not show.
+/// The <c>health</c> mode of <c>meitou-tools probe</c>: every health change of the player's characters (or those named like a filter) over a
+/// run, with what made it (<see cref="HealthChangeKind"/>) and, for a hit, who struck it, and each round a summary per character: the changes by
+/// kind and value, its task, hunger, blood and bleeding, and any part whose max HP moved. For "my characters lose a little health with nobody
+/// attacking them". The world's weather and the renderer's effect zones are not in a probe (<see cref="World.Weather"/> is null), so weather
+/// damage does not show.
 /// </summary>
 sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
 {
@@ -51,11 +52,22 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
         string who = $"{cold.Name}#{slot}";
         var key = (who, change.Kind, change.Value);
         _sums[key] = _sums.GetValueOrDefault(key) + change.Delta;
+
         if (!IsLoss(change) && !Gains) return;
 
-        string part = change.Part >= 0 && cold.Medical is { } med && change.Part < med.Parts.Count ? med.Parts[change.Part].Template.Name : "blood";
+        string part = PartName(cold, change.Part);
         Console.WriteLine($"  t{change.Tick} {who} {change.Kind} {change.Value} {part}: {change.Before:F3} -> {change.After:F3} "
             + $"({change.Delta:+0.000;-0.000})");
+    }
+
+    /// <summary>
+    /// The name of a character's part <paramref name="part"/>; "blood" for a change to no part.
+    /// </summary>
+    static string PartName(CharacterCold cold, int part)
+    {
+        if (part < 0 || cold.Medical is not { } med || part >= med.Parts.Count) return "blood";
+
+        return med.Parts[part].Template.Name;
     }
 
     /// <summary>
@@ -64,7 +76,8 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
     public void HitResolved(World world, in CombatHit hit)
     {
         var table = world.Characters;
-        if (!_recording || !table.TryResolveNext(hit.Victim, out int slot) || table.Cold(slot) is not { } victim || !Watches(world, victim)) return;
+        if (!_recording || !table.TryResolveNext(hit.Victim, out int slot)) return;
+        if (table.Cold(slot) is not { } victim || !Watches(world, victim)) return;
 
         string attacker = table.TryResolveNext(hit.Attacker, out int a) && table.Cold(a) is { } cold
             ? $"{cold.Name}#{a} [faction {cold.Faction}]"
@@ -80,6 +93,7 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
         var slots = Watched(probe);
         var maxHp = slots.ToDictionary(i => i, i => MaxHps(probe, i));
         _recording = true;
+
         for (int round = 0; round < rounds; round++)
         {
             probe.Tick(interval);
@@ -110,8 +124,12 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
     /// </summary>
     void PrintSums()
     {
-        foreach (var (key, sum) in _sums.OrderBy(k => k.Key.Who).ThenBy(k => k.Key.Kind))
+        var ordered = _sums
+            .OrderBy(k => k.Key.Who)
+            .ThenBy(k => k.Key.Kind);
+        foreach (var (key, sum) in ordered)
             Console.WriteLine($"  {key.Who} {key.Kind} {key.Value}: {sum:+0.000;-0.000}");
+
         _sums.Clear();
     }
 
@@ -134,6 +152,7 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
                     + $" vital={p.Template.Vital}");
             }
         }
+
         var now = MaxHps(probe, i);
         var before = maxHp[i];
         for (int p = 0; p < now.Length && p < before.Length; p++)
@@ -151,7 +170,11 @@ sealed class HealthProbe : IHealthChangeObserver, ICombatHitObserver
     List<int> Watched(ProbeWorld probe)
     {
         var table = probe.Characters;
-        return [.. Enumerable.Range(0, table.HighWater).Where(i => table.Next[i].Alive && table.Cold(i) is { } c && Watches(probe.World, c))];
+        var watched = Enumerable
+            .Range(0, table.HighWater)
+            .Where(i => table.Next[i].Alive && table.Cold(i) is { } c && Watches(probe.World, c));
+
+        return [.. watched];
     }
 
     /// <summary>

@@ -6,7 +6,7 @@ namespace Meitou.Tests.Ui;
 /// <summary>
 /// The health word's blood-loss "Dying" (docs/game/ui-screens.md "Health word choice") and Meitou's <see cref="PlayerInterface.FixDyingLabel"/>.
 /// The body is a feedback save's Grass Pirates Cannoneer: knocked out with blood at -15 and a treated right-arm stump (base HP 5) still under
-/// heavy stun, so the arm counts as destroyed; no longer bleeding, the blood came back and he woke on his KO timer.
+/// heavy stun, so the arm counts as destroyed; no longer bleeding, the blood came back and the character woke on its KO timer.
 /// </summary>
 public class DyingLabelTests
 {
@@ -48,6 +48,7 @@ public class DyingLabelTests
     public void FixFallsToBloodLossKoWithoutATimer()
     {
         var body = Body with { KoTimer = 0 };
+
         Assert.Equal("Blood loss KO", HudPanels.HealthWord(body, Hud(0), Parts, fixDying: true).Text);
     }
 
@@ -58,6 +59,7 @@ public class DyingLabelTests
     public void FixKeepsDyingForAVitalPartBelowTheKoPoint()
     {
         HealthPartView[] parts = [new("Chest", "Chest", -60, 0, 0, 0, 100, false) { Vital = true }];
+
         Assert.Equal("Dying", HudPanels.HealthWord(Body with { Blood = 50 }, Hud(0), parts, fixDying: true).Text);
     }
 }

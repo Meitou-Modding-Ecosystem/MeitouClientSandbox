@@ -3259,6 +3259,9 @@ msgstr "Qualità delle texture 0-4 (gioco)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Risoluzione delle texture; le modifiche al terreno richiedono un riavvio."
 
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
+msgstr "Grazie per il feedback! Ora è la segnalazione #{1} su GitHub."
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Quel tasto è riservato. Scegli un altro tasto, o Esc per annullare."
 
@@ -5928,30 +5931,6 @@ msgstr "Compentrazione armature"
 msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
 msgstr "Adatta le mesh delle armature solo maschili indossate da personaggi femminili per evitare compenetrazioni con il corpo e raccoglie le armature per gambe ingombranti sotto i cappotti lunghi quando non è fornita una mesh di sovrapposizione. Si applica ai personaggi appena caricati o riequipaggiati."
 
-#. machine-translated
-msgid "I don't have any {1}."
-msgstr "Non ho {1}."
-
-#. machine-translated
-msgid "Search buildings"
-msgstr "Cerca edifici"
-
-#. machine-translated
-msgid "Categories"
-msgstr "Categorie"
-
-#. machine-translated
-msgid "Subtypes"
-msgstr "Sottotipi"
-
-#. machine-translated
-msgid "Shots into buildings"
-msgstr "Colpi negli edifici"
-
-#. machine-translated
-msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
-msgstr "Torrette e balestrieri non sparano a qualcuno all'interno di un altro edificio che non riescono a vedere; un balestriere invece si avvicina. Nel gioco i muri di molti edifici fermano i colpi solo vicino al pavimento, quindi le torrette all'esterno continuano a colpire attraverso i muri chi è all'interno."
-
 msgid "Letterbox"
 msgstr "Bande nere"
 
@@ -5972,12 +5951,36 @@ msgid "the game's picture fills the screen; Meitou can frame the world between b
 msgstr "l'immagine del gioco riempie lo schermo; Meitou può inquadrare il mondo tra bande nere nel Formato delle bande nere (2,39:1, il panoramico del cinema, se non modificato), sotto l'interfaccia, in ogni telecamera (docs/render-post.md \"Letterbox\")"
 
 #. machine-translated
+msgid "Search buildings"
+msgstr "Cerca edifici"
+
+#. machine-translated
+msgid "Categories"
+msgstr "Categorie"
+
+#. machine-translated
+msgid "Subtypes"
+msgstr "Sottotipi"
+
+#. machine-translated
+msgid "I don't have any {1}."
+msgstr "Non ho {1}."
+
+#. machine-translated
 msgid "Builders name missing materials"
 msgstr "I costruttori nominano i materiali mancanti"
 
 #. machine-translated
 msgid "A builder told to build something it has no materials for says which materials are missing, such as Iron Plates. The game always says it has no building materials, even when it carries Building Materials and the site wants something else."
 msgstr "Un costruttore a cui si ordina di costruire qualcosa senza averne i materiali dice quali materiali mancano, come le piastre di ferro. Il gioco dice sempre che non ha materiali da costruzione, anche quando porta materiali da costruzione e il cantiere richiede altro."
+
+#. machine-translated
+msgid "Shots into buildings"
+msgstr "Colpi negli edifici"
+
+#. machine-translated
+msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
+msgstr "Torrette e balestrieri non sparano a qualcuno all'interno di un altro edificio che non riescono a vedere; un balestriere invece si avvicina. Nel gioco i muri di molti edifici fermano i colpi solo vicino al pavimento, quindi le torrette all'esterno continuano a colpire attraverso i muri chi è all'interno."
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -6159,17 +6162,17 @@ msgid "Someone carrying a member of their own squad puts them down once they hav
 msgstr "Chi trasporta un membro della propria squadra lo mette a terra appena ha ripreso i sensi e può camminare. Nel gioco la maggior parte delle squadre non lo fa mai, quindi un'incursione il cui capo si è svegliato su una spalla aspetta fuori dalla tua base senza mai attaccare."
 
 #. machine-translated
-msgid "Animals eat severed limbs"
-msgstr "Gli animali mangiano gli arti mozzati"
-
-#. machine-translated
-msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
-msgstr "I tuoi animali affamati mangiano un arto mozzato che giace vicino a loro quando non c'è altro cibo, come mangiano la carne cruda. Nel gioco solo i cani d'osso e i lupi dell'ossario raccolgono gli arti, e gli altri tuoi animali li lasciano dove sono."
-
-#. machine-translated
 msgid "Dying only while bleeding"
 msgstr "Morente solo se sanguina"
 
 #. machine-translated
 msgid "A knocked-out character who has lost a limb and whose blood is below zero shows Dying only while still bleeding. Once the bleeding has stopped the blood comes back on its own, so the header shows the knockout time instead. The game shows Dying until the blood is back above zero."
 msgstr "Un personaggio privo di sensi che ha perso un arto e il cui sangue è sotto zero appare Morente solo finché sanguina ancora. Quando l'emorragia si è fermata il sangue torna da solo, quindi l'intestazione mostra invece il tempo di incoscienza. Il gioco mostra Morente finché il sangue non torna sopra zero."
+
+#. machine-translated
+msgid "Animals eat severed limbs"
+msgstr "Gli animali mangiano gli arti mozzati"
+
+#. machine-translated
+msgid "Your hungry animals eat a severed limb lying near them when there is no other food about, as they eat raw meat. In the game only bonedogs and boneyard wolves pick limbs up, and your other animals leave them where they lie."
+msgstr "I tuoi animali affamati mangiano un arto mozzato che giace vicino a loro quando non c'è altro cibo, come mangiano la carne cruda. Nel gioco solo i cani d'osso e i lupi dell'ossario raccolgono gli arti, e gli altri tuoi animali li lasciano dove sono."
