@@ -2163,6 +2163,9 @@ msgstr "НЕТ"
 msgid "Near tree fade"
 msgstr "Растворение близких деревьев"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "Нужен верстак тех. уровня {1,num}"
+
 msgid "Needs first aid"
 msgstr "Нужна первая помощь"
 
@@ -3418,8 +3421,9 @@ msgstr "Свет неба в тени, ночью и в помещениях."
 msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
 msgstr "Тени от солнца: выкл, каскады игры или Meitou — мягкие до горизонта или трассированные вблизи камеры. Тени ламп — на вкладке помещений."
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "Единица скорости бега в информационной панели персонажа (в игре: mph)."
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "Единица скорости бега в информационной панели персонажа, а с ней и дальности оружия и скорости болтов: ярды и фут/с при mph, метры и м/с при км/ч (в игре: mph, оружие в метрической системе)."
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "Звук ветра стихает, когда ветер утихает. Оригинальная игра запрашивает несуществующий звук остановки, поэтому однажды подувший ветер никогда не затихает."
@@ -6298,3 +6302,15 @@ msgstr "Заполнить монитор игрой."
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "Перевести монитор в собственное разрешение игры (настройки экрана в игре) вместо окна без рамки. Используйте его, если режим без рамки у вас не работает."
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1} ярд."
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} ярд."
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1} фут/с"

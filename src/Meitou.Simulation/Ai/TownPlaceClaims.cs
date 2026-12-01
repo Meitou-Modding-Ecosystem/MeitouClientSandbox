@@ -9,8 +9,8 @@ namespace Meitou.Simulation.Ai;
 
 /// <summary>
 /// The town places the AI's squads' members claim on the package cadence (serial): the turrets they man, the seats they relax or stay home on, the
-/// pieces they sit around on and the town and gate guard posts they hold. Every pass starts with <see cref="Reserve"/>; then each squad claims in squad order.
-/// Derived, not hashed.
+/// pieces they sit around on and the town, gate and home guard posts they hold. Every pass starts with <see cref="Reserve"/>; then each squad claims
+/// in squad order. Derived, not hashed.
 /// </summary>
 sealed class TownPlaceClaims(PopulationData data)
 {
@@ -171,8 +171,9 @@ sealed class TownPlaceClaims(PopulationData data)
     /// "Town goals", Observed; the node fallbacks are an engine choice); staying home a chair, dummy or workstation of the home, its nest's pieces
     /// round it included (<see cref="SeatsOf"/>). Sitting around (275) claims in <see cref="ClaimSitting"/>. A member keeps the seat it had while it
     /// still relaxes (engine choice: reassigning every pass in member order moved every later sitter to another chair whenever one came or went), and
-    /// its piece while staying home is its current goal (<see cref="ClaimSeat"/>); the seats kept, and those a character sits on by an order (the player's Use), are reserved for every squad first
-    /// (<see cref="ReserveSeats"/>).
+    /// its piece while staying home is its current goal until that stay's task commitment ends (<see cref="ClaimSeat"/>,
+    /// <see cref="AiMind.RedrawStaySeat"/>); the seats kept, and those a character sits on by an order (the player's Use), are reserved for every
+    /// squad first (<see cref="ReserveSeats"/>).
     /// </summary>
     public void ClaimSeats(World world, Blackboard board, Squad squad)
     {
@@ -210,12 +211,15 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// One member's seat of <see cref="ClaimSeats"/>: the one it kept, else a free one of the building its goal names; one that relaxes and stays
-    /// no longer, or gave its seat up, leaves it to the next member. Staying home keeps its piece only while 43 is the member's current goal: the
-    /// finder keeps a target already set, but a candidate that is not the current goal has its target cleared and draws again
-    /// (<c>FUN_14050df10</c>), so a member not on it draws anew at each pass.
+    /// no longer, or gave its seat up, leaves it to the next member. Staying home keeps its piece while 43 is the member's current goal and its
+    /// task commitment has not ended (<see cref="AiMind.RedrawStaySeat"/>): the finder keeps a target already set, but a candidate that is not the
+    /// current goal has its target cleared and draws again (<c>FUN_14050df10</c>), so a member not on it (or starting a new stay) draws anew.
     /// </summary>
     void ClaimSeat(World world, Blackboard board, int slot, CharacterId id, bool relaxes, bool sits, AiMind mind)
     {
+        bool redraw = mind.RedrawStaySeat;
+        mind.RedrawStaySeat = false;
+
         var building = relaxes ? board.Home : board.OwnHome;
         bool kept = _kept.TryGetValue(slot, out var old);
         if (!relaxes && !sits || mind.SeatUnreachable || building is null)
@@ -228,7 +232,7 @@ sealed class TownPlaceClaims(PopulationData data)
         var taken = TakenOf(building);
         int had = kept ? seats.IndexOf(old) : -1;
         if (had >= 0 && (Operated(world, seats.At(had).Position) || DummyUsed(seats.At(had)))) had = -1;
-        bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome;
+        bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome && !redraw;
         if (had >= 0 && (relaxes || staying))
         {
             taken.Add(had);
@@ -468,9 +472,10 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// The guard posts of 157 Static town guard (<c>AI::findGuardNodeForTown</c>, docs/game/ai-tasks.md "Town goals"): a member whose goal
-    /// is 157 keeps the post it holds, else draws one uniformly among its town's guard posts no one holds (as the original's draw over the
-    /// town's nodes held by no one else). A member on another goal, or whose home spots kept failing, lets its post go. None free: it holds
-    /// none and stands where the home node goals stand (engine choice: the original's goal then finds nothing).
+    /// is 157 keeps the post it holds, a town post or one of its home gate's (the original keeps a current target that is still a node, so a member
+    /// switching from 38 keeps its gate post: <see cref="KeepsGatePost"/>), else draws one uniformly among its town's guard posts no one holds (as
+    /// the original's draw over the town's nodes held by no one else). A member on another goal, or whose home spots kept failing, lets its post
+    /// go. None free: it holds none and stands where the home node goals stand (engine choice: the original's goal then finds nothing).
     /// </summary>
     public void ClaimTownPosts(World world, Blackboard board, Squad squad, TownPlaceIndex places)
     {
@@ -487,9 +492,22 @@ sealed class TownPlaceClaims(PopulationData data)
             }
 
             if (!guards || mind.TownPost is not null) continue;
+            if (KeepsGatePost(world, board, mind)) continue;
+
             mind.TownPost = DrawPost(world, id, posts);
             if (mind.TownPost is { } got) PostsTakenOf(got.Building).Add(got.Index);
         }
+    }
+
+    /// <summary>
+    /// Whether a 157 member holding no town post keeps the post of its home gate it holds (<see cref="AiSystem.GateSpot"/>): not at a ruined gate,
+    /// whose posts count as gone as a ruined building's town posts do (<see cref="ClaimTownPosts"/>).
+    /// </summary>
+    static bool KeepsGatePost(World world, Blackboard board, AiMind mind)
+    {
+        if (AiSystem.GateSpot(board, mind, TaskType.StandAtGuardNodeHometownOutside) is null) return false;
+
+        return !world.Fixtures.IsDestroyed(board.Gate!.Value.Building);
     }
 
     /// <summary>
@@ -509,7 +527,8 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// The town posts the members hold, reserved for every squad before any draws (as <see cref="ReserveSeats"/>).
+    /// The town and home guard posts the members hold, reserved for every squad before any draws (as <see cref="ReserveSeats"/>).
+    /// Only posts matching the member's current goal are reserved, so a member switching between 38 / 268 and 157 frees its old post at once.
     /// </summary>
     void ReservePosts(World world)
     {
@@ -517,10 +536,143 @@ sealed class TownPlaceClaims(PopulationData data)
         {
             foreach (var id in squad.Members)
             {
-                if (world.Characters.TryResolveNext(id, out int s) && world.Characters.Cold(s)?.Ai?.TownPost is { } post)
+                if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s)?.Ai is not { } mind)
+                    continue;
+
+                var type = mind.Goal?.Task.Type ?? TaskType.None;
+                if (mind.TownPost is { } post && type == TaskType.StandAtGuardNodeHometownOutside)
                     PostsTakenOf(post.Building).Add(post.Index);
+                if (mind.HomeGuardPost is { } homePost
+                    && type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)
+                    PostsTakenOf(homePost.Building).Add(homePost.Index);
             }
         }
+    }
+
+    /// <summary>
+    /// Gives members on 38 / 268 Static guard in a non-gate home building an unheld guard post of that home (<see cref="AiMind.HomeGuardPost"/>;
+    /// <c>FUN_14038ab50</c> and <c>FUN_14038c2f0</c> both skip nodes held by another character, <b>Verified</b>). When watching a visitor
+    /// (<see cref="AiMind.GuardVisitorHeld"/>), takes the nearest free guard post to it; otherwise keeps the held post or draws uniformly among free
+    /// guard posts, falling back to free general nodes (<c>FUN_14099e920</c>) when every guard post is taken (and to the standard pick as an engine
+    /// choice when every guard and general node is held).
+    /// </summary>
+    public void ClaimHomeGuardPosts(World world, Blackboard board, Squad squad)
+    {
+        for (int k = 0; k < squad.Members.Count; k++)
+        {
+            var id = squad.Members[k];
+            if (!world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s)?.Ai is not { } mind)
+                continue;
+
+            var guardHome = GuardedHome(world, board, mind);
+            if (mind.HomeGuardPost is { } held && held.Building != guardHome) ReleaseHomeGuardPost(mind, held);
+
+            if (guardHome is not null) ClaimHomeGuardPost(world, id, mind, guardHome);
+        }
+    }
+
+    /// <summary>
+    /// The home whose guard posts a member stands at: null when it stands at none (no usable home, an unreachable one, or a gate's post goal).
+    /// </summary>
+    static TownBuilding? GuardedHome(World world, Blackboard board, AiMind mind)
+    {
+        var home = board.Home;
+        if (home is null || world.Fixtures.IsDestroyed(home) || mind.HomeUnreachable) return null;
+
+        var type = mind.Goal?.Task.Type ?? TaskType.None;
+        bool homeGuard = type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly;
+        return homeGuard && !AiSystem.GuardsGatePost(board, type) ? home : null;
+    }
+
+    /// <summary>
+    /// Frees the home guard post a member holds (<paramref name="held"/>) and clears it.
+    /// </summary>
+    void ReleaseHomeGuardPost(AiMind mind, SeatClaim held)
+    {
+        PostsTakenOf(held.Building).Remove(held.Index);
+        mind.HomeGuardPost = null;
+    }
+
+    /// <summary>
+    /// Gives a member guarding <paramref name="home"/> its post there unless it holds one: the nearest free one to the visitor it watches
+    /// (<see cref="TakeNearVisitorPost"/>), else a drawn one. A held post is already in the taken set (<see cref="ReservePosts"/>).
+    /// </summary>
+    void ClaimHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home)
+    {
+        var taken = PostsTakenOf(home);
+        if (mind.GuardVisitorHeld is { } visitor && TakeNearVisitorPost(mind, home, visitor, taken)) return;
+
+        if (mind.HomeGuardPost is not null) return;
+
+        DrawHomeGuardPost(world, id, mind, home, taken);
+    }
+
+    /// <summary>
+    /// Moves the member to the free guard post of <paramref name="home"/> nearest <paramref name="visitor"/>; false, with its held post kept,
+    /// when none is free.
+    /// </summary>
+    static bool TakeNearVisitorPost(AiMind mind, TownBuilding home, Vector3 visitor, HashSet<int> taken)
+    {
+        if (mind.HomeGuardPost is { } cur) taken.Remove(cur.Index);
+
+        int near = NearestFreeSpot(home, HomeSpotKind.Guard, visitor, taken);
+        if (near < 0)
+        {
+            if (mind.HomeGuardPost is { } keep) taken.Add(keep.Index);
+            return false;
+        }
+
+        mind.HomeGuardPost = new SeatClaim(home, near);
+        taken.Add(near);
+        return true;
+    }
+
+    /// <summary>
+    /// Draws a free guard post of <paramref name="home"/>, else a free general node; the member holds none when every one is held.
+    /// </summary>
+    static void DrawHomeGuardPost(World world, CharacterId id, AiMind mind, TownBuilding home, HashSet<int> taken)
+    {
+        int got = DrawFreeSpot(world, id, home, HomeSpotKind.Guard, taken);
+        if (got < 0) got = DrawFreeSpot(world, id, home, HomeSpotKind.General, taken);
+        if (got < 0) return;
+
+        mind.HomeGuardPost = new SeatClaim(home, got);
+        taken.Add(got);
+    }
+
+    /// <summary>
+    /// Index of the unheld spot of <paramref name="kind"/> in <paramref name="home"/> nearest to <paramref name="to"/> (3D, <c>FUN_14038ab50</c>);
+    /// -1 when none is free.
+    /// </summary>
+    static int NearestFreeSpot(TownBuilding home, HomeSpotKind kind, Vector3 to, HashSet<int> taken)
+    {
+        int best = -1;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < home.Spots.Count; i++)
+        {
+            if (home.Spots[i].Kind != kind || taken.Contains(i)) continue;
+            float d = Vector3.DistanceSquared(home.Spots[i].Position, to);
+            if (d < bestD) (best, bestD) = (i, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Index of one unheld spot of <paramref name="kind"/> in <paramref name="home"/> drawn uniformly by the character's roll; -1 when none is free.
+    /// </summary>
+    static int DrawFreeSpot(World world, CharacterId self, TownBuilding home, HomeSpotKind kind, HashSet<int> taken)
+    {
+        int free = 0;
+        for (int i = 0; i < home.Spots.Count; i++)
+            if (home.Spots[i].Kind == kind && !taken.Contains(i)) free++;
+        if (free == 0) return -1;
+
+        ulong salt = SeedSalts.AiTarget ^ (ulong)world.Tick << 8 ^ (ulong)TaskType.StandAtGuardNodeHomebuilding ^ (ulong)kind;
+        int pick = Rng.Int(Rng.Hash(world.Seed, Rng.Key(self), RngPurpose.Think, salt), free);
+        for (int i = 0; i < home.Spots.Count; i++)
+            if (home.Spots[i].Kind == kind && !taken.Contains(i) && pick-- == 0) return i;
+        return -1;
     }
 
     /// <summary>

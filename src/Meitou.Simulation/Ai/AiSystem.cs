@@ -710,8 +710,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         Holds(n, cold) || CagedMind(cold) && (cold.Ai!.Duty is null || OnDuty(cold, cold.Ai));
 
     /// <summary>
-    /// The choice of a character in its own fight (<see cref="OwnsFight"/>): a combat goal or Self preservation's fight (row 13) keeps the fight
-    /// running (the fight is its plan's task, already queued: no new start, whichever of them is current now; the combat system re-targets); Self
+    /// The choice of a character in its own fight (<see cref="OwnsFight"/>): the current combat goal or Self preservation's fight (row 13) keeps
+    /// the fight running (the fight is its plan's task: no new start; the combat system re-targets); another of them chosen over the AI's own fight
+    /// is planned, and its plan's first task starts over the running one (<see cref="FightOver"/>); Self
     /// preservation's run (35) or a goal 35 asks the flee step, which stops the fight (a new goal 35 rolls its commitment); any other goal, Self
     /// preservation's turret (146) among them, ends the fight in the serial step, and the character thinks again at the next tick to act it out (docs/game/ai-tasks.md "Combat goals"). Writes only
     /// its own mind.
@@ -727,12 +728,31 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
+        bool taken = mind.Goal?.Task.Type != goal.Task.Type;
         CommitInFight(world, slot, mind, goal);
         mind.Goal = goal;
         mind.Behaviour = behaviour;
         mind.Version = board.Version;
         if (AsksRun(mind, behaviour))
             mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
+        else if (taken && world.Characters.Cold(slot) is { } cold && OwnsFight(cold, mind))
+            FightOver(world, slot, mind, goal);
+    }
+
+    /// <summary>
+    /// A combat goal chosen over the AI's own fight starts its plan's first task over it: the fight on its pick (<see cref="AskFightOver"/>), or,
+    /// its pick beyond the melee row's reach (<see cref="BeyondAttackRow"/>), the Moving step, for which the serial step ends the fight
+    /// (<see cref="LeaveFights"/>) and the next tick's think walks (<see cref="ClosesIn"/>).
+    /// </summary>
+    void FightOver(World world, int slot, AiMind mind, AiGoal goal)
+    {
+        AskFightOver(world, slot, goal.Task.Type, mind, goal.Task.Target);
+        if (!BeyondAttackRow(world, slot, mind, mind.FightTarget, out _)) return;
+
+        mind.FightTarget = CharacterId.None;
+        mind.FightOver = false;
+        mind.LeaveFight = true;
+        Interlocked.Exchange(ref _leaving, 1);
     }
 
     /// <summary>
@@ -1027,7 +1047,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         int crowd = profile.Crowd == 1 ? 0
             : board.CrowdOf(g.Task.Type, TaskDataTable.Of(g.Task.Type)?.Is(TaskDataFlags.NeedsTarget) ?? false,
                 CrowdTarget(g.Task.Target, squad, board, id), id);
-        float score = desire * g.Weight * (crowd > 0 ? MathF.Pow(profile.Crowd, crowd) : 1);
+        float score = desire * g.Weight * (crowd > 0 ? StrictMathF.Pow(profile.Crowd, crowd) : 1);
 
         if (IsCurrent(world, g, mind, id.Slot))
         {
@@ -2515,7 +2535,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 Interlocked.Exchange(ref _puttingDown, 1);
                 return false;
             case TaskType.GoHomebuilding:
-                // 19 Going home before the goal (43 Staying home and the like away from home): the walk home of the GoHome act-out.
+            case TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast when mind.Plan.Count > 1 && mind.Plan[1].Type == TaskType.GoHomebuilding:
+                // 19 Going home before the goal (43 Staying home and the like away from home): 19 does not act, so its walk step (1) runs first.
+                if (mind.WorkActive) StopWork(table.Cold(slot), mind);
                 behaviour = AiBehaviour.GoHome;
                 break;
             case TaskType.TravelToTargetTown or TaskType.TravelToTargetTownFast:
@@ -2612,7 +2634,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // On a ring round the spot by member (engine choice): members sharing a bed or node are not put on one point, where separation would
         // throw them off it.
         float angle = mind.MemberIndex * 2.39996f;
-        end += new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * ring;
+        end += new Vector3(StrictMathF.Sin(angle), 0, StrictMathF.Cos(angle)) * ring;
         var walk = world.Walkability;
         var at = !float.IsNaN(end.Y) && walk.FloorNear(end.X, end.Z, end.Y, FloorSlack) is { } floor ? floor
             : new Vector3(end.X, float.IsNaN(end.Y) ? walk.GroundHeight(end.X, end.Z) : end.Y, end.Z);
@@ -2691,10 +2713,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 break;
             case AiBehaviour.Fight:
             case AiBehaviour.SelfPreserve when mind.Step != TaskType.RunAway:
-                // Stands while the serial step starts the fight on the finder's pick (Self preservation's: row 13's attacker of itself; the combat
-                // system walks it there and fights); the request is its own mind's.
-                Become(world, slot, CharacterTask.Idle);
-                AskFight(world, slot, type, mind, goal.Task.Target);
+                ActFight(world, slot, mind, type, goal.Task.Target);
                 break;
             case AiBehaviour.SelfPreserve:
             case AiBehaviour.Flee:
@@ -2949,7 +2968,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var gap = at - self.Position;
         if (gap.X * gap.X + gap.Z * gap.Z < 1e-4f) return;
 
-        float toward = MathF.Atan2(gap.X, gap.Z);
+        float toward = StrictMathF.Atan2(gap.X, gap.Z);
         if (MathF.Abs(Session.Interp.WrapAngle(toward - self.Yaw)) > MathF.PI / 2) self.Yaw = toward;
     }
 
@@ -3052,7 +3071,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // At the building: facing it, at its work clip.
         Become(world, slot, CharacterTask.Idle);
         var face = workAt - n.Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
 
         bool farmIdle = stepAt is not null && mind.Step is TaskType.OperateMachinery or TaskType.PretendToOperateMachinery
             && !FarmNeedsWork(world, stepAt);
@@ -3118,7 +3137,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (mind.Walking || n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
 
             mind.Walking = false;
-            if (gap.X * gap.X + gap.Z * gap.Z > 1e-4f) n.Yaw = MathF.Atan2(-gap.X, -gap.Z);
+            if (gap.X * gap.X + gap.Z * gap.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(-gap.X, -gap.Z);
 
             return;
         }
@@ -3236,7 +3255,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Walking = false;
         mind.FailedWalks = 0;
         var face = piece.Position - n.Position;
-        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = MathF.Atan2(face.X, face.Z);
+        if (face.X * face.X + face.Z * face.Z > 1e-4f) n.Yaw = StrictMathF.Atan2(face.X, face.Z);
         return true;
     }
 
@@ -3286,7 +3305,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (type is TaskType.RetreatHometown or TaskType.RunAwayHometown && RetreatPoint(world, slot, mind.Squad, board) is { } waypoint)
                 return (waypoint, true, null, null, false);
 
-            if (board.Home is { } h && !mind.HomeUnreachable) return (Flat(h.Position), true, EnterFloor(mind, h), null, false);
+            var goHome = type == TaskType.StayInHome ? board.OwnHome ?? board.Home : board.Home;
+            if (goHome is { } h && !mind.HomeUnreachable) return (Flat(h.Position), true, EnterFloor(mind, h), null, false);
             if (HomePlace(world, board) is { } town) return (town.Centre, true, null, null, false);
             return (mind.Squad.HomeCentre, true, null, null, false);
         }
@@ -3319,6 +3339,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             _ => HomeSpotKind.General,
         };
         ulong roll = kind == HomeSpotKind.Bed ? 0 : mind.NodeRoll;   // a floor sleeper's bed spot stays round robin
+
+        if (type is TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly
+            && mind.HomeGuardPost is { } claimed && claimed.Building == home)
+            return (Flat(claimed.Spot.Position), true, claimed.Spot.Position.Y, claimed.Spot.Yaw, Watches(claimed.Spot));
+
         if (kind == HomeSpotKind.Guard && mind.GuardVisitorHeld is { } visitor && Nearest(home, kind, visitor) is { } beside)
             return (Flat(beside.Position), true, beside.Position.Y, beside.Yaw, true);
 
@@ -3472,13 +3497,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else of its town). A squad without a town takes
     /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
     /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
-    /// <see cref="HomeBedClaims"/>) or when no bed is found. A visitor in any town takes a bed of the player's it can rent there first
-    /// (<see cref="Locks.BedSystem.RentableBed"/>; only while a code mod prices the player's beds), so a building the player owns in another faction's
-    /// town rents out too.
+    /// <see cref="HomeBedClaims"/>) or when no bed is found. The townless limit is the search's verdict, so a bed filter
+    /// (<see cref="Locks.IBedFilter"/>) may admit a bed beyond it.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (!board.InTown.IsNone && world.SystemOf<Locks.BedSystem>()?.RentableBed(world, slot) is { } rented) return rented;
         if (HomeBedClaims.HasBeds(world, board, mind)) return null;
         if (board.Home is { } built && !mind.HomeUnreachable && SquadAutonomy.HomeBed(world, built, mind) is { } own) return own;
         if (board.Home is null && !mind.HomeUnreachable && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
@@ -3486,7 +3509,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Squad.Town >= 0) return world.Fixtures.FindBed(world, slot, data.Relations);
         var at = Flat(world.Characters.Next[slot].Position);
         var relations = data.Relations;
-        return world.Fixtures.FindBed(world, slot, relations, f => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f));
+        bool Beyond(Locks.Fixture f) => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f);
+        return world.Fixtures.FindBed(world, slot, relations, refuse: Beyond);
     }
 
     /// <summary>
@@ -3830,22 +3854,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 bed = best;
             }
 
-            if (cold.InSomething == Locks.HeldState.None) EnterRentedBed(world, s, cold, bed);
+            if (cold.InSomething == Locks.HeldState.None) world.Fixtures.EnterBed(world, table.IdOf(s), bed);
         }
-    }
-
-    /// <summary>
-    /// Lies an NPC in a bed for its rent: free unless a code mod set <see cref="Locks.BedSystem.PlayerBedRent"/> and the bed is the player's; then
-    /// it must afford the rent (<see cref="Locks.BedSystem.Pay"/>) and pays only once it lies there (<see cref="Locks.BedSystem.SettleNpcRent"/>).
-    /// </summary>
-    static void EnterRentedBed(World world, int slot, CharacterCold cold, Locks.Fixture bed)
-    {
-        var beds = world.SystemOf<Locks.BedSystem>();
-        int cost = beds?.Cost(world, bed, cold.Faction) ?? 0;
-        if (beds is not null && !beds.Pay(world, slot, bed, cost)) return;
-        if (!world.Fixtures.EnterBed(world, world.Characters.IdOf(slot), bed)) return;
-
-        beds?.SettleNpcRent(world, slot, bed, cost);
     }
 
     #endregion
@@ -4093,7 +4103,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// One squad's turn on the package cadence: its board's state and package (a campaign's phase package), the contract end talk, the
-    /// minds and crowd of its members, and the claims (turrets, seats, home beds, sitting, work, town posts) and gate.
+    /// minds and crowd of its members, and the claims (turrets, seats, home beds, sitting, work, town, gate and home guard posts) and gate.
     /// </summary>
     void UpdateSquad(World world, Squad squad)
     {
@@ -4131,9 +4141,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         _beds.Claim(world, board, squad);
         _claims.ClaimSitting(world, board, squad, _townPlaces);
         ClaimWork(world, squad);
-        _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         FindGate(world, board, squad);
+        _claims.ClaimTownPosts(world, board, squad, _townPlaces);
         _claims.ClaimGatePosts(world, board, squad);
+        _claims.ClaimHomeGuardPosts(world, board, squad);
     }
 
     /// <summary>
@@ -4403,7 +4414,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var way = gate.Inside ? -gate.Out : gate.Out;
         var centre = Flat(gate.Door) + way * reach;
         var side = new Vector2(-way.Y, way.X);
-        float yaw = MathF.Atan2(gate.Out.X, gate.Out.Y);
+        float yaw = StrictMathF.Atan2(gate.Out.X, gate.Out.Y);
         var posts = new HomeSpot[GatePostShifts.Length];
         for (int i = 0; i < posts.Length; i++)
         {
@@ -4449,7 +4460,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Where a guard of a gate it lives in stands (the gate guard stands at <see cref="FrontOf"/>, <see cref="Locks.GateGoals"/>): the gate post it
     /// holds (<see cref="AiMind.GatePost"/>). Null for other goals, without a post, and for 157 while it holds a town post.
     /// </summary>
-    static HomeSpot? GateSpot(Blackboard board, AiMind mind, TaskType type)
+    internal static HomeSpot? GateSpot(Blackboard board, AiMind mind, TaskType type)
     {
         if (!GuardsGatePost(board, type) || board.Gate is not { } gate) return null;
         if (type == TaskType.StandAtGuardNodeHometownOutside && mind.TownPost is not null) return null;
@@ -4611,7 +4622,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             // 0, +1, -1, +2, -2 ... steps from the heading
             int step = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
             float angle = heading + step * MathF.Tau / NodeStandDirections;
-            var p = at + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * d;
+            var p = at + new Vector2(StrictMathF.Sin(angle), StrictMathF.Cos(angle)) * d;
             if (Stand(walk, p, nearY) is { } spot && MathF.Abs(spot.Y - nearY) <= MovementSystem.FloorSlack) return spot;
         }
 
@@ -4625,7 +4636,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static Vector3? TurretStand(IWalkability walk, in TurretPost turret)
     {
         var at = Flat(turret.Position);
-        var forward = new Vector2(MathF.Sin(turret.Yaw), MathF.Cos(turret.Yaw));
+        var forward = new Vector2(StrictMathF.Sin(turret.Yaw), StrictMathF.Cos(turret.Yaw));
         var side = new Vector2(forward.Y, -forward.X);
         float nearY = turret.Position.Y;
         float reach = TurretReach(turret);
@@ -4647,7 +4658,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static Vector3? TurretFloor(IWalkability walk, in TurretPost turret)
     {
         var at = Flat(turret.Position);
-        var forward = new Vector2(MathF.Sin(turret.Yaw), MathF.Cos(turret.Yaw));
+        var forward = new Vector2(StrictMathF.Sin(turret.Yaw), StrictMathF.Cos(turret.Yaw));
         var back = at - forward * (TurretReach(turret) * 0.6f);
         float nearY = turret.Position.Y;
         float useRangeSq = turret.UseRange * turret.UseRange;

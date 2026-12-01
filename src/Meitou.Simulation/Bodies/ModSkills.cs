@@ -212,8 +212,8 @@ public static class ModSkills
     }
 
     /// <summary>
-    /// The skills of <paramref name="skills"/> in <paramref name="column"/>, in the order the stats window lists them: the ungrouped ones first, under
-    /// the column's last heading, then each group (<see cref="ModSkill.Group"/>, case-insensitive) under its own heading, in the order its first
+    /// The skills of <paramref name="skills"/> in <paramref name="column"/>, in the order the stats window lists them: the ungrouped ones first,
+    /// under the column's last heading, then each group (<see cref="ModSkill.Group"/>, case-insensitive) under its own heading, in the order its first
     /// skill came; within a heading, in the order they came. Each entry is the skill's index in <paramref name="skills"/> and the heading it opens
     /// (the group as its first skill names it), or null when it opens none.
     /// </summary>
@@ -221,6 +221,7 @@ public static class ModSkills
     {
         var groups = new List<List<int>>();
         var ungrouped = new List<int>();
+
         for (int i = 0; i < skills.Count; i++)
         {
             if (skills[i].Column != column) continue;
@@ -239,6 +240,7 @@ public static class ModSkills
         listed.AddRange(ungrouped.Select(i => (i, (string?)null)));
         foreach (var group in groups)
             listed.AddRange(group.Select((index, n) => (index, n == 0 ? skills[index].Group : null)));
+
         return listed;
     }
 

@@ -192,8 +192,8 @@ public sealed record CraftOptionView(string Key, string Name, CraftKind Kind, in
     public float FabricsCost { get; init; } = -1;
 
     /// <summary>
-    /// Whether the ITEMS list shows the row: false for a weapon of a model the original's list leaves out (<c>FUN_1402bbd20</c>, see
-    /// <c>ProductionSystem.ListedModels</c>). Such an option is still published, so a queued craft of it keeps its description.
+    /// Whether the ITEMS list shows the row. The item must be researched and a weapon's model must be one the bench lists
+    /// (<c>FUN_1402bbd20</c>, see <c>ProductionSystem.ListedModels</c>). A hidden option still supplies its queued craft's description.
     /// </summary>
     public bool Listed { get; init; } = true;
 }
@@ -616,6 +616,10 @@ public readonly record struct ResearchOption(string Id, string Name, string Cate
     /// The RESEARCH it requires by name, each finished or in the queue (the description's colours).
     /// </summary>
     public IReadOnlyList<(string Name, bool Finished, bool Queued)> Requirements { get; init; } = [];
+    /// <summary>
+    /// At least one requirement is neither finished nor in the queue (<c>FUN_1408359e0</c>, <b>Verified</b>): the row is red and cannot be queued.
+    /// </summary>
+    public bool RequirementsUnmet { get; init; }
     /// <summary>
     /// The records it unlocks by name, with their <see cref="Meitou.Data.Gameplay.Construction.ResearchData.UnlockFields"/> field.
     /// </summary>

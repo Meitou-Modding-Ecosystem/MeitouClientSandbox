@@ -664,7 +664,7 @@ public sealed class SightMap
             var to = at - l.Position;
             float len = to.Length();
             float cos = len > 1e-4f ? Vector3.Dot(to / len, l.Direction) : 1;
-            float cosOuter = MathF.Cos(l.OuterAngle * 0.5f), cosInner = MathF.Cos(l.InnerAngle * 0.5f);
+            float cosOuter = StrictMathF.Cos(l.OuterAngle * 0.5f), cosInner = StrictMathF.Cos(l.InnerAngle * 0.5f);
             f *= Math.Clamp(cosInner != cosOuter ? (cos - cosOuter) / (cosInner - cosOuter) : cos >= cosOuter ? 1 : 0, 0, 1);
         }
         return LampGain * l.Intensity * PowerFactor(lamp) * f;
@@ -866,6 +866,26 @@ public sealed class SightMap
         return _roomOf.TryGetValue(ParentKey(site, parent), out int room)
             ? _rooms[room].Volume.HighestFloorUpTo(site.Position.X, site.Position.Z, site.Floor)
             : null;
+    }
+
+    /// <summary>
+    /// The height of the highest floor of the building holding <paramref name="site"/> at its X/Z position, on floors up to
+    /// <see cref="Construction.BuildSite.Floor"/>, that lies no higher than <paramref name="maxY"/>; null when the map holds no room or no such floor
+    /// there. A piece hung high on a wall can carry the number of the floor above it, whose slab is over the piece: the floor below then counts.
+    /// </summary>
+    public float? FloorHeightUnder(Construction.BuildSite site, float maxY)
+    {
+        if (site.Parent is not { } parent) return null;
+        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return null;
+
+        var volume = _rooms[room].Volume;
+        for (int floor = site.Floor; floor >= volume.BottomFloor; floor--)
+        {
+            if (volume.HighestFloorUpTo(site.Position.X, site.Position.Z, floor) is not { } y) return null;
+            if (y <= maxY) return y;
+        }
+
+        return null;
     }
 
     /// <summary>

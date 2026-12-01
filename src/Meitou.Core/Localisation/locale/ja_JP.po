@@ -2163,6 +2163,9 @@ msgstr "なし"
 msgid "Near tree fade"
 msgstr "近くの木のフェード"
 
+msgid "Needs a bench of tech level {1,num}"
+msgstr "技術レベル{1,num}の作業台が必要"
+
 msgid "Needs first aid"
 msgstr "応急手当が必要"
 
@@ -3418,8 +3421,9 @@ msgstr "日陰、夜間、屋内での空の光。"
 msgid "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced near the camera. The lamps' shadows are inside."
 msgstr "太陽の影：オフ、ゲームのカスケード、または Meitou の影（地平線まで届く柔らかい影か、カメラ付近のレイトレーシング）。ランプの影は屋内にあります。"
 
-msgid "The unit of the run speed in the character's information panel (the game: mph)."
-msgstr "キャラクター情報パネルの走行速度の単位（ゲーム：mph）。"
+#. machine-translated
+msgid "The unit of the run speed in the character's information panel, and with it of weapon ranges and bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric)."
+msgstr "キャラクター情報パネルの走行速度の単位。武器の射程とボルトの速度もこれに従います：mph ではヤードと ft/s、km/h ではメートルと m/s（ゲーム：mph、武器はメートル法）。"
 
 msgid "The wind's sound ends when the wind dies down. The game asks for a stop sound that does not exist, so once the wind has blown it never goes quiet."
 msgstr "風がやむと風の音も止まります。ゲームは存在しない停止音を要求するため、一度風が吹くと決して静かになりません。"
@@ -6292,3 +6296,15 @@ msgstr "ゲームでモニターを埋めます。"
 #. machine-translated
 msgid "Change the monitor to the game's own resolution (Display settings in the game) instead of a borderless window. Use it if borderless does not work for you."
 msgstr "ボーダーレスウィンドウの代わりに、モニターをゲーム自身の解像度（ゲーム内のディスプレイ設定）に切り替えます。ボーダーレスがうまく動かない場合に使ってください。"
+
+#. machine-translated
+msgid "{1}yd"
+msgstr "{1}ヤード"
+
+#. machine-translated
+msgid "{1,num} yd"
+msgstr "{1,num} ヤード"
+
+#. machine-translated
+msgid "{1}ft/s"
+msgstr "{1}フィート/秒"

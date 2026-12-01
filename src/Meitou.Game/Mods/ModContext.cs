@@ -476,8 +476,9 @@ public sealed class ModContext
 
     /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
-    /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and train each character's level through it, and saves keep the levels. An id another
-    /// skill has refuses it; a column of more lines than it shows scrolls.
+    /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
+    /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it
+    /// shows scrolls.
     /// </summary>
     public Simulation.Bodies.ModSkill AddSkill(Simulation.Bodies.ModSkill skill)
     {

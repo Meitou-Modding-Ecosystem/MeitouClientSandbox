@@ -609,7 +609,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// The inventory of a character a window can show (null for the others): of the selection, the first by slot, the lead and the selected
     /// opener of the open loot or container window (every selected one with <see cref="Player.PlayerState.AllSelectedGrids"/>); the open loot's
-    /// body; a player character whose pinned inventory is shown.
+    /// body; the open trade's held customer; a player character whose pinned inventory is shown.
     /// </summary>
     public InventoryView? ItemGrid { get; internal set; }
     /// <summary>
@@ -1240,7 +1240,7 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public Production.LevelPowerView? InspectedLevelPower { get; init; }
     /// <summary>
-    /// The machine whose lines the HUD shows when the building is a town's generator, research bench or crafting bench (its <c>townwork:</c>
+    /// The machine whose lines the HUD shows when the building is a town's turret, generator, research bench or crafting bench (its <c>townwork:</c>
     /// machine, or a view of one where none is made yet, <see cref="Production.ProductionSystem.TownMachineOf"/>); null for others.
     /// </summary>
     public Production.MachineSnapshot? InspectedTownMachine { get; init; }

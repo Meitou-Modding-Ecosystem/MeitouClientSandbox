@@ -59,9 +59,9 @@ Smith and craft views (**engine choice**): `SmithViewCache` keeps a bench's `Cra
 penalty and queued options are unchanged, and the map while every bench's is. `CraftOptionsCache` keeps one option list per bench record (shared by
 its benches) until research replaces `UnlockedCrafts`, and the site map until the crafting machines (compared by reference, in order) change.
 
-Item grids (**engine choice**, `World.GridShown`): `CharacterSnapshot.ItemGrid` is built only for a character a window can show: of the selection the
-first by slot (the inventory window's default), the lead and the selected opener of the open loot or container; the open loot's body; the pinned
-windows' characters (`ShowInventoryCommand`). All are derived from world state, so a newly shown one has its grid in the same publish, paused too.
+Item grids (**engine choice**, `World.GridShown`): of the selection, the first by slot (the inventory window's default), the lead and the selected
+loot or container opener get a `CharacterSnapshot.ItemGrid`. The open loot's body, the trade's held customer and characters with pinned windows
+(`ShowInventoryCommand`) also get grids. A newly shown character has its grid in the same publish, paused too.
 `PlayerState.AllSelectedGrids` (set each frame by the host while the control directory, `--exec` or the console is active) publishes every selected
 one's, as the agent's orders read the whole selection.
 
@@ -167,7 +167,11 @@ request its character replaced before a thread took it up; F12's sim rows show t
 
 `StateHash` is ordered, includes slot/generation/free-list and hashed subsystem state, normalizes
 negative zero, and is a diagnostic rather than gameplay work. Golden scenarios must agree at
-1/4/16 threads before pins change; pins are platform-specific. `GoldenHashTests.Scripted_scenarios_hash_as_pinned` emits the measured arrays on Windows; take pins from there. Linux runs reproduce the `production` and `build` pins bit for bit but not the wandering ones, and Wine/Proton reproduces neither reliably, so a pin taken from Linux needs one Windows CI run to confirm. The production fixture uses town 1 so its generator, battery and powered workshop share a grid. Snapshots expose living-character
+1/4/16 threads before pins change. The simulation and its wandering fixture use CoreMathSharp's correctly rounded float transcendentals,
+including the angles used to construct rotations. `GoldenHashTests.Scripted_scenarios_hash_as_pinned` compares every platform against one table.
+**Verified** for the 22 scripted scenarios (114 checkpoints) on Windows x64 and Linux ARM64 (#1656); the `ranged` pins, retaken after the
+crossbow aim change (#1851), are verified on Linux x64 only.
+The production fixture uses town 1 so its generator, battery and powered workshop share a grid. Snapshots expose living-character
 identity, appearance, transform, animation, faction/squad/player/selection and body status;
 selected characters also expose skills, inventory and path. Host reads double-buffered active
 zones within the frame after ticks. Null appearances draw markers.
@@ -616,8 +620,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   living member lying knocked out inside the loaded zones into a squad of its own, as the original splits a carried one
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
   stays (#1085) and rejoins his squad once up and near it. Faithful (the original): he goes with his squad once no member is on screen.
-- **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's, not a captive's: `Platoon.Captive`) met
-  by an enemy (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
+- **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's,
+  not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813) met by an enemy
+  (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
   ([modding](modding.md) "Off-screen fight rules"; a rule may also name the winner); strength per member able to fight is 10 + the
   mean of melee attack, melee defence and toughness (25 for a squad never made); A wins with S_A² / (S_A² + S_B²); the loser is despawned and the
   winner loses its weakest members in the share min(1, (S_loser / S_winner)²) / 2. Faithful: none.
@@ -2573,7 +2578,7 @@ whose first step is neither the goal nor a step the engine carries out (`AiSyste
   pick (`AiSystem.AssaultTargetFor`, [ai-tasks](game/ai-tasks.md#combat-goals)) is sent as an `AttackOrder` by the serial step and the combat system fights it.
   SELF_PRESERVATION 32 is the other exception: its plan is `[35, 32]` when `SelfPreservation.Runs` (a crippled NPC, or one with no working arm, under a threat), else `[13, 32]` on its own attacker (row 13 on itself, `AiSystem.SelfDefencePick`, started as the combat goals' fights below), else none;
   35 is acted out by `FleeSystem` on the AI's request as the goal's task, which ends with the goal ([ai-tasks](game/ai-tasks.md#combat-goals)). State 26 is wired (staying low, playing dead, in a bed; not crippled).
-- States (`PlanContext.Holds`): location, distance, bed, sitting, home (within 20 of the home), home town, town, weapon drawn, weapon carried
+- States (`PlanContext.Holds`): location, distance, bed, sitting, home (18, inside `Home` or `OwnHome`, or within 20 units, or 60 when nest-camp furniture stands around a ruined home; `PlanStep` walks `GoHome` and stops pretend work on a `MoveOnFreeWill` step queued before `GoHomebuilding`), home town, town, weapon drawn, weapon carried
   (`hasWeapon`), carrying, a first aid kit carried (23), the immediate threat (39, `CombatSystem.ImmediateThreat`), deep water (139), a leg down that could be fixed (103, `MedicalState.LegsMessedUp`), inside the home building (107, `AI::iAmInsideTargetBuilding` for a non-building target) and strangers in a private home (141, so a resident does not
   go to bed with one inside; [stranger states](game/ai-tasks.md#stranger-states)) are evaluated; power (93) is the target machine's (`ProductionSystem.MachinePowered`: a town's machine by its level town's generators;
   true with no machine; a seat target, the claimed piece, by the claim: [town goals](game/ai-tasks.md#town-goals)); moving, getting up, arms, buildings, doors, gates, machine operator slots and readiness are held true (movement and the lock rounds deal with doors, gate guards' gates included; the bashers' `DoorPlan` evaluates them); the destination's accessibility (59, 168: [locks](game/locks.md#doors)) and the package target (131) are evaluated; 123 and 136 are false, as the original's evaluator; machine empty inputs, output full and jammed (62 to 64) are evaluated for a `Targets.Machine` target (a player's
@@ -2586,7 +2591,7 @@ the looker's entries seen or heard at its last look, a player squad's shared sig
 mind's request (`AiMind.FightGoal`, `FightTarget`) and stands, and `SendFights` (serial, slot order) defers the fight for the next tick (`AttackOrder`, the goal's provenance; a defence for
 the protect goals and 32), logs it with the aggro system's fights (not 32's) and asks the starter's squad mates to think; a later starter of the same pass picks again with the fights started so far counted
 as attackers (the original's choosers run one after another). That fight is the AI's own (`AiMind.FightFrom`): `Holds` keeps its fighter, which thinks in it but acts nothing out
-(`InFight`): a combat goal or 32's fight keeps the fight, Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
+(`InFight`): the current combat goal or 32's fight keeps the fight, another of them chosen starts its plan's first task over the AI's own (`FightOver`: its fight, or a player character's move to a pick beyond 50 m), Self preservation's run or a goal 35 asks the flee step, any other goal makes `LeaveFights` (serial) end the fight, and the next tick acts it out.
 Every NPC with a mind runs the full ladder on whatever task (`AiSystem.ThinkNpc`): whatever it is on competes at its own rung (a duty or Medic goal
 at its tier with its continuity, a job at its rung, the fight's 32). Over a task an engine system runs (`ActOverEngineTask`; the AI does not hold it): in a fight it did not
 start (a dialogue's, an assault's, a duty's, aggro's) a combat goal or 32 becomes the fight's goal (`InFight`), any other winner leaves it to its starter; elsewhere a combat
@@ -2630,14 +2635,16 @@ Holy Sinner Torch in a Holy Nation town: sitting there re-walked every 15 ticks)
 node of its kind, a guard post a general node next (as the original), then any node but a shopkeeper's
 (engine; only the shopkeeper goal falls back onto the counter). Static town guard (157) holds a guard post of its town
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,
-else one drawn uniformly among the town's guard posts no other 157 member holds (the posts of 38 and 268 are not counted: engine
-choice), as the original ([ai-tasks](game/ai-tasks.md#town-goals)); none free, it stands where the home node goals do (engine choice). The post is
-not saved: a load draws again. Gates have no nodes in their layouts; the original makes four guard posts per gate door at run time
+else, for a member living in a gate that is not a ruin, the gate post it holds (a member switching from 38 keeps its post, #1820), else one drawn
+uniformly among the town's guard posts no other 157 member holds (the posts of 38 and 268 are not counted: engine
+choice), as the original ([ai-tasks](game/ai-tasks.md#town-goals)); none free, it stands where the home node goals do (engine choice). The town
+and gate posts are not saved: a load draws a town post again, as the original's 157 gate members walk across the town after a load. Gates have no nodes in their layouts; the original makes four guard posts per gate door at run time
 ([gate posts](game/ai-tasks.md#town-goals)). The gate guard (180, the home gate, else the town's gate nearest the squad) stands 15 out from
 the gate's first door leaf on its outer marker's side (`DoorSpot.Outward`; away from the town centre when the door's box is not known),
 facing out. A member living in the gate whose goal is 38 or 268 (or 157 holding no town post) holds one of the four posts
-(`AiMind.GatePost`, claimed on the package cadence: kept while the goal stays, else drawn among the free ones) and stands there watching as
-at any guard post; with all four held its goal finds nothing and another goal takes over (mostly 157, which walks to a post of the town).
+(`AiMind.GatePost`, claimed on the package cadence: kept while the goal is one of these, else drawn among the free ones) and stands there watching
+as at any guard post; with all four held, by 38, 268 or 157 members, its goal finds nothing and another goal takes over (mostly 157), as the
+original's home search skips nodes another character holds.
 **Observed** (headless, a player report's save, 12,000 ticks): of the eight guards of each Sho-Battai gate squad 1 to 4 stand at its posts
 at a time, the rest on 157. General node goals (47) find nothing at a gate.
 A gate's residents are made at the gate guard's spot (engine choice), not the gate building's origin, which on
