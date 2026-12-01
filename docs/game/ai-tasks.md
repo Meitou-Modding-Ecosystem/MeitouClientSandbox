@@ -134,7 +134,9 @@ so the `!` on an effect and the `*` marker rest on the disassembly alone and are
 two unnamed types 289 and 290 are registered; 37 named types are not: 9, 10, 11, 18, 23, 27, 33, 46, 48, 49, 50, 54, 56, 63, 66, 70, 109, 111, 117,
 120, 126, 145, 151, 154, 160, 178, 179, 191, 193, 205, 206, 229, 251, 252, 265, 267, 271.
 Columns: display text (field +0x138), registration flag bits, condition list A (TaskData +0x4c; names prefixed `!` are required
-false; `*` marks an entry whose second flag byte (+5) is set), condition list B (+0xa8, at most 11) and the
+false; `*` marks an entry whose second flag byte (+5) is set; the tests of lists A and B do not read it: their evaluator, AI vfunc 0 `FUN_14060f380`,
+compares the state's answer with byte +4 alone, **Verified**, and no instruction of the AI code loads the byte, **Observed**, a search of the disassembly),
+condition list B (+0xa8, at most 11) and the
 single effect (+0x128). **List A is what a row achieves, list B what it needs, the effect the state a goal row wants another row
 to achieve** (**Observed**, [planner](#planner)). The `ALWAYS_IMPOSSIBLE_TASK` row's text is the string "null". Two states (33 and 85)
 are registered with an empty name.
@@ -429,7 +431,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 15 | `isItemLootable` |
 | 16 | `isAggressionTowards` |
 | 17 | `AM_IDLE` |
-| 18 | `isAtHome` |
+| 18 | `isAtHome` (`FUN_1409996a0`, **Verified**): takes the building the character is inside (Character vfunc `0x1d8`), else outdoors its town (vfunc `0x330`), and checks whether that handle appears in `Ownerships +0x58` (false when neither handle is set). Meitou (`PlanContext.AtHomeBuilding`): inside `Home` or `OwnHome` (`Sight.BuildingOf`), or within 20 units (60 when nest-camp furniture stands around the home, as for a ruin's `nest housecamp`) |
 | 20 | `noneR` |
 | 22 | `needsFirstAid` |
 | 23 | `haveFirstAidKit`: the items or the worn backpack hold a kit of class 1 (`FUN_140598860`, **Verified**; charges not tested) |
@@ -1174,7 +1176,9 @@ update `FUN_140511130`, `Character::setupAI` `FUN_140621b70`; KenshiLib names **
   skipped while `FUN_14060f0c0` holds, all of list A and a list A or an effect, else a replan is asked), else asks a replan and clears the goal unless it commits and has not
   expired. The pick (`FUN_140510650`) keeps a candidate that is the current goal (`FUN_140506c00`: same type, both hands) while a task runs, without planning it again; any other
   it plans (`FUN_14050fe10`): a plan installs its queue (`FUN_14050d2e0`) and the goal, a failed one resets that candidate's finder hand and the next is tried, and with none
-  planned it returns 0 and the caller clears the map; it starts no task itself (**Verified**, decompile). The
+  planned it returns 0 and the caller clears the map. The plan search starts the plan's first task itself (`FUN_14050d540`; a front that cannot start fails the plan): the driver's
+  start (CharBody slot 3 `FUN_1405c6ec0`) keeps a running task of the same row on the same target (`FUN_140506b10`; a point task's place too) and deletes any other (slot 12), so
+  a newly chosen goal takes over at once, a fight too (**Verified**, decompile). The
   scorer (`FUN_14050df10`) gives the current goal x1.25, the commitment floor 0.4 or cap 0.05 and, below 1 while the running task's slot 4 says not finished, x1.25 again, and
   drops a candidate that is not current (its finder hand reset first, [commitment](#desire-and-commitment)) when its fresh slot 4 and list A hold, or when it can run but neither acts nor has an effect. After the
   chooser the update clears `currentGoal` when no task runs. So a walk ends as it arrives (its list A, `isAtLocation`) and the next task or a new plan follows at once; an
@@ -1605,7 +1609,7 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     recruitment, capture or storage is made again at the next schedule step (`AiSystem.NewMinds`, for a squad with a board); meanwhile, and for an NPC with no squad (scripted worlds only), there is no mind.
   - **In the fight** (`AiSystem.InFight`): the fight a goal started is the AI's own (`AiMind.FightFrom`), and its fighter thinks in it as anyone does. The current combat goal is kept while it is not
     done (the plan step above): an attack goal while its senses count an enemy (`numEnemies`, 16's effect; the same taken for 21, 144 and 34) or its finder picks one, a protect goal while
-    its finder values someone above 0 (143 counts its own fight, the 0.01 floor), row 13 not asked again; another combat goal chosen keeps the fight too (the fight re-targets by itself).
+    its finder values someone above 0 (143 counts its own fight, the 0.01 floor), row 13 not asked again; another combat goal chosen in the AI's own fight starts its plan's first task over it: the fight on its finder's pick unless that is the fight's task target, or a player character's move to a pick beyond 50 m (`FightOver`, [leaving a fight](combat.md#leaving-a-fight)); in a fight the AI did not start it only becomes the fight's goal.
     No fight goal commits, so a goal of a higher score takes the fighter out: the serial step ends the fight (`AiSystem.LeaveFights`) and the next tick acts the goal out. Engine choice: a
     fighter also thinks on the 15-tick cadence, where the original only replans on triggers and lets the plan step end the goal.
   - **Over the engine's tasks** (`AiSystem.ActOverEngineTask`, [AI](../simulation.md#ai)): an NPC on a task an engine system runs still runs the full ladder (the original's chooser
@@ -1705,7 +1709,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   - **nearestPlayer**: when the home building (`StateBroadcastData` +0x48) has designation (`Building` +0xc4) BD_SHOP, BD_BAR or
     BD_HQ, is public (vfunc 0x290 `isPublic`) and the character's faction is real (`notARealFaction` +0x1d0 clear), it draws one
     of the characters it senses that stand inside the home (vfunc 0x1d8, the building hand, equal to the home's: **Verified**, see
-    above) and takes the home's guard post nearest them (`FUN_14038ab50`): factor 1, 0 with none.
+    above) and takes the home's guard post nearest them (`FUN_14038ab50`, **Verified**, 1.0.68 disassembly: skips any node whose holder handle
+    at `+0xf8`/`+0x100` is non-null `!= 0xb` and not equal to the caller's handle): factor 1, 0 with none.
     Otherwise, or with nobody drawn: `AI::findNode(NODE_GUARD_POST, home only, indoorsOnly)`, factor 0.5 whatever it finds.
   - **findGuardNodeForTown**: keeps a current target that is still a node, else `findNode(NODE_GUARD_POST, false, false)`; factor
     1 whatever it finds.
@@ -1733,7 +1738,9 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
     hold 54 characters for the first 132 s, 128 from 198 s). Meitou has every building at load, so its gate members start on 38: the
     start depends on the original's loading, not on a rule.
     The 157 holders walk to posts across the town, up to about 1400 away.
-  - Meitou: 157 holds a guard post of its town ([simulation](../simulation.md#ai)); 38 and 268 take the home's posts, a gate
+  - Meitou: 157 holds a guard post of its town, or keeps the gate post a gate member held on 38, as findGuardNodeForTown keeps a current
+    node ([simulation](../simulation.md#ai)); 38 and 268 hold an unheld guard post of their home (`TownPlaceClaims.ClaimHomeGuardPosts`,
+    falling back to a free general node when every guard post is taken, and to the standard pick as an engine choice when all are held), a gate
     member one of its gate's four (`AiSystem.GatePosts`, held as the home search holds them, `TownPlaceClaims.ClaimGatePosts`), a member
     with no home building none (`AiSystem.NodeGoalFindsNothing`, also for 20 and 47); nearestPlayer and its factors are `AiSystem.GuardFactor`.
 - **118 Shopping** (`FUN_1409997f0`, **Verified**): a shop of the town selling an item on the character's shopping list (`FUN_1409fc070`), else, only when the faction of the
@@ -1816,7 +1823,7 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   **Verified** (decompile 2026-11-03): with no target set the finder lists the home interior's buildings that pass the mask (`FUN_1408cbad0`), returns the factor 0 (goal not wanted) when none
   passes and otherwise draws one at random (`FUN_1409fb020`; no claim test in this finder); a target already set gives 1.0. The scorer clears the
   target of every candidate that is not the current goal (`FUN_14050df10`, **Verified**), so a resident not on 43 draws again each time it thinks;
-  Meitou draws again at each package cadence while 43 is not the member's current goal (`TownPlaceClaims.ClaimSeat`, the roll keyed by the tick).
+  Meitou draws again at each package cadence while 43 is not the member's current goal or after its task commitment ends (`TownPlaceClaims.ClaimSeat`, `AiMind.RedrawStaySeat`, the roll keyed by the tick).
   The home is the squad's own building, also under a bar package (**Observed**, 1.0.65, three runs of one Hub save, 10:20 to 13:20: the `hub squatters`, package
   `Squatters` of signal 17, stay at their ruins' campfires and stools, within 120 of where they started), and the furniture its residents' nest stood round it counts
   ([zones](../formats/zones.md#nest-debris-and-loot); a ruin has no interior of its own). Meitou: `HomeSpotKind.Chair` (spots), `Training` and `Workstation`
@@ -1824,7 +1831,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   are the candidates; `TownPlaceClaims.HasStayingFurniture` is the desire (0 without any), members draw a free
   piece at random (`FreeFurniture`; distinct pieces per member is the engine's claim, **Observed**), sit on a chair, stand at a dummy, or stand at a workstation facing it at the machine's work clip and
   hunger rate (`PretendOperate`: 221's look). At a dummy or workstation it stands as 87's town workers do ([work
-  distance](buildings-production.md#work-distance), `AiSystem.AtPiece`): within the piece's `use range` of its nearest use node, else its origin, not on
+  distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so
+  the walk step ends when `AtPiece` stops): within the piece's `use range` of its nearest use node, else its origin, not on
   the origin (#1151: a camp's residents cooked standing in the campfire); one back from its town's time unloaded is put that far from it.
   **Observed** (headless, #1151 save, Rebel Base): a Holy Nation Outlaws resident at the camp's Campfire (`use range` 15, no use node) stands 14.8 from it, 1.7 before. 221 runs `Task_OperateMachine`'s update there (**Verified**, `FUN_14035bc90`: `tryOperate`, then
   the operating XP `FUN_1408c7250` for any function but 7, then the building's work step, slot `0x4b0`), so the resident gains the piece's operating

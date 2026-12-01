@@ -819,7 +819,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`FixtureRegistry.FindBed`: the go-to-bed goals, rescue, the bed orders' spare bed): the tick, sleeper, bed fixture id, its building and owner
   faction and `Allowed`, the game's verdict; it answers whether the bed may be taken. For a player character every free, reachable bed in reach
   is asked, so a filter admits one the game refuses (a rented inn bed, another faction's), weighed as an ally's (0.01 before the material,
-  indoor and walls factors); for anyone else only the beds the game takes, which a filter may refuse. Filters run in system order, each seeing
+  indoor and walls factors). For anyone else the beds the game takes are asked and, of those it refuses (another town's, an owner that does not
+  let the sleeper in, beyond a townless squad's own and allied beds), the free, reachable ones within 3952.85 units; an admitted one is a
+  candidate as the town's are (the nearest wins, after a free bed of the squad's home building). Not asked: an AI sleeper whose home has beds
+  (it takes only those), and the player's beds for a townless NPC squad's carrier. So a mod that rents out the player's beds admits them for
+  visitors here and charges on its own tick (`Fixture.Occupants`, `Squad.Money`, `world.Player.Money`). Filters run in system order, each seeing
   the earlier answer, on any thread (the think searches too): quick, thread-safe, a pure read. A throw keeps the answer; the filter is still
   asked for the rest of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked. Engine API.
 - **Sleep clock:** `CharacterCold.BedUsedHours` is the game hours of the last update of a bed the character lay in (status `+0xc0`, stamped by
@@ -988,19 +992,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   character's own partition in a parallel phase). Display only: not saved, not hashed, read by no system, so the mod keeps its progress and sets
   the bar again after a load. A carried character shows no bar. A player character working a machine shows Meitou's machine work bar when no mod set one
   ([ui-screens](game/ui-screens.md) "Production window bars"); a mod job that wants its own sets `ModTaskBar`, which wins.
-- **Skills:** `AddSkill(new ModSkill(id, label, column) { Description, Affects, Training, Start, Group })` (`ModSkills`, `src/Meitou.Simulation/Bodies`)
-  lists the skill at the foot of a stats-window column (`SkillColumn`: Weapons, Combat, Thievery, Sciences, under that column's last heading)
+- **Skills:** `AddSkill(new ModSkill(id, label, column) { Description, Affects, Training, Start, Group })` (`ModSkills`,
+  `src/Meitou.Simulation/Bodies`) lists the skill at the foot of a stats-window column (`SkillColumn`: Weapons, Combat, Thievery, Sciences, under that column's last heading)
   with its whole level. A `Group` (at most 32 characters) lists it under a heading of its own, `-Group-`, after the column's ungrouped skills,
   with the column's other skills of that group from any mod (case-insensitive); the heading takes a line (`ModSkills.Listed`, `Lines`).
   A click on a skill shows the description pane with the mod's lines and the next-level bar. The mod's systems read `skill.Level(stats)`
-  (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no race multiplier) in the tick: a character's own in its partition of a parallel phase, another's only outside the parallel phases; the
+  (`Start`, default 1, until set), `Set` it, or `Gain(stats, amount)` on the game's curve (`CharacterStats.CoreGain`, no race multiplier) in
+  the tick: a character's own in its partition of a parallel phase, another's only outside the parallel phases; the
   game's own actions train it only through a weapon that names it (Weapon types, below). Once added it has a stat number
   (`skill.Stat`, `ModSkills.FirstStat` 1000 up in registration order, so it follows the load order: keep the id, never the number), under which
   `CharacterStats`' indexer, `Stored` and `Gain` read, set and train it; stat modifiers do not apply to it. Levels live in
   `CharacterStats.ModSkills`, enter the state hash once one is set, and are saved in the character's STATS record
   ([save](formats/save.md#compatibility-exceptions)). A column shows 18 lines; past its 14 the rows share its height, and past 18 the wheel over
-  the column scrolls it a line a step, with `^` and `v` while lines are hidden above or below (the game's rows take 7, 10, 8 and 13). A bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), a
-  label or group over 32 characters refuses the mod. Not shown in the HUD's stat lines.
+  the column scrolls it a line a step, with `^` and `v` while lines are hidden above or below (the game's rows take 7, 10, 8 and 13). A bad
+  id (1 to 48 letters, digits, `_`, `.`, `-`), an id another skill has (case-insensitive), or a label or group over 32 characters refuses the
+  mod. Not shown in the HUD's stat lines.
 - **Weapon types:** data alone already makes a new weapon that borrows a class's behaviour: WEAPON `skill category` picks the skill it trains and
   uses and its attacks, blocks and dodges, and `skill category animation override` the class whose stance, guard and idle clips it plays (a rapier
   training Sabres and standing like a katana; nine base weapons do this); `length` sets its reach (a technique strikes from `attack distance` + half
@@ -1969,11 +1975,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   characters too (`faction stringID`, `owner faction ID`); character-state observers see each faction change; the `VisitTown` command sends a squad
   running a wandering trader package to a player town (an outpost, or the twin of a placed town of the player's faction, which sends it to that
   town, [player-faction towns](game/factions-squads-towns.md#player-faction-towns)) for a stay of N hours, counted from its first step there after the command (on the way it
-  stops at no other town; it leaves a town that is not public at once, as any trader); `BedSystem.PlayerBedRent` prices the player's indoor beds for
-  other factions: set, an NPC must afford it from its squad purse and
-  pays the player once it lies in the bed, and a visitor in any town (the player's or another faction's, so a building the player took over there
-  rents out too) picks the nearest such bed it can afford before the NPC bed search (null
-  keeps the original: NPCs never pay). Non-finite delays, hours, points and radii are refused. **Verified** by `ModHookTests` (synthetic
+  stops at no other town; it leaves a town that is not public at once, as any trader). Non-finite delays, hours, points and radii are refused.
+  **Verified** by `ModHookTests` (synthetic
   world): the spawn ring, purse and refusals, a never-loaded spawn kept and reloaded with its tag, and the campaign queue.
 - **Placing characters** (engine API, not in the original; serial phases and `IWorldReady`, once per event): `CharacterPlacement.Place(world,
   characters, at)` (`Meitou.Simulation.Movement`) puts living characters at a point at once (a start squad at its own place, a scene change, fast
@@ -2266,7 +2269,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the
   character is still readable). Each runs with zero overhead when unregistered; the first observation of a character captures its baseline
   without emitting spurious events. Observers may read world state and update their own hashed state, and must not mutate characters or other
-  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. A lost limb's `LimbChange`
+  world state (use commands); a throwing observer is disabled for that world and its fault enters the state hash. A `HeldStateChange` says how
+  the hold changed (`Cause`, `HeldCause`) and who did it (`By`): leaving a cage or restraint `Released` (someone set the prisoner free: a
+  jailer, the player's order, a liberator), `Bought` (bought free; `By` is the player's character who paid), `Lifted` (carried out of an
+  unlocked cage), `GotOut` (out of an unlocked cage by itself) or `Bailed`; a body another carried to a bed and laid in it, `LaidIn` (`By` the
+  carrier); anything else (into or out of bed by oneself, a cage entry, a mod or script changing the hold, a restored save's carry link) is
+  `Other`. Not saved. **Verified** by `TaskStartTests` (set free, got out, lifted out, laid in a bed) and `CharacterObserverTests` (the
+  notice, and a hold a mod clears). A lost limb's `LimbChange`
   says how the engine cut it off (`Cause`, `LimbCause`): `Blow` (a landed blow, bolt or execution; `By` is the attacker), `Wound` (a wound
   worsening, at the Frequent dismemberment setting), `Eaten` (an animal eating a downed character), `Rack` (a torture rack); anything else (a
   mod or script setting the state or calling `MedicalState.Sever`, a prosthetic taken off, a loaded save) is `Other`. Not saved. **Verified** by

@@ -349,8 +349,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (item is null) return;
         ref readonly var hot = ref world.Characters.Next[slot];
         float side = limb is 0 or 2 ? -1 : 1, forward = limb < 2 ? 0.5f : -1.5f;
-        var right = new Vector3(MathF.Cos(hot.Yaw), 0, -MathF.Sin(hot.Yaw));
-        var ahead = new Vector3(MathF.Sin(hot.Yaw), 0, MathF.Cos(hot.Yaw));
+        var right = new Vector3(StrictMathF.Cos(hot.Yaw), 0, -StrictMathF.Sin(hot.Yaw));
+        var ahead = new Vector3(StrictMathF.Sin(hot.Yaw), 0, StrictMathF.Cos(hot.Yaw));
         float yaw = Rng.Float(Rng.Hash(world.Seed, (ulong)slot, RngPurpose.Loot, (ulong)world.Tick)) * MathF.Tau;
 
         var at = LimbSpot(world, hot.Position, right * (5 * side) + ahead * forward);
@@ -938,7 +938,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The original's <c>ZoneManager::checkForRepopulateTown</c> at a town's load (docs/game/factions-squads-towns.md "Town overrides"): not behind
     /// the loading screen, nor for a town of the player's faction, a town replaced whose new residents have not been made yet (the original's
-    /// <c>updatedTownOverrides</c>) answers yes again without looking; else, not for a town a code mod holds (<see cref="HoldTown"/>), the winning
+    /// <c>updatedTownOverrides</c>) answers yes again without looking; else, not for a town held (<see cref="Held"/>), the winning
     /// <c>override town</c> (<see cref="TownOverrides.Choose"/>) takes the town's place (<see cref="ApplyVersion"/>). Either way its zone is reset
     /// (<see cref="ResetZone"/>). A change made away from a load (<see cref="SiteState.SwitchedAway"/>), and in Meitou mode
     /// (<see cref="OffscreenOverrides"/>) any pending change, is made behind the loading screen and for the player's town too. Whether the town is
@@ -954,7 +954,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             return true;
         }
 
-        if (gated || _overrides.IsHeld(site.Index)) return false;
+        if (gated || Held(site.Index)) return false;
         if (_overrides.Choose(site, States) is not { } best) return false;
 
         ApplyVersion(world, site, best, offscreen: false);
@@ -1244,8 +1244,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if ((uint)site >= (uint)_data.Sites.Count || _loadingScreen || _states[site].Status != SiteStatus.Unloaded) return false;
         if (_active.Contains(_data.Sites[site].Zone)) return false;
 
-        return byMod || (!_overrides.IsHeld(site) && !PlayersTown(world, _data.Sites[site]));
+        return byMod || (!Held(site) && !PlayersTown(world, _data.Sites[site]));
     }
+
+    /// <summary>
+    /// Whether no override check may switch the town: a code mod holds it (<see cref="HoldTown"/>), or it stands in for a saved version the data
+    /// lacks (<see cref="TownSite.UnknownReplacement"/>, a removed mod's), kept unchanged for that mod's return.
+    /// </summary>
+    bool Held(int site) => _overrides.IsHeld(site) || _data.Sites[site].UnknownReplacement is not null;
 
     /// <summary>
     /// The off-screen look, after the zones' loads (<see cref="PopulationSettings.OffscreenOverrides"/>): in Meitou mode, each switchable town

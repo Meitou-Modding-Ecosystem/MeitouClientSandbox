@@ -412,7 +412,7 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
     Athletics XP `{n}%` = (int)(100 × `FUN_1408c5ec0`): the encumbrance factor, ×1.5 when the current speed is over 80 % of the run value V (the `xp rate athletics` constant is applied elsewhere).
     Strength XP `{n}%` = (int)(100 × `FUN_1408c60c0`), the carrying rate (includes `xp rate strength from walking`); in combat mode (`FUN_140436610(c, 1, 1)`, above) CharStats `+0x184 weaponWeightXPMult` (`calculateWeaponWeightXPMult` `FUN_1408838e0`) instead, or with fists (`+0x1f0 currentWeaponType` 5) 1 − the encumbrance factor (**Verified**, decompile). `+0x184` is computed by `FUN_1408839a0` from the weight of the weapon in hand: `CharStats::setWeapon` `FUN_140897f30` (called by `drawWeapon`, sheathing and dropping) passes Item slot 74 (`+0x120`, for WEAPON and CROSSBOW alike `weight kg` × `weapon inventory weight mult` from the Weapon constructor `FUN_140898830`, which the crossbow's does not change), 0 with none, and `_recalculateStats` its copy `+0x228`; so a drawn crossbow trains by its own weight (`+0x1f0` is then 6) (**Verified**, disassembly). Meitou: `BodySystem.WithCombatMode`, `CombatSystem.HandWeight`.
     Toughness XP `{n}x` (the suffix is the `x` at `0x1416bc008`) = `FUN_1408c5f40` (**Verified**: decompile, and in game on vanilla 1.0.65 in issue #82, 2026-10-25): 1, but 2 with medical `+0x166 leftArmOk` clear, +2 with `+0x165 rightArmOk` clear, +2 while `+0x163 bloodlossTrauma` is set, +2 when `+0xa4 worstDamage` is under 15 (field names KenshiLib 1ce4a16). `worstDamage` is a fraction of at most 1 ([character-stats.md](character-stats.md#hunger-blood-and-parts)), so the last term is always on: a whole character reads `3x`, both arms crippled `6x`, a leg below zero adds nothing. Meitou: the same four terms (`BodySystem.ExtendedOf`).
-    KO point = (int)`FUN_140643ae0` (negative HP, [character-stats.md](character-stats.md#hunger-blood-and-parts)). Run speed = the current top speed S (CharStats `+0x17c`, which `FUN_140886460` writes with the sneaking cap inside, [speed](pathfinding.md#speed-and-orders); **Verified**, decompile: `FUN_140888fb0` reads it, as do `Total speed:`, `Full speed bonus:` and the Athletics XP rate, #841) × 0.22369362 (units per second to mph) rounded, `{S} (+{d}) mph` or `(-{d})` where d is S minus V in mph (Bad either way); plain when equal. Meitou adds an Interface setting "Speed units" (`UserConfig.SpeedUnit`, default mph): km/h multiplies by 0.36 instead. Hunger Rate `{n}%` = (int)(100 × `FUN_1408837a0`), the race's hunger rate × its situation factor.
+    KO point = (int)`FUN_140643ae0` (negative HP, [character-stats.md](character-stats.md#hunger-blood-and-parts)). Run speed = the current top speed S (CharStats `+0x17c`, which `FUN_140886460` writes with the sneaking cap inside, [speed](pathfinding.md#speed-and-orders); **Verified**, decompile: `FUN_140888fb0` reads it, as do `Total speed:`, `Full speed bonus:` and the Athletics XP rate, #841) × 0.22369362 (units per second to mph) rounded, `{S} (+{d}) mph` or `(-{d})` where d is S minus V in mph (Bad either way); plain when equal. Meitou adds an Interface setting "Speed units" (`UserConfig.SpeedUnit`, default mph): km/h multiplies by 0.36 instead; the crossbow tooltip's and turret window's ranges and the crossbow's velocity follow it (`WeaponUnits`: yards and ft/s with mph, the original's metres and m/s with km/h). Hunger Rate `{n}%` = (int)(100 × `FUN_1408837a0`), the race's hunger rate × its situation factor.
   - Stats lines (by `getGUIStatsDisplayMode`, Combat mode above): Martial Arts (1); Crossbows, Precision, Perception (2); else Attack and Defense; then Strength,
     Dexterity, Toughness and (not in mode 2) Dodge. A value is the effective number, then its change in brackets: `{1} ({2})` all Bad when lower,
     `{1} (+{2})` all Good when higher, plain when equal. The code passes the labels in mixed case ("Martial Arts:").
@@ -853,7 +853,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     by the probe of the merged data). Turret `FUN_14030c2a0`: section 6 the gun's slot 14 lines then 154, section 7 (`ExtendedStatsText`) 155 then 154; Furnace
     `FUN_14030b750` draws its own section 0xf (`Total Metals:`, the `Active:` toggle) and hands every other section to `FUN_1402ffeb0`, so 155, 154, 153 as a
     production building.
-    Meitou: a town's generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
+    Meitou: a town's turret, generator, research bench or crafting bench (a level building or a layout object) has a machine only once a worker or the player's
     order comes, so its lines come from a machine made for the inspected building alone that never joins the world, with its save's inputs and state and its
     town frame's output, load and grant (`ProductionSystem.TownMachineOf`, published as `WorldSnapshot.InspectedTownMachine`); once its own machine is made,
     that one's workers and inputs with the same power and wind figures.
@@ -884,7 +884,7 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   - Turret gun lines (**Observed**, `GunClassTurret` slot 14 `FUN_14030d620` section 6; the base `GunClass` `FUN_14030ce20` draws only section 4's `Loaded` bar;
     suffixes `x` / `*` / `+` **Verified** exe bytes): P = gun slot 19 (0.8 e + 0.2, e = slot 109), M = slot 18 (mount), h = `FUN_140435f60` from the building to
     gun `+0x118` (the last aim point, written with the building's `+0x4a8` by slot 5 `FUN_140435100`; 1 while it is 0), D = Building slot 120. Lines (labels Main,
-    value rounded half away from zero by `FUN_1409b32b0` except Damage, truncated): `Damage:` D·P·h·M; `Deviation:` u `*`; `Range:` P·range·h·M × 0.1 `m`;
+    value rounded half away from zero by `FUN_1409b32b0` except Damage, truncated): `Damage:` D·P·h·M; `Deviation:` u `*`; `Range:` P·range·h·M × 0.1 `m` (Meitou: in yards, `N yd`, while the Speed units setting is mph);
     `Aim speed:` P·`aim speed`·M `x`. u = max(0, lerp(t, deviation `+0x10`, 0)) (`FUN_1404351b0`), t = 50 × gun `+0x2c` + 50 × the user's perception level
     (stat 24 with injuries, `FUN_140884ac0`; 0 without a user), where `+0x2c` = the Turrets level × 0.01 written by gun slot 16 (`FUN_140446ef0`, with the user hand
     `+0x30`) every frame of the reload step (`FUN_140437ce0`) and on each shot; both stay when the gunner leaves. So t >= 1 for any user with perception and
@@ -902,9 +902,13 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     int((h - 1) x 100)% with "The additional bonus to range, speed and power that resulted from having a height difference of {1} above the last target." ({1} the height text
     between the Title and ink tags; the "penalty ... below" text only when h < 0, which h never is). Section 4 (base `GunClass` `FUN_14030ce20`, **Observed**): `Loaded` bar
     `{1,num}/{2,num}` (gun `+0x20` loaded, `+0x1c` num shots), filled (loaded + 1 - `+0xe0`) / shots; rows `Base Reload Speed:` `{min}-{max} seconds` (`+0x24`, `+0x28`, 2 decimals),
-    `User Skill:`, and with a user `User Reload Speed:` from its stat 0x23 (Crossbows) through `FUN_140436010`. Meitou: `AddHeightLines` (Height once the turret has aimed),
+    `User Skill:`, and with a user `User Reload Speed:` from its stat 0x23 (Crossbows) through `FUN_140436010`. Meitou: `AddHeightLines` reads terrain height until the first aim,
     `LoadedRow` (1 - `+0xe0` as the share of the running reload still to go, 0 while none runs; User Skill as the Crossbows level). `+0xe0` is the done share
     (State line above), so the bar drains from (loaded + 1) / shots to loaded / shots while a reload runs, then shows the new loaded / shots.
+    **Verified** (1.0.68 Steam, TurretBuilding slots 40, 114 and 119): a turret's max efficiency is the research production multiplier. Its output rate
+    supplies gun damage. Section 4 shows Condition, Loaded, then the consumer's Power bar (granted power, filled by granted/demand).
+    After Broken and Under construction, the header is Reloading... for an empty gun with positive reload progress, Unused with no operator,
+    Tracking with a positive turning speed, else Ready. Tracking can therefore show while the gunner has no target.
   - Slot 114 (`FUN_140300090`), first match, all but Working in Bad with a tooltip: Broken, Under construction, Switched off (off with demand), No power, Production
     queue empty (status 3), Out of resource (status 0 and slot 149), Output full (status 1), No power (demand > 0, granted <= 0), No workers (raw max > 0,
     nobody), Working with the tooltip of slot 168 (`FUN_1403094b0`, every class; **Verified**): P = `power output` + research increase (`FUN_1402976a0`);
@@ -986,6 +990,8 @@ sections are the recipe item's `inventory footprint width` × `inventory footpri
 - `FUN_140150e20` (production), `FUN_1401524f0` (crafting) and `FUN_140151a30` (furnace) size each section to its cell dimensions, grow its panel by
   the positive difference from the layout slot, stack inputs vertically, and put the output column immediately beside them. The outer frame
   changes by the difference between the initial and final content dimensions; crafting/furnace width never shrinks below the initial frame.
+- `FUN_140151a30` sets the furnace's `OutputDataPanel` to fill the output column below `OutputPanel` (its height the column's less the panel's).
+  Meitou keeps it at least two data rows high, growing the column, so the Active row is not cut off when the output is about as tall as the grid.
 - Grids and bars centre independently in their content panels. A panel's growth moves its bottom-aligned bar with it, retaining the layout gap.
   Output-only production retains one panel column, with its header aligned over it. No previous frame participates in sizing.
 
@@ -1230,7 +1236,7 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
 - `BlueprintsAvailablePanel` holds a DatapanelGUI of `DataPanelLine_Research` lines (`FUN_1406f9220`, KenshiLib 1ce4a16 name), one per available research of the category, by
   name (**Observed**). A line: a `Kenshi_Button1` frame from 1 % of the panel's width, 98 % wide (less 12 % when it has an X button), 0.97 U tall at 0.15 U down its slot; the name
   from 3 % and the time right-aligned in 94 %; a `Kenshi_LifeBarSkin` bar ("green") from 2 %, 0.2 of the frame down and 0.6 of it tall, progress x 0.88 of the panel wide (`FUN_1406ff560`).
-  Name and time in Main when `Research::checkRequirements_andQueue` holds and the bench level suffices, else Bad (#59231a); Meitou reads the first as "the benches can pay it" (engine guess). At 1080 lines the frame is 29 px on a 35 px pitch
+  Name and time in Main when `Research::checkRequirements_andQueue` (`FUN_1408359e0`, cost paid/held and every prerequisite finished or queued) holds and the bench level suffices, else Bad (#59231a); Meitou matches this (`Affordable && !RequirementsUnmet && !BenchTooLow`). At 1080 lines the frame is 29 px on a 35 px pitch
   (**Observed**).
 - **Time** (`FUN_140831550`): the research's hours over the current rate (when above 0) x (1 - its progress share), rounded up to at least 1; "<" before it under an hour;
   "{1,num} hr" / "{1,num} hrs"; the description adds " (at 1x rate)" when the rate is 0.
@@ -1243,8 +1249,10 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
   Grade:", "New Armour Type:", "New Items:", "New Crossbows:", "New Backpacks:", "New Robot Limbs:", the name in Good (`FUN_14048ebc0`).
 - **Queue drag** (**Verified**, Kenshi 1.0.68, `FUN_1404b13b0`, `FUN_14049f320`, `FUN_1404c8dd0`): drop onto another queue row to move there.
   The drop check tests every queued item's unmet requirements by swapping the two endpoints for the lookup. Each unmet requirement must be found
-  before the dependent's original index in that lookup, so a queued research whose unmet requirement is not queued (the lenient queue click lets one in)
-  refuses every drop. An accepted drop removes the dragged entry and reinserts it at the target index, keeping its progress. Meitou's Fixes setting:
+  before the dependent's original index in that lookup, so a queued research whose unmet requirement is not queued (for example from a loaded save)
+  refuses every drop. An accepted drop removes the dragged entry and reinserts it at the target index, keeping its progress. The check tests a swap
+  of the two endpoints against the dependents' original indexes, not that move, so it accepts dragging a research ahead of a queued prerequisite;
+  every later drop then fails on that queue (#1861). Meitou's Fixes setting:
   [optional fixes](../optional-fixes.md#research-queue-stuck-by-a-missing-prerequisite-1703).
 - `ResearchQueueList` (**Verified**, decompile): an `ItemBox` of `ReorderableListItem<TechItemViewData>` cells (`FUN_1404c72d0`, `Kenshi_ItemListItem.layout`): a
   `Kenshi_Button1` frame over 0.9 of the cell, `ItemName` (the research's name, left), `ItemValue` (its time left, `getValue` = `FUN_140831550` as above,
@@ -1273,7 +1281,7 @@ has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**
 - Meitou (`ProductionWindows.OptionDescription`, the product from `CraftOptionView.Product`): Panel 1 takes the item tooltip's rows up to its weight, the
   row's level and the inputs one per line; Panel 2 the rest of the tooltip without its paragraphs. Meitou's additions: while the bench has a smith,
   armour, crossbows and robotic limbs show at the quality he makes (with his `-Predicted Result:` grade), and `-Critical Success Chance:` for the row's
-  level; a locked row reads "Needs research" in Bad.
+  level; a row above the bench's tech level (only researched rows are listed) reads "Needs a bench of tech level {1,num}" in Bad.
 - **Queue entry description** (`FUN_1402bcf60`, **Verified** unless marked): `State:` "In production..." and, by the bench's status (building `+0x468`), a second `State:` row in Bad: 0 "Out of resources",
   1 "Output full", 3 "Upgrade required" (any other status adds none). An entry whose bench hand (entry `+0x18`, copied from the building in `FUN_1402b5ca0`) is null reads `State:`
   "Not assigned to a craft bench" in Bad instead and skips the status row; Meitou's entries always have a bench, so it never shows. Status 3 is set by `FUN_1402b5680` for an empty queue, or for a
@@ -1544,7 +1552,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   - **Crossbow** (`FUN_1407b0750`, the Crossbow item's first tooltip function; **Verified** rows, labels and number formats in the decompile; units read from the exe's constants: `s`, `m`, `m/s`, `x`):
     grade (shared code), `Buyback`, `Stolen`, then `Crossbow class` (Main) and rows with a hyphen label (Ink) and a Main value: `Damage:` `min-max` (ints, the gun's pierce ends after the
     quality lerp, `bow damage 1/99` and the global damage multiplier), `Accuracy deviation:` `{p=2} degrees`, `Reload time:` `min-maxs` (2 decimals), `Range:` range × 0.1 as `Nm`
-    (0 decimals), `Velocity:` shot speed × 0.23 as `Nm/s`, `Blood loss:` `{p=2}x` (the item's bleed multiplier), `Required skill:` the `accuracy perfect skill` int; a 15-dash rule (Grey);
+    (0 decimals; Meitou: `Nyd`, range × 0.1 / 0.9144, while the Speed units setting is mph), `Velocity:` shot speed × 0.23 as `Nm/s` (Meitou: `Nft/s`, the m/s / 0.3048, with mph), `Blood loss:` `{p=2}x` (the item's bleed multiplier), `Required skill:` the `accuracy perfect skill` int; a 15-dash rule (Grey);
     `Ammunition type:` the ammo item's name, `???` with none; `Damage vs robots / humans / animals` and `Damage vs <race>` (signed percent rows as the weapon's, `FUN_14079f650`);
     a 16-dash rule; `Weight` whole kg truncated; then the shared prices (`FUN_14079e7a0`). Meitou builds all of it from the gun at the item's level × 0.01
     (**Observed**: the original reads the item's own gun; its quality input is not traced, Meitou's simulation uses the level too); `race damage` rows have no crossbow field in Meitou.

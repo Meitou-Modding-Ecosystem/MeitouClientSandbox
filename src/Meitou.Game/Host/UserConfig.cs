@@ -300,7 +300,8 @@ sealed class UserConfig
     /// </summary>
     public Meitou.Data.Ui.UiMode UiMode { get; set; } = Data.Ui.UiMode.Meitou;
     /// <summary>
-    /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h.
+    /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
+    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
     /// <summary>
@@ -704,9 +705,9 @@ sealed class UserConfig
     /// </summary>
     public bool FixSleepersStay { get; set; } = true;
     /// <summary>
-    /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued (Fixes settings,
-    /// <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does; docs/optional-fixes.md "Research queue
-    /// stuck by a missing prerequisite").
+    /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued, or stands ahead of the one it
+    /// needs (Fixes settings, <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does;
+    /// docs/optional-fixes.md "Research queue stuck by a missing prerequisite").
     /// </summary>
     public bool FixResearchOrder { get; set; } = true;
     /// <summary>

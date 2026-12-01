@@ -1325,15 +1325,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The height of the floor a site belongs to: inside a building, and for a <c>ceiling placement</c> site anywhere, the floor under it (a lamp
     /// hangs from the ceiling, #592, and a piece placed on a wall's face hangs where it was put; the original's same-floor test passes their builder
-    /// whatever the height); any other site's its own height. The room map's floor counts only when it lies under the site: a piece hung high on a
-    /// wall can carry the number of the floor above it, whose slab is over the piece; so does the navmesh's (<see cref="SiteReach.FloorAt"/>).
+    /// whatever the height); any other site's its own height. The room map's floor counts only when it lies under the site
+    /// (<see cref="Perception.SightMap.FloorHeightUnder"/>); without one, the navmesh's (<see cref="SiteReach.FloorAt(IWalkability, Vector3, float?)"/>).
     /// </summary>
     float FloorHeight(World world, BuildSite site)
     {
         var at = site.Position;
         if (!SiteReach.InBuilding(site) && Data(site.Record) is not { CeilingPlacement: true }) return at.Y;
 
-        return world.Sight.FloorHeightOf(site) is { } floor && floor <= at.Y ? floor : SiteReach.FloorAt(world.Walkability, at);
+        float? roomFloor = world.Sight.FloorHeightUnder(site, at.Y + SiteReach.RoomFloorTolerance);
+        return SiteReach.FloorAt(world.Walkability, at, roomFloor);
     }
 
     /// <summary>
@@ -1669,7 +1670,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (!Arrived(world, i, n, goal)) return;
         if (cold.StaggeredUntil > world.Tick) return;   // a stagger interrupts the work
 
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = MathF.Atan2(goal.At.X - n.Position.X, goal.At.Z - n.Position.Z);
+        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(goal.At.X - n.Position.X, goal.At.Z - n.Position.Z);
         switch ((CharacterTask)n.Task)
         {
             case CharacterTask.Build: BuildStep(world, i, cold, site, dt); break;
@@ -1903,7 +1904,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var (at, reach) = Locks.LockSystem.WorkSpot(world, door, new Vector2(n.Position.X, n.Position.Z));
         if (Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), at) > reach || cold.StaggeredUntil > world.Tick) return;
         if (world.Fixtures.DoorSpotOf(door) is { } spot && n.Velocity.X == 0 && n.Velocity.Z == 0)
-            n.Yaw = MathF.Atan2(spot.Centre.X - n.Position.X, spot.Centre.Z - n.Position.Z);
+            n.Yaw = StrictMathF.Atan2(spot.Centre.X - n.Position.X, spot.Centre.Z - n.Position.Z);
 
         float skill = Engineering(cold);
         float amount = Lerp(0.3f, 2f, Math.Clamp(skill, 0, 100) / 100) * dt;

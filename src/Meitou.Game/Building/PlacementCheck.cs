@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
@@ -15,7 +16,7 @@ public sealed record QueuedGhost(
 {
     /// <summary>
     /// Its footprint boxes where it stands (<see cref="PlacementCheck.FootprintBoxes(IReadOnlyList{PlacedMesh}, Func{string, ValueTuple{Vector3,
-    /// Vector3}?}, Vector3, Quaternion)"/>), what a ghost on the terrain is tested against; null when not known (then its <see cref="Hull"/> is).
+    /// Vector3}?}, Vector3, Quaternion)"/>), what another ghost is tested against. Null when only the <see cref="Hull"/> is known.
     /// </summary>
     public FootprintBox[]? Boxes { get; init; }
 
@@ -525,7 +526,8 @@ public static class PlacementCheck
     /// What the ghost overlaps: the floor's edge, a building, a site, a queued ghost or a character; None when nothing. On the terrain (and snapped
     /// to a building's outside) its footprint boxes (<see cref="FootprintBoxes(PlacementQuery)"/>) are tested in 3D against the other buildings'
     /// collision, the farms' plant boxes and the queued ghosts' boxes, as the original does, also when the ghost has no collision of its own (a
-    /// farm, #1732); on a building's floor its footprint <paramref name="hull"/> (engine stand-in), when it has one.
+    /// farm, #1732). On a building's floor the queued ghosts are tested box against box too when both have boxes (#1809); the building, the sites,
+    /// the level buildings and a queued ghost without boxes are tested against its footprint <paramref name="hull"/> (engine stand-in).
     /// </summary>
     static PlacementFailure HullBlock(PlacementQuery q, Vector2[]? hull, Vector2 at, string? parent)
     {
@@ -610,8 +612,8 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// Whether a queued ghost meets the ghost: one of its footprint boxes meets one of <paramref name="boxes"/> (the original tests box against box),
-    /// else (on a floor, or a queued ghost without boxes) their footprints overlap at the same height.
+    /// Whether a queued ghost meets the ghost: one of its footprint boxes meets one of <paramref name="boxes"/> (the original tests box against box,
+    /// indoors too), else their footprints overlap at the same height.
     /// </summary>
     static bool QueuedBlocks(PlacementQuery q, Vector2[]? hull, FootprintBox[]? boxes, string? parent)
     {
@@ -620,7 +622,7 @@ public static class PlacementCheck
         {
             if (OtherFloor(q, parent, queued.Parent, queued.Floor) || q.PassesQueued(queued)) continue;
 
-            if (boxes is not null && queued.Boxes is { } theirs)
+            if (queued.Boxes is { } theirs && BoxTested(q, ref boxes, theirs))
             {
                 if (Meets(boxes, theirs)) return true;
                 continue;
@@ -634,6 +636,19 @@ public static class PlacementCheck
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether the ghost is tested against a queued ghost's boxes <paramref name="theirs"/>: always on the terrain (where a building without boxes
+    /// is never too close, as in the original); on a floor only when both have boxes, which are built there on first use into
+    /// <paramref name="boxes"/>, as a ghost whose part bounds have not loaded has none and falls back to its footprint.
+    /// </summary>
+    static bool BoxTested(PlacementQuery q, [NotNullWhen(true)] ref FootprintBox[]? boxes, FootprintBox[] theirs)
+    {
+        if (q.On is null) return boxes is not null;
+
+        boxes ??= FootprintBoxes(q);
+        return theirs.Length > 0 && boxes.Length > 0;
     }
 
     /// <summary>

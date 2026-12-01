@@ -491,7 +491,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case FocusCommand look: _focus = look.Position; break;
                 case QueueResearch queue: Queue(world, queue.Research); break;
-                case CancelResearch cancel: world.Research.Dequeue(cancel.Research); break;
+                case CancelResearch cancel: CancelQueuedResearch(world, cancel.Research); break;
                 case MoveResearch move: MoveResearchTo(world, move); break;
                 case QueueCraft craft: QueueCraft(world, craft); break;
                 case CancelCraft cancel: CancelCraft(world, cancel); break;
@@ -935,7 +935,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     float FacingTo(in CharacterHot n, BuildSite site)
     {
         var at = _naturalBounds.TryGetValue(site.Id, out var rock) ? rock.Flat : new Vector2(site.Position.X, site.Position.Z);
-        return MathF.Atan2(at.X - n.Position.X, at.Y - n.Position.Z);
+        return StrictMathF.Atan2(at.X - n.Position.X, at.Y - n.Position.Z);
     }
 
     /// <summary>
@@ -1014,9 +1014,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         cold.Operating = false;
         cold.HaulTo = null;
         cold.HaulItem = null;
-        var goal = GoalOf(world, site, m, n.Position);
+
+        // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
+        // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
         bool turret = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction;
-        if (!(turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))) WalkToSite(ref n, cold, site, goal);
+        bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
+        if (autoHaul && OutputStorage(world, site, m, cold, n.Position) is { } carryInto) Go(cold, carryInto, null);
+        else if (!(turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+
         _sweep = true;
     }
 
@@ -2083,11 +2088,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The original drop check (<c>FUN_14049f320</c>): look up prerequisites with the endpoints swapped and compare against each dependent's
-    /// original index. An unmet prerequisite not in the queue refuses every drop there; <paramref name="skipUnqueued"/> (the Fixes setting,
-    /// <see cref="World.ResearchOrderFix"/>) passes over it instead.
+    /// Whether a drop is allowed. The game's check (<see cref="OriginalDropCheck"/>) is used as it is; with the Fixes setting
+    /// (<see cref="World.ResearchOrderFix"/>) the drop is judged by the order it makes (<see cref="KeepsQueuedOrder"/>).
     /// </summary>
-    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool skipUnqueued)
+    bool CanMoveResearch(ResearchState state, Dictionary<string, int> positions, int from, int to, bool fixOrder) =>
+        fixOrder ? KeepsQueuedOrder(state, positions, from, to) : OriginalDropCheck(state, positions, from, to);
+
+    /// <summary>
+    /// The original drop check (<c>FUN_14049f320</c>): look up prerequisites with the endpoints swapped and compare against each dependent's
+    /// original index. An unmet prerequisite not in the queue refuses every drop there, and so does a queue that already has a research ahead of
+    /// a queued prerequisite of its own (the check allows a drop that puts a research ahead of one it needs, as the move is not the swap it tests).
+    /// </summary>
+    bool OriginalDropCheck(ResearchState state, Dictionary<string, int> positions, int from, int to)
     {
         var queue = state.Queue;
         for (int i = 0; i < queue.Count; i++)
@@ -2097,13 +2109,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             foreach (string id in data.Requirements)
             {
                 if (_db.Find(id) is not { } record || RequirementMet(state, record)) continue;
-
-                if (!positions.TryGetValue(id, out int index))
-                {
-                    if (skipUnqueued) continue;
-
-                    return false;
-                }
+                if (!positions.TryGetValue(id, out int index)) return false;
 
                 int swapped = index == from ? to
                     : index == to ? from
@@ -2113,6 +2119,43 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The Fixes setting's drop check (<see cref="World.ResearchOrderFix"/>): the drop is refused only when the order it makes puts a research ahead
+    /// of a queued prerequisite it had behind it. An unmet prerequisite that is not queued, or a queue already out of order (the game's check lets a
+    /// research be dragged ahead of its prerequisite), no longer blocks a drop, which may also put such a queue right.
+    /// </summary>
+    bool KeepsQueuedOrder(ResearchState state, Dictionary<string, int> positions, int from, int to)
+    {
+        var queue = state.Queue;
+        for (int i = 0; i < queue.Count; i++)
+        {
+            if (Research(queue[i].Id) is not { } data) continue;
+
+            foreach (string id in data.Requirements)
+            {
+                if (_db.Find(id) is not { } record || RequirementMet(state, record)) continue;
+                if (!positions.TryGetValue(id, out int index) || index >= i) continue;
+
+                if (IndexAfterMove(index, from, to) >= IndexAfterMove(i, from, to)) return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Where the queue entry at <paramref name="index"/> stands after the entry at <paramref name="from"/> is taken out and put back at
+    /// <paramref name="to"/> (<see cref="ResearchState.Move"/>).
+    /// </summary>
+    static int IndexAfterMove(int index, int from, int to)
+    {
+        if (index == from) return to;
+        if (from < to && index > from && index <= to) return index - 1;
+        if (from > to && index >= to && index < from) return index + 1;
+
+        return index;
     }
 
     /// <summary>
@@ -2139,7 +2182,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         item.Seconds += c * dt;
         if (Research(item.Id) is not { } data)
         {
-            research.Dequeue(item.Id);
+            CancelQueuedResearch(world, item.Id);
             return false;
         }
 
@@ -2213,6 +2256,59 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether the research's requirements are all met.
     /// </summary>
     bool Met(World world, ResearchData r) => Met(world, r.Requirements, lenient: false);
+
+    /// <summary>
+    /// Whether every requirement of <paramref name="r"/> is finished/unlocked or currently in the research queue (<c>FUN_1408359e0</c>,
+    /// <b>Verified</b>): the research list shows an entry one step ahead, but it cannot be queued (and stays red) until its prerequisites are
+    /// finished or queued.
+    /// </summary>
+    bool MetForQueue(World world, ResearchData r)
+    {
+        foreach (var req in r.Requirements)
+        {
+            var record = _db.Find(req);
+            if (record is null) continue;
+            if (RequirementMet(world.Research, record)) continue;
+            if (record.Type == FcsRecordType.Research && world.Research.IsQueued(record.StringId)) continue;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Cancels a queued research and drops any queued dependents whose requirements are no longer finished or queued (<c>FUN_14049a560</c>,
+    /// <b>Verified</b>).
+    /// </summary>
+    void CancelQueuedResearch(World world, string id)
+    {
+        if (!world.Research.Dequeue(id)) return;
+        PruneUnmetQueue(world);
+    }
+
+    /// <summary>
+    /// Drops any queued research whose requirements are neither finished/unlocked nor currently in the queue (<c>FUN_14049a560</c>,
+    /// <b>Verified</b>), repeating until no queued entry has an unmet prerequisite.
+    /// </summary>
+    void PruneUnmetQueue(World world)
+    {
+        bool removed;
+        do
+        {
+            removed = false;
+            for (int i = 0; i < world.Research.Queue.Count; i++)
+            {
+                var queuedId = world.Research.Queue[i].Id;
+                if (Research(queuedId) is { } r && !MetForQueue(world, r))
+                {
+                    world.Research.Dequeue(queuedId);
+                    removed = true;
+                    break;
+                }
+            }
+        }
+        while (removed);
+    }
 
     /// <summary>
     /// The requirement check (<b>Verified</b>, <c>FUN_140832fa0</c>): a RESEARCH must be finished, any other record unlocked.
@@ -2313,6 +2409,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        if (!MetForQueue(world, r))
+        {
+            world.Post(Loc.Tr("Cannot research '{1}'. Requirements not met.", ShownResearchName(r, times)));
+            return;
+        }
+
         if (!world.Research.Paid.Contains(id, StringComparer.Ordinal))
         {
             foreach (var (item, count) in r.CostAt(times))
@@ -2337,6 +2439,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         world.Research.Enqueue(id);
+        PruneUnmetQueue(world);
         world.Machines.Touch();
     }
 
@@ -2450,6 +2553,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Paid = paid,
             Cost = paid ? [] : ResearchCost(world, r, times),
             Requirements = ResearchRequirements(state, r, times),
+            RequirementsUnmet = !MetForQueue(world, r),
             Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
                 .Where(u => u.Name is not null)
                 .Select(u => (u.Field, u.Name!))],
