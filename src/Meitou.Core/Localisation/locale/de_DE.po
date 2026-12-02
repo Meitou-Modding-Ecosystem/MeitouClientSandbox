@@ -6015,6 +6015,14 @@ msgid "You can drag research in the queue to a new place even when something que
 msgstr "Du kannst Forschung in der Warteschlange an eine neue Stelle ziehen, auch wenn etwas in der Warteschlange Forschung braucht, die du nicht eingereiht hast. Forschung kann weiterhin nicht vor eingereihte Forschung rücken, die sie braucht. Im Spiel lässt sich eine solche Warteschlange gar nicht umordnen."
 
 #. machine-translated
+msgid "Captives keep their gear"
+msgstr "Gefangene behalten ihre Habe"
+
+#. machine-translated
+msgid "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it."
+msgstr "Andere lassen die Habseligkeiten von Gefangenen und Sklaven, die ihnen nicht gehören, in Ruhe, und niemand außer dir nimmt etwas von deinen eigenen Gefangenen. Im Spiel darf jeder einen bewusstlosen Gefangenen in einem Käfig plündern, und ein ihm abgenommener Gegenstand kann ihn töten."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Basisspiel, geändert von: {1}"
 

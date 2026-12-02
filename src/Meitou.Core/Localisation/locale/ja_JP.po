@@ -6012,6 +6012,14 @@ msgid "You can drag research in the queue to a new place even when something que
 msgstr "キューに入っている研究が、キューに入れていない研究を必要としていても、キュー内の研究をドラッグして別の位置へ移動できます。必要とするキュー内の研究より前に移動することは引き続きできません。ゲームでは、このようなキューはまったく並べ替えられません。"
 
 #. machine-translated
+msgid "Captives keep their gear"
+msgstr "捕虜の持ち物を守る"
+
+#. machine-translated
+msgid "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it."
+msgstr "自分のものではない捕虜や奴隷の持ち物には誰も手を出さず、あなたの捕虜から物を取れるのはあなただけになります。ゲームでは檻の中で倒れている捕虜を誰でも漁ることができ、奪われたアイテムのせいで死ぬこともあります。"
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "ベースゲーム、変更元：{1}"
 

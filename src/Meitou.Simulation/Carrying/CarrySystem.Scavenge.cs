@@ -50,7 +50,8 @@ public sealed partial class CarrySystem
     /// worked by a squad mate (the squad's goal list) and not tagged <see cref="MemoryTag.Looted"/> by the looter's squad; first the dead, then the
     /// downed living of factions neither its own nor allied (the kidnap finder's masks), not of the player's faction unless
     /// <see cref="PlayerState.BanditsLoot"/>, whom <see cref="ScrewsOver"/> allows. Engine choices: the nearest of each pass (the original takes its
-    /// sensed-list order); the dead pass has no faction test, so a body of the looter's own faction is looted too (Verified). -1: none.
+    /// sensed-list order); the dead pass has no faction test, so a body of the looter's own faction is looted too (Verified). Meitou fix: another's
+    /// captive is skipped in both passes (<see cref="OthersCaptive"/>). -1: none.
     /// </summary>
     internal int LootTarget(World world, CharacterTable table, int slot, CharacterCold cold, SquadGoals goals, List<int> bodies, SquadMemory? memory)
     {
@@ -60,9 +61,9 @@ public sealed partial class CarrySystem
         float dead2 = ScavengeRange * ScavengeRange, down2 = dead2;
         foreach (int s in bodies)
         {
-            // no imprisoned test in either pass (FUN_14099ae10): a downed prisoner in a cage is scavenged
+            // no imprisoned test in either pass (FUN_14099ae10): a downed prisoner in a cage is scavenged, unless the fix skips another's captive
             if (s == slot || !next[s].Alive || goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(s))) > 0
-                || table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone)
+                || table.Cold(s) is not { } body || !CanBeLooted(body) || !body.CarriedBy.IsNone || OthersCaptive(world, cold, body))
                 continue;
             float d2 = Vector3.DistanceSquared(at, next[s].Position);   // Ogre squaredDistance: full 3D, strict bound
             if (d2 > down2 && d2 > dead2) continue;
@@ -78,6 +79,31 @@ public sealed partial class CarrySystem
             (down, down2) = (s, d2);
         }
         return dead >= 0 ? dead : down;
+    }
+
+    /// <summary>
+    /// Whether the NPC <paramref name="looter"/> leaves <paramref name="body"/> alone as another's captive (Meitou fix,
+    /// <see cref="World.CaptiveLootFix"/>; the original's finders take a downed captive like any downed body): a captive (<see cref="CaptiveOwner"/>)
+    /// of the player's faction, whose gear only the player handles, or of a faction that is not the looter's. A captive's owner faction keeps its
+    /// loot (a slaver town's own slaves).
+    /// </summary>
+    internal static bool OthersCaptive(World world, CharacterCold looter, CharacterCold body)
+    {
+        if (!world.CaptiveLootFix || CaptiveOwner(world, body) is not { } owner) return false;
+
+        return owner < 0 || owner == world.Player.Faction || owner != looter.Faction;
+    }
+
+    /// <summary>
+    /// The faction owning <paramref name="body"/> as a captive: a slave's owner (<see cref="CharacterCold.SlaveState"/> 1), else the owner of the
+    /// cage or restraint it is held in (-1: owned by none); null when it is neither.
+    /// </summary>
+    internal static int? CaptiveOwner(World world, CharacterCold body)
+    {
+        if (body.SlaveState == 1) return body.SlaveOwner;
+        if (!body.IsImprisoned) return null;
+
+        return body.InWhat is { } id && world.Fixtures.Find(id) is { } held ? held.Owner : -1;
     }
 
     /// <summary>

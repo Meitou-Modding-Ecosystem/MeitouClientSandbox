@@ -874,6 +874,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
             Toggle: new("Reorder research freely", () => menu.Config.FixResearchOrder,
                 v => { menu.Config.FixResearchOrder = v; menu.ResearchOrderChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Captives keep their gear",
+            "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. "
+            + "In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it.",
+            Toggle: new("Captives keep their gear", () => menu.Config.FixCaptiveLoot,
+                v => { menu.Config.FixCaptiveLoot = v; menu.CaptiveLootChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

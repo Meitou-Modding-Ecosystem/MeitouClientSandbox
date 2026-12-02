@@ -37,8 +37,8 @@ public sealed partial class CarrySystem
     /// <c>AI::findWeapon</c> (<c>FUN_14099b1d0</c>, docs/game/ai-tasks.md), first pass with a match wins, each within <see cref="FindWeaponRange"/>:
     /// the nearest free weapon on the ground (in a town only one nobody owns or an enemy of the looter does); else a dead body with a weapon; else a
     /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerState.BanditsLoot"/>, that it does not love.
-    /// Engine choices: the nearest of the body passes (the original takes its sensed-list order); the accessibility tests are left to the walk. (-1,
-    /// -1): none.
+    /// Engine choices: the nearest of the body passes (the original takes its sensed-list order); the accessibility tests are left to the walk.
+    /// Meitou fix: another's slave is skipped too (<see cref="OthersCaptive"/>). (-1, -1): none.
     /// </summary>
     internal (int Item, int Body) FindWeapon(World world, PopulationData data, CharacterTable table, int slot, CharacterCold cold,
         HashSet<int> taken, HashSet<int> claimed)
@@ -71,7 +71,8 @@ public sealed partial class CarrySystem
         for (int s = 0; s < table.HighWater; s++)
         {
             if (s == slot || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } body || !CanBeLooted(body)
-                || !body.CarriedBy.IsNone || body.IsImprisoned || !HasWeapon(body) || body.Fighter is { IsAnimal: true })
+                || !body.CarriedBy.IsNone || body.IsImprisoned || OthersCaptive(world, cold, body) || !HasWeapon(body)
+                || body.Fighter is { IsAnimal: true })
                 continue;
             float d2 = Vector2.DistanceSquared(at, new Vector2(next[s].Position.X, next[s].Position.Z));
             if (body.Medical!.Dead)

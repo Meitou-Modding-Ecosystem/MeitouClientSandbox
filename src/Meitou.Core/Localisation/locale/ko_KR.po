@@ -6012,6 +6012,14 @@ msgid "You can drag research in the queue to a new place even when something que
 msgstr "대기열에 있는 연구가 대기열에 넣지 않은 연구를 필요로 하더라도 대기열의 연구를 끌어서 다른 위치로 옮길 수 있습니다. 연구는 여전히 자신이 필요로 하는 대기열의 연구보다 앞으로 갈 수 없습니다. 게임에서는 이런 대기열을 전혀 재정렬할 수 없습니다."
 
 #. machine-translated
+msgid "Captives keep their gear"
+msgstr "포로의 소지품 보호"
+
+#. machine-translated
+msgid "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it."
+msgstr "다른 사람들은 자기 것이 아닌 포로와 노예의 소지품에 손대지 않으며, 당신의 포로에게서는 당신 말고 아무도 물건을 가져가지 않습니다. 게임에서는 우리 안에 쓰러진 포로를 누구나 약탈할 수 있고, 빼앗긴 아이템 때문에 포로가 죽을 수도 있습니다."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "기본 게임, 변경한 모드: {1}"
 

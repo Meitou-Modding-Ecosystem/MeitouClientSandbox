@@ -112,3 +112,15 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Builders finish free upgrades", `World.CoveredUpgradeFix`, on by default): an unfinished site whose materials are all delivered
   is not stalled (`ConstructionSystem.Stalled`), so the engineer job takes it and its first build step completes it; a save with such a site stuck
   is finished the same way.
+
+## Guards loot caged prisoners
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`, [NPC looting](game/carry-loot.md#npc-looting)): goal 177's finder
+  (`FUN_14099ae10`) has no imprisoned or slave test, so any NPC that weighs 177 and screws the body over (DC 54: a bandit body, a hated one) loots
+  a downed prisoner in a cage within 100 units, the player's own captives included; a carried body is skipped, so a prisoner is safe only until it
+  is caged. A body that is not on the player's side loses everything, so a looter that takes a death item ([death items](game/animals.md#death-items)) kills
+  it.
+- **Fix** (Fixes setting "Captives keep their gear", `World.CaptiveLootFix`, on by default): an NPC's own looting (177's finder and start, its
+  lootable state, the arming finder's body pass) skips a captive (`CarrySystem.CaptiveOwner`: a slave's owner faction, else the owner of the cage
+  or restraint it is held in) of the player's faction or of a faction that is not the looter's. Orders (the player's, a mod's) and the captive
+  jobs (feeding, enslaving, freeing) are not looting and are unchanged.

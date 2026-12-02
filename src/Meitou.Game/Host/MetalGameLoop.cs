@@ -839,6 +839,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.World.FreedSlaveFix = host.Config.FixFreedSlaves;
         host.Session.World.SleepersStayFix = host.Config.FixSleepersStay;
         host.Session.World.ResearchOrderFix = host.Config.FixResearchOrder;
+        host.Session.World.CaptiveLootFix = host.Config.FixCaptiveLoot;
         host.Session.World.CounterTalk = host.Config.CounterTalk;
         host.Session.World.AnimalsEatLimbs = host.Config.AnimalsEatLimbs;
         host.Session.World.TakeIntoBackpack = host.Config.TakeIntoBackpack;
@@ -1422,6 +1423,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FreedSlavesChanged = on => host.Session.World.FreedSlaveFix = on,
             SleepersStayChanged = on => host.Session.World.SleepersStayFix = on,
             ResearchOrderChanged = on => host.Session.World.ResearchOrderFix = on,
+            CaptiveLootChanged = on => host.Session.World.CaptiveLootFix = on,
             CounterTalkChanged = on => host.Session.World.CounterTalk = on,
             AnimalsEatLimbsChanged = on => host.Session.World.AnimalsEatLimbs = on,
             TakeIntoBackpackChanged = on => host.Session.World.TakeIntoBackpack = on,

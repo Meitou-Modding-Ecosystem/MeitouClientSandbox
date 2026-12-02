@@ -711,6 +711,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixResearchOrder { get; set; } = true;
     /// <summary>
+    /// An NPC's own looting leaves another's captive alone, and every captive of the player's faction (Fixes settings,
+    /// <see cref="Simulation.World.CaptiveLootFix"/>; off: a downed captive in a cage is scavenged like any downed body, as the game does;
+    /// docs/optional-fixes.md "Guards loot caged prisoners").
+    /// </summary>
+    public bool FixCaptiveLoot { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

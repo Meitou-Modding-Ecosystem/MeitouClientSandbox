@@ -309,13 +309,14 @@ internal sealed class LootGoals
 
     /// <summary>
     /// Starts the loot of <paramref name="body"/> as row <paramref name="goal"/>, a goal's task back to standing; false when the body is no longer
-    /// lootable or the row is not the character's.
+    /// lootable, has become another's captive since the pick (<see cref="CarrySystem.OthersCaptive"/>) or the row is not the character's.
     /// </summary>
     static bool StartLoot(World world, int slot, TaskType goal, CharacterId body)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } victim || !CarrySystem.CanBeLooted(victim) || !victim.CarriedBy.IsNone)
             return false;
+        if (CarrySystem.OthersCaptive(world, table.Cold(slot)!, victim)) return false;
 
         return CarrySystem.Start(world, slot, CharacterTask.Loot, goal, TaskSource.Goal, body, CharacterTask.Idle);
     }
@@ -371,7 +372,8 @@ internal sealed class LootGoals
 
     /// <summary>
     /// The states of row 3 for a finder's target, read live (parallel: the last tick's places, cold state only serial steps write): 1 at it (the
-    /// loot's reach of a body, the pick-up's of an item), 15 still lootable or on the ground, 3 an item no longer on the ground (a body never is:
+    /// loot's reach of a body, the pick-up's of an item), 15 still lootable (not another's captive, <see cref="CarrySystem.OthersCaptive"/>) or on
+    /// the ground, 3 an item no longer on the ground (a body never is:
     /// <c>Task_Loot_AI</c> ends by itself); null for the rest.
     /// </summary>
     bool? State(World world, CarrySystem carry, SortedDictionary<int, Pick> picks, in DutyAsk ask, StateType state)
@@ -386,7 +388,8 @@ internal sealed class LootGoals
             return state switch
             {
                 StateType.IsAtLocation => victim is not null && carry.AtBody(world, ask.Slot, body.Slot),
-                StateType.IsItemLootable => victim is not null && CarrySystem.CanBeLooted(victim) && victim.CarriedBy.IsNone,
+                StateType.IsItemLootable => victim is not null && CarrySystem.CanBeLooted(victim) && victim.CarriedBy.IsNone
+                    && !CarrySystem.OthersCaptive(world, world.Characters.Cold(ask.Slot)!, victim),
                 StateType.IsSubjectInInventory => false,
                 _ => null,
             };

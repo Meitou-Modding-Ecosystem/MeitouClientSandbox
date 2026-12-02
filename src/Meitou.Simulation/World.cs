@@ -572,6 +572,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool ResearchOrderFix { get; set; } = true;
     /// <summary>
+    /// An NPC's own looting (goal 177, the arming finder's body pass) leaves another's captive alone: a slave or a character held in a cage or
+    /// restraint whose owner faction is not the looter's, and every captive of the player's faction (Fixes settings, Meitou;
+    /// <see cref="Carrying.CarrySystem.OthersCaptive"/>); off, a downed captive in a cage is scavenged like any downed body, so a looter that takes
+    /// a death item kills it, as the game does (docs/optional-fixes.md "Guards loot caged prisoners").
+    /// </summary>
+    public bool CaptiveLootFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").

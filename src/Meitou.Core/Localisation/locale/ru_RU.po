@@ -6018,6 +6018,14 @@ msgid "You can drag research in the queue to a new place even when something que
 msgstr "Можно перетащить исследование в очереди на другое место, даже если чему-то в очереди нужно исследование, которое вы не поставили в очередь. Исследование по-прежнему нельзя поставить перед исследованием в очереди, которое ему нужно. В игре такую очередь вообще нельзя переупорядочить."
 
 #. machine-translated
+msgid "Captives keep their gear"
+msgstr "Пленники сохраняют вещи"
+
+#. machine-translated
+msgid "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it."
+msgstr "Другие не трогают вещи чужих пленников и рабов, а у ваших собственных пленников никто, кроме вас, ничего не берёт. В игре кто угодно может обобрать лежащего без сознания пленника в клетке, и отнятый у него предмет может его убить."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Базовая игра, изменения: {1}"
 

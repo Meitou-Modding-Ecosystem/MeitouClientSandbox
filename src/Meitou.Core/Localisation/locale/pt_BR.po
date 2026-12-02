@@ -6442,6 +6442,14 @@ msgid "You can drag research in the queue to a new place even when something que
 msgstr "Você pode arrastar uma pesquisa da fila para outro lugar mesmo quando algo na fila precisa de uma pesquisa que você não colocou na fila. Uma pesquisa ainda não pode passar à frente de uma pesquisa na fila de que precisa. No jogo, uma fila assim não pode ser reordenada de forma alguma."
 
 #. machine-translated
+msgid "Captives keep their gear"
+msgstr "Cativos mantêm seus pertences"
+
+#. machine-translated
+msgid "Other people leave the belongings of prisoners and slaves they do not own alone, and nobody but you takes from your own captives. In the game anyone may loot a downed prisoner in a cage, and an item taken from it can kill it."
+msgstr "Os outros deixam em paz os pertences de prisioneiros e escravos que não são deles, e ninguém além de você pega nada dos seus próprios cativos. No jogo qualquer um pode saquear um prisioneiro caído numa jaula, e um item tirado dele pode matá-lo."
+
+#. machine-translated
 msgid "Base game, changed by: {1}"
 msgstr "Jogo base, alterado por: {1}"
 

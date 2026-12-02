@@ -591,6 +591,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? ResearchOrderChanged { get; init; }
 
     /// <summary>
+    /// Applies the captive loot fix (<see cref="UserConfig.FixCaptiveLoot"/>).
+    /// </summary>
+    public Action<bool>? CaptiveLootChanged { get; init; }
+
+    /// <summary>
     /// Applies the shop counter talk reach (<see cref="UserConfig.CounterTalk"/>).
     /// </summary>
     public Action<bool>? CounterTalkChanged { get; init; }
@@ -1986,6 +1991,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         SleepersStayChanged?.Invoke(true);
         Config.FixResearchOrder = true;
         ResearchOrderChanged?.Invoke(true);
+        Config.FixCaptiveLoot = true;
+        CaptiveLootChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
