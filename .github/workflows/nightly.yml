@@ -185,10 +185,12 @@ jobs:
   # federated credential trusts only Meitou-Modding-Ecosystem/MeitouClientSandbox's `fork` branch (ID-form subject), so it runs only there.
   # Fork-only: `fork` is upstream plus this; `master` mirrors VlcekM/MeitouClient, so upstream PRs never carry it.
   # Independent of the release: an upload failure doesn't stop the release, and the release doesn't wait for the upload.
+  # Best effort: a failed sign-in or upload (e.g. Azure credits out) leaves the run green with an ignorable warning.
   upload-debug:
     needs: [version, package]
     if: github.repository == 'Meitou-Modding-Ecosystem/MeitouClientSandbox' && github.ref == 'refs/heads/fork'
     runs-on: ubuntu-latest
+    continue-on-error: true
     permissions:
       contents: read
       id-token: write
@@ -199,13 +201,18 @@ jobs:
           merge-multiple: true
           path: out
 
-      - uses: azure/login@v2
+      - id: login
+        uses: azure/login@v2
+        continue-on-error: true
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Upload to Azure Blob Storage
+        id: upload
+        if: steps.login.outcome == 'success'
+        continue-on-error: true
         shell: bash
         env:
           STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
@@ -224,6 +231,10 @@ jobs:
               --file "$zip"
             echo "- \`${DEBUG_CONTAINER}/${prefix}/$(basename "$zip")\`" >> "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Warn when the upload was skipped
+        if: steps.login.outcome != 'success' || steps.upload.outcome != 'success'
+        run: echo "::warning title=Azure debug upload skipped::Azure sign-in or upload failed (login ${{ steps.login.outcome }}, upload ${{ steps.upload.outcome }}). Safe to ignore; the release is unaffected."
   # Redraws the README's contributors panel (.github/scripts/contributors.mjs) after each release, Claude Haiku naming new contributors' areas;
   # committed only when it changed. Upstream only, like bench-target: it commits to master.
   contributors:
