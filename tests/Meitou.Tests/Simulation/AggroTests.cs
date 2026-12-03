@@ -1,4 +1,5 @@
 using System.Numerics;
+using CoreMathSharp;
 using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
@@ -73,7 +74,7 @@ public class AggroTests
         /// only movers.
         /// </summary>
         public Squad FacingSquad(int faction, Vector2 home, Vector2? face, params Vector2[] at) =>
-            SquadOf(faction, home, false, [.. at.Select(p => (p, face is { } f ? MathF.Atan2(f.X - p.X, f.Y - p.Y) : 0f))]);
+            SquadOf(faction, home, false, [.. at.Select(p => (p, face is { } f ? StrictMathF.Atan2(f.X - p.X, f.Y - p.Y) : 0f))]);
 
         /// <summary>
         /// A squad with each member's position and yaw; <paramref name="idle"/> makes them stand (no wandering, so they make no noise).
@@ -1068,14 +1069,19 @@ public class AggroTests
             a.World.Commands.Enqueue(new AttackOrder([bandits.Members[1]], squad.Members[0]) { Tick = a.World.Tick });
             a.World.Commands.Enqueue(new AttackOrder([shooter], squad.Members[2]) { Tick = a.World.Tick });
             var hashes = new List<ulong>();
+            var defended = new bool[squad.Members.Count];
             foreach (int ticks in new[] { 10, 50, 180 })
             {
-                a.World.RunTicks(ticks);
+                for (int t = 0; t < ticks; t++)
+                {
+                    a.World.RunTicks(1);
+                    for (int k = 0; k < defended.Length; k++) defended[k] |= a.Fighting(squad.Members[k]);
+                }
+
                 hashes.Add(a.World.StateHash());
             }
 
-            Assert.All(squad.Members,
-                    m => Assert.True(a.Fighting(m) || a.World.Characters.Cold(m.Slot)!.Medical!.Incapacitated, "each member defends itself"));
+            Assert.All(defended, d => Assert.True(d, "each member defends itself"));
 
             return hashes;
         }

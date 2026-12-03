@@ -503,8 +503,11 @@ shows the first failing message in this order (**Verified** unless marked):
 - **A ramp's mesh sits in its wall's own space** (**Verified**, mesh bounds): `basic_wall_ramp2.mesh` spans x -102..-20, z 0..24, just
   outside Concrete Wall's `wall_basic02.mesh` (x -19.5..3.9, z -2.7..118.7); Defensive Wall Ramp IV's staircase spans x -268..-49, z
   187..222 against Wall IV (x -59..27, z 0..305; both scale 0.85). At its wall's position and turn a ramp stands against the wall's -X side.
-- **Turrets snap to `Node Turret`** (**Verified**, decompile of `PreviewBuilding_Snapping`, Steam 1.0.68): a building with `snaps to` or a
-  `gun turret` gets the `_Snapping` ghost (factory `0x1404e1a97`-`0x1404e1e48`), so turrets have one although none lists `snaps to`. Its snap
+- **Turrets snap to `Node Turret`** (**Verified**, decompile of `PreviewBuilding_Snapping` and `FUN_1404e1660`, Steam 1.0.68): a building with
+  `snaps to` or a `gun turret` gets the `_Snapping` ghost (factory `0x1404e1a97`-`0x1404e1e48`), unless its first `snaps to` record has
+  `is foliage` set (e.g. Ore Drill I-III -> Iron Resource), which gets `PreviewBuilding_Resource` (`FUN_1404e0fe0`) instead and keeps
+  `PreviewBuilding`'s slot 3 (`FUN_14042de80`: tilts to the ground and checks `max slope`) and position update; turrets have `_Snapping`
+  although none lists `snaps to`. Its snap
   node type (`0x1404dd250`) is 3 for a `gun turret`, else the `node type` of the first `snaps to` record when that is an `is node` record, else
   none (it snaps to `snaps to` buildings). With a node type the update (`0x1404dd7a0`) takes the nearest node of that **node type** (any record,
   `0x14038aca0`) within 300 units 3D, 60 for a `gun turret`, and its position and full orientation (`FUN_1404d50e0` with the node's, so a
@@ -539,8 +542,9 @@ shows the first failing message in this order (**Verified** unless marked):
   turn of the nearest node of that type on an owned building or player site (direct pointer ray hover preferred, else nearest within 300 3D, 60
   for a turret, which turns 270 degrees, ignores the rotate keys and is not blocked by walls), one without takes the building of a `snaps to`
   record whose bounding box (its parts' mesh bounds times `scale`, turned, axis aligned) is nearest the cursor within 180 (Meitou does not prefer the
-  one under the pointer ray); no slope fails it (`PlacementCheck.SnappingGhost`, which also keeps an unsnapped snapping ghost upright, failed
-  only by the margins and the steepness test outdoors), its host building does not block it, and an
+  one under the pointer ray); no slope fails it (`PlacementCheck.SnappingGhost`, which leaves out `BuildingBuildData.SnapsToFoliage` buildings
+  such as Ore Drills so they tilt to the slope and check `max slope`, and keeps an unsnapped snapping ghost upright, failed only by the margins
+  and the steepness test outdoors), its host building does not block it, and an
   exterior snap attachment records its parent while staying outside (`Outside` / `flags` bit 0) so it remains visible and lit outdoors when the
   house's interior is closed. While a ghost with a snap node type is held, the nodes of that type on player sites and owned buildings (all
   non-destroyed buildings in the level editor) show blue node spheres (`unit_sphere.mesh` scaled 5), and unsnapped placement fails with
@@ -1152,8 +1156,8 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   with `repeats` R > 1 gets copies "name 2" .. "name R" (repetition j = 1 .. R-1) beside the base (j = 0), so it is finished max(1, R)
   times in all. Copy j is the base record copied with string id `<id>.<j+1>` and name `<name> <j+1>` (the exe's "." and " " separators),
   int `repetition number` j (the base 0), and the record before it (the base or copy j-1) added to its `requirements`, so it is offered once
-  that one is finished; the save's `finished<k>` and `current<k>` hold the record's string id (`FUN_1408310b0`), so a copy's. Meitou counts
-  repetitions on the base id and shows repetition j's name, unlocks and that requirement (`ResearchData.NameAt` / `UnlocksAt`, #1680).
+  that one is finished; the save's `finished<k>`, `current<k>` and `paid<k>` hold the record's string id (`FUN_1408310b0`), so a copy's. Meitou counts
+  repetitions on the base id in memory, maps `<id>.<j+1>` copy ids on load and writes them on save (`ResearchSave`), and shows repetition j's name, unlocks and that requirement (`ResearchData.NameAt` / `UnlocksAt`, #1680).
   Repetition j has factor f = max(1, `repeat mult`^(j-1)) (1 for j = 0 and 1); each `cost` count c becomes max(trunc(c x f), c + j) and
   `time` trunc(time x f), which the hours above read. Mult 2, c 10: 10, 11, 20, 40, 80.
 - **Enable lists per repetition** (**Verified**, `FUN_140834b70` calls `FUN_1408320a0` for every research with `repeats` > 0, repeats 1 included, on the base as repetition 0

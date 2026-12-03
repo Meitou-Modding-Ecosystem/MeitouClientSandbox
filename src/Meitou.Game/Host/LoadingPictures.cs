@@ -47,7 +47,11 @@ sealed class LoadingPictures(string[] numbered, LoadingPicture[] extra)
     /// The names of mod <paramref name="mod"/>'s own pictures (<see cref="Extra"/>).
     /// </summary>
     public IReadOnlyList<string> OfMod(string mod) =>
-        [.. Extra.Where(p => string.Equals(p.Mod, mod, StringComparison.OrdinalIgnoreCase)).Select(p => p.Name)];
+    [
+        .. Extra
+            .Where(p => string.Equals(p.Mod, mod, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Name)
+    ];
 
     #endregion
 
@@ -66,7 +70,8 @@ sealed class LoadingPictures(string[] numbered, LoadingPicture[] extra)
             .ToArray();
         var folders = mods
             .Where(m => !LoadOrder.BaseFiles.Contains(m.Name))
-            .Select(m => (Mod: Path.GetFileNameWithoutExtension(m.Name), Folder: Folder(m.Path))).ToArray();
+            .Select(m => (Mod: Path.GetFileNameWithoutExtension(m.Name), Folder: Folder(m.Path)))
+            .ToArray();
         var extra = found
             .Select(file => (Name: Path.GetFileName(file), File: file))
             .Where(f => IsPicture(f.Name) && !IsNumbered(f.Name))

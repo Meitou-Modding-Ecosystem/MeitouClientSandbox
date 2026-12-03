@@ -287,9 +287,11 @@ Base data: `items` Ancient Science Book 160, Engineering Research 30, AI Core 37
 223 weapons of 1 unit. An artifact's value is the [item value](#item-value) at its level without the sale multipliers (a weapon with its maker's `price mod`).
 
 A town takes item artifacts when its TOWN `item artifacts max value` is not 0, those whose value lies in [`item artifacts min value`, max]; gear likewise by `gear artifacts min` /
-`max value`. Types 0 (nest), 8 (nest marker) and 10 take none. Base data: 32 towns with an item range, 71 with a gear range (37 of the 106 ruins have one or both). Towns are ordered
-by max, min, TOWN string id, then position x and z; artifacts by value, then the item, part 1 and part 2 string ids (one with the part
-before one without; two without it compare equal), then level.
+`max value`. Types 0 (nest), 8 (nest marker) and 10 take none. Base data: 32 TOWN records (37 placed towns) with an item range, 71 TOWN records (64 placed towns) with a gear range
+(37 of the 106 ruins have one or both; 77 placed towns take artifacts in all). Both towns and artifacts are sorted descending (`std::sort` over `rbegin..rend` in `FUN_1400b90a0`,
+**Verified** in disassembly and against all 77 artifact towns of a fresh unmodded game): towns (`FUN_1400b8980` reversed) by max, min, TOWN string id, position x and z, then town
+handle, highest first; artifacts (`FUN_1400b8830` reversed) by value, then the item, part 1 and part 2 string ids (after reversal, one without the part before one with it; two
+without it compare equal), then level, highest first.
 
 - **Gear** (a boost 1.60 `mt19937` seeded 11667085): first each gear town in order takes one unit of the first gear artifact in order that its range holds. Then every gear artifact,
   in order, gives each remaining unit to one of the towns whose range holds it, picked by `uniform_int` over them. One no town holds is dropped.
@@ -608,6 +610,7 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   for an enemy ([squad memory](dialogue.md#squad-memory)); being pushed from inside the victim's sense pass, the culprit is on the threats list its chooser reads
   ([Self preservation](ai-tasks.md#combat-goals)); its own chooser answers it (Meitou `CrimeSystem.AttackTarget` with `AggroSystem.Witness`, no attack order;
   a forced sense making a new entry reacts at once, `CrimeSystem.Sensed`).
+  Burglary / lockpicking (`FUN_140854d10` case 2, **Verified**): a witness that regards the culprit as friendly returns at once; for a culprit with a nonzero slave state, a witness of the player faction or an `anti slavery` faction (faction `+8`) returns without reacting; for a culprit in slave state 1 whose slave owner (`+0xe0`) is unset or an ally of the witness's faction (`FUN_1406b2630`), the witness cuts in event 36 (`EV_ESCAPED_SLAVE`) while the culprit is up, sets slave state 2 (`FUN_1405a4940`) and returns without refreshing or booking Burglary (Meitou `CrimeSystem.Reacts` / `SlaveBurglary`).
 - `FUN_140673a20` in the trespass path is the squad-memory tag MY_INTRUDER, not a witness function (factions 3.5).
 
 ### Town alarms
