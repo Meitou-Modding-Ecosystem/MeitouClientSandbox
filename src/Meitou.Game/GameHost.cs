@@ -1649,11 +1649,13 @@ sealed partial class GameHost(
 
         if (TitleScreen.TitleVisible)
         {
+            Interiors.ClearSurfaceHide();
             TitleScreen.DrawTitleWorld(width, height);
             return;
         }
         if (Player.CharacterEditor.EditorOpen)
         {
+            Interiors.ClearSurfaceHide();
             CharacterEditor.Bar.DrawEditorScene(width, height);
             return;
         }
