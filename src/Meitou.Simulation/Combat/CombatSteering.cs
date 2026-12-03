@@ -49,6 +49,14 @@ public sealed class SteerState
     /// Whether the last check found the line to the target clear.
     /// </summary>
     public bool LineClear;
+    /// <summary>
+    /// The target slot and generation that <see cref="LineClear"/> was checked against.
+    /// </summary>
+    public int LineTarget = -1;
+    /// <summary>
+    /// The target generation matching <see cref="LineTarget"/>.
+    /// </summary>
+    public int LineGeneration;
 
     /// <summary>
     /// The target of the path chase the fighter is on (-1: none) and the tick it may end at the earliest: a blocked line met at a new pick or in the
@@ -165,8 +173,8 @@ public static class CombatSteering
     public const float FilterDecay = 0.8f;
 
     /// <summary>
-    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m = 1.4 x the raw footprint, min = clamp(near - m, 1, far'), max =
-    /// max(far', min + 5), far' = clamp(far - m, 0, 9999).
+    /// The band from a state's near and far (<c>combatMovementOffensive</c>): with m = 1.5 x the footprint x size, min = clamp(near - m, 1, far'),
+    /// max = max(far', min + 5), far' = clamp(far - m, 0, 9999).
     /// </summary>
     public static (float Min, float Max) Band(float near, float far, float footprint)
     {

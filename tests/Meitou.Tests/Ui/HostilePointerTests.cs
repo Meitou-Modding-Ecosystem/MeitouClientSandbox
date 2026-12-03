@@ -18,6 +18,9 @@ namespace Meitou.Tests.Ui;
 /// </summary>
 public class HostilePointerTests
 {
+    /// <summary>
+    /// Hovering a hostile bandit with an animal or person selected: imprisoned shows arrow for an animal and search for a person; free shows attk.
+    /// </summary>
     [Theory, Slow]
     [InlineData(true, true, "arrow")]
     [InlineData(true, false, "attk")]
@@ -26,6 +29,7 @@ public class HostilePointerTests
     {
         var install = GameInstall.Locate();
         Assert.SkipWhen(install is null, "No Kenshi install configured");
+
         using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [new PlayerSystem()]);
         var world = session.World;
         var own = new CharacterCold { Name = "Own", IsPlayer = true, Fighter = animalSelected ? new Fighter(null) { IsAnimal = true } : null };

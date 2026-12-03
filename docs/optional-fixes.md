@@ -44,9 +44,10 @@ original's behaviour), or is to get one.
   0-24, so a slave the player sets free walks back in at once and the cage locks behind it. The event-13 chain's second line, whose three variants
   (3470, 3472, 3474-dialogue-01.mod) carry `change AI` `Escaping slave- run away solo`, comes 2 + 0.12 x length seconds after "I'm free..."
   ([timing](game/dialogue.md)), when the slave is already locked in.
-- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends the
-  slave's obedience (job 187, as DA 28's split does), and 172's finder gives such a slave no cage while it is marked freed, so it stays out until
-  its line runs. The finder half is for the slavers' shop slaves (Slave Traders' `slaves` squads), whose own package `Slave only squad`
+- **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
+  slave's obedience (job 187, as DA 28's split does; a player-faction slave has no thanks-and-escape dialogue and keeps its job), and 172's finder
+  gives such a slave no cage while it is marked freed, so it stays out until its line runs. The finder half is for the slavers' shop slaves (Slave
+  Traders' `slaves` squads), whose own package `Slave only squad`
   (5344-gamedata.base) lists `Slave get in Cage` 0-24 in its Leader and Slave lists: **Observed** (headless probe of a player save, a Slave
   Traders' slave let out of its cage with obedience ended), it was back in the cage 17 ticks later, before its line switched its package to
   `Escaping slave- work together` (about 110 ticks), after which it follows its releaser.
@@ -122,3 +123,12 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Builders finish free upgrades", `World.CoveredUpgradeFix`, on by default): an unfinished site whose materials are all delivered
   is not stalled (`ConstructionSystem.Stalled`), so the engineer job takes it and its first build step completes it; a save with such a site stuck
   is finished the same way.
+
+## Ambient lines block talking to their target (#1899)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` `FUN_140683f90`, `FUN_140684990`, `FUN_140671c60` and `FUN_14067aa50`):
+  even an ambient monologue records its speaker in the target's starter field (`+0x2a0`, [speakers](game/dialogue.md#speakers)), and
+  `FUN_140684990` refuses event 1 (`EV_PLAYER_TALK_TO_ME`) without a pending interrupt while that speaker still talks (`FUN_140671c60`).
+  `FUN_14067aa50` does not test `+0x2a0`, so the context menu and cursor still offer Talk even while order 12 silently fails.
+- **Fix** (Fixes setting "Talk past ambient speech", `World.TalkOverStarterFix`, on by default): event 1 ignores an ambient starter on the
+  target and refuses only when an open player conversation with that starter is active (`DialogueSystem.StarterRefuses`).
