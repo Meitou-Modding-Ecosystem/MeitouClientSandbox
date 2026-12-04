@@ -23,9 +23,8 @@ public class RecruitedSquadSaveTests
     static SimWorld NewWorld(PopulationData data)
     {
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var systems = SyntheticTown.Standard(data, walk,
-                StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body,
-            new PopulationSettings { CheckEveryTicks = 1 });
+        var parts = StandardParts.Population | StandardParts.Player | StandardParts.Movement | StandardParts.Body;
+        var systems = SyntheticTown.Standard(data, walk, parts, new PopulationSettings { CheckEveryTicks = 1 });
         return new SimWorld(new WorldSettings { Seed = 11, Threads = 1, PublishSnapshots = false }, walk, systems.Systems);
     }
 
@@ -68,6 +67,16 @@ public class RecruitedSquadSaveTests
         .Sum(s => s.Members.Count);
 
     /// <summary>
+    /// Whether <paramref name="squad"/> is a reloaded NPC squad with members, none of them an animal.
+    /// </summary>
+    static bool IsRestoredNpcSquadOfPeople(SimWorld world, PopulationData data, Squad squad)
+    {
+        if (!squad.Restored || squad.Faction == data.PlayerFaction || squad.Members.Count == 0) return false;
+
+        return squad.Members.All(m => !SquadRegistry.IsAnimal(world.Characters.Cold(m.Slot)!));
+    }
+
+    /// <summary>
     /// Every member of a reloaded NPC squad joins the player: the next save has no record of its platoon, and the load after it makes no one for it.
     /// </summary>
     [Fact]
@@ -87,8 +96,7 @@ public class RecruitedSquadSaveTests
 
             // Every member of a reloaded NPC squad of people joins the player, as a recruit does.
             var loadedB = LoadAtTown(b, save0, data);
-            var squad = b.Squads.All.First(s => s.Restored && s.Faction != data.PlayerFaction && s.Members.Count > 0
-                && s.Members.All(m => !SquadRegistry.IsAnimal(b.Characters.Cold(m.Slot)!)));
+            var squad = b.Squads.All.First(s => IsRestoredNpcSquadOfPeople(b, data, s));
             string name = b.Characters.Cold(squad.Members[0].Slot)!.Save!.PlatoonName;
             foreach (var m in squad.Members.ToArray())
             {
