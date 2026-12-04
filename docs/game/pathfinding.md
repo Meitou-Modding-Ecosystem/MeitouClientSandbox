@@ -178,7 +178,7 @@ are 3682, 3705, 3765 and 3851, a saved 3720 loaded on 3705 and 3750 and 3762 on 
 Meitou (`SavedCharacters.Make`, `IWalkability.SeatHeight`): a character made from a save that stands on no surface (`StandRise` / `StandDrop`; a polygon within `EdgeTolerance` counts, engine choice: Meitou's walkers stand that far off an edge and would change floors at a load)
 is put on the column's surface nearest in height and its saved ragdoll is dropped; a column with no face keeps the saved position (no 30-unit snap), and so does a character over every face of its column
 (engine choice: the floors of a building the save or the world's state adds enter the mesh after its characters are made, and the ground under them would take it).
-A load waits for the mesh round the save's first player character before it makes the world (`GameSaves.NavmeshOfPlayer`), so the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
+A load seeds `NavSystem.Runtime` and `TerrainEditLayer.Shared` from the save (`SaveNavSeed`, `GameSaves.PrepareSaveNavmesh`) and waits for the mesh round the save's first player character before it makes the world, so the initial zone load hits the on-disk cache with the final building hash and the player's squad there is made on it; a character made where no mesh is loaded keeps its saved position.
 
 ### Walls
 
@@ -326,7 +326,10 @@ it steers straight (**Observed**, 1.0.68 `FUN_14065ffa0` mode 2: the nav agent a
 while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`.
 Engine choice: a follower whose own floor under the leader is over 20 off the leader's height paths to
 the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad under its boss on the Hub Storm
-House roof storey, stood "Following leader" on the floors below).
+House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim ends on the
+surface there within reach of the aim's height (the leader's, or the door point's; `MovementSystem.PinFollowFloor`), else on its own level
+(**Observed**, #1951: resolved from the follower's height, a guard's slot in Slave Master Haga's sunken house was taken on the ground above it,
+and the guard ran up and down the ramp outside, the 20 test flipping at its top).
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
@@ -1244,11 +1247,10 @@ once when it starts holding (`MovementSystem.LogHeld`).
 ### Search cost
 
 Engine facts (our A*, not the original's Havok query). Each expanded polygon relaxes its neighbours; a relaxation places the crossing on the shared edge
-that makes the detour to the goal shortest (`BestCrossing`, a golden-section search: 12 steps, 14 detours, the interval narrowed to 0.3 %). The game's
-exit log prints the searches, the polygons each expanded on average and how many ran to `NavQuery.MaxIterations`. **Observed** (save with five
-player characters apart, ~1,400 characters loaded, 75 s of flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at the limit;
-the search was 77 % of the simulation's busy CPU. The golden section (was 14 ternary steps, 28 detours) answered 14 % more searches in the same
-time and moved pinned path points by about a unit.
+that makes the detour to the goal shortest (`BestCrossing`, solved in closed form in 3D by projecting `prev` and `goal` onto the portal edge and
+weighting their parameters by the opposite perpendicular distances, clamped to `[0, 1]`). The game's exit log prints the searches, the polygons each
+expanded on average and how many ran to `NavQuery.MaxIterations`. **Observed** (save with five player characters apart, ~1,400 characters loaded, 75 s of
+flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at the limit; the search was 77 % of the simulation's busy CPU.
 
 A polygon keeps one entry point (engine choice). Of two entries the one kept has the lower cost so far plus the straight way on to the goal at
 the polygon's own cost factor, not the lower cost so far: across a large water polygon the cheaper entry can lie much farther from the goal, and

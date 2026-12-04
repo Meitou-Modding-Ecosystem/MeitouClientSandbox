@@ -560,6 +560,7 @@ sealed partial class GameHost(
             Session?.Dispose();
             ActionLogs.Dispose();
             Nav?.Dispose();
+            _terrainGround?.Dispose();
             RagdollGeometry?.Dispose();
             OwnedScene?.Dispose();
         }
@@ -601,7 +602,8 @@ sealed partial class GameHost(
         // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
         var simulation = Task.Run(() =>
         {
-            var grid = new Meitou.Data.World.GroundHeights(Scene.Window, Scene.Coarse, Scene.CoarseSize, WorldFrame.CoarseStep);
+            var grid = new Meitou.Data.World.GroundHeights(Scene.Window, Scene.Coarse, Scene.CoarseSize, WorldFrame.CoarseStep,
+                Meitou.Data.World.TerrainEditLayer.Shared);
             return (Grid: grid, Parts: BootSimulation(grid, interactive));
         });
         CreateRenderer(display, interactive);
@@ -631,6 +633,24 @@ sealed partial class GameHost(
     }
 
     /// <summary>
+    /// The install's heightmap as the world was made, which the world in play reads when a terrain patch changes the ground under its characters;
+    /// opened on the first change.
+    /// </summary>
+    Data.World.TerrainHeightmap? _terrainGround;
+
+    /// <summary>
+    /// Lets the session's world move the characters standing on ground a terrain patch changes (docs/game/terrain-patches.md,
+    /// <see cref="Simulation.Ground.WorldTerrain.Ground"/>); the worlds loaded after it keep the reader.
+    /// </summary>
+    internal void FollowTerrainGround() =>
+        Session!.World.Terrain.Ground = (x, z, patches) => (_terrainGround ??= OpenTerrainGround()).HeightAt(x, z, patches);
+
+    /// <summary>
+    /// Opens the install's heightmap without patches.
+    /// </summary>
+    Data.World.TerrainHeightmap OpenTerrainGround() => Data.World.TerrainHeightmap.OpenBase(Data.World.TerrainHeightmap.PathOf(Install));
+
+    /// <summary>
     /// Makes the world session: its clock from the game constants (read from the data when the population did not), its simulation settings
     /// and systems.
     /// </summary>
@@ -642,7 +662,6 @@ sealed partial class GameHost(
         var settings = new WorldSettings
         {
             Seed = GameOptions.Seed,
-            MinPartitionSize = 32,
             Threads = Math.Max(1, Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
             Sunrise = (float)clock.Sunrise,
             Sunset = (float)clock.Sunset,
@@ -671,11 +690,13 @@ sealed partial class GameHost(
         Session.World.ResearchOrderFix = Config.FixResearchOrder;
         Session.World.AnimalStayCloseFix = Config.FixAnimalStayClose;
         Session.World.TalkOverStarterFix = Config.FixTalkOverStarter;
+        Session.World.HungerFloorFix = Config.FixHungerFloor;
         Session.World.CounterTalk = Config.CounterTalk;
         Session.World.AnimalsEatLimbs = Config.AnimalsEatLimbs;
         Session.World.TakeIntoBackpack = Config.TakeIntoBackpack;
         Session.World.DropFromLoot = Config.DropFromLoot;
         Session.World.ActionLog = ActionLogs.Log;
+        FollowTerrainGround();
         Session.Simulation.SetFastSpeeds(Config.FastSpeed, Config.FastestSpeed);
         if (Gpu.Characters is { } nearChars)
             Session.World.NearRadius = nearChars.NearReach;   // every drawn character steps every tick (docs/simulation.md "Far cadence")
@@ -977,7 +998,7 @@ sealed partial class GameHost(
     /// </summary>
     void LoadStartZones(bool interactive)
     {
-        if (Nav is null || start is null && interactive) return;
+        if (Nav is null || StartSave is not null || start is null && interactive) return;
 
         var watch = Stopwatch.StartNew();
         var zones = Simulation.Population.ZoneActivation.ZonesAround(Scene.Focus, 0);
@@ -1072,15 +1093,20 @@ sealed partial class GameHost(
         Saves.ReadingFolder = folder;
         var read = Task.FromResult(save);
 
-        // The mesh round the player first, as the menu's load: the save's characters are seated on it when they are made.
+        // Seed the save's runtime buildings, player towns, ruins, bought houses and terrain patches before loading the mesh round the player so the
+        // initial load hits the on-disk cache with the final hash and seats characters on the real mesh.
         LoadingStep("navmesh");
-        AwaitLoading(Saves.NavmeshOfPlayer(read));
+        GameSaves.NavRollback? rollback = null;
+        Task initialNav = PopData is not null
+            ? Saves.PrepareSaveNavmesh(read, PopData, GameSaves.FirstPlayerPosition(save), out rollback)
+            : Saves.NavmeshOfPlayer(read);
+        AwaitLoading(initialNav);
 
         Task navmesh;
         string summary;
         try
         {
-            navmesh = Saves.SwapInSave(read, interactive, out summary);
+            navmesh = Saves.SwapInSave(read, interactive, out summary, rollback: rollback);
         }
         catch (SceneLoadFailed e)
         {
@@ -1471,7 +1497,9 @@ sealed partial class GameHost(
     internal void UpdateNav(bool wait = false)
     {
         if (Nav is null || Population is null) return;
+        if (!wait && ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
 
+        Nav.FollowTerrain();
         UpdateGateRegions(Nav);
         long now = Stopwatch.GetTimestamp();
 

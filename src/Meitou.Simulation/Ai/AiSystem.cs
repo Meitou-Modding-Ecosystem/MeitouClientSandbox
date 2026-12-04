@@ -840,11 +840,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         return (CharacterTask)n.Task switch
         {
             CharacterTask.Idle or CharacterTask.Wander or CharacterTask.Follow => true,
-            // The walks to its spots, and lying or sitting there, are the AI's own, and so is the walk of its plan's ditch step.
+            // The walks to its spots, and lying or sitting there, are the AI's own, and so are the walks of its plan steps.
             CharacterTask.GoTo => mind.Behaviour is AiBehaviour.Post or AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.GoHome
                 or AiBehaviour.Patrol or AiBehaviour.Turret or AiBehaviour.TownNode or AiBehaviour.Shop or AiBehaviour.Relax
                 or AiBehaviour.ToTown or AiBehaviour.Travel or AiBehaviour.Work or AiBehaviour.Investigate
-                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsOwnFlight(cold, mind) || ClosingIn(cold, mind),
+                or AiBehaviour.PatrolTown || RunsDitchStep(cold) || RunsFetchStep(cold)
+                || RunsDoorStep(cold) && cold.DoorWay is not null || RunsOwnFlight(cold, mind)
+                || ClosingIn(cold, mind) || RunsWalkStep(cold, mind),
             CharacterTask.Rest => mind.Behaviour is AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.Relax,
             // In the bed it went to (or lying in one when loaded, before its first think, or laid in by a carrier while it was down: no task of
             // its own keeps it there, and its goal of before then is stale), its think lets it lie on or gets it out (Act).
@@ -864,6 +866,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             || mind.Behaviour == AiBehaviour.SelfPreserve && mind.Step is not (TaskType.RunAway or TaskType.UseTurret);
 
         return fights && cold.Running is { Task: CharacterTask.GoTo, Source: TaskSource.Goal } run && run.Row == mind.Goal?.Task.Type;
+    }
+
+    /// <summary>
+    /// Whether the character walks a plan step (<c>LeaveBuilding</c>, <c>GetNearTo</c>) or its turret guard walk (<see cref="ActGuardTurret"/>)
+    /// under a goal whose behaviour does not otherwise hold <see cref="CharacterTask.GoTo"/>.
+    /// </summary>
+    static bool RunsWalkStep(CharacterCold cold, AiMind mind)
+    {
+        bool walks = mind.Step is TaskType.LeaveBuilding or TaskType.GetNearTo
+            || mind.Behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind);
+
+        return walks && cold.Running is { Task: CharacterTask.GoTo, Source: TaskSource.Goal } run && run.Row == mind.Goal?.Task.Type;
     }
 
     /// <summary>
@@ -2259,13 +2273,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
-        // Leaving a resting/seated behaviour (Sit, Relax, Sleep), or waiting on a plan step (UnequipWeapon, EquipWeapon, LeaveBuilding, GetNearTo):
-        // stand up right away (unless lying in a bed) so an alarm look within AlarmLookRange or a step before ActOut never leaves the character in
-        // Rest with SitClip cleared and Holds false.
+        // Leaving a resting/seated behaviour (Sit, Relax, Sleep) or a walk whose new behaviour does not hold GoTo, while waiting on a plan step
+        // (UnequipWeapon, EquipWeapon, LeaveBuilding, GetNearTo, or a dropped door step): stand right away so a step before ActOut never leaves the
+        // character in Rest with SitClip cleared or in a stale GoTo with Holds false (issue #1927).
         if (!PlanStep(world, slot, mind, type, ref behaviour))
         {
-            if (table.Next[slot].Task == (byte)CharacterTask.Rest && self.InSomething != Locks.HeldState.Bed)
+            var task = (CharacterTask)table.Next[slot].Task;
+            if (task == CharacterTask.Rest && self.InSomething != Locks.HeldState.Bed
+                || task == CharacterTask.GoTo && !Holds(table.Next[slot], self))
+            {
                 Become(world, slot, CharacterTask.Idle);
+            }
+
             return;
         }
         if (behaviour is not (AiBehaviour.Sleep or AiBehaviour.Sit or AiBehaviour.Relax)
@@ -2584,7 +2603,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 // 156 Task_EnterBuilding: the walk into its home building (the GoHome walk), done once inside.
                 behaviour = AiBehaviour.GoHome;
                 break;
-            case TaskType.LeaveBuilding when mind.Squad.Ai?.Home is { } leaving && world.Sight.BuildingOf(slot) == leaving.Key:
+            case TaskType.LeaveBuilding when mind.Squad.Ai?.Home is { } leaving && world.Sight.LocationBuildingOf(slot) == leaving.Key:
                 // 200 Task_LeaveBuilding: to 1.1 of the door's span past its outer point (A + (A - B) x 1.1) of the home's first door, until outside.
                 if (LeavePoint(world, leaving) is { } outside
                     && !GoToSpot(world, slot, mind, outside, GiveUp.Target, SpeedMode.Walk, slack: 10))
@@ -2754,7 +2773,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             case AiBehaviour.SelfPreserve:
             case AiBehaviour.Flee:
                 // Task_Runaway: the serial flee step takes the request, stops a fight and starts the first run (FleeSystem), then hops until it is
-                // safe.
+                // safe. Stand from an old walk if not fleeing yet, so a cancelled flee request never leaves GoTo with Holds false.
+                if (!table.Cold(slot)!.Fleeing && table.Next[slot].Task == (byte)CharacterTask.GoTo)
+                    Become(world, slot, CharacterTask.Idle);
                 mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
                 break;
             case AiBehaviour.Travel:
@@ -3790,7 +3811,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         ref var n = ref world.Characters.Next[slot];
-        if (n.Task == (byte)CharacterTask.GoTo && Vector2.DistanceSquared(n.Goal, to) < 1)
+        if (n.Task == (byte)CharacterTask.GoTo && Vector2.DistanceSquared(n.Goal, to) < 1
+            && ((n.Flags & (ushort)MoveFlags.AnyPath) != 0 || world.Characters.Cold(slot)?.DoorWay is not null))
         {
             n.Mode = mode;
             return;
@@ -4971,7 +4993,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// squad has, the nearest of the template's <c>building</c>; else by <c>building designation</c> a shop (SHOP) or the bar (BAR, or one of the
     /// town's bar squads; shared); else the nearest with beds, else the nearest at all. None for a squad without a town or a town without building
     /// data. A squad not of the player's faction is never given a building the player owns (the original's housing leaves player-owned buildings out,
-    /// docs/game/factions-squads-towns.md "Town residents").
+    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into, one the player was given,
+    /// <see cref="FixtureRegistry.KeepsResidentsOut"/>).
     /// </summary>
     TownBuilding? AssignHome(World world, Squad squad, SquadTemplate? template)
     {
@@ -4979,7 +5002,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         bool players = squad.Faction == player;
         if (squad.HomeBuilding is { } given)
         {
-            if (players || !world.Fixtures.OwnsBuilding(given.Key, player)) return given;
+            if (players || !world.Fixtures.KeepsResidentsOut(data, squad.Town, given.Key, player)) return given;
             return squad.HomeBuilding = HouseForSale(world, squad);   // a save from before a bought house's squads moved out (Evict)
         }
 
@@ -4994,7 +5017,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (!accept(b) || (!shared && taken.Contains(b)) || !players && world.Fixtures.OwnsBuilding(b.Key, player)) continue;
+                if (!accept(b) || (!shared && taken.Contains(b)) || !players && world.Fixtures.KeepsResidentsOut(data, squad.Town, b.Key, player))
+                    continue;
+
                 float d = Vector2.DistanceSquared(at, Flat(b.Position));
                 if (d < bestD) (best, bestD) = (b, d);
             }

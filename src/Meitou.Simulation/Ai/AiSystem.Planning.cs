@@ -129,8 +129,8 @@ public sealed partial class AiSystem
     const float HomeRadius = 20;
 
     /// <summary>
-    /// The wider reach (units) when the home has nest-camp furniture stood round it: a ruin has no interior, and <c>nest housecamp</c>
-    /// places furniture within 60 of it.
+    /// The minimum reach (units) when the home has nest-camp furniture stood round it: a ruin has no interior, and <c>nest housecamp</c>
+    /// scatters centres within <c>size radius</c> (60) and pieces further out around them (<see cref="CampHomeReach"/>).
     /// </summary>
     const float CampHomeRadius = 60;
 
@@ -524,7 +524,7 @@ public sealed partial class AiSystem
         /// </summary>
         string? DestinationBuilding(in PlanTarget target)
         {
-            if (target.Kind == Targets.Follow) return Followed() is >= 0 and var at ? _world.Sight.BuildingOf(at) : null;
+            if (target.Kind == Targets.Follow) return Followed() is >= 0 and var at ? _world.Sight.LocationBuildingOf(at) : null;
             if (target.IsNone || target.Kind == Targets.Town) return null;
 
             return DestinationAccess.BuildingAt(_world, target.Position);
@@ -564,7 +564,7 @@ public sealed partial class AiSystem
             var here = Flat(Me.Position);
             if (!_world.Characters.TryResolveNext(who, out int at)) return here.LengthSquared() < LostTargetReach * LostTargetReach;
 
-            var building = _world.Sight.BuildingOf(at);
+            var building = _world.Sight.LocationBuildingOf(at);
             if (building is null || DestinationAccess.OpenTo(_world, _slot, building)) return true;
 
             var inside = Flat(_world.Characters.Next[at].Position);
@@ -819,7 +819,7 @@ public sealed partial class AiSystem
             // AI::iAmInsideTargetBuilding (FUN_14059a4b0) for a target that is not a building: inside its home building (no home: held true).
             // A player-built home has no indoor volume in the sight map: within the home radius counts (engine choice).
             StateType.AmInsideTargetBuilding => _board.Home is not { } inHome
-                || (inHome.RuntimeKey is null ? _world.Sight.BuildingOf(_slot) == inHome.Key
+                || (inHome.RuntimeKey is null ? _world.Sight.LocationBuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
             StateType.IsAtHome => AtHome(),
             // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
@@ -1001,14 +1001,36 @@ public sealed partial class AiSystem
 
         /// <summary>
         /// Whether the bound character is at <paramref name="home"/>: inside the town building, or within <see cref="HomeRadius"/>
-        /// (<see cref="CampHomeRadius"/> when nest-camp furniture stands around it). A player-built home has no indoor volume in the sight map.
+        /// (<see cref="CampHomeReach"/> when nest-camp furniture stands around it). A player-built home has no indoor volume in the sight map.
         /// </summary>
         bool AtHomeBuilding(Data.World.TownBuilding home)
         {
-            if (home.RuntimeKey is null && _world.Sight.BuildingOf(_slot) == home.Key) return true;
+            if (home.RuntimeKey is null && _world.Sight.LocationBuildingOf(_slot) == home.Key) return true;
 
-            float radius = _world.NestBuildings.FurnitureOf(home.Key).Count > 0 ? CampHomeRadius : HomeRadius;
+            float radius = CampHomeReach(home);
             return Vector2.DistanceSquared(Flat(Me.Position), Flat(home.Position)) <= radius * radius;
+        }
+
+        /// <summary>
+        /// The horizontal reach around <paramref name="home"/> that counts as at home: <see cref="HomeRadius"/>, or when nest-camp furniture
+        /// stands around it at least <see cref="CampHomeRadius"/> and <see cref="WorkReach"/> past the farthest piece, so a resident walking to or
+        /// using an outer piece never steps outside its own home and loops back (#1936).
+        /// </summary>
+        float CampHomeReach(Data.World.TownBuilding home)
+        {
+            var furniture = _world.NestBuildings.FurnitureOf(home.Key);
+            if (furniture.Count == 0) return HomeRadius;
+
+            float radius = CampHomeRadius;
+            var origin = Flat(home.Position);
+
+            for (int k = 0; k < furniture.Count; k++)
+            {
+                float reach = Vector2.Distance(origin, Flat(furniture[k].Position)) + WorkReach;
+                if (reach > radius) radius = reach;
+            }
+
+            return radius;
         }
 
         /// <summary>

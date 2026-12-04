@@ -74,7 +74,7 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<ZoneCoordinate, TaskCompletionSource<NavZoneReady>> _pending = new();
     /// <summary>
-    /// The worker thread that loads and builds the queued zones (<see cref="Work"/>), below normal priority.
+    /// The worker thread that loads and builds the queued zones (<see cref="Work"/>), at normal priority (not below: see NavBuildScheduler).
     /// </summary>
     readonly Thread _worker;
     /// <summary>
@@ -121,7 +121,7 @@ internal sealed class NavMeshService : IDisposable
         Settings = settings ?? new NavBuildSettings();
         Cache = cache ?? new NavMeshCache();
         _collisions = new CollisionCache(install);
-        _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.BelowNormal };
+        _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
         _worker.Start();
     }
 
@@ -333,7 +333,7 @@ internal sealed class NavMeshService : IDisposable
             if (_disposed) break;
 
             // Unloaded while it waited, or published by an earlier entry.
-            if (!_pending.ContainsKey(zone)) continue;
+            if (!_pending.TryGetValue(zone, out var started)) continue;
 
             var watch = Stopwatch.StartNew();
             try
@@ -363,11 +363,10 @@ internal sealed class NavMeshService : IDisposable
 
                 mesh.Terrain = gatherer.ZoneHeights(zone);
                 int polygons;
-                TaskCompletionSource<NavZoneReady>? tcs;
                 lock (_publishLock)
                 {
-                    // Unloaded while it was built: only the cache keeps it (in `full` it would spread kept regions into its neighbours).
-                    if (!_pending.TryRemove(zone, out tcs)) continue;
+                    // Unloaded (or replaced by a newer request) while it was built: discard so a stale world's mesh never completes the newer load.
+                    if (!_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started))) continue;
 
                     // A new mesh is published even when its kept set equals the old one's (Publish skips an unchanged set).
                     _full[zone] = mesh;
@@ -380,7 +379,7 @@ internal sealed class NavMeshService : IDisposable
                 }
 
                 var ready = new NavZoneReady(zone, origin, watch.Elapsed.TotalMilliseconds, polygons);
-                tcs.TrySetResult(ready);
+                started.TrySetResult(ready);
                 ZoneReady?.Invoke(ready);
 
                 // The buildings changed while this one was built: it may have missed it.
@@ -390,7 +389,8 @@ internal sealed class NavMeshService : IDisposable
             {
                 // Logged: the zone stays without a mesh, so its characters stand frozen (#1493 had nothing in its log).
                 Console.Error.WriteLine($"nav       zone {zone.X}.{zone.Y} failed to build: {e.GetBaseException()}");
-                if (_pending.TryRemove(zone, out var tcs)) tcs.TrySetException(e);
+                if (_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started)))
+                    started.TrySetException(e);
             }
         }
     }

@@ -3,6 +3,38 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.26.3
+
+- Characters with no blood to spare (strength -100) no longer die at once: blood loss and starvation kill only past the limit, as in the original (#1937)
+- A character carried by a squadmate no longer gains Athletics XP, even after it comes round on the shoulder (#1940)
+- Code mods: a status of their own in the character panel's status box, for a character the game shows no status for (#1941)
+- Rock smoothing (Ultra) works again, now with sculpted relief on rocks and steep cliffsides (#1939)
+- Wall and gate lines close on the wall end they snap to instead of leaving a gap; a leftover too short for a piece gets the shortest one (#1942)
+- The jobs list names the carrying-out jobs of Throw out of town and home (Throwing out, Intruder out) instead of their internal names (#1943)
+- Medics put their weapon away once they reach their patient instead of treating with a blade in hand (#1946)
+- Player towns can reach levels 2 and 3 (for dialogue and raids): wall gates count as gates, walls not as houses, unfinished buildings count (#1945)
+- The world map shows a player town's marker by its level (Village, Outpost, Town) at every zoom, as the original does (#1945)
+- Code mods' character panel lines use the stats lines' label and value columns instead of cutting the label at a third of the row
+- The HUD stats panel scrolls like the original's once its lines pass the bottom (bar, arrows, wheel), so mod lines below the stats show
+- Code mods: character panel lines take a text size (`TextScale`, 0.5 to 3); smaller text may go below the HUD's minimum, to 8 pixels
+
+## v0.26.2
+
+- Residents staying home at ruins with camp furniture (such as Hub squatters) no longer loop back and forth on outer pieces (#1936)
+- Emissive lamps without vertex tangents (such as Spotlight and Gas Lamp) glow properly again
+
+## v0.26.1
+
+- Slavers no longer loop dropping and picking up woken shackled escaped slaves (#1933)
+- Slave and prisoner hunger stops at its free-food floor instead of flickering Starving (Steady slave hunger, Fixes option) (#1931)
+- Gate and town guards keep their posts across idle gaps and save loads (#1929)
+- Cage and disposal finders check the host building's ownership, so roaming slavers use allied slave shops over neutral police stations (#1923)
+- Characters within 300 of a town's nearest gate count as in that town (#1932)
+- Residents on a roof count as inside the building so Staying Home does not loop; NPCs no longer stall in Moving without a path (#1922, #1927)
+- Chinese settings call the Faithful look 原版 and the original game 原版游戏 (#1925)
+- Armour tooltips show Dexterity effect, Fist protection, Melee defence (and combined attack/defence) and Perception bonuses (#1934)
+- Code mods (API v5): runtime terrain patches (`context.Terrain`), saved per save, updating navmesh, physics, terrain and foliage (#1930)
+
 ## v0.26.0
 
 - Combat and raids: raids assault gates and walls (goal 270); melee is blocked across shut gates and unreached gate targets are dropped; combat bands and crowded attack slots no longer stall attackers; goal fights end when no target is chosen, leave jobs/treatments first and close in past 50 m; crossbows aim at animal hull centres (#1851, #1906, #1909, #1915)

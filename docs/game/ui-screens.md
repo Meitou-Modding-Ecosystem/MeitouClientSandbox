@@ -339,6 +339,12 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   and `ExtendedStatsText` are empty widgets in which the code builds a list of lines, each a label (from 3 % of the width, 96 % wide) and a value (same
   start, 93 % wide, aligned right), in `Kenshi_TextboxStandardText` (Exo2 SemiBold 20, default colour #140806, the palette's Secondary). Colours are
   inline `#rrggbb` from `data/gui/colours/kenshi_colours.xml`: Main #afa68b, Title #492620, Bad #59231a, BadBright #bf4834, Good #a8b774, Alert #000000.
+  Every DatapanelGUI line adder (`FUN_1406fe9f0`, which `Character::fillDataPanel` `FUN_1405d4260` calls, and the other thirteen) ends in
+  `FUN_1406fd4e0` (**Verified**, call scan of the exe through its jump table, 2026-12-03), so these panels scroll as the crafting ITEMS list does
+  ([Craft tab](#craft-tab)): once a line passes the bottom, the ScrollView's vertical bar shows. Meitou (`StatsTextScroll`): `StatsText` only, its
+  lines (a character's stats lines then the code mods' lines, or a building's lines then the mods' buttons) one list: while they overflow, the bar
+  (20 px at 1080 lines, `Kenshi_ScrollBarV`'s parts) at the panel's right, the rows laid across the rest and cut to the panel; arrows 16 px, a track
+  click a page, the thumb, and the wheel over the panel 50 px, at the interface scale ([ScrollView](../formats/mygui.md#widget-runtime-2026-10-20)).
 - Text ink and UI mods: in the base game the text colour of `Kenshi_TextboxStandardText`, `Kenshi_EditBoxStandardText`, `Kenshi_TextboxStandardText_Large`
   and the `SimpleText` part of `Kenshi_GenericTextBoxSkin`, `...FlatSkin` and `...FlatSmallSkin` is #140806, the palette's Secondary (**Verified**, read from
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these
@@ -1158,13 +1164,17 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   hides it.
 - **Towns** (`140491700`, `14048e230`): every placed TOWN except type 8 (NestMarker) and 10, only when its state is `discovered`. Group by type: Outpost
   (also Military, Prison), Town, Village, Ruin (Ruins), Workcamp (SlaveCamp), SmallPlace (POI). Levels shown: Town and recently discovered ones always,
-  types 1 and 3–7 from level 1, POI at level 2. Size: group size × UI scale × 0.5 at level 0; Town × 0.75 / 1.0 at levels 1 / 2, others × 0.85.
+  types 1 and 3–7 from level 1, POI at level 2 (slot 112 `14048bcb0`). A town whose faction is the player's (+0x250) shows at every level and takes its group from
+  its [town level](factions-squads-towns.md#campaigns) (+0x388) instead: 1 Village, 2 Outpost, 3 Town, any other SmallPlace (Town slot 111
+  `14048d970`, its jump table read from the exe; **Verified**); its marker is made again at every refresh (`140491700`), so it follows the level.
+  Size (`14048fd10`, by the TOWN's type, not the group): group size × UI scale × 0.5 at level 0; type Town × 0.75 / 1.0 at levels 1 / 2, others × 0.85.
   Explored: faction colour and the name; unexplored: Neutral and `unexplored name` (the name when empty). Label: `Kenshi_StandardFont_Medium`, black
   shadow, the marker's colour, centred round(3.2 × UI scale) below the icon, none at level 0. A `recently discovered` one gets a `NewDiscovered` child
   icon; closing the Overview on the map clears the flag (`14049c210`). Player outposts are towns of
   the same list (TownList slot 5 returns its base container's objects of the type, then the nest list; slot 2, which `FUN_140934e10` calls,
   puts a `Town` (slot `0x268` `isTown`) in the base container, a nest in the nest list via `FUN_14092d4b0`; the base container's own pick is not read,
-  **Observed**), made `discovered` and `explored`, so they show from their creation as an Outpost marker in the Player colour with their name. Meitou: `WorldSnapshot.Outposts`.
+  **Observed**), made `discovered` and `explored`, so they show from their creation in the Player colour with their name, the marker of their level
+  (a new outpost's 0: SmallPlace). Meitou: `WorldSnapshot.Outposts` (`OutpostSnapshot.Level`; a placed town of the player's faction takes its twin's).
 - **Camps and nests:** a TOWN of type 0 is a `Nest` object (factory `140581770`), made by the area spawner (`1408f7310`) from the BIOME_GROUP `nests`
   (Meitou: the wild nests, [factions-squads-towns.md](factions-squads-towns.md) 6.3). Group "Nest" when the TOWN's faction is `not real`, else "Camp"
   (`14004bc6d`). Shown only when discovered and a player character is within √10616832 ≈ 3258; always level 2 (recently discovered does not lower it),
@@ -1547,10 +1557,13 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     - Outside a trade, Value and Sell value at the item's level with no trader (Sell = Value × `loot price mult GEAR`, truncated; Masterwork Legplates c.16,262 and
       c.4,065). Meitou prints them for armour, weapons and crossbows; other items get the unit price with no trader (`Market.UnitPrice`).
     - `[Coverage]`: highest percentage first, equal ones in the order Head, Chest, Stomach, Right Arm, Left Arm, Right Leg, Left Leg.
-    - `[Skills]`, the rows that are not neutral, the value red below neutral and green above: Stealth effect (the stealth factor, `ArmourPiece.StealthOf`), Crossbows and
-      Precision shooting (`ranged skill mult`), Dodge skill, Athletics effect (`athletics mult` × the class column: medium lerp(t, 0.85, 1), heavy lerp(t, 0.8, 0.95);
-      1 for slots 3, 5 and 8; hidden between 0.97 and 1), Combat speed effect (`combat speed mult` × heavy lerp(t, 0.9, 1); 1 for a hat), Attack damage
-      (`damage output mult`), Assassination skill, Melee attack bonus (`combat attk bonus`), Martial arts bonus (`unarmed bonus`).
+    - `[Skills]` (**Verified**, `FUN_1407a33a0` and `FUN_140898e90` decompile), the rows that are not neutral, in order, red below neutral and green above:
+      Stealth effect (`ArmourPiece.StealthOf`), Crossbows effect (`ranged skill mult`), Dodge skill effect (`dodge mult`), Athletics effect (`athletics mult`
+      × the class column: medium lerp(t, 0.85, 1), heavy lerp(t, 0.8, 0.95); 1 for slots 3, 5 and 8; hidden between 0.97 and 1), Combat speed effect
+      (`combat speed mult` × heavy lerp(t, 0.9, 1); 1 for a hat), Dexterity effect (`dexterity mult`), Attack damage effect (`damage output mult`),
+      Assassination skill (`asassination mult`), Fist protection (`(1 - fist injury mult) × 100%` in Good when below 1), Melee attack/defence bonus (when
+      `combat attk bonus` and `combat def bonus` match and are non-zero; else separate Melee attack bonus and Melee defence bonus; both zeroed for slot 6 legs),
+      Martial arts bonus (`unarmed bonus`), Perception bonus (`perception bonus`); integer bonuses carry a leading `+` when positive (`FUN_14079f650`).
     - Then a blank row and the record's `description`; for an item with a `crafter` (save key, written only when set) a blank row, `[Crafted by X]` and "High quality
       armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". grade cut-offs for other qualities; the light, medium and cloth
       tables were read from the exe but not compared in game; the grade line at level 100. Meitou: armour crafted here gets no crafter name; combat

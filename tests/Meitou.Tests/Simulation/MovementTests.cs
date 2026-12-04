@@ -61,6 +61,7 @@ public class MovementTests
         var left = Add(w, new(0, 300, 0));
         var right = Add(w, new(20, 300, 0));
         var points = new Dictionary<CharacterId, Vector3> { [left] = new(300, 0, 100), [right] = new(300, 0, 160) };
+
         w.Commands.Enqueue(new MoveOrder([left, right], new Vector3(300, 0, 130)) { Tick = 0, Points = points });
         w.RunTicks(30 * 15);
 
