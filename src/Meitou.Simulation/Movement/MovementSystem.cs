@@ -484,6 +484,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var who = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
         var slots = new List<int>();
         var own = new List<Vector3?>();
+        var facings = new List<float?>();
 
         foreach (var id in who)
         {
@@ -492,12 +493,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             slots.Add(found);
             own.Add(order.Points is { } given && given.TryGetValue(id, out var mine) ? mine : null);
+            facings.Add(order.Facings is { } turns && turns.TryGetValue(id, out float yaw) ? yaw : null);
         }
 
         var points = MovePoints(world, slots, order.Target, own);
 
         if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
-        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued);
+        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
     }
 
     /// <summary>
@@ -527,18 +529,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The move to <paramref name="point"/> (shift + right click: after the order in hand); the character follows no one from then.
+    /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> on arrival when
+    /// given; the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point), queued);
+        return PlayerOrders.Give(world, slot, MoveEntry(point, facing), queued);
     }
 
     /// <summary>
-    /// A move order's entry: the point is both its goal and its task point.
+    /// A move order's entry: the point is both its goal and its task point; <paramref name="facing"/> the yaw on arrival (null: none).
     /// </summary>
-    OrderEntry MoveEntry(Vector3 point) => new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point };
+    OrderEntry MoveEntry(Vector3 point, float? facing = null) =>
+        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing };
 
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on

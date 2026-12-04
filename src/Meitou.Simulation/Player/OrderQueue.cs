@@ -195,6 +195,10 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// </summary>
     public float? Reach { get; init; }
     /// <summary>
+    /// The yaw a move's walker turns to when it arrives (<see cref="MoveOrder.Facings"/>); null: it faces the way it walked in. Not saved.
+    /// </summary>
+    public float? Facing { get; init; }
+    /// <summary>
     /// Whether the order's start ran: it then stands for the character's task.
     /// </summary>
     public bool Started { get; internal set; }
@@ -611,7 +615,9 @@ public static class PlayerOrders
     internal static bool Arrived(CharacterCold cold, ref CharacterHot n)
     {
         var q = cold.OrderQueue;
-        if (!cold.OrderMove || q.Front is not { IsMove: true, Started: true }) return false;
+        if (!cold.OrderMove || q.Front is not { IsMove: true, Started: true } arrived) return false;
+
+        if (arrived.Facing is { } yaw) n.Yaw = yaw;   // a formation's front (MoveOrder.Facings); the drawn body turns at its own rate
         q.PopFront();
         if (q.Front is not { IsMove: true } next) return false;
         next.Started = next.Tried = true;

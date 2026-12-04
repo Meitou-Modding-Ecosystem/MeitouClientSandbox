@@ -27,6 +27,12 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// scatter around <see cref="Target"/> as without it. One order keeps them in one speed group. <b>Engine</b>, not in the original.
     /// </summary>
     public IReadOnlyDictionary<CharacterId, Vector3>? Points { get; init; }
+    /// <summary>
+    /// Facings for some of the characters (a formation's front): each listed character turns to its yaw (radians, facing (sin, cos) on X, Z, as
+    /// <see cref="CharacterHot.Yaw"/>) when it arrives; the others face the way they walked in. Not saved: a move loaded from a save arrives
+    /// without it. <b>Engine</b>, not in the original.
+    /// </summary>
+    public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
 }
 
 /// <summary>
