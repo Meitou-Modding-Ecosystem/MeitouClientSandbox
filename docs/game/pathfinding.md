@@ -323,7 +323,7 @@ Each update, with d the XZ distance to the aim: under 1 the desired speed (movem
 d × max(0.1, 0.5 + 0.5 × dot(leader direction, own direction)): a follower that lags runs to catch up, one facing away slows. With the
 leader standing: under 20 → 0, 20-50 → 10-20, 50-200 → 20-30, 200-500 → 30-999 (each linear in d², clamped). Speed 0 stops. Under 50
 it steers straight (**Observed**, 1.0.68 `FUN_14065ffa0` mode 2: the nav agent accelerates toward the aim direction via `FUN_140147ca0`, then shortens its integration time if the step would exceed √d); from 50 to 100 it keeps that only
-while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`.
+while it moved more than its speed² since the last update; otherwise it paths to the aim. Followers copy an allied leader's sneaking. (**Verified**: the two directions are the movement vectors +0xd0/+0xd8 normalised, not the facings; the 100 limit is the squared constant 10000 read as such, **Observed**.) Meitou: `MovementSystem.FollowDirect` (`CharacterCold.FollowDirect` / `FollowLast`) and `Direction(velocity)`; a follower without the flag and without a path yet stands until its path comes (**Observed**, #1980: it steered at its last path's goal or its saved spot, and two squad mates whose spots lay together jammed there, walking on the spot).
 Engine choice: a follower whose own floor under the leader is over 20 off the leader's height paths to
 the leader on its floor, d plus the height gap (**Observed**: Dust Bandits squad under its boss on the Hub Storm
 House roof storey, stood "Following leader" on the floors below). Engine choice: otherwise a follower's path to its aim is asked at the aim's height (the leader's, or the door point's; `MovementSystem.AskFollowPath`), so it
@@ -679,6 +679,11 @@ sliver. **Observed** (issue #998, `meitou-tools probe path` with the save's buil
 slope; its doorway's 14-long outer edge met the door's exterior triangle over 2.8 (widest walker radius 1.25) and the stair's top polygon beside it was
 left unjoined, so the house was sealed both ways while the original walks in and out (Kenshi harness, the same save). Of the 29 zones this doc names only
 21.42 `805-rebirth-INGAME` gains such joins (3); the Waystation's are unchanged.
+The kept exterior door polygons end the search only when the links to them overlap the doorway by a portal (9) in all; else the steps after run too.
+**Observed** (#1974, `meitou-tools probe path --nav` with the save's buildings): a player's Storm House on flat ground (Forgotten Buildings'
+Weathered Storm House, and the base game's swapped into its place) had a tile seam across its doorway, which split the exterior strip before the door
+into door polygons 8 and 6 wide; each met the street over less than a portal, so the pruning dropped both, and the kept door triangle beside them met
+the doorway over 0.7. No walker got in or out; now the strip joins behind its narrow edges and paths lead in and out.
 The doorway edge step joins the door polygons' open edges and those of the strip outside them: interior polygons that lie wholly within the door
 polygons' bounds grown by `JoinDistance` and border only door polygons and each other (`InteriorJoin.Doorway`; so no floor past the door joins round
 a closed door). A door painter that stops short of the hull leaves such a strip of plain ground between the door polygons and the exterior.
