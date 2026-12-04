@@ -3063,9 +3063,6 @@ msgstr "Дальность мелкой растительности"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "Мелкие ямы в земле засыпаются, а тонкие иглы земли над ровной местностью опускаются — например, яма у Мёртвой мастерской и некоторые иглы в Кратере. Выкл: земля точно такая, как в файле карты игры."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Сглаживать контуры холмов и гребней на фоне неба."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Сглаживает края и масштабирует рендер. Активно: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "Детализация местности: ошибка в пиксел�
 
 msgid "Terrain material distance"
 msgstr "Дальность материалов местности"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Уточнение контура местности (тесселяция)"
 
 msgid "Terrain relief"
 msgstr "Рельеф местности"
@@ -4643,12 +4637,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "Оригинал, как в игре: чтобы поговорить или поторговать с торговцем за прилавком, ваш персонаж часто обходит прилавок и встаёт позади него. Meitou: к торговцам можно обратиться со стороны покупателя."
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "его множители теперь — «Опыт отряда» в расширенных настройках (откройте его, чтобы задать свой для каждого навыка) и «Показывать опыт отряда»"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "его множители теперь — «Опыт отряда» в расширенных настройках (откройте его, чтобы задать свой для каждого навыка)"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "его множители для отдельных навыков теперь находятся в разделе «Опыт отряда» расширенных настроек, а его метка опыта — «Показывать опыт отряда»"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "его множители для отдельных навыков теперь находятся в разделе «Опыт отряда» расширенных настроек"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4657,14 +4651,6 @@ msgstr "Как быстро учатся ваши персонажи и оста
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "Собственный множитель этого навыка для вашей фракции вместо опыта отряда. В крайнем левом положении (Опыт отряда) он следует опыту отряда."
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "Показывать опыт отряда"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "Показывает множитель опыта отряда («XP x10») в левом верхнем углу экрана во время игры."
 
 #. machine-translated
 msgid "STRENGTH"
@@ -6034,8 +6020,8 @@ msgid "Builders fetch all they need"
 msgstr "Строители берут всё нужное"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
-msgstr "Строитель, берущий материалы со склада, забирает всё, что ещё нужно зданию и на что у него есть место. В игре он берёт по два за раз и ходит к складу и обратно за каждыми двумя железными пластинами или урожаем."
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "Строитель, берущий материалы со склада, забирает всё, что ещё нужно зданию и на что у него есть место, и сдаёт всё разом. В игре он берёт по два за раз и ходит к складу и обратно за каждыми двумя железными пластинами или урожаем."
 
 #. machine-translated
 msgid "Building window above the information panel"
@@ -6336,3 +6322,39 @@ msgstr "Стабильный голод рабов"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "Персонажи, которых кормит игра, такие как рабы при 100 сытости и пленники при 200, остаются на этом уровне вместо того, чтобы каждый тик опускаться чуть ниже и возвращаться обратно. В игре статус раба мигает между Голодает и Голоден или Ранен."
+
+msgid "Formation drag"
+msgstr "Построение протяжкой"
+
+msgid "Advanced squad formations"
+msgstr "Строй для каждого отряда"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Удерживайте правую кнопку мыши на открытой земле, выбрав двух или более персонажей, и тяните: они выстраиваются вдоль проведённой линии, тем шире, чем дальше вы тянете, и по прибытии поворачиваются лицом вперёд. Левый щелчок до отпускания отменяет. Каждый отряд сохраняет этот интервал, следуя за своим лидером, и после загрузки тоже. Обычный правый щелчок по-прежнему отдаёт приказ идти, как в игре."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Каждая рамка отряда на вкладке «Отряды» получает выбор строя (шеренга, каре, круг, клин или колонна) и флажок, ставящий лидера одного впереди, — для протяжки этого отряда и пока он следует за лидером, вместо единого строя, который вкладка ИИ задаёт для всех. Требует «Построение протяжкой». Если выключено, каждый отряд строится шеренгой."
+
+msgid "FORMATION: {1}"
+msgstr "СТРОЙ: {1}"
+
+msgid "LINE"
+msgstr "ШЕРЕНГА"
+
+msgid "BOX"
+msgstr "КАРЕ"
+
+msgid "CIRCLE"
+msgstr "КРУГ"
+
+msgid "WEDGE"
+msgstr "КЛИН"
+
+msgid "COLUMN"
+msgstr "КОЛОННА"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Строй этого отряда при протяжке правой кнопкой и пока он следует за лидером. Щёлкните, чтобы выбрать."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Лидер впереди: когда отряд следует за лидером, лидер идёт один впереди, а строй следует позади."

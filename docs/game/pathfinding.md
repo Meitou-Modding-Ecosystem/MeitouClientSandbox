@@ -303,7 +303,7 @@ literally reads `CARAVAN. MILITARY`). Random draws are uniform (`rand()`).
   SQUAD_1 member (gap 10..20, also after the head) followed by its own slaves (gap 5..10). If any member is SQUAD_2, the other
   non-animals take a random x near the front (head r + 5..10 up to 20..40) and step out to one random side by 10..50 until they
   touch nobody; the other animals start diagonally beside column entry i (± the radius sum) and step 2..5 outward until free.
-- RANDOM: everyone at angle 2πu, distance u × 10√n (n = records), then pushed out of earlier circles with a 5 gap (`FUN_140268b70`);
+- RANDOM: a circle at the origin of the head's plain movement radius (no 1.5) goes first; then everyone (the head too) at angle 2πu, distance u × 10√n (n = records), then pushed out of earlier circles with a 5 gap (`FUN_140268b70`);
   slaves (k) the same within √(50k) around (front-most x + √(50k), 0); then up to ceil(n/5) non-animals from the end of the list
   move to x = front-most x + 25 + r as a rear guard.
 
@@ -419,6 +419,11 @@ save, a cliff face at -69242,1074.6,-41946 where the pointer shows no walkable g
 walked down it and arrived within 6 s. The rule also holds where the walker's own spot counts as a surface (the terrain at its height, a mesh slope far
 above) but no step off it does. **Observed** (#886's save, `meitou-tools probe walk --nav`): Gorefiend on a shore rock face at -34421,94,-59855, the mesh 30 above,
 every step refused; with the rule he climbs off into the water and swims to his goal 1,900 away.
+A walker with no polygon within `NavQuery.StartSnap` (60) starts on the nearest within `NavQuery.StrandedStartReach` (600, X/Z) and follows the bare terrain
+straight to it at any slope (engine choices, `MovementSystem.LeavesStranding`). **Observed** (#1995, the issue's save, Kenshi 1.0.65 through `kh`): a Dust Bandits
+raid's 11 members saved on a ridge at -34289,1505,329, 300 from the nearest ground in our mesh and with none in the original's tile within 400; the original's
+leader walked straight down the north slope (-34250,1186,559 three game minutes after the load) and on to the target outpost. Meitou's had no start polygon,
+no path and stood for good; now it takes the same line (-34240,1190,551) and travels on.
 A polygon within `EdgeTolerance` counts across a zone border too (`NavWorld.TryEdgePoint` looks in the next zone's mesh when its own has none; engine
 choice). **Observed** (#774, the issue's save, Iron Valley zone 33.24 at 4614,-36197, `meitou-tools probe --nav`): a hole in the mesh east of the
 zone line x 4608, about 36 square, which the original's `tile33.24` lacks too; a character in it got a path whose first point lay on the line, the

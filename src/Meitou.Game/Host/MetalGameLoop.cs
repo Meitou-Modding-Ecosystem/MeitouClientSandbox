@@ -703,7 +703,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.TitleScreen.TitleParticleFactory = () => ParticleRenderer.Create(_ctx, host.Assets, _worldGpu.Particles?.Library);
         // The combat aftermath's renderers and store exist before a loaded save's decals are read and before the first frame.
         host.BloodDecals.SetUpBlood(_ctx);
-        host.SetUpTrails(_ctx);
+        host.Trails.SetUpTrails(_ctx);
     }
 
     /// <summary>
@@ -1192,10 +1192,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             MachineBars = host.Config.MachineBars,
             FixLockpickLabel = host.Config.FixLockpickLabel,
             FixDyingLabel = host.Config.FixDyingLabel,
+            FormationDrag = host.Config.FormationDrag,
+            SquadFormations = host.Config.SquadFormations,
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
-            XpLabel = Settings.SkillXp.Label(host.Config),
         };
         _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
         _hud.MemoryWarning.Enabled = host.Config.MemoryWarning;
@@ -1405,7 +1406,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             DisplayRowShown = DisplayRowShown,
             RenderResolutionLabels = RenderResolutionLabels,
             GameplayChanged = host.Saves.ApplyGameplay,
-            ModSettings = () => host.Modding.Mods?.Settings ?? [],
+            ModSettings = () => host.Modding.SettingsGroups(),
             ModFolders = host.Modding.EnabledModFolders,
             AttackSlotsChanged = slots =>
             {
@@ -3372,9 +3373,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
         host.BloodDecals.UpdateBlood();
-        host.UpdateTrails();
-        host.UpdateWakes();
-        host.UpdateSplashes();
+        host.Trails.UpdateTrails();
+        host.Wakes.UpdateWakes();
+        host.Splashes.UpdateSplashes(host.ViewAspect);
         host.Modding.UpdateModHits();
         host.Modding.UpdateModFrames();
         host.Modding.UpdateModProjectiles();

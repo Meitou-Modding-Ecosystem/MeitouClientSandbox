@@ -3063,9 +3063,6 @@ msgstr "소형 식생 범위"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "땅의 작은 구덩이를 메우고 평지 위로 솟은 가는 바늘 모양 지면을 낮춥니다. Dead Workshop 근처의 구덩이와 Crater의 바늘 일부 등입니다. 끄면 지면이 게임의 지도 파일 그대로입니다."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "하늘을 배경으로 한 언덕과 능선의 윤곽을 매끄럽게 합니다."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "가장자리를 부드럽게 하고 렌더링을 확대합니다. 활성: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "지형 디테일: 오차 px(작을수록 세밀함)"
 
 msgid "Terrain material distance"
 msgstr "지형 재질 거리"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "지형 윤곽 세분화(테셀레이션)"
 
 msgid "Terrain relief"
 msgstr "지형 기복"
@@ -4639,12 +4633,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "원작(게임과 동일): 카운터 뒤의 상인과 대화하거나 거래하려면 캐릭터가 종종 카운터를 돌아 상인 뒤에 섭니다. Meitou: 카운터의 손님 쪽에서도 상인에게 닿을 수 있습니다."
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "해당 배수는 이제 고급 설정의 분대 XP(각 기술별 배수는 펼쳐서 확인)와 분대 XP 표시로 옮겨졌습니다"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "해당 배수는 이제 고급 설정의 분대 XP(각 기술별 배수는 펼쳐서 확인)로 옮겨졌습니다"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "기술별 배수는 이제 고급 설정의 분대 XP 아래에 있으며, XP 표시는 분대 XP 표시입니다"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "기술별 배수는 이제 고급 설정의 분대 XP 아래에 있습니다"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4653,14 +4647,6 @@ msgstr "당신의 캐릭터와 나머지 세력원이 배우는 속도: 모든 �
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "분대 XP 대신 당신의 세력에 적용되는 이 기술만의 배수. 맨 왼쪽(분대 XP)에서는 분대 XP를 따릅니다."
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "분대 XP 표시"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "플레이 중 화면 왼쪽 위에 분대 XP 배수(\"XP x10\")를 표시합니다."
 
 #. machine-translated
 msgid "STRENGTH"
@@ -6028,8 +6014,8 @@ msgid "Builders fetch all they need"
 msgstr "건설자가 필요한 만큼 모두 가져옴"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
-msgstr "창고에서 자재를 가져오는 건설자는 건물에 아직 필요한 양 중 들 수 있는 만큼 모두 가져갑니다. 게임에서는 한 번에 두 개씩만 가져가므로 철판이나 작물 두 개마다 창고를 오갑니다."
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "창고에서 자재를 가져오는 건설자는 건물에 아직 필요한 양 중 들 수 있는 만큼 모두 가져가 한 번에 넘겨줍니다. 게임에서는 한 번에 두 개씩만 가져가므로 철판이나 작물 두 개마다 창고를 오갑니다."
 
 #. machine-translated
 msgid "Building window above the information panel"
@@ -6330,3 +6316,39 @@ msgstr "노예 배고픔 수치 안정화"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "배고픔 100의 노예나 200의 죄수처럼 게임이 자동으로 먹이를 주는 캐릭터가 매 틱마다 기준 아래로 살짝 떨어졌다가 되돌아오는 대신 그 수치를 유지합니다. 게임에서는 노예의 상태가 굶주림과 배고픔 또는 부상 사이에서 깜빡입니다."
+
+msgid "Formation drag"
+msgstr "대형 드래그"
+
+msgid "Advanced squad formations"
+msgstr "분대별 대형"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "캐릭터를 두 명 이상 선택한 채 트인 땅에서 오른쪽 마우스 버튼을 누르고 끌면, 그린 선을 따라 늘어서고, 길게 끌수록 간격이 넓어지며, 도착하면 앞쪽을 향합니다. 놓기 전에 왼쪽 클릭하면 취소됩니다. 각 분대는 리더를 따라가는 동안에도 그 간격을 유지하며, 불러온 뒤에도 유지됩니다. 그냥 오른쪽 클릭은 게임처럼 이동입니다."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "분대 탭의 각 분대 칸에 대형 선택(횡대, 방진, 원진, 쐐기, 종대)과 리더를 혼자 앞에 세우는 체크 상자가 생기며, 그 분대를 끌 때와 리더를 따라갈 때 쓰입니다. AI 탭에서 모든 분대에 정하는 대형 대신입니다. 대형 드래그가 필요합니다. 끄면 모든 분대가 횡대로 끌립니다."
+
+msgid "FORMATION: {1}"
+msgstr "대형: {1}"
+
+msgid "LINE"
+msgstr "횡대"
+
+msgid "BOX"
+msgstr "방진"
+
+msgid "CIRCLE"
+msgstr "원진"
+
+msgid "WEDGE"
+msgstr "쐐기"
+
+msgid "COLUMN"
+msgstr "종대"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "이 분대를 오른쪽 드래그할 때와 리더를 따라갈 때의 대형입니다. 클릭해서 고릅니다."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "리더 앞장: 분대가 리더를 따라갈 때 리더가 혼자 앞서 걷고 대형은 그 뒤를 따라갑니다."

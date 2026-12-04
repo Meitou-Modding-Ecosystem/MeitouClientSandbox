@@ -3063,9 +3063,6 @@ msgstr "Portata della vegetazione piccola"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "Le piccole buche nel terreno vengono riempite e le sottili guglie di terreno sopra il suolo piatto vengono abbassate, come la buca vicino alla Dead Workshop e alcune guglie nel Crater. Disattivato, il terreno è esattamente come nel file della mappa del gioco."
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "Ammorbidisce il profilo di colline e creste contro il cielo."
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "Smussa i bordi e ingrandisce il rendering. Attivo: {1}"
 
@@ -3257,9 +3254,6 @@ msgstr "Dettaglio del terreno: errore in px (meno = più fine)"
 
 msgid "Terrain material distance"
 msgstr "Distanza dei materiali del terreno"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "Rifinitura del profilo del terreno (tassellazione)"
 
 msgid "Terrain relief"
 msgstr "Rilievo del terreno"
@@ -4641,12 +4635,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "Originale, come nel gioco: per parlare o commerciare con un negoziante dietro un bancone, il tuo personaggio spesso fa il giro del bancone per mettersi dietro di lui. Meitou: i negozianti si possono raggiungere dal lato cliente del bancone."
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "i suoi moltiplicatori ora sono XP squadra nelle impostazioni avanzate (aprila per quello di ogni abilità) e Mostra XP squadra"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "i suoi moltiplicatori ora sono XP squadra nelle impostazioni avanzate (aprila per quello di ogni abilità)"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "i suoi moltiplicatori per abilità ora sono sotto XP squadra nelle impostazioni avanzate, e la sua etichetta XP è Mostra XP squadra"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "i suoi moltiplicatori per abilità ora sono sotto XP squadra nelle impostazioni avanzate"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4655,14 +4649,6 @@ msgstr "Quanto velocemente imparano i tuoi personaggi e il resto della tua fazio
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "Il moltiplicatore proprio di questa abilità per la tua fazione, al posto di XP squadra. All'estrema sinistra (XP squadra) segue XP squadra."
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "Mostra XP squadra"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "Mostra il moltiplicatore XP squadra (\"XP x10\") in alto a sinistra dello schermo durante il gioco."
 
 #. machine-translated
 msgid "STRENGTH"
@@ -6031,8 +6017,8 @@ msgid "Builders fetch all they need"
 msgstr "I costruttori prendono tutto il necessario"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
-msgstr "Un costruttore che preleva materiali da un magazzino prende tutto ciò che serve ancora all'edificio e per cui ha spazio. Nel gioco ne prende due alla volta, quindi fa avanti e indietro dal magazzino ogni due piastre di ferro o raccolti."
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "Un costruttore che preleva materiali da un magazzino prende tutto ciò che serve ancora all'edificio e per cui ha spazio, e lo consegna tutto in una volta. Nel gioco ne prende due alla volta, quindi fa avanti e indietro dal magazzino ogni due piastre di ferro o raccolti."
 
 #. machine-translated
 msgid "Building window above the information panel"
@@ -6333,3 +6319,39 @@ msgstr "Fame stabile degli schiavi"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "I personaggi nutriti dal gioco, come gli schiavi a 100 di fame e i prigionieri a 200, restano a quel livello invece di scendere appena sotto e risalire a ogni tick. Nel gioco lo stato di uno schiavo sfarfalla tra Alla fame e Affamato o Ferito."
+
+msgid "Formation drag"
+msgstr "Trascina in formazione"
+
+msgid "Advanced squad formations"
+msgstr "Formazioni di squadra avanzate"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "Tieni premuto il tasto destro del mouse su un terreno libero con due o più personaggi selezionati e trascina: si dispongono lungo la linea tracciata, tanto più distanziati quanto più trascini, e all'arrivo si girano verso il fronte. Un clic sinistro prima di rilasciare annulla. Ogni squadra mantiene questa distanza mentre segue il suo capo, anche dopo il caricamento. Un semplice clic destro resta uno spostamento, come nel gioco."
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "Ogni riquadro di squadra della scheda Squadre riceve un menu di formazione (linea, blocco, cerchio, cuneo o colonna) e una casella che mette il capo da solo davanti, per il trascinamento di quella squadra e mentre segue il suo capo, al posto dell'unica formazione che la scheda IA imposta per tutte. Richiede Trascina in formazione. Disattivato, ogni squadra viene trascinata in linea."
+
+msgid "FORMATION: {1}"
+msgstr "FORMAZIONE: {1}"
+
+msgid "LINE"
+msgstr "LINEA"
+
+msgid "BOX"
+msgstr "BLOCCO"
+
+msgid "CIRCLE"
+msgstr "CERCHIO"
+
+msgid "WEDGE"
+msgstr "CUNEO"
+
+msgid "COLUMN"
+msgstr "COLONNA"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "Formazione di questa squadra per un trascinamento col tasto destro e mentre segue il suo capo. Clicca per scegliere."
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "Capo davanti: quando la squadra segue il suo capo, il capo cammina da solo davanti e la formazione lo segue dietro."

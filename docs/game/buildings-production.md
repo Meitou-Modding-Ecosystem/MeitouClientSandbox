@@ -114,7 +114,9 @@ while the character has room, then ends. Meitou takes the material instead of th
 `Builders fetch all they need`, on by default; `World.FetchAllFix`, #1545): the builder takes the units of the material the site still owes
 (required - delivered over its entries of that record, rounded up), less what it already carries, while it has room, so a farm upgrade or an
 Iron Plates wall is one trip instead of one per 2 units; builders sharing a site each take the full amount (engine choice), the surplus staying
-in their inventories.
+in their inventories. Under the same fix a full delivery bar hands over every carried unit the site owes, not one per material (#1999): fed
+one unit per 5 s, the load un-stalled the site for a moment after each unit, and the other Engineer-job characters, the storage emptied for them,
+walked to it and back each time (`ConstructionSystem.Give`).
 **No room** (**Verified**, the TaskData rows and `FUN_14059bd80`): 247's list B needs 82 `gotInventoryRoomForResources`, which no row provides
 (no list A holds it). At a building target 82 asks room in the inventory, else the worn backpack, for the storage's record (vfunc `0x550`), or Raw
 Stone (`1515-gamedata.base`) at a building that is no storage; at a loose item, for its record. So a builder that carries nothing for a stalled
@@ -1243,7 +1245,7 @@ and `power capacity` (battery store, "in seconds" per fcs.def), plus research ([
   Section 6 (stats): `Wind Speed` `{1,num=fix,p=1} mph` of the region's wind at the building, tooltip "The current wind speed". Meitou
   (`PlayerInterface`): the same for the player's built wind generators, both bars in the yellow layer (the original's layer colours not seen), the rows after
   the condition row (order **Observed**), the state words and tooltips per [ui-screens](ui-screens.md#selected-building) (slot 114).
-- **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators / raw `max operators` when that is above 0, only while slot 164 holds (a
+- **Demand** (`vfunc_163`, `FUN_140299630`): a consumer's |output + increase|, x operators (+0x3e0; a bed's occupants, **Verified** `FUN_1400f7bf0`; Meitou `ProductionSystem.Users`) / raw `max operators` when that is above 0, only while slot 164 holds (a
   lamp outdoors by day wants nothing); a farm (`FUN_1400df330`, **Verified**) always its whole |output + increase|, no operator share and not
   asking `power on` (Meitou the same); a
   battery's rate while below its capacity health x (capacity + increase) (`FUN_140297650`).

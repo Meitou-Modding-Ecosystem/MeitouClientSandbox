@@ -353,8 +353,8 @@ static partial class WorldFrame
     /// </summary>
     static void PrepareTracedSun(WorldGpu gpu, IWorldPostChain post, bool giResolve)
     {
-        // Faithful shadows: the floor view's hidden parts cast nothing, as in the game.
-        if (gpu.Objects is { } casters) casters.HiddenFloorsCast = casters.CastersBothSides = gpu.Shadow is { Meitou: true };
+        // Faithful shadows: the building parts cast with the colour pass's culling, as in the game.
+        if (gpu.Objects is { } casters) casters.CastersBothSides = gpu.Shadow is { Meitou: true };
 
         // The traced sun needs the surface target and the rays; without either the cascades light the frame as ever.
         gpu.Traced = giResolve && gpu.Post is { Options.TracedSun: true } && gpu.Gi is not null && gpu.Shadow is { Enabled: true, Meitou: true };
@@ -859,7 +859,7 @@ static partial class WorldFrame
             decals.Record(decalStore, f.Eye);
         }
 
-        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target);
+        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target, f.Camera.FieldOfView, f.RenderWidth / (float)Math.Max(f.RenderHeight, 1), f.RenderHeight);
         gpu.Terrain.Decals = gpu.DecalStore is null ? null : gpu.Decals;
         RecordTrails(gpu, f.Camera.Target);
     }
