@@ -120,8 +120,10 @@ public class CharacterPanelLinesTests
         using var broken = host.Register(new Extension("broken", r => r.AddCharacterStatus(_ => throw new InvalidOperationException("fault"))));
         using var blank = host.Register(new Extension("blank", r => r.AddCharacterStatus(_ => new UiCharacterStatus(" ", "x"))));
         using var none = host.Register(new Extension("none", r => r.AddCharacterStatus(_ => null)));
-        var first = host.Register(new Extension("first", r => r.AddCharacterStatus(c => new UiCharacterStatus(c.Name + "\n" + new string('x', 200), " "))));
-        using var second = host.Register(new Extension("second", r => r.AddCharacterStatus(_ => new UiCharacterStatus("Waiting", "5 h", "For a tub"))));
+        string longLabel = new('x', 200);
+        var first = host.Register(new Extension("first", r => r.AddCharacterStatus(c => new UiCharacterStatus(c.Name + "\n" + longLabel, " "))));
+        var waiting = new UiCharacterStatus("Waiting", "5 h", "For a tub");
+        using var second = host.Register(new Extension("second", r => r.AddCharacterStatus(_ => waiting)));
         var context = Context("Beep");
 
         var status = host.CharacterStatus(context);

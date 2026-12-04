@@ -2598,11 +2598,18 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
 
     /// <summary>
     /// Whether a building part takes the cut over the mask of a building in the interior view (<see cref="CutIntoViewed"/>): it overlaps one of those
-    /// masks and its own building drew none.
+    /// masks, its own building drew none and it is no interior furniture.
     /// </summary>
     bool CutsIntoViewed(ObjectStreamer.Instance inst, InteriorMaskRenderer mask) =>
         CutIntoViewed && InteriorView.Count > 0 && Cuttable(inst) && mask.Overlaps(inst.Centre, inst.Radius, InteriorView)
-        && !mask.Drew(inst.Placed.PlacementId);
+        && !mask.Drew(inst.Placed.PlacementId) && !InteriorFurniture(inst);
+
+    /// <summary>
+    /// A building of its own with <c>is interior furniture</c>: made to stand in a building, so the cut, which keeps neighbours' walls out of a viewed
+    /// building, leaves it drawn. Tested last, after the bounds, as it reads the record. Level-editor furniture in a house has no parent and was cut
+    /// away with its room in view (docs/render-interior-cut.md, #1964).
+    /// </summary>
+    static bool InteriorFurniture(ObjectStreamer.Instance inst) => inst.Placed.Owner.GetBool("is interior furniture");
 
     /// <summary>
     /// A part the cut may leave out: a building's own part, not a door, layout object, contained building or distant stand-in.
@@ -2612,13 +2619,13 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
 
     /// <summary>
     /// Whether a building part casts nothing inside the viewed buildings' hulls in a shadow pass: cuttable, not itself viewed or drawn with a mask,
-    /// and its bounds reach a hull.
+    /// its bounds reach a hull and it is no interior furniture.
     /// </summary>
     bool CutsShadow(ObjectStreamer.Instance inst)
     {
         if (!Cuttable(inst) || InteriorView.ContainsKey(inst.Placed.PlacementId) || Masks?.Drew(inst.Placed.PlacementId) == true) return false;
         foreach (var v in _shadowCuts)
-            if (v.Distance(inst.Centre) <= inst.Radius) return true;
+            if (v.Distance(inst.Centre) <= inst.Radius) return !InteriorFurniture(inst);
         return false;
     }
 
@@ -2823,13 +2830,14 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         bool noCutMap = alpha == AlphaSource.NormalAlpha && normalId == 0 || alpha == AlphaSource.Opacity && !seeThrough;
         if (!textured || noCutMap) alpha = AlphaSource.None;
 
-        // The cut-out mask is the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
+        // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
         bool cut = alpha == AlphaSource.NormalAlpha;
+        bool emissive = textured && normalId != 0 && (m?.Emissive ?? false);
         var tile = m?.Tile ?? Vector2.One;
         ref var pc = ref d.Push;
         pc.NormalSwizzled = pm.Swizzled ? 1u : 0u;
         pc.HasDiffuse = textured ? 1u : 0u;
-        pc.HasNormal = normal || cut ? 1u : 0u;
+        pc.HasNormal = normal || cut || emissive ? 1u : 0u;
         pc.HasDual = dual ? 1u : 0u;
         pc.Triplanar = textured && (m?.Triplanar ?? false) ? 1u : 0u;
         pc.Tile = tile;
@@ -2838,7 +2846,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         pc.GreyChannel = textured ? m?.GreyChannel ?? -1 : -1;
         pc.Tint = m?.Tint ?? Vector3.One;
         pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
-        pc.Emissive = textured && normalId != 0 && (m?.Emissive ?? false) ? 1u : 0u;
+        pc.Emissive = emissive ? 1u : 0u;
         pc.UseVertexColour = gp.HasColours && (m?.VertexColours ?? false) ? 1u : 0u;
         pc.Specular = textured ? m?.SpecularMult ?? 1 : 0.3f;
         pc.Spare = (pm.Dust ? MeshSurface.Dust : 0u) | (m?.Foliage ?? false ? MeshSurface.Foliage : 0u)

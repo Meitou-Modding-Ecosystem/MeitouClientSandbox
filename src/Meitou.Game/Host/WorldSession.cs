@@ -54,6 +54,7 @@ public sealed class WorldSession : IDisposable
         _worldSettings = settings;
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
+        World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
     }
 
@@ -172,11 +173,13 @@ public sealed class WorldSession : IDisposable
         next.ResearchOrderFix = World.ResearchOrderFix;
         next.AnimalStayCloseFix = World.AnimalStayCloseFix;
         next.TalkOverStarterFix = World.TalkOverStarterFix;
+        next.HungerFloorFix = World.HungerFloorFix;
         next.CounterTalk = World.CounterTalk;
         next.AnimalsEatLimbs = World.AnimalsEatLimbs;
         next.TakeIntoBackpack = World.TakeIntoBackpack;
         next.DropFromLoot = World.DropFromLoot;
         next.ActionLog = World.ActionLog;
+        next.Terrain.Ground = World.Terrain.Ground;   // the host's heightmap, which moves the characters standing on patched ground
         try
         {
             setup?.Invoke(next);
@@ -188,6 +191,8 @@ public sealed class WorldSession : IDisposable
         }
         var old = World;
         World = next;
+        old.Terrain.PublishTo(null);
+        next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);

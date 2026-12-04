@@ -105,7 +105,7 @@ public sealed record WorldSettings
     /// <summary>
     /// Fewest slots in a partition (small worlds are not cut into crumbs).
     /// </summary>
-    public int MinPartitionSize { get; init; } = 16;
+    public int MinPartitionSize { get; init; } = 32;
     /// <summary>
     /// The game hours at tick 0 (day x 24 + hour; the default is day 1 at 13:00, the host's new game): <see cref="World.GameHours"/> starts there.
     /// </summary>
@@ -585,6 +585,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool TalkOverStarterFix { get; set; } = true;
     /// <summary>
+    /// Hunger drain stops at a character's free-food floor (<see cref="Bodies.MedicalContext.HoldHungerFloor"/>; Fixes settings, Meitou, #756,
+    /// #1931) instead of dipping below it on one tick and bouncing back on the next, so a slave at 100 hunger does not flicker between Starving and
+    /// Hungry or Wounded (docs/optional-fixes.md "Slave hunger flickers at the floor").
+    /// </summary>
+    public bool HungerFloorFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
@@ -785,6 +791,10 @@ public sealed partial class World : IDisposable
     /// The code mods' per-character fields in the vanilla save (docs/modding.md "Character save fields").
     /// </summary>
     public Saving.CharacterSaveFields SaveFields { get; }
+    /// <summary>
+    /// The terrain patches in force (docs/game/terrain-patches.md), set by <see cref="Ground.SetTerrainPatch"/> and kept with the save.
+    /// </summary>
+    public Ground.WorldTerrain Terrain { get; } = new();
     /// <summary>
     /// The values code mods set on their world states (docs/modding.md "World states"), to read; null until the first, so a world without one is the
     /// game's. Values are set only through the claimed <see cref="ModWorldState"/> handles.
@@ -1259,12 +1269,24 @@ public sealed partial class World : IDisposable
     public void RunTick(bool publish) => RunTick(publish, true);
 
     /// <summary>
-    /// Phase 1: the due commands, then each system's inputs.
+    /// Applies the terrain commands among <paramref name="due"/> and moves the characters standing on the ground they changed with it
+    /// (<see cref="Ground.WorldTerrain.MoveStanding"/>). Serial phases only.
+    /// </summary>
+    void TakeTerrain(IReadOnlyList<SimCommand> due)
+    {
+        var before = Terrain.Patches;
+        Terrain.Take(due);
+        Terrain.MoveStanding(Characters, before);
+    }
+
+    /// <summary>
+    /// Phase 1: the due commands (the terrain patches first, so every system reads the ground they make), then each system's inputs.
     /// </summary>
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Inputs;
         var due = TakeDue();
+        TakeTerrain(due);
         prof?.Lap(TickProfile.Inputs);
 
         for (int k = 0; k < _systems.Count; k++)
@@ -1734,6 +1756,9 @@ public sealed partial class World : IDisposable
 
         // only once a variable was set
         ("variables", static (World w, ref StateHasher h) => { if (w.Variables.Count > 0) w.Variables.Hash(ref h); }),
+
+        // only once a terrain patch is in force
+        ("terrain patches", static (World w, ref StateHasher h) => { if (w.Terrain.Any) w.Terrain.Hash(ref h); }),
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),

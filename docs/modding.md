@@ -1449,6 +1449,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="navmesh-shapes"></a>**Navmesh shapes:** `context.Navigation.Set(NavRuntimeShape)` puts boxes in the navmesh as a building's
   (walkable or obstacles), keyed per mod, and `Remove(key)` takes them out. The zones they reach are built again. After a reset (another world)
   `Generation` changes and the shapes are gone.
+- <a id="terrain-patches"></a>**Terrain patches:** `context.Terrain` (API 5) reshapes the ground ([terrain patches](game/terrain-patches.md)).
+  `Set(TerrainPatch)` queues a patch of raw heightmap samples under an id of the mod's (prefixed with the mod's id), in place of the mod's
+  patch of that id; `Remove(id)` queues its removal. The world applies them at its next tick, or before the next frame while paused. `Ids`
+  and `Find(id)` read the mod's patches in force; a loaded save brings its patches back, so a mod reads them rather than keeping a list.
+  `ReadSamples` and `HeightAt` read the ground with every patch in force, `ReadBaseSamples` and `BaseHeightAt` as the world was made.
 - <a id="world-objects"></a>**World objects:** `AddWorldObjects(pick)` gives the nearest of the mod's objects along a pick's ray
   (`UiWorldObject(id, name, position, t) { Quick }`). For a right click's target and the pointer it competes with the game's own targets: its
   menu has the rows mods add through `AddMenuVerbs` for a `UiMenuTargetKind.ModObject` target (`Id`: the object's, `Record`: the mod's id),
@@ -1544,7 +1549,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   building, placed piece or piece of furniture, after the game's own stats lines (Open/Close, Security, Open to public), one line each, in
   registration order (mods in load order), so several mods share the panel. Each is drawn as the game's own neutral action lines are (the
   button across the line, its caption in the panel's main colour). The panel holds about six lines at the stock layout and 1080 pixels, the
-  building's own included; lines past its lower edge are cut off, neither drawn nor clickable, so keep to one or two. The
+  building's own included; lines past its lower edge are reached by scrolling the panel, as character panel lines are, so keep to one or two. The
   source runs on the host thread whenever the panel is arranged, which while a building is selected can be every frame (each tick, each mouse
   move, at least 20 times a second), so it must be cheap and read only its context; a tick may be in flight, so it must not touch the world.
   It gets `UiBuildingContext`: `Building` (`UiSelectedBuilding`: `Instance`, the key the simulation
@@ -1653,9 +1658,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   stats labels' column and look), an optional `Value` (the value column; blank is none), an optional `Bar` (0 to 1, clamped; the game's progress
   bar in the value column with the value centred on it; not finite: the source is faulty), `Tooltip` and `Press` (as a town panel line's: a
   button for the value, or one button across the line without a value; a line with a press draws no bar). Lines take the rows after the stats
-  lines at their pitch; those that do not fit in `StatsText` are not shown (at 1080 lines it holds about six rows, the game's stats take some),
-  and a layout without `StatsText` (a UI mod's) shows none. A `UiJobButton` is a caption, a tooltip or null, and a press. The orders panel has
-  no free room, so when a source gives buttons the jobs list and its empty-list hint start one job row (int(24 × height / 1080)) lower in
+  lines at their pitch and in their columns (the value from 35 % of the row, or right after a longer label; when both do not fit, the value
+  stays whole and the label is cut). `StatsText` holds about six rows at 1080 lines and the game's stats take most of them: lines past its
+  bottom are reached as the game's own are, by scrolling the panel (its bar shows; the arrows, track, thumb and the wheel over the panel scroll
+  the stats and the mods' lines together, [Text panels](game/ui-screens.md#4-hud-mainbargui)). A layout without `StatsText` (a UI mod's) shows
+  none. A `UiJobButton` is a caption, a tooltip or null, and a press. The orders panel has no free room, so when a source gives buttons the
+  jobs list and its empty-list hint start one job row (int(24 × height / 1080)) lower in
   their frame and the buttons share that row above the list, side by side across its width; a layout where the list or one of its parents is
   not placed in fractions of its parent (a UI mod's) gets none, and without buttons the panel is as before. Limits, cuts and faults as the town
   panel lines: at most four lines and nine buttons of all mods together (the rest left out, logged once per extension), texts cut to 64
@@ -1668,11 +1676,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a job row high and `ColumnWidth` job rows wide; 0.5 to 6); the first registered source that gives a layout sets it for all, and a list
   that would keep less room than it gives up shows no buttons. **Verified** by `CharacterPanelLinesTests` (order, context, disposal, caps and cuts, faulty
   sources dropped; with the installed HUD layout: placement under `StatsText`, the list lowered and restored, presses for the shown
-  character). Not yet seen in a running game. Engine API, not in the original.
+  character). **Observed** in game (1280 x 960, Faithful UI, a new game's character and an animal of the player's, each with six stats lines and one
+  mod line with a value): the line sits under the stats, the panel's bar shows and its down arrow scrolls the list; the label reads whole
+  beside a short value, and a value too long to share the row with it cuts the label; at `TextScale` 0.6 the line reads whole below the HUD's
+  minimum text size, and at 2 its row is twice as tall, reached by scrolling. Engine API, not in the original.
   A `UiCharacterLine` with `Divider` draws a rule across its row (one UI pixel, the stats labels' colour or `Style.Label`, half opacity;
-  label may be empty, value, bar and press unused); it counts as a line. A `UiJobButton` takes `Skin` (a MyGUI skin the interface's resources
-  hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's colour,
-  `Icon` a marker in a square at the button's start). Not seen in a running game.
+  label may be empty, value, bar and press unused); it counts as a line. `TextScale` sizes a line's texts (label, value, a button's caption)
+  against the stats lines' (1; 0.5 to 3, clamped; not finite: 1): smaller text may go below the HUD's minimum text size, to 8 pixels, and
+  larger text makes the line's row as much taller (a divider's keeps the pitch). A `UiJobButton` takes `Skin` (a MyGUI skin the interface's
+  resources hold, else `Kenshi_Button1Skin`), `Silent` (no click on a press; the mod posts its own sound) and `Style` (`Label` the caption's
+  colour, `Icon` a marker in a square at the button's start). Not seen in a running game.
 - **Character panel status value:** `registration.AddCharacterStatusValue(context => value)` puts a value beside the character panel's status
   ("Slave", "Leader", "Kidnapped" and the like, the bounty panel's `BountyText`), in its value column in the Main colour, while that status
   has no value of its own (the crime timer and the bounty amount keep theirs). The source gets `UiCharacterContext` as a panel line's does;
@@ -2058,12 +2071,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   A town of the player's faction makes no residents, as in the game (its bar squads still come).
   `population.AllowGuestResidents(world, site, context.Id, allowed, excluded)` lets residents of other factions into one: its resident pick
   then houses the entries whose template names a faction that is not the player's and not in `excluded` (faction string ids; an entry naming
-  none would be the player's and is skipped), in the buildings the player was not given (bought or taken over); checked each time the town
+  none would be the player's and is skipped), in the buildings the player was not given (bought or taken over; the AI keeps those homes
+  and the town's artifacts go to them by the same rule, `FixtureRegistry.KeepsResidentsOut`); checked each time the town
   makes residents, and a town whose new residents are still to be made has its homes laid out for them again. Saved with the town in the
   mod's name ([save](formats/save.md) "Guest residents"), read before the loading screen makes the town; a load without that mod releases it
   with a log line. True for the town's current value too; false for an unknown town or one another mod flagged. **Verified** by
   `OffscreenOverrideTests` (synthetic town): a kept change brings the same squads back, and no second set, at the next load and after a save;
-  a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod.
+  a player town makes nothing unflagged, and flagged only the admitted faction's squad after a save and a load, released without the mod; a
+  guest keeps its house there though the town's faction, the player's, owns the house's door.
 - **Driving NPCs** (engine API; serial phases): `PopulationSystem.HoldPlatoon` stops a roaming platoon's trips and its
   stand-in's travel (it still unloads, and despawns as any platoon but a mod's spawn). `HoldPlatoon(world, platoon, context.Id, held)` takes
   the hold in the mod's name: only that mod sends or releases it, another mod's hold (named or not) refuses it, and it is saved with its goal
@@ -2444,12 +2459,13 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (4); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (5); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
   4 added the [carrier](#carriers) hooks and the mods' [moving meshes](#moving-meshes), [sounds](#generated-sounds), [world
-  objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands).
+  objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
+  patches](#terrain-patches).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a
