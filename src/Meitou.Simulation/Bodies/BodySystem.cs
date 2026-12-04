@@ -323,6 +323,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         bool carrying = !cold.Carrying.IsNone;
         float encumbrance = EncumbranceOf(world, cold, medical, stats, carrying);
         var ctx = ContextOf(world, i, cold, medical, race, stats, in n, encumbrance);
+        float senseDt = SenseTime(cold, dt);
         cold.MedicalBudgetSeconds = 0;
 
         // The combat system's own context (hits) reads the encumbrance from the fighter, so it matches the one used here.
@@ -341,7 +342,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         TopSpeedDelay.Stats(cold, now);
         n.MaxSpeed = TopSpeedDelay.Mover(cold);
 
-        TrainOnTheStep(world, i, cold, stats, race, medical, in n, carrying, encumbrance, dt);
+        TrainOnTheStep(world, i, cold, stats, race, medical, in n, carrying, encumbrance, dt, senseDt);
 
         // The panel reads the stats' S (CharStats +0x17c), which takes a change one periodic update before the mover does.
         if (cold.IsPlayer || table.IdOf(i) == world.Player.Inspected)
@@ -445,19 +446,30 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
-    /// The XP of one character's step: moving, the listeners' hearing checks, and sneaking.
+    /// The time the sense update's sneak XP pays this step (<c>FUN_1405cf130</c> hands it Character <c>+0xc8</c>, the medical clock's running sum,
+    /// <b>Verified</b>): this step's time, its medical turn's extra time, and what gathered since the last turn, which that turn clears
+    /// (<c>FUN_1405c7d40</c>, after the update has read it). With a turn every P steps a call pays ((P + 1) / 2 + 1 / P) steps on average, 2 with a
+    /// turn every step; one step's gain of a high stealth is under half a float step and rounds away (docs/game/character-stats.md "XP below a float
+    /// step").
+    /// </summary>
+    static float SenseTime(CharacterCold cold, float dt)
+    {
+        float time = cold.SenseSeconds + dt + cold.MedicalBudgetSeconds;
+
+        cold.SenseSeconds = cold.MedicalBudgetSeconds > 0 ? 0 : time;
+
+        return time;
+    }
+
+    /// <summary>
+    /// The XP of one character's step: moving (on its periodic update), the listeners' hearing checks, and sneaking (on <paramref name="senseDt"/>,
+    /// <see cref="SenseTime"/>).
     /// </summary>
     void TrainOnTheStep(
         World world, int i, CharacterCold cold, CharacterStats stats, RaceData race, MedicalState medical, in CharacterHot n, bool carrying,
-        float encumbrance, float dt)
+        float encumbrance, float dt, float senseDt)
     {
-        // Movement XP only for the player's faction and not while fight steering or swinging (FUN_140660dc0, Verified; Meitou: not on the Attack
-        // task). The mover that pays it runs only for a character neither carried nor ragdolled, and not in a bed or cage (FUN_1405d00b0, Verified):
-        // a body awake on its carrier's shoulder trains nothing.
-        bool player = cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
-        bool moves = !Ragdolls.RagdollSystem.IsRagdoll(cold) && cold.InSomething == Locks.HeldState.None;
-        if (player && moves && n.Task != (byte)CharacterTask.Attack)
-            TrainOnTheMove(stats, race, medical, in n, cold.WaterState == 3, carrying, encumbrance, dt);
+        MovementXp(world, cold, stats, race, medical, in n, carrying, encumbrance, dt);
 
         // The stealth XP the listeners' hearing checks gave since the last tick (FUN_1408c7330, summed by AggroSystem.Apply;
         // docs/game/character-stats.md "Stealth (heard check)").
@@ -474,8 +486,33 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             && (cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {
-            SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, dt);
+            SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, senseDt);
         }
+    }
+
+    /// <summary>
+    /// Movement XP, trained on a periodic update over the time since the last one (FUN_1405d00b0 hands Character +0xcc to the mover and clears it,
+    /// <b>Verified</b>): the gates are read at that update, as there. One tick's gain of a high stat is under half a float step of it and would round
+    /// away (strength from carrying stalled near 82, issue #1968).
+    /// </summary>
+    void MovementXp(
+        World world, CharacterCold cold, CharacterStats stats, RaceData race, MedicalState medical, in CharacterHot n, bool carrying,
+        float encumbrance, float dt)
+    {
+        cold.PeriodicSeconds += dt;
+        if (!cold.PeriodicDue) return;
+
+        float since = cold.PeriodicSeconds;
+        cold.PeriodicSeconds = 0;
+        cold.PeriodicDue = false;
+
+        // Only for the player's faction and not while fight steering or swinging (FUN_140660dc0, Verified; Meitou: not on the Attack task). The
+        // mover that pays it runs only for a character neither carried nor ragdolled, and not in a bed or cage (FUN_1405d00b0, Verified): a body
+        // awake on its carrier's shoulder trains nothing.
+        bool player = cold.IsPlayer || world.Player.Faction >= 0 && cold.Faction == world.Player.Faction;
+        bool moves = !Ragdolls.RagdollSystem.IsRagdoll(cold) && cold.InSomething == Locks.HeldState.None;
+        if (player && moves && n.Task != (byte)CharacterTask.Attack)
+            TrainOnTheMove(stats, race, medical, in n, cold.WaterState == 3, carrying, encumbrance, since);
     }
 
     /// <summary>
