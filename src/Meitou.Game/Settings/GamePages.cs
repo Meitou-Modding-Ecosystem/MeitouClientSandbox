@@ -308,22 +308,9 @@ sealed class GamePages(SettingsMenu menu)
     Slider SquadXpSlider => _squadXpSlider ??= XpRate("Squad XP", () => menu.Config.SquadXp, SetSquadXp);
 
     /// <summary>
-    /// Sets Squad XP and the label that shows it (<see cref="PlayerInterface.XpLabel"/>).
+    /// Sets Squad XP.
     /// </summary>
-    void SetSquadXp(float value)
-    {
-        menu.Config.SquadXp = value;
-        menu.Player.XpLabel = SkillXp.Label(menu.Config);
-    }
-
-    /// <summary>
-    /// Shows or hides the Squad XP label (<see cref="UserConfig.ShowSquadXp"/>).
-    /// </summary>
-    void ShowSquadXp(bool on)
-    {
-        menu.Config.ShowSquadXp = on;
-        menu.Player.XpLabel = SkillXp.Label(menu.Config);
-    }
+    void SetSquadXp(float value) => menu.Config.SquadXp = value;
 
     /// <summary>
     /// The others' XP slider, marked at the game's rate.
@@ -842,7 +829,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Builders name missing materials", () => menu.Config.FixMissingMaterials,
                 v => { menu.Config.FixMissingMaterials = v; menu.MissingMaterialsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Builders fetch all they need",
-            "A builder fetching materials from a storage takes all the building still needs of them that it has room for. "
+            "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. "
             + "The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops.",
             Toggle: new("Builders fetch all they need", () => menu.Config.FixFetchAll,
                 v => { menu.Config.FixFetchAll = v; menu.FetchAllChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
@@ -969,6 +956,7 @@ sealed class GamePages(SettingsMenu menu)
         AddFightRows(result);
         AddOffscreenRows(result);
         AddWorldRows(result);
+        AddFormationRows(result);
         AddOptionalRows(result);
         AddSceneRows(result);
         result.Insert(0, menu.PageSidesEntry(result, "All gameplay changes", "Every change on this page as the game plays, or every Meitou change.",
@@ -1041,6 +1029,26 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
+    /// The formation rows (docs/game/formations.md): the drag, then the per-squad shapes it uses.
+    /// </summary>
+    void AddFormationRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Formation drag",
+            "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further "
+            + "apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps "
+            + "that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game.",
+            Toggle: new("Formation drag", () => menu.Config.FormationDrag,
+                v => menu.Player.FormationDrag = menu.Config.FormationDrag = v, Remaster: true, OnOff: true)));
+        result.Add(new("Advanced squad formations",
+            "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader "
+            + "alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs "
+            + "Formation drag. Off, every squad is dragged as a line.",
+            Toggle: new("Advanced squad formations", () => menu.Config.SquadFormations,
+                v => menu.Player.SquadFormations = menu.Config.SquadFormations = v, Remaster: true, OnOff: true),
+            Depth: 1));
+    }
+
+    /// <summary>
     /// The world and play rows: decapitation, ragdolls, XP, the speeds, pausing, animals, outlines, selection and ground items.
     /// </summary>
     void AddWorldRows(List<SettingsMenu.Entry> result)
@@ -1068,9 +1076,6 @@ sealed class GamePages(SettingsMenu menu)
                 "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP.",
                 Slider: slider, Raw: SkillXp.Raw(skill.Stat)));
         }
-
-        result.Add(new("Show Squad XP", "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play.",
-            Toggle: new("Show Squad XP", () => menu.Config.ShowSquadXp, ShowSquadXp, OnOff: true)));
 
         result.Add(new(OthersXpSlider.Label,
             "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x).", Slider: OthersXpSlider));

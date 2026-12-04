@@ -258,12 +258,14 @@ public sealed partial class World : IDisposable
             ItemUseObservers.Register(this._systems[k], k);
             GoodsTakenObservers.Register(this._systems[k], k);
             TownSwitchObservers.Register(this._systems[k], k);
+            RaidObservers.Register(this._systems[k], k);
             RelationObservers.Register(this._systems[k], k);
             DeathObservers.Register(this._systems[k], k);
             PlatoonObservers.Register(this._systems[k], k);
             OffscreenFightRules.Register(this._systems[k], k);
             ExperienceFilters.Register(this._systems[k], k);
             CrimeObservers.Register(this._systems[k], k);
+            BountyPaymentObservers.Register(this._systems[k], k);
             NeedRateFilters.Register(this._systems[k], k);
             HealthObservers.Register(this._systems[k], k);
             StateObservers.Register(this._systems[k], k);
@@ -518,6 +520,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool CagedAnimalFix { get; set; } = true;
     /// <summary>
+    /// Formation drag (Advanced settings, Meitou): a squad a right drag spaced keeps that spacing while it follows its leader (docs/game/formations.md
+    /// "Following"); off, every squad follows in its faction's formation, as the game does.
+    /// </summary>
+    public bool FormationDrag { get; set; }
+    /// <summary>
+    /// Advanced squad formations (Advanced settings, Meitou; with <see cref="FormationDrag"/>): each player squad follows in its own shape and
+    /// leader-ahead choice (<see cref="Factions.Squad.Shape"/>, <see cref="Factions.Squad.LeaderAhead"/>); off, every squad is a line.
+    /// </summary>
+    public bool SquadFormations { get; set; }
+    /// <summary>
     /// Guards' smuggling search and starving looters' food take reach into bags carried in the inventory grid (Fixes settings, Meitou); off, only
     /// the grid and the worn backpack, as the game does (docs/game/dialogue.md "Conditions", docs/game/carry-loot.md "NPC looting").
     /// </summary>
@@ -534,8 +546,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool MissingMaterialsFix { get; set; } = true;
     /// <summary>
-    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings, Meitou); off, it
-    /// takes 2 units a trip, as the game does (docs/game/buildings-production.md "Material delivery").
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits, and one delivery hands over all it
+    /// carries that is owed (Fixes settings, Meitou, #1999); off, it takes 2 units a trip and delivers one unit of each material per 5 s, as the game
+    /// does (docs/game/buildings-production.md "Material delivery").
     /// </summary>
     public bool FetchAllFix { get; set; } = true;
     /// <summary>
@@ -620,6 +633,16 @@ public sealed partial class World : IDisposable
     /// Doors, lockable containers, cages and beds of the registered towns, with their occupants (docs/simulation.md "Cages, beds and locks").
     /// </summary>
     public Locks.FixtureRegistry Fixtures { get; } = new();
+
+    /// <summary>
+    /// The code mods' modifiers on races and characters (docs/modding.md "Modifiers"), made on first use; empty in a new or loaded world.
+    /// </summary>
+    public Bodies.ModifierTable Modifiers => _modifiers ??= new(this);
+
+    /// <summary>
+    /// The modifier table once made (<see cref="Modifiers"/>).
+    /// </summary>
+    Bodies.ModifierTable? _modifiers;
     /// <summary>
     /// The squads' goal list across ticks (<see cref="GoalClaims"/>).
     /// </summary>
@@ -636,6 +659,10 @@ public sealed partial class World : IDisposable
     /// The systems that hear of towns changing version (<see cref="Population.ITownSwitchObserver"/>).
     /// </summary>
     internal Population.TownSwitchObservers TownSwitchObservers { get; } = new();
+    /// <summary>
+    /// The systems hearing how raids on player towns ended (<see cref="Population.IRaidObserver"/>).
+    /// </summary>
+    internal RaidObservers RaidObservers { get; } = new();
     /// <summary>
     /// The systems filtering hits before they land (<see cref="Combat.ICombatHitFilter"/>).
     /// </summary>
@@ -697,6 +724,11 @@ public sealed partial class World : IDisposable
     /// The systems told of crimes (<see cref="Crime.ICrimeObserver"/>).
     /// </summary>
     internal Crime.CrimeObservers CrimeObservers { get; } = new();
+
+    /// <summary>
+    /// The systems told of native bounty payments (<see cref="Crime.IBountyPaymentObserver"/>).
+    /// </summary>
+    internal Crime.BountyPaymentObservers BountyPaymentObservers { get; } = new();
     /// <summary>
     /// The systems asked about the rates of characters' needs (<see cref="Bodies.INeedRateFilter"/>).
     /// </summary>
@@ -1094,6 +1126,7 @@ public sealed partial class World : IDisposable
         OffscreenFightRules.Register(system, _systems.Count - 1);
         ExperienceFilters.Register(system, _systems.Count - 1);
         CrimeObservers.Register(system, _systems.Count - 1);
+        BountyPaymentObservers.Register(system, _systems.Count - 1);
         NeedRateFilters.Register(system, _systems.Count - 1);
         HealthObservers.Register(system, _systems.Count - 1);
         StateObservers.Register(system, _systems.Count - 1);
@@ -1222,8 +1255,9 @@ public sealed partial class World : IDisposable
         ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
 
-        // 1. Inputs (serial).
+        // 1. Inputs (serial), then the code mods' modifiers caught up for characters made or changed since the last tick.
         RunInputs(table, prof);
+        _modifiers?.Step();
         AfterPhase?.Invoke(this, "inputs");
 
         // 2. Schedule (serial): the grid of the last tick's positions, then the systems.
@@ -1730,6 +1764,9 @@ public sealed partial class World : IDisposable
         // only once a town with buildings registered
         ("fixtures", static (World w, ref StateHasher h) => { if (w.Fixtures.Count > 0) w.Fixtures.Hash(ref h); }),
 
+        // only once a code mod made a modifier set
+        ("modifiers", static (World w, ref StateHasher h) => w._modifiers?.Hash(ref h)),
+
         // only once the player has a site
         ("buildings", static (World w, ref StateHasher h) => w.HashBuildings(ref h)),
 
@@ -1838,12 +1875,14 @@ public sealed partial class World : IDisposable
         ItemUseObservers.HashFaults(ref h);
         GoodsTakenObservers.HashFaults(ref h);
         TownSwitchObservers.HashFaults(ref h);
+        RaidObservers.HashFaults(ref h);
         RelationObservers.HashFaults(ref h);
         DeathObservers.HashFaults(ref h);
         PlatoonObservers.HashFaults(ref h);
         OffscreenFightRules.HashFaults(ref h);
         ExperienceFilters.HashFaults(ref h);
         CrimeObservers.HashFaults(ref h);
+        BountyPaymentObservers.HashFaults(ref h);
         NeedRateFilters.HashFaults(ref h);
         HealthObservers.HashFaults(ref h);
         StateObservers.HashFaults(ref h);

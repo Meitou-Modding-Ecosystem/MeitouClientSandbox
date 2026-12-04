@@ -631,7 +631,7 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   hunger, degeneration or death. Faithful: it comes back as it left.
 - **Wild squads stay** (`KeepWild`). Meitou: a wild site (sector or nest) that unloads keeps each squad with someone alive as a `StoredSquad`
   (nothing leaves a nest's pool) and makes them first, where they stood, when it loads; they count against the site like a save's wild
-  platoons, heal as above, and a save writes them as wild platoons. Faithful (the original): dropped, a nest paying for its hurt squads, and a
+  platoons (but not in the area tick's load while out of the world, so the loaded sectors still refill as the original's do), heal as above, and a save writes them as wild platoons. Faithful (the original): dropped, a nest paying for its hurt squads, and a
   save's wild platoon despawned on leaving (the orphan timer); an occupier is kept either way ([occupation](#package-classes)). **Observed** (headless, synthetic sectors and nests): Meitou keeps 12 squads and
   brings back a renamed character; Faithful remakes the squads from the seed.
 - **Towns keep their schedule** (`ResidentSchedule`). Meitou: a town squad that comes back after at least an hour unloaded (`ScheduleAfterHours`) is
@@ -2642,8 +2642,9 @@ node of its kind, a guard post a general node next (as the original), then any n
 (engine; only the shopkeeper goal falls back onto the counter). Static town guard (157) holds a guard post of its town
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,
 else, for a member living in a gate that is not a ruin, the gate post it holds (a member switching from 38 keeps its post, #1820), else one drawn
-uniformly among the town's guard posts no other 157 member holds (the posts of 38 and 268 are not counted: engine
-choice), as the original ([ai-tasks](game/ai-tasks.md#town-goals)); none free, it stands where the home node goals do (engine choice). The town
+uniformly among the town's posts no other 157 member holds: the two made off each door of its standing
+buildings other than gates, outdoors (`TownGuardNodes.Posts`, the bar squads' list; a layout's guard nodes inside
+a building are never drawn, #2003), as the original ([ai-tasks](game/ai-tasks.md#town-goals)); none free, it stands where the home node goals do (engine choice). The town
 and gate posts are not saved: a load draws a town post again, as the original's 157 gate members walk across the town after a load. Gates have no nodes in their layouts; the original makes four guard posts per gate door at run time
 ([gate posts](game/ai-tasks.md#town-goals)). The gate guard (180, the home gate, else the town's gate nearest the squad) stands 15 out from
 the gate's first door leaf on its outer marker's side (`DoorSpot.Outward`; away from the town centre when the door's box is not known),

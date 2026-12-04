@@ -555,6 +555,16 @@ sealed class UserConfig
     /// </summary>
     public bool AdvancedRagdolls { get; set; } = true;
     /// <summary>
+    /// A right drag on open ground with two or more characters selected lays them out along it, facing its front, and each squad keeps the drag's
+    /// spacing while it follows (Advanced settings, off by default; docs/game/formations.md).
+    /// </summary>
+    public bool FormationDrag { get; set; }
+    /// <summary>
+    /// With <see cref="FormationDrag"/>, each squad's shape and leader-ahead choice on the Squads tab (Advanced settings, off by default; off: every
+    /// squad is a line).
+    /// </summary>
+    public bool SquadFormations { get; set; }
+    /// <summary>
     /// What the XP gains of the player's characters and faction are multiplied by (Advanced settings "Squad XP"; 1, as in the game;
     /// docs/game/character-stats.md "Levelling (XP)").
     /// </summary>
@@ -564,10 +574,6 @@ sealed class UserConfig
     /// (<c>strength</c>, <c>attack</c>...; <see cref="SkillXp"/>); a skill not listed follows Squad XP.
     /// </summary>
     public Dictionary<string, float> SquadSkillXp { get; set; } = [];
-    /// <summary>
-    /// The Squad XP multiplier ("XP x10") at the top left of the screen during play (Advanced settings "Show Squad XP"; off).
-    /// </summary>
-    public bool ShowSquadXp { get; set; }
     /// <summary>
     /// What every other character's XP gains are multiplied by (Advanced settings "Others' XP"; 1, as in the game).
     /// </summary>
@@ -708,8 +714,8 @@ sealed class UserConfig
     /// </summary>
     public bool FixMissingMaterials { get; set; } = true;
     /// <summary>
-    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits (Fixes settings; off: 2 units a
-    /// trip, as the game does; docs/game/buildings-production.md "Material delivery").
+    /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits and delivers it in one go (Fixes
+    /// settings; off: 2 units a trip and one unit per delivery, as the game does; docs/game/buildings-production.md "Material delivery").
     /// </summary>
     public bool FixFetchAll { get; set; } = true;
     /// <summary>

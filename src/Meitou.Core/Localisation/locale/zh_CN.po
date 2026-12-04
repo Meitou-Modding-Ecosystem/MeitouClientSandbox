@@ -1693,9 +1693,6 @@ msgstr "把近处地面真正隆起成会投下阴影的凹凸和脊线。"
 msgid "Round off the flat facets of rocks and cliffs up close."
 msgstr "把近处岩石和崖壁的平直棱角磨圆。"
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "让山丘和山脊映在天边的轮廓更平滑。"
-
 msgid "Use generated simpler meshes for distant characters."
 msgstr "远处角色使用生成的简化网格。"
 
@@ -4071,9 +4068,6 @@ msgstr "战略镜头中的镜头效果"
 msgid "Rock smoothing (tessellation)"
 msgstr "岩石平滑（曲面细分）"
 
-msgid "Terrain outline refinement (tessellation)"
-msgstr "地形轮廓细化（曲面细分）"
-
 msgid "Sun shadows"
 msgstr "阳光阴影"
 
@@ -5487,12 +5481,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "原版（与原版游戏一致）：要与柜台后的店主交谈或交易时，你的角色常常会绕过柜台走到店主身后。Meitou：可以从柜台的顾客一侧与店主交谈。"
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "其倍率现已移至高级设置中的 Squad XP（展开可为每项技能单独设置）以及“显示 Squad XP”"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "其倍率现已移至高级设置中的 Squad XP（展开可为每项技能单独设置）"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "其各技能倍率现位于高级设置中的 Squad XP 下，其 XP 标签则为“显示 Squad XP”"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "其各技能倍率现位于高级设置中的 Squad XP 下"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -5501,14 +5495,6 @@ msgstr "你的角色及派系其他成员的学习速度：每项技能和属性
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "此技能对你的派系单独生效的倍率，取代 Squad XP。拖到最左侧（Squad XP）时跟随 Squad XP。"
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "显示 Squad XP"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "游戏中在屏幕左上角显示 Squad XP 倍率（“XP x10”）。"
 
 #. machine-translated
 msgid "STRENGTH"
@@ -6861,8 +6847,8 @@ msgid "Builders fetch all they need"
 msgstr "建造者取足所需材料"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
-msgstr "从仓库取材料的建造者会拿走建筑仍需要的、且自己装得下的全部材料。游戏中一次只拿两个，因此每两块铁板或作物都要在仓库之间来回跑一趟。"
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "从仓库取材料的建造者会拿走建筑仍需要的、且自己装得下的全部材料，并一次性交付。游戏中一次只拿两个，因此每两块铁板或作物都要在仓库之间来回跑一趟。"
 
 #. machine-translated
 msgid "Building window above the information panel"
@@ -7163,3 +7149,39 @@ msgstr "奴隶饥饿度保持稳定"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "由游戏自动供食的角色（例如饥饿度100的奴隶和200的囚犯）会保持在该数值，而不会每帧略微跌破后又弹回。原版游戏中，奴隶的状态会在饥饿至死与饥饿或受伤之间不停闪烁。"
+
+msgid "Formation drag"
+msgstr "拖动布阵"
+
+msgid "Advanced squad formations"
+msgstr "分队独立阵型"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "选中两名或更多角色后，在空地上按住鼠标右键拖动：他们会沿你画出的线排开，拖得越长间隔越大，到达后转向正前方。松开前左键单击可取消。每支小队跟随队长时会保持这个间隔，读档后也一样。普通的右键单击仍是移动，与原版游戏相同。"
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "小队页签上的每个小队框会多出一个阵型下拉框（横队、方阵、圆阵、楔形或纵队）和一个让队长独自走在最前的勾选框，用于该小队的拖动布阵和跟随队长时，取代AI页签为所有小队设定的统一阵型。需要开启拖动布阵。关闭时每支小队都按横队拖动。"
+
+msgid "FORMATION: {1}"
+msgstr "阵型：{1}"
+
+msgid "LINE"
+msgstr "横队"
+
+msgid "BOX"
+msgstr "方阵"
+
+msgid "CIRCLE"
+msgstr "圆阵"
+
+msgid "WEDGE"
+msgstr "楔形"
+
+msgid "COLUMN"
+msgstr "纵队"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "该小队右键拖动时以及跟随队长时使用的阵型。单击选择。"
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "队长在前：小队跟随队长时，队长独自走在前面，阵型跟在其后。"

@@ -3063,9 +3063,6 @@ msgstr "小さな植生の範囲"
 msgid "Small pits in the ground are filled and thin needles of ground standing above flat land are lowered, such as the pit near the Dead Workshop and some needles in the Crater. Off, the ground is exactly as the game's map file has it."
 msgstr "地面の小さな穴を埋め、平地の上に突き出た細い針状の地面を低くします。Dead Workshop 近くの穴や Crater の針などです。オフにすると地面はゲームのマップファイルのままです。"
 
-msgid "Smooth the outline of hills and crests against the sky."
-msgstr "空を背景にした丘や尾根の輪郭を滑らかにします。"
-
 msgid "Smooths edges and upscales the render. Active: {1}"
 msgstr "縁を滑らかにし、描画を拡大します。有効：{1}"
 
@@ -3257,9 +3254,6 @@ msgstr "地形の詳細度：誤差 px（小さいほど細かい）"
 
 msgid "Terrain material distance"
 msgstr "地形マテリアルの距離"
-
-msgid "Terrain outline refinement (tessellation)"
-msgstr "地形輪郭の細分化（テッセレーション）"
 
 msgid "Terrain relief"
 msgstr "地形の起伏"
@@ -4639,12 +4633,12 @@ msgid "Faithful, as in the game: to talk or trade with a shopkeeper behind a cou
 msgstr "オリジナル（ゲームと同じ）：カウンターの向こうにいる店主と話したり取引したりするとき、キャラクターはよくカウンターを回り込んで店主の後ろに立ちます。Meitou：客側からカウンター越しに店主に話しかけられます。"
 
 #. machine-translated
-msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own) and Show Squad XP"
-msgstr "その倍率は現在、詳細設定の「部隊 XP」（開くと各スキル個別の倍率）と「部隊 XP を表示」になっています"
+msgid "its multipliers are now Squad XP in the Advanced settings (open it for each skill's own)"
+msgstr "その倍率は現在、詳細設定の「部隊 XP」（開くと各スキル個別の倍率）になっています"
 
 #. machine-translated
-msgid "its per-skill multipliers are now under Squad XP in the Advanced settings, and its XP label is Show Squad XP"
-msgstr "そのスキルごとの倍率は現在、詳細設定の「部隊 XP」の下にあり、XP 表示は「部隊 XP を表示」です"
+msgid "its per-skill multipliers are now under Squad XP in the Advanced settings"
+msgstr "そのスキルごとの倍率は現在、詳細設定の「部隊 XP」の下にあります"
 
 #. machine-translated
 msgid "How fast your characters and the rest of your faction learn: every skill and stat gain is multiplied by this (the game: 1x). 0 stops it. Click the number to type an exact value. A training dummy still stops at its level. Open it to give single skills their own multiplier."
@@ -4653,14 +4647,6 @@ msgstr "あなたのキャラクターと勢力の他のメンバーが学ぶ速
 #. machine-translated
 msgid "This skill's own multiplier for your faction, in place of Squad XP. At the far left (Squad XP) it follows Squad XP."
 msgstr "部隊 XP の代わりに使う、あなたの勢力でのこのスキル独自の倍率。左端（部隊 XP）では部隊 XP に従います。"
-
-#. machine-translated
-msgid "Show Squad XP"
-msgstr "部隊 XP を表示"
-
-#. machine-translated
-msgid "Shows the Squad XP multiplier (\"XP x10\") at the top left of the screen during play."
-msgstr "プレイ中、画面左上に部隊 XP の倍率（「XP x10」）を表示します。"
 
 #. machine-translated
 msgid "STRENGTH"
@@ -6028,8 +6014,8 @@ msgid "Builders fetch all they need"
 msgstr "建築者が必要な分をすべて運ぶ"
 
 #. machine-translated
-msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
-msgstr "倉庫から資材を取りに行く建築者は、建物にまだ必要な分のうち持てるだけすべてを取ります。ゲームでは一度に2個しか取らないため、鉄板や作物2個ごとに倉庫との間を往復します。"
+msgid "A builder fetching materials from a storage takes all the building still needs of them that it has room for, and hands them over in one go. The game takes two at a time, so a builder walks back and forth to the storage for every two Iron Plates or crops."
+msgstr "倉庫から資材を取りに行く建築者は、建物にまだ必要な分のうち持てるだけすべてを取り、一度にまとめて納めます。ゲームでは一度に2個しか取らないため、鉄板や作物2個ごとに倉庫との間を往復します。"
 
 #. machine-translated
 msgid "Building window above the information panel"
@@ -6330,3 +6316,39 @@ msgstr "奴隷の空腹度を安定させる"
 
 msgid "Characters kept fed by the game, such as slaves at 100 hunger and prisoners at 200, stay at that level instead of dipping just below it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded."
 msgstr "空腹度100の奴隷や200の囚人など、ゲームから自動で食事を与えられるキャラクターが、毎ティックわずかに下回って元に戻るのを防ぎ、その値に保ちます。ゲーム本編では奴隷の状態が餓死寸前と空腹または負傷の間でちらつきます。"
+
+msgid "Formation drag"
+msgstr "隊形ドラッグ"
+
+msgid "Advanced squad formations"
+msgstr "部隊ごとの隊形"
+
+msgid "Hold the right mouse button on open ground with two or more characters selected and drag: they line up along the line you draw, further apart the longer you drag, and turn to face its front when they arrive. A left click before you let go cancels it. Each squad keeps that spacing while it follows its leader, also after loading. A plain right click is still a move, as in the game."
+msgstr "2人以上のキャラクターを選択した状態で、開けた地面で右ボタンを押したままドラッグすると、描いた線に沿って並び、長くドラッグするほど間隔が広がり、到着すると前方を向きます。離す前に左クリックすると取り消せます。各部隊はリーダーについて行く間もその間隔を保ち、ロード後も保たれます。普通の右クリックはゲームと同じく移動です。"
+
+msgid "Each squad box on the Squads tab gets a Formation drop-down (line, box, circle, wedge or column) and a tick box that puts the leader alone in front, for that squad's drag and while it follows its leader, in place of the one formation the AI tab sets for all. Needs Formation drag. Off, every squad is dragged as a line."
+msgstr "部隊タブの各部隊欄に隊形の選択（横隊、方陣、円陣、楔形、縦隊）と、リーダーを単独で先頭に立たせるチェックボックスが加わり、その部隊のドラッグとリーダーについて行く間に使われます。AIタブで全部隊に設定する隊形の代わりです。隊形ドラッグが必要です。オフにすると全部隊が横隊でドラッグされます。"
+
+msgid "FORMATION: {1}"
+msgstr "隊形: {1}"
+
+msgid "LINE"
+msgstr "横隊"
+
+msgid "BOX"
+msgstr "方陣"
+
+msgid "CIRCLE"
+msgstr "円陣"
+
+msgid "WEDGE"
+msgstr "楔形"
+
+msgid "COLUMN"
+msgstr "縦隊"
+
+msgid "Formation for a right drag of this squad and while it follows its leader. Click to choose."
+msgstr "この部隊を右ドラッグしたときと、リーダーについて行く間の隊形です。クリックして選択します。"
+
+msgid "Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind."
+msgstr "リーダーが先頭: 部隊がリーダーについて行くとき、リーダーが単独で前を歩き、隊形はその後ろについて行きます。"

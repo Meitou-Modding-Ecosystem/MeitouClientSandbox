@@ -534,7 +534,7 @@ sealed class GameLoop(GameHost host)
             // The loaded frame generation's state; a change it cannot follow shows as pending until the restart.
             FrameGenerationStatus = () => FrameGenerationSetup.FrameGenerationState(_display, _frameGenerationLoaded,
                 host.Config.FrameGenerationMethod, _hdrAtStart),
-            ModSettings = () => host.Modding.Mods?.Settings ?? [],
+            ModSettings = () => host.Modding.SettingsGroups(),
             ModFolders = host.Modding.EnabledModFolders,
             AudioChanged = host.Sound.AudioSettingsChanged,
             AudioDevices = host.Sound.AudioDevices,
@@ -2597,12 +2597,13 @@ sealed class GameLoop(GameHost host)
         {
             foreach (var slider in _panel.Sliders)
             {
-                if (!_runOnly.Contains(slider.Label) && !host.GfxRunOnly.Contains(slider.Label)) host.Config.Graphics[slider.Label] = slider.Get();
+                if (!_runOnly.Contains(slider.Label) && !host.AgentGraphics.GfxRunOnly.Contains(slider.Label))
+                    host.Config.Graphics[slider.Label] = slider.Get();
             }
 
             foreach (var toggle in _panel.Toggles)
             {
-                if (!_runOnly.Contains(SwitchKey(toggle.Label)) && !host.GfxRunOnly.Contains(toggle.Label))
+                if (!_runOnly.Contains(SwitchKey(toggle.Label)) && !host.AgentGraphics.GfxRunOnly.Contains(toggle.Label))
                     host.Config.Graphics[SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
             }
 

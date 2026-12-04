@@ -243,7 +243,8 @@ sealed class GameMods(GameHost host)
         var replaced = (Mods?.Mods ?? [])
             .SelectMany(m => m.Manifest.ReplacesScripts)
             .ToHashSet(StringComparer.Ordinal);
-        Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced);
+        LuaSettingsStore luaSettings = new(host.Config, KeepLuaSettings, NoteSettingsChanged);
+        Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced, luaSettings);
     }
 
     /// <summary>
@@ -297,6 +298,27 @@ sealed class GameMods(GameHost host)
             group.UsePresets(host.Config.ModSettingPresets.GetValueOrDefault(group.ModId));
             group.PresetsChanged += host.Config.KeepModPresets;
         }
+    }
+
+    /// <summary>
+    /// Keeps a Lua mod's setting presets as a code mod's are; its values the store keeps itself (<see cref="LuaSettingsStore"/>).
+    /// </summary>
+    void KeepLuaSettings(ModSettingsGroup group)
+    {
+        group.PresetsChanged += _ => NoteSettingsChanged();
+        group.UsePresets(host.Config.ModSettingPresets.GetValueOrDefault(group.ModId));
+        group.PresetsChanged += host.Config.KeepModPresets;
+    }
+
+    /// <summary>
+    /// The settings groups the Mods page shows: the code mods', then the Lua mods' declared ones.
+    /// </summary>
+    internal IReadOnlyList<ModSettingsGroup> SettingsGroups()
+    {
+        IReadOnlyList<ModSettingsGroup> code = Mods?.Settings ?? [];
+        if (Lua?.Settings.Groups is not { Count: > 0 } lua) return code;
+
+        return [.. code, .. lua];
     }
 
     /// <summary>
@@ -564,8 +586,9 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
-    /// Once a frame, after the hits: the mods' per-frame callbacks get what the host shows (docs/modding.md "Frame"). Nothing without one, or over
-    /// the title (no world shown). The built-in KenshiLua mods (<see cref="Lua"/>) step first, whether or not code mods want frames.
+    /// Once a frame, after the hits: the mods' per-frame callbacks get what the host shows (docs/modding.md "Frame") and the frame's meshes are
+    /// drawn (the formation drag's figures, the mods'). Nothing over the title (no world shown). The built-in KenshiLua mods (<see cref="Lua"/>)
+    /// step first, whether or not code mods want frames.
     /// </summary>
     internal void UpdateModFrames()
     {
@@ -573,14 +596,24 @@ sealed class GameMods(GameHost host)
 
         Lua?.UpdateFrame(host);
 
-        if (Mods is not { WantsFrames: true } mods) return;
+        var meshes = Mods?.Meshes ?? (_meshes ??= new());
+        meshes.Host ??= host;
+        host.Player.Formations.Draw(meshes);
+        if (Mods is { WantsFrames: true } mods)
+        {
+            mods.Navigation.Host ??= host;
+            (_frame ??= new ModFrame(host)).Advance();
+            mods.DeliverFrame(_frame);
+        }
 
-        mods.Meshes.Host ??= host;
-        mods.Navigation.Host ??= host;
-        (_frame ??= new ModFrame(host)).Advance();
-        mods.DeliverFrame(_frame);
-        mods.Meshes.EndFrame();
+        meshes.EndFrame();
     }
+
+    /// <summary>
+    /// The engine's own frame meshes (the formation drag's figures) without code mods; with them, the mods' host draws them too, so one host keeps
+    /// the frame's moving meshes.
+    /// </summary>
+    ModMeshHost? _meshes;
 
     /// <summary>
     /// The frame the mods read, made with the first callback (its reads are live).

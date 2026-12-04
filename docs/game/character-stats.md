@@ -158,7 +158,7 @@ NPCs never without a camera. Not modelled: an NPC engaged with a player (always 
 
 ### Part tick (`FUN_14064f5c0`, **Verified** decompile)
 
-In order, per part: the hit multiplier falls 0.01 a second while h >= 0 (reset to 1 below). Self healing (RACE `self healing`: in the base data only animal races and the robot spiders, no playable race, **Verified** merged data probe; conscious, alive,
+In order, per part: the hit multiplier, only while above 1, falls 0.01 a second while h >= 0 (no floor at 1) and is reset to 1 below; a part a blow left at 0 keeps 0 (**Verified**, `FUN_14064f5c0`). Self healing (RACE `self healing`: in the base data only animal races and the robot spiders, no playable race, **Verified** merged data probe; conscious, alive,
 h - s < M - b) adds 0.05 dt `heal rate mult` R 0.4 to b and skips degeneration that tick; otherwise, while h < M and h > -3M,
 h -= 0.05 dt `bodypart degeneration rate` ChanceOfDeath degMult D 1.2 with D = clamp(((M-h-b)100/M - 20)/70, 0, 1), quartered
 when h + b > 0; degMult lerps 1.7..0.03 by toughness and is 0 for a non-vital robotic part (robot race or limb replacement)
@@ -178,10 +178,14 @@ probe of the same fight gives 1.4 a game hour.
 Character state 1 (in something): degeneration 0 for every part. A BF_BED (6) scales the organic rate by the Building's
 +0x3c0 = `output rate` x the functionality's `production mult` x the research production multiplier (`FUN_140297b30`; base
 data: Bed 8, Camp Bed 4, Fish Bed 2, Old Bed 1); a BF_SKELETON_BED (25) the robotic rate and the repair rate by that value
-times a slot 0x368 of its slot-0x300 object (taken as 1). Blood recovers x `resting heal rate mult` only in
+times slot 0x368 of its slot-0x300 object: the factory (`FUN_14057cc70`) makes function 25 a `UseableStuff`, whose slot 0x300 is itself and 0x368
+`FUN_140296e00`, condition x power share ([buildings](buildings-production.md#construction-state)), so a damaged bed repairs slower and an unpowered
+one not at all (UWE's Prototype Skeleton Repair Bed has `output rate` 0.13, `power output` -3, #1997). Its draw is |`power output`| x occupants /
+`max operators` (`FUN_140299630`, +0x3e0 the occupant set's count), so only while someone lies in it. Blood recovers x `resting heal rate mult` only in
 state 1; hunger takes `bed hunger rate` in state 1 or KO or dead. State 2 (held in a cage) doubles the organic rate; a
 third x2 (both rates) needs a character slot 0x248 that returns 0 for `Character` and `CharacterHuman`.
-Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at.
+Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at; `RepairShare` the bed machine's
+`Health` x `Power` (1 for a town's placed bed, which has no machine).
 
 ### Blood and KO
 
@@ -359,7 +363,7 @@ skill x 0.8 when treating oneself and q = min(skill, kit quality):
   takes the item of that function with 0 < charges < 99999 and the fewest charges (the first of equals). No squad mates, no buildings.
   The task keeps the kit it found (task `+0x80`, **Verified**: `FUN_14033c7e0`, called from `FUN_1403563a0`): it searches again only when the stored kit is null or of another
   function (`+0x124`); a found kit that `FUN_14032dff0` calls invalid (not an item, or no charges: it is then removed from its holder) is dropped and the search runs once more, firing event 0x16 (EV_FIRSTAID_KIT_EMPTY)
-  when that finds none (a first search that finds none is left to `FUN_1403563a0`: the robot phase, else the end); `FUN_14033c5a0` clears it when it is used up. Meitou: `CharacterCold.TreatKit` (`FirstAidSystem.KitOf`; runtime, derived), also dropped when no longer held. A used-up kit leaves its stack and the next unit starts with full charges (`FirstAidSystem.Drain`), as an eaten stack's does; a save holding a stack at no charges (older Meitou) loads with that unit gone and the next full (`SavedKit.DropSpentUnit`).
+  when that finds none. A search finds only items with charges above zero, which that check passes, so the event is not said in play: a search that finds none (null passes the check too) is left to `FUN_1403563a0`, the robot phase, else the task ends with no line (**Verified**, `FUN_14033c7e0`, `FUN_14032dff0`, `FUN_140746480`); `FUN_14033c5a0` clears the kit when it is used up. Meitou never says it (#2006). Meitou: `CharacterCold.TreatKit` (`FirstAidSystem.KitOf`; runtime, derived), also dropped when no longer held. A used-up kit leaves its stack and the next unit starts with full charges (`FirstAidSystem.Drain`), as an eaten stack's does; a save holding a stack at no charges (older Meitou) loads with that unit gone and the next full (`SavedKit.DropSpentUnit`).
 - **Stuck bolts.** The same function sets the patient's bolt-clear flag whenever it runs with no open wound (see [Bolt visuals](combat.md#bolt-visuals)).
 - **Unknown**: while no wound is open but bleeding (medical +0x78) is positive, `FUN_14064d800` bandages an extra time and lowers it
   by q x 0.01 x dt; it is recomputed every medical tick, so Meitou leaves it out.
@@ -372,7 +376,7 @@ the HUD's yellow layer shows the treated damage awaiting passive recovery.
 **Observed** (play, 2026-10-21): a first-aid order (self included) given to a character without a medkit is refused before
 any movement or animation, with the bubble "I don't have a medkit." Whether a squad mate's kit nearby or a robot repair kit
 avoids the refusal: the kit search ([below](#first-aid-update)) reads only the medic's own inventory and backpack, so a squad
-mate's kit should not (**Observed**: the same vtable slot). Meitou: the order's check (`FirstAidSystem.CanRun`) and the running treatment (`KitOf`) use this search alone (`OwnKit`), so a medic whose kit runs out stops with the empty-kit line even when the patient or a mate carries one (#1407).
+mate's kit should not (**Observed**: the same vtable slot). Meitou: the order's check (`FirstAidSystem.CanRun`) and the running treatment (`KitOf`) use this search alone (`OwnKit`), so a medic whose kit runs out stops, with no line, even when the patient or a mate carries one (#1407).
 
 **Verified** carried person adds CONSTANTS weight30, independent of body/race/inventory.
 **Verified** in game (1.0.65, scripted harness, issue #45; strength -20..45, W 15/16.4/46.4 kg, torso wounds, hunger):
@@ -405,7 +409,8 @@ counts as health in the fraction, the down (h-s+rig<0) and sever tests, so a spl
   that a kit is held (`FUN_14034ef20`, **Verified**). Ends when no part qualifies.
 - No time decay and hits do not touch rig. **Observed** (`FUN_14064f5c0`): once h-s+rig>50, rig=max(0, 50-(h-s)).
 - Kit: the rig task takes a splint kit (function 2) from the medic's own inventory or backpack by the [kit search](#first-aid-update),
-  keeps it until empty, removes it then and searches again; with none left it says event 22 (**Verified**, `FUN_14034ef20`, `FUN_14032dff0`).
+  keeps it until empty, removes it then and searches again; with none left the task ends with no line (event 22 only for an invalid found kit, as
+  in [Kit search](#first-aid-update)) (**Verified**, `FUN_14034ef20`, `FUN_14032dff0`).
 - Order 249 refuses without such a kit ("I don't have a splint kit."). The job 250 "Splint Rigging" (finder `FUN_14099e240`, may pick the medic
   itself): [perma-jobs](ai-tasks.md#perma-jobs); Meitou runs it as a splint treatment (`FirstAidSystem.FindSplint`, the decision step's job).
 - Meitou: `SplintOrder` (the Treat task with `TreatSplint`), `MedicalState.NeedsSplint` / `Splint`, `FirstAidSystem.OwnKit` (own kit,
@@ -487,7 +492,7 @@ Stats are `float`s inside `CharStats`. The number is what RACE `heal stat`, `sta
 | Mass combat | `FUN_1408c5e80` | **Verified**: +0x9c rises by 0.75 x 0.05 per call, straight; one caller, the answer to a slot ask `FUN_140666a30` ([combat](combat.md#attack-slots-and-circling): the asked character's, while stumbling or fighting; nothing reads the stat; not called in Meitou) |
 | Other crafting and machine skills | callers of `FUN_1408c7250` / `FUN_1408c7310` | `FUN_1408c7250(stat)` picks a per-stat base `amount` and calls the generic entry with a global float as `dt` (`DAT_142133794`, the game-speed-scaled frame time, the third time value of [game-loop.md](game-loop.md#the-three-time-values)): 0.5 by default, thievery and lockpicking 0.1, turrets 1.0, perception 3.0, farming 0.75, crossbows 1.2 (**Observed**; the farming and crossbows values come from a switch fall-through, 0.5 x 1.5 and 0.8 x 1.5). Callers (**Verified**, a scan of the decompile): operating a machine or seat (`FUN_14035bc90`), the ranged reload (`FUN_140437ce0`: the weapon's stat, crossbows or turrets, and dexterity) and aim (`FUN_140438c70`: perception and the weapon's stat). `FUN_1408c7310(stat, amount)` is the same with dt 1 |
 
-Meitou ("Squad XP" and "Others' XP", Advanced settings, 1x; not the original's): `BodySystem` sets `CharacterStats.XpRate` on each body step, the squad rate for the player's characters and faction, the other for everyone else. `CharacterStats.Gain` multiplies an amount the core would take by it, held to 20 so a multiplied gain is never dropped, and gives no raise to a stat at or past the gain's cap (a training dummy's level stands); Medic multiplies its time (a raise only below 100), Mass combat its step. A rate below 1 always applies; 0 stops XP. Squad XP opens to a slider per skill (the 33 of the skills window, `SkillXp`, saved by STATS field name in `meitou.user.json` `squadSkillXp`): a skill given its own rate takes it in place of Squad XP (`CharacterStats.SkillXpRates`, by storage, so hive medic and vet follow Field medic); one at the slider's left end (a quarter below 0, so the arrow keys step to 0) follows Squad XP; Mass combat and a code mod's skill always take Squad XP. "Show Squad XP" (off) shows "XP x<Squad XP>" at the top left during play.
+Meitou ("Squad XP" and "Others' XP", Advanced settings, 1x; not the original's): `BodySystem` sets `CharacterStats.XpRate` on each body step, the squad rate for the player's characters and faction, the other for everyone else. `CharacterStats.Gain` multiplies an amount the core would take by it, held to 20 so a multiplied gain is never dropped, and gives no raise to a stat at or past the gain's cap (a training dummy's level stands); Medic multiplies its time (a raise only below 100), Mass combat its step. A rate below 1 always applies; 0 stops XP. Squad XP opens to a slider per skill (the 33 of the skills window, `SkillXp`, saved by STATS field name in `meitou.user.json` `squadSkillXp`): a skill given its own rate takes it in place of Squad XP (`CharacterStats.SkillXpRates`, by storage, so hive medic and vet follow Field medic); one at the slider's left end (a quarter below 0, so the arrow keys step to 0) follows Squad XP; Mass combat and a code mod's skill always take Squad XP.
 
 #### XP below a float step
 
