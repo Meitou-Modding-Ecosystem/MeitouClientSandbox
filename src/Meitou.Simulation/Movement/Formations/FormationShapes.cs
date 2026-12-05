@@ -233,7 +233,8 @@ public static class FormationShapes
         for (int step = 0; step < 50; step++)
         {
             float mid = (low + high) / 2;
-            if (Total(pairs, gap, mid) > 2 * MathF.PI) low = mid; else high = mid;
+            if (Total(pairs, gap, mid) > 2 * MathF.PI) low = mid;
+            else high = mid;
         }
 
         return high;
@@ -249,7 +250,8 @@ public static class FormationShapes
         for (int step = 0; step < 50; step++)
         {
             float mid = (low + high) / 2;
-            if (Total(pairs, mid, ring) < 2 * MathF.PI) low = mid; else high = mid;
+            if (Total(pairs, mid, ring) < 2 * MathF.PI) low = mid;
+            else high = mid;
         }
 
         return low;
