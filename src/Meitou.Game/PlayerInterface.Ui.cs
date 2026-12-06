@@ -337,7 +337,7 @@ sealed partial class PlayerInterface
     /// (<see cref="ShownItemName"/>); null when there is none.
     /// </summary>
     internal string? ShownBackpackName(CharacterSnapshot? lead) =>
-        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.ModTag) : null;
+        lead?.ItemGrid?.Items.FirstOrDefault(i => i.Section == "backpack_attach") is { } bag ? ShownItemName(bag.Record, bag.Name, bag.Tags) : null;
 
     /// <summary>
     /// Faction <paramref name="faction"/>'s name (<see cref="FactionName"/>: the player's as renamed, else the data's) as shown, with its record;
@@ -393,8 +393,9 @@ sealed partial class PlayerInterface
     {
         if (!_uiHost.ItemTips.Any) return [];
 
-        var item = new UiItemTooltipContext(t.Record, t.Name, t.ModTag, t.Quantity, t.Level, t.Quality)
+        var item = new UiItemTooltipContext(t.Record, t.Name, Meitou.Content.ItemTags.Shared(t.Tags), t.Quantity, t.Level, t.Quality)
         {
+            Tags = t.Tags,
             Owner = t.Owner,
             Index = t.Owner is null ? -1 : t.Index,
             First = first,
@@ -592,19 +593,10 @@ sealed partial class PlayerInterface
         _uiHost.MapMarkers(context, knownGroup, imageProblem);
 
     /// <summary>
-    /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="UiHost.CharacterMenuVerbs"/>); none
-    /// without such an extension.
+    /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="ModTargetVerbs"/> with the character as
+    /// the target); none without such an extension or a selection.
     /// </summary>
-    internal IEnumerable<(string Caption, Action Give)> ModMenuVerbs(CharacterSnapshot target)
-    {
-        var targetRows = ModTargetVerbs(UiMenuTarget.Of(target));
-        if (!_uiHost.HasMenuVerbs) return targetRows;
-
-        var context = new UiMenuContext(target, SelectedIds(), Mouse, () => SlowModifier, () => Session.World.Tick, Say);
-        return _uiHost.CharacterMenuVerbs(context)
-            .Select(v => ContextMenuWindow.Inked(ContextMenuWindow.Available(v.Caption, v.Choose, !v.Unavailable), v.Colour))
-            .Concat(targetRows);
-    }
+    internal IEnumerable<(string Caption, Action Give)> ModMenuVerbs(CharacterSnapshot target) => ModTargetVerbs(UiMenuTarget.Of(target));
 
     /// <summary>
     /// The rows the interface extensions add to the right-click menu of <paramref name="target"/> (<see cref="UiHost.MenuVerbs"/>); none without
@@ -616,8 +608,14 @@ sealed partial class PlayerInterface
         if (!_uiHost.HasTargetMenuVerbs || SelectedIds() is not { Count: > 0 } selected) return [];
 
         var context = new UiMenuTargetContext(target, selected, Mouse, () => SlowModifier, () => Session.World.Tick, Say);
-        return [.. _uiHost.MenuVerbs(context).Select(v => ContextMenuWindow.Inked((v.Caption, v.Choose), v.Colour))];
+        return [.. _uiHost.MenuVerbs(context).Select(ModRow)];
     }
+
+    /// <summary>
+    /// A mod's menu row as the menu shows it: greyed while <see cref="UiMenuVerb.Unavailable"/> (as the Interface setting says), in its colour.
+    /// </summary>
+    (string Caption, Action Give) ModRow(UiMenuVerb v) =>
+        ContextMenuWindow.Inked(ContextMenuWindow.Available(v.Caption, v.Choose, !v.Unavailable), v.Colour);
 
     /// <summary>
     /// The interface extensions' changes to one row of a right-click menu as it is built (<see cref="UiHost.MenuRowOverride"/>); null without
@@ -1098,6 +1096,7 @@ sealed partial class PlayerInterface
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
+        Production.AddResearchDrag(controls);
 
         AddUnderLayers(controls);
 

@@ -518,6 +518,13 @@ public sealed class CharacterCold
     public float WaterFactor { get; set; }
 
     /// <summary>
+    /// How long a unit of path through water takes the character, by depth, in units of path on dry ground: its top speed out of the water over its
+    /// top speed in that water state, set by <see cref="BodySystem"/> (unset before its first body step). Its <see cref="WaterCost"/> is no less.
+    /// Derived each tick: not hashed, not saved.
+    /// </summary>
+    public WaterCost WaterTime { get; set; }
+
+    /// <summary>
     /// Its faction's FACTION <c>road preference</c> (0: none), with which a long trip takes the roads (<see cref="RoadNetwork.Route"/>).
     /// </summary>
     public float RoadPreference { get; set; }
@@ -1423,8 +1430,9 @@ public sealed class CharacterCold
     public string? PickingLock { get; set; }
 
     /// <summary>
-    /// The picker's work this update (Task_PickLock, <c>FUN_140359160</c>): the tick, the cage's <c>animation lockpick</c> clip (null: the medic
-    /// clip) and the play speed 0.55 + 1.45 x 0.01 x skill (cosmetic). Not hashed: it follows from <see cref="PickingLock"/>.
+    /// The picker's or cutter's work this update (Task_PickLock, <c>FUN_140359160</c>; Task_CutLock, <c>FUN_140359f80</c>): the tick, the cage's
+    /// <c>animation lockpick</c> clip (null: the medic clip) and the play speed 0.55 + 1.45 x 0.01 x skill (cosmetic). Not hashed: it follows
+    /// from <see cref="PickingLock"/>, <see cref="ForcingLock"/> and <see cref="Shackles"/>.
     /// </summary>
     public (long Tick, string? Clip, float Rate) PickWork { get; set; } = (-1, null, 1);
 

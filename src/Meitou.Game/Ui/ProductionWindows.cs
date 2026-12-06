@@ -7,6 +7,7 @@ using Meitou.Game.Building;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Tutorials;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Production;
@@ -29,11 +30,6 @@ namespace Meitou.Game.Ui;
 /// </summary>
 sealed class ProductionWindows(PlayerInterface player)
 {
-    /// <summary>
-    /// A DatapanelGUI's rows per screen height: a panel of height h fits (int)(55 x h / the screen's) rows (FUN_1406fce20's default).
-    /// </summary>
-    internal const int DataRowsPerScreen = 55;
-
     /// <summary>
     /// The site whose machine window is shown (null: none), and a site whose window the player closed (not reopened until the selection changes).
     /// </summary>
@@ -520,8 +516,9 @@ sealed class ProductionWindows(PlayerInterface player)
     {
         if (m?.Craft is { } craft)
         {
-            // CraftingBuilding::updateInventoryWindow: the current entry's name in #afa68b (an empty name with nothing current).
-            b.Text["CraftingName"] = "#afa68b" + (CraftCurrent(craft)?.Name ?? "");
+            // CraftingBuilding::updateInventoryWindow: the current entry's record name in #afa68b, a weapon's type without its model (an empty
+            // name with nothing current).
+            b.Text["CraftingName"] = "#afa68b" + (CraftCurrent(craft) is null ? "" : craft.FrontName);
             b.Disabled.Remove("QueueButton");
             b.Actions["QueueButton"] = "QueueButton";
         }
@@ -529,7 +526,7 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The building window's two input panels: a furnace's grid, an input's name, status and bar, or the panel hidden.
+    /// The building window's two input panels: a furnace's grid, an input's name, a bench's status and bar, or the panel hidden.
     /// </summary>
     void BindInputs(MachineSnapshot m, UiBindings b)
     {
@@ -570,8 +567,9 @@ sealed class ProductionWindows(PlayerInterface player)
             }
             else
             {
-                b.Text[$"Input{n}StatusText"] =
-                    $"{input.Count.ToString(CultureInfo.InvariantCulture)}/{input.Capacity.ToString(CultureInfo.InvariantCulture)}";
+                // A production building's window (ProductionBuilding slot 48 FUN_14029a1d0) gets the ingredient's name and an empty status, and
+                // its update (slot 179) moves only the bars: no stock count is written.
+                b.Text[$"Input{n}StatusText"] = "";
             }
 
             b.Progress[$"Input{n}ProgressBar"] = input.Fill;
@@ -601,23 +599,22 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The building window's output: its stock and bar, a bench's current craft, or the column hidden. A farm's bar is the plant being harvested
+    /// The building window's output: its item's name and bar, a bench's current craft, or the column hidden. A farm's bar is the plant being harvested
     /// (ProductionBuilding slot 179 <c>FUN_140298810</c>: the output entry's progress, which <c>FUN_1400e59e0</c> works), so 0 while it grows.
     /// </summary>
     static void BindOutput(MachineSnapshot m, UiBindings b)
     {
         if (m.Output is { } output)
         {
-            string count = output.Count.ToString(CultureInfo.InvariantCulture);
-            string capacity = output.Capacity.ToString(CultureInfo.InvariantCulture);
-            b.Text["OutputText"] = $"{output.Name}\n{count}/{capacity}";
+            // The output item's name alone (FUN_14029a1d0), as the inputs.
+            b.Text["OutputText"] = output.Name;
             b.Progress["OutputProgressBar"] = m.Farm is { } farm ? farm.HarvestProgress : output.Fill;
         }
         else if (m.Craft is { } done)
         {
-            // The current entry's item name and progress, else "-" and 0.
+            // The current entry's item name (a weapon's type without its model) and progress, else "-" and 0.
             var current = CraftCurrent(done);
-            b.Text["OutputText"] = current?.Name ?? "-";
+            b.Text["OutputText"] = current is null ? "-" : done.FrontName ?? current.Value.Name;
             b.Progress["OutputProgressBar"] = current?.Progress ?? 0;
         }
         else b.Hidden.Add("OutputColumn");
@@ -1019,6 +1016,19 @@ sealed class ProductionWindows(PlayerInterface player)
             : e.MaxOperators > 0 && e.Operators == 0 ? ("No workers", true) : ("Working", false);
 
     /// <summary>
+    /// A crafting bench's <c>Crafting:</c> line (CraftingBuilding slot 40 <c>FUN_1402ff070</c>, section 3, after Town): the label in Title, the value in
+    /// Main: the queue front's item (a weapon's type without its model), else <c>Nothing Queued</c> with the tooltip "Nothing has been ordered for crafting.".
+    /// </summary>
+    internal static PlayerInterface.HudLine CraftingLine(CraftView craft)
+    {
+        if (craft.Queue is [var front, ..])
+            return new("Crafting:", craft.FrontName ?? front.Name, PlayerInterface.TitleColour, PlayerInterface.MainColour);
+
+        return new("Crafting:", "Nothing Queued", PlayerInterface.TitleColour, PlayerInterface.MainColour,
+            Tooltip: "Nothing has been ordered for crafting.");
+    }
+
+    /// <summary>
     /// The Workers line (<c>FUN_1403075b0</c>): <c>-</c> for an automatic machine (raw <c>max operators</c> 0), else operators / max; the value in
     /// ink, Bad while nobody works it; the tooltip "fully staffed" when they match, "under-staffed" (Title) below.
     /// </summary>
@@ -1214,13 +1224,13 @@ sealed class ProductionWindows(PlayerInterface player)
             Tooltip: "This is the maximum skill a person can train up to using this equipment. For anyone higher it is a waste of time.");
 
     /// <summary>
-    /// The stats lines of a selected machine: the farm's yield and growth rate, the output's progress, then (section 6: slots 155, 154, 153) Workers and
+    /// The stats lines of a selected machine: the farm's yield and growth rate, then (section 6: slots 155, 154, 153) Workers and
     /// Efficiency per <see cref="AddEfficiencyLines"/>, the power lines, and the bench's tech level.
     /// </summary>
     internal void AddMachineLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, List<PlayerInterface.HudLine> extended, ref string status,
         ref bool bad, RichnessView? rich = null, Simulation.Combat.TurretPanelView? gun = null, bool own = false)
     {
-        AddOutputLines(m, stats, ref status, ref bad, rich);
+        AddProductLines(m, stats, ref status, ref bad, rich);
 
         // RainCollectorBuilding slot 114 (FUN_140301410): unless the output is full, Collecting while it rains, else Not Raining.
         if (m.Efficiency is { Rain: { } rain } && m.Status != 1)
@@ -1284,11 +1294,12 @@ sealed class ProductionWindows(PlayerInterface player)
     static string Percent(float v) => ((int)(Math.Clamp(v, 0, 1) * 100)).ToString(CultureInfo.InvariantCulture) + "%";
 
     /// <summary>
-    /// The status word and the lines of a machine's product: a mine's or rock's status, a farm's yield and growth rate, or the output's stock.
+    /// The status word of a machine's product and a farm's yield and growth rate lines. The output's stock gets no line: no class's slot 40 has
+    /// one (docs/game/ui-screens.md "Selected building"); it shows in the building's window.
     /// </summary>
-    static void AddOutputLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad, RichnessView? rich)
+    static void AddProductLines(MachineSnapshot m, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad, RichnessView? rich)
     {
-        // A mine or rock: the ProductionBuilding status word, and no Output line (the original has none).
+        // A mine or rock: the ProductionBuilding status word.
         if (m.Farm is null && rich is not null && m.Efficiency is { } mine)
             (status, bad) = ProductionStatus(m.Status, mine, m.InputsEmpty);
         else if (m.Farm is { } f)
@@ -1303,7 +1314,7 @@ sealed class ProductionWindows(PlayerInterface player)
             bad = f.Status is FarmStatus.NoWater or FarmStatus.OutputFull;
             FarmPanel.AddStats(m, stats);
         }
-        else if (m.Output is { } o)
+        else if (m.Output is not null)
         {
             // A production machine (refinery, well) reads FUN_140300090's chain; a bench or furnace keeps Meitou's own words for its status.
             if (m.Craft is null && m.Furnace is null && m.Efficiency is { } producer)
@@ -1313,19 +1324,14 @@ sealed class ProductionWindows(PlayerInterface player)
                 status = m.Status switch { 2 => "Working", 1 => "Output full", _ => "Idle" };
                 bad = m.Status == 1;
             }
-
-            stats.Add(new("Output:", $"{o.Name} {Whole(o.Count)}/{Whole(o.Capacity)}", PlayerInterface.MainColour));
         }
     }
 
     /// <summary>
-    /// A powered machine's status word (a generator's or battery's) and its power line: a battery's charge, the wind speed, a generator's output
-    /// and fuel use, or a consumer's granted power.
+    /// A powered machine's status word (a generator's or battery's) and its power line: the wind speed or a consumer's granted power.
     /// </summary>
     static void AddPowerLines(MachineSnapshot m, PowerView pw, List<PlayerInterface.HudLine> stats, ref string status, ref bool bad)
     {
-        static string F(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
-
         if (m.Wind is not null || pw.Kind is PowerKind.Generator or PowerKind.Battery)
         {
             // The production chain (FUN_140300090) as far as a finished generator reaches it: Switched off (power on clear), No workers, else
@@ -1336,20 +1342,14 @@ sealed class ProductionWindows(PlayerInterface player)
                 : m.Efficiency is { MaxOperators: > 0, Operators: 0 } ? ("No workers", true) : ("Working", false));
         }
 
-        if (pw.Kind == PowerKind.Battery)
-            stats.Add(new("Charge:", Percent(pw.Store > 0 ? pw.Charge / pw.Store : 0), PlayerInterface.MainColour));
-        // getGUIPower section 6: the wind speed at the building.
-        else if (m.Wind is { } wind)
+        // getGUIPower section 6: the wind speed at the building. A fuel generator's and a battery's numbers are bar rows, not lines
+        // (BuildingSelection.AddPowerRows).
+        if (m.Wind is { } wind)
         {
             stats.Add(new("Wind Speed", Loc.Tr("{1,num=fix,p=1} mph", wind.Speed * MphPerUnit), PlayerInterface.MainColour,
                 Tooltip: "The current wind speed"));
         }
-        else if (pw.Kind == PowerKind.Generator)
-        {
-            stats.Add(new("Power:", F(pw.Demand), PlayerInterface.MainColour));
-            if (m.Inputs.Count > 0) stats.Add(new("Fuel Consumption", Percent(pw.Usage), PlayerInterface.MainColour));
-        }
-        else if (pw.Demand > 0)
+        else if (pw.Kind == PowerKind.Consumer && pw.Demand > 0)
         {
             if (pw.Granted < pw.Demand)
             {
@@ -1386,23 +1386,23 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player's machine's power buttons: a consumer's Battery toggle, then Power.
+    /// The player's machine's power switches (<c>UseableStuff::getGUIPower</c> <c>FUN_140307bf0</c>, section 6): a consumer's Battery, then Power, each a
+    /// full-width switch line (<see cref="PlayerInterface.HudLine.Switched"/>).
     /// </summary>
     static void AddPowerToggles(MachineSnapshot m, PowerView toggled, List<PlayerInterface.HudLine> stats)
     {
         if (toggled.Kind == PowerKind.Consumer)
         {
-            stats.Add(new("Battery", toggled.GetsBattery ? "On" : "Off", PlayerInterface.MainColour,
-                toggled.GetsBattery ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour,
-                Loc.Tr(toggled.GetsBattery
-                    ? "This machine will run off of battery power if the main generators should run low or break down."
-                    : "This machine will NOT run off of battery power if the main generators should run low or break down."),
-                "meitou:machine-battery", ButtonWidth: 0.3f));
+            var batteryTip = Loc.Tr(toggled.GetsBattery
+                ? "This machine will run off of battery power if the main generators should run low or break down."
+                : "This machine will NOT run off of battery power if the main generators should run low or break down.");
+            stats.Add(new("", "Battery", Tooltip: batteryTip, Action: "meitou:machine-battery") { Switched = toggled.GetsBattery });
         }
 
+        // Off, the tooltip's Off is in the Title colour (the tag DAT_141f49298).
         bool on = m.Wind?.PowerOn ?? toggled.PowerOn;
-        stats.Add(new("Power", on ? "On" : "Off", PlayerInterface.MainColour, on ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour,
-            Loc.Tr(on ? "This machine is switched On" : "This machine is switched Off"), "meitou:machine-power", ButtonWidth: 0.3f));
+        var powerTip = on ? Loc.Tr("This machine is switched On") : Loc.Tr("This machine is switched {1}Off", TooltipRuntime.TitleTag);
+        stats.Add(new("", "Power", Tooltip: powerTip, Action: "meitou:machine-power") { Switched = on });
     }
 
     /// <summary>
@@ -1458,9 +1458,9 @@ sealed class ProductionWindows(PlayerInterface player)
     const string ResearchQueuedAction = "research-queued:";
 
     /// <summary>
-    /// A pressed queue entry, its starting point and whether it has crossed the drag threshold.
+    /// A pressed queue entry, its starting point, where in its row it was taken and whether it has crossed the drag threshold.
     /// </summary>
-    (string Id, Vector2 Start, bool Dragging)? _researchPress;
+    (string Id, Vector2 Start, Vector2 Grab, bool Dragging)? _researchPress;
 
     /// <summary>
     /// The research tab's selected category, and the blueprint whose description shows.
@@ -1509,7 +1509,7 @@ sealed class ProductionWindows(PlayerInterface player)
     {
         if (screen != OverviewScreen || QueuedResearchId(row) is not { } id) return false;
 
-        _researchPress = (id, p, false);
+        _researchPress = (id, p, p - new Vector2(row.Bounds.X, row.Bounds.Y), false);
         return true;
     }
 
@@ -1519,7 +1519,7 @@ sealed class ProductionWindows(PlayerInterface player)
     internal void ResearchPointerMove(Vector2 p)
     {
         if (_researchPress is { Dragging: false } press && Vector2.Distance(press.Start, p) >= PlayerInterface.DragThreshold)
-            _researchPress = (press.Id, press.Start, true);
+            _researchPress = press with { Dragging = true };
     }
 
     /// <summary>
@@ -1537,6 +1537,34 @@ sealed class ProductionWindows(PlayerInterface player)
 
         long tick = player.Session.World.Tick;
         if (press.Dragging && target != press.Id) player.Say(new MoveResearch(press.Id, target) { Tick = tick });
+    }
+
+    /// <summary>
+    /// The dragged queue row's copy under the pointer, held where it was taken, as MyGUI's <c>ItemBox</c> draws its drag item over everything; the
+    /// row itself stays in the queue until the drop (#2049).
+    /// </summary>
+    internal void AddResearchDrag(List<UiControl> controls)
+    {
+        if (_researchPress is not { Dragging: true } press) return;
+
+        int at = controls.FindIndex(c => c.Name.StartsWith("research-queue-", StringComparison.Ordinal) && QueuedResearchId(c) == press.Id);
+        if (at < 0) return;
+
+        var row = controls[at];
+        var shift = player.Mouse - press.Grab - new Vector2(row.Bounds.X, row.Bounds.Y);
+        string parts = row.Name + "-";
+        controls.Add(DraggedQueuePart(row, shift));
+        for (int i = at + 1; i < controls.Count && controls[i].Name.StartsWith(parts, StringComparison.Ordinal); i++)
+            controls.Add(DraggedQueuePart(controls[i], shift));
+    }
+
+    /// <summary>
+    /// A part of the dragged queue row's copy: moved by <paramref name="shift"/>, whole (not clipped to the queue's box), neither picked nor acting.
+    /// </summary>
+    static UiControl DraggedQueuePart(UiControl part, Vector2 shift)
+    {
+        var bounds = part.Bounds with { X = part.Bounds.X + shift.X, Y = part.Bounds.Y + shift.Y };
+        return part with { Name = "research-drag-" + part.Name, Bounds = bounds, Clip = bounds, Action = "", Pickable = false };
     }
 
     /// <summary>
@@ -1665,7 +1693,6 @@ sealed class ProductionWindows(PlayerInterface player)
         if (player.FaithfulScreens.GetTab("overview", "TabsMain") != TutorialPanel.ResearchTab) return;
 
         var research = player.Session.CurrentSnapshot.Research;
-        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
         float line = MathF.Max(18, 24 * player.UiScale);
         var ink = new Vector4(0.86f, 0.82f, 0.71f, 1);
 
@@ -1687,23 +1714,9 @@ sealed class ProductionWindows(PlayerInterface player)
                 var r = rows[i];
                 float top = area.Y + i * pitch + 0.15f * unit - scroll, height = 0.97f * unit;
                 var colour = MyGuiColours.Parse(r.BenchTooLow || !r.Affordable || r.RequirementsUnmet ? PlayerInterface.BadColour : PlayerInterface.MainColour, ink);
-                controls.Add(new($"research-row-{i}", "Button", new(area.X + 0.01f * w, top, 0.98f * w, height), "", "research-queue:" + r.Id,
-                    "Kenshi_Button1Skin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: clip));
-
-                if (r.Progress > 0)
-                {
-                    controls.Add(new($"research-row-{i}-bar", "Widget", new(area.X + 0.02f * w, top + 0.2f * height,
-                        Math.Clamp(r.Progress, 0, 1) * 0.88f * w, 0.6f * height), "", "",
-                        "Kenshi_LifeBarSkin", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: false, Clip: clip));
-                }
-
-                var label = new UiRect(area.X + 0.03f * w, top, 0.94f * w, height);
-                controls.Add(new($"research-row-{i}-name", "TextBox", label, r.Name, "", "", true, face, Vector4.Zero, TextColour: colour,
-                    Pickable: false, Clip: clip));
+                var frame = new UiRect(area.X + 0.01f * w, top, 0.98f * w, height);
                 string time = ResearchTime(r.Hours, r.Progress, research.Rate, false);
-                controls.Add(new($"research-row-{i}-time", "TextBox", label, time, "", "", true,
-                    new Dictionary<string, string>(face) { ["TextAlign"] = "Right VCenter" }, Vector4.Zero, TextColour: colour, Pickable: false,
-                    Clip: clip));
+                ResearchLine(controls, $"research-row-{i}", frame, w, clip, "research-queue:" + r.Id, (r.Name, time), colour, r.Progress);
             }
         }
 
@@ -1744,6 +1757,36 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// One <c>DataPanelLine_Research</c> line (<c>FUN_1406f9220</c>, <b>Verified</b>, decompile), the research tab's blueprints and the Craft tab's
+    /// ITEMS: a <c>Kenshi_Button1</c> frame (<paramref name="frame"/>: from 1 % of the canvas width <paramref name="w"/>, 98 % wide) carrying
+    /// <paramref name="action"/>, a <c>Kenshi_LifeBarSkin</c> bar from 2 %, 0.2 of the frame down and 0.6 of it tall, for the
+    /// <paramref name="progress"/> kept, the name from 3 % and 94 % wide and the value right-aligned in it, both in <paramref name="colour"/>.
+    /// </summary>
+    void ResearchLine(List<UiControl> controls, string key, UiRect frame, float w, UiRect clip, string action, (string Name, string Value) text,
+        Vector4 colour, float progress)
+    {
+        var none = new Dictionary<string, string>();
+        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
+        float left = frame.X - 0.01f * w, top = frame.Y, height = frame.Height;
+        controls.Add(new(key, "Button", frame, "", action, "Kenshi_Button1Skin", true, none, Vector4.Zero, Pickable: action.Length > 0, Clip: clip));
+
+        if (progress > 0)
+        {
+            var bar = new UiRect(left + 0.02f * w, top + 0.2f * height, Math.Clamp(progress, 0, 1) * 0.88f * w, 0.6f * height);
+            controls.Add(new($"{key}-bar", "Widget", bar, "", "", "Kenshi_LifeBarSkin", true, none, Vector4.Zero, Pickable: false, Clip: clip));
+        }
+
+        var label = new UiRect(left + 0.03f * w, top, 0.94f * w, height);
+        controls.Add(new($"{key}-name", "TextBox", label, text.Name, "", "", true, face, Vector4.Zero, TextColour: colour, Pickable: false,
+            Clip: clip));
+        if (text.Value.Length == 0) return;
+
+        controls.Add(new($"{key}-time", "TextBox", label, text.Value, "", "", true,
+            new Dictionary<string, string>(face) { ["TextAlign"] = "Right VCenter" }, Vector4.Zero, TextColour: colour, Pickable: false,
+            Clip: clip));
+    }
+
+    /// <summary>
     /// A blueprint row with an action under the pointer, inside its clip.
     /// </summary>
     bool IsHoveredResearchRow(UiControl c) => c.Name.StartsWith("research-row-", StringComparison.Ordinal) && c.Action.Length > 0
@@ -1765,15 +1808,14 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// A description DatapanelGUI's lines (<see cref="Title.FrontendScreens.AddDatapanel"/>'s geometry): rows of 0.94 / (int)(55 x its height / the
-    /// screen's) of its height from 0.03 of it down.
+    /// A description DatapanelGUI's lines, in its rows (<see cref="DatapanelRows"/>, the default count).
     /// </summary>
     void DatapanelLines(List<UiControl> controls, string panel, IReadOnlyList<PlayerInterface.HudLine> lines)
     {
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
-        float view = host.Bounds.Height;
-        player.AddLines(controls, panel, lines, 0.94f / Math.Max(1, (int)(DataRowsPerScreen * view / Math.Max(1, player.Height))) * view, top: 0.03f * view);
+        var rows = DatapanelRows.For(host.Bounds.Height, DatapanelRows.DefaultPerScreen, player.Height);
+        player.AddLines(controls, panel, lines, rows.Pitch, rows: rows);
     }
 
     /// <summary>
@@ -1848,6 +1890,11 @@ sealed class ProductionWindows(PlayerInterface player)
     /// The panel the item rows scroll in.
     /// </summary>
     UiRect _craftArea;
+
+    /// <summary>
+    /// The ITEMS panel's lines per screen height (<c>FUN_1402bf0f0</c> hands 34 to the DatapanelGUI's slot 28, <b>Verified</b>, decompile).
+    /// </summary>
+    const float CraftItemsPerScreen = 34;
 
     /// <summary>
     /// The wheel over the item rows scrolls them a row per notch.
@@ -1959,36 +2006,8 @@ sealed class ProductionWindows(PlayerInterface player)
         }
 
         var options = player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(_craftStation) ?? [];
-        var face = new Dictionary<string, string> { ["FontName"] = "Kenshi_StandardFont_Medium", ["TextAlign"] = "Left VCenter" };
         float line = MathF.Max(18, 24 * player.UiScale);
-        var ink = new Vector4(0.86f, 0.82f, 0.71f, 1);
-
-        if (controls.FirstOrDefault(c => c.Name == "QueueItemsPanel") is { } panel)
-        {
-            // The original lists a type's models best first (FUN_1402bbd20); Meitou sorts every row by kind, then level down, then name.
-            var rows = options
-                .Where(o => o.Listed)
-                .OrderBy(o => o.Kind)
-                .ThenByDescending(o => o.Level)
-                .ThenBy(o => o.Name, StringComparer.Ordinal)
-                .ToList();
-            var area = panel.Bounds;
-            _craftArea = area;
-            float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, rows.Count * line, line, panel.Bounds);
-
-            for (int i = 0; i < rows.Count; i++)
-            {
-                // A row outside the panel is left out: the clip only cuts its drawing, and it would take clicks over the description below.
-                float top = area.Y + i * line - scroll, middle = top + line / 2;
-                if (middle < area.Y || middle > area.Y + area.Height) continue;
-
-                var o = rows[i];
-                controls.Add(new($"craft-row-{i}", "Button", new(area.X + 6, top, area.Width - 12, line),
-                    o.Name, o.Unlocked ? "craft-queue:" + o.Key : "craft-focus:" + o.Key, "", true, face, Vector4.Zero,
-                    TextColour: o.Unlocked ? ink : new Vector4(0.75f, 0.35f, 0.3f, 1), HoverColour: new(0, 1, 0, 1), Pickable: true,
-                    Clip: area));
-            }
-        }
+        AddCraftItems(controls, options);
 
         if (QueueBox(controls, "CraftQueue", "QueuePanel") is { } queue)
         {
@@ -2020,6 +2039,65 @@ sealed class ProductionWindows(PlayerInterface player)
         if (focus is null || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
 
         OptionDescription(controls, _craftStation, option);
+    }
+
+    /// <summary>
+    /// The ITEMS rows (<c>FUN_1402be110</c>, <b>Verified</b>, decompile): a <c>DataPanelLine_Research</c> line per listed option, in the list's order
+    /// (<c>ProductionSystem.BuildCraftOptions</c>), the name in Main (Meitou: in Bad above the bench's tech level), no value and no bar. The lines stand
+    /// as <see cref="CraftLines"/> places them and scroll in the panel's ScrollView, whose canvas ends at the last line's bottom.
+    /// </summary>
+    void AddCraftItems(List<UiControl> controls, IReadOnlyList<CraftOptionView> options)
+    {
+        if (controls.FirstOrDefault(c => c.Name == "QueueItemsPanel") is not { } panel) return;
+
+        var rows = options.Where(o => o.Listed).ToList();
+        var area = panel.Bounds;
+        _craftArea = area;
+        var lines = CraftLines(area.Height, rows.Count, out float pitch);
+        float canvas = lines.Length > 0 ? lines[^1].Top + lines[^1].Height : 0;
+        float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, canvas, pitch, panel.Bounds);
+        // The canvas is the panel less the ScrollView's VScroll whether the bar shows or not (the scroll flag, docs/game/ui-screens.md "Text panel
+        // lines across").
+        float w = panel.Bounds.Width - 20 * player.UiScale;
+        var main = MyGuiColours.Parse(PlayerInterface.MainColour, new Vector4(0.86f, 0.82f, 0.71f, 1));
+        var bad = MyGuiColours.Parse(PlayerInterface.BadColour, new Vector4(0.75f, 0.35f, 0.3f, 1));
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var frame = new UiRect(area.X + MathF.Truncate(0.01f * w), area.Y + lines[i].Top - scroll, MathF.Truncate(0.98f * w), lines[i].Height);
+            if (frame.Y + frame.Height <= area.Y || frame.Y >= area.Y + area.Height) continue;
+
+            // A row the panel's edge cuts is drawn cut, as the original's, but takes no click: the clip only cuts its drawing, and it would take
+            // clicks over the description below.
+            var o = rows[i];
+            bool whole = frame.Y >= area.Y && frame.Y + frame.Height <= area.Y + area.Height;
+            string action = !whole ? "" : o.Unlocked ? "craft-queue:" + o.Key : "craft-focus:" + o.Key;
+            ResearchLine(controls, $"craft-row-{i}", frame, w, area, action, (o.Name, ""), o.Unlocked ? main : bad, 0);
+        }
+    }
+
+    /// <summary>
+    /// Where the ITEMS lines stand below the panel's top, in whole pixels (<b>Verified</b>, decompile). The panel holds 34 lines per screen height
+    /// (<c>FUN_1402bf0f0</c>, its slot 28 <c>FUN_1406f62a0</c>), so its unit U is 0.94 / that count of its height (<see cref="DatapanelRows"/>). A
+    /// line's frame stands 0.15 U below the line's top and is 0.97 U tall (<c>FUN_1406f9220</c>); the first line's top is 0.03 of the panel down, and
+    /// as these lines are not plain text the panel stacks each on the bottom of the one before (<c>FUN_1406fd4e0</c> clears its fixed-spacing flag,
+    /// <c>FUN_1406f7cb0</c>), so they stand 0.15 U + 0.97 U apart. <paramref name="pitch"/> is that step.
+    /// </summary>
+    (float Top, float Height)[] CraftLines(float panelHeight, int count, out float pitch)
+    {
+        float unit = DatapanelRows.For(panelHeight, CraftItemsPerScreen, player.Height).Pitch;
+        float height = MathF.Truncate(0.97f * unit), next = 0.03f * panelHeight;
+        var lines = new (float Top, float Height)[count];
+        pitch = MathF.Truncate(0.15f * unit) + height;
+
+        for (int i = 0; i < count; i++)
+        {
+            float top = MathF.Truncate(next + 0.15f * unit);
+            lines[i] = (top, height);
+            next = top + height;
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -2230,8 +2308,8 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// A craft option's row under the pointer.
     /// </summary>
-    bool IsHoveredCraftRow(UiControl c) =>
-        c.Name.StartsWith("craft-row-", StringComparison.Ordinal) && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y);
+    bool IsHoveredCraftRow(UiControl c) => c.Name.StartsWith("craft-row-", StringComparison.Ordinal) && c.Action.Length > 0
+        && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y) && c.Clip?.Contains(player.Mouse.X, player.Mouse.Y) != false;
 
     /// <summary>
     /// The description of a queued craft (<c>FUN_1402bcf60</c>, into <c>QueueDescriptionPanel2</c>; <b>Verified</b>): <c>State:</c> "In
@@ -2245,9 +2323,12 @@ sealed class ProductionWindows(PlayerInterface player)
     void QueueDescription(List<UiControl> controls, string site, CraftView craft, int index, IReadOnlyList<CraftOptionView> options)
     {
         var (key, name, progress, hours) = craft.Queue[index];
-        var ingredients = new List<PlayerInterface.HudLine> { new(name, "") };
+        var option = options.FirstOrDefault(o => o.Key == key);
 
-        if (options.FirstOrDefault(o => o.Key == key) is { } option)
+        // The item's tooltip title heads Panel 1 (FUN_1402b6b40): a weapon's type without its model.
+        var ingredients = new List<PlayerInterface.HudLine> { new(option?.Product is { } made ? ShownText.Record(made.Record, made.Name) : name, "") };
+
+        if (option is not null)
         {
             foreach (var (item, per) in option.Inputs) ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture),
                 PlayerInterface.MainColour));

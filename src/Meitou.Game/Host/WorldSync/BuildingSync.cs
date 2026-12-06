@@ -79,7 +79,7 @@ sealed class BuildingSync(GameHost host)
     {
         // Wait while a scene load is in flight: between SwapInSave and SettleNewWorld the new world's snapshot is still empty, and during navmesh
         // staging the runtime overlay already belongs to the incoming world.
-        if (host.ActiveSceneLoad is not null) return;
+        if (host.Transitions.ActiveSceneLoad is not null) return;
 
         if (!ReferenceEquals(_buildingsWorld, host.Session.World))
         {
@@ -613,7 +613,13 @@ sealed class BuildingSync(GameHost host)
     /// What the mods' placement rules are asked about a ghost (docs/modding.md "Placement rules").
     /// </summary>
     static Modding.PlacementAsk Ask(Building.PlacementQuery q) =>
-        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece) { Carrier = q.Carrier };
+        new(q.Building, q.Position, q.Yaw, q.On?.Building ?? q.SnappedOn?.Id, q.Floor, q.WallPiece)
+        {
+            Carrier = q.Carrier,
+            Rotation = q.Rotation,
+            Hull = Building.PlacementCheck.Hull(q),
+            Boxes = Building.PlacementCheck.FootprintBoxes(q),
+        };
 
     /// <summary>
     /// The movement pick's floors up to the viewed one: the build window's floor arrows choose the floor the ghost stands on.
@@ -713,7 +719,7 @@ sealed class BuildingSync(GameHost host)
         Dictionary<(ZoneCoordinate, string), (string Town, int Owner, int Site, int Index)> townOf = [];
         foreach (var site in d.Sites)
         {
-            int townFaction = site.Index < d.SiteFactions.Count ? d.SiteFactions[site.Index] : -1;
+            int townFaction = d.FactionOfSite(site.Index);
             for (int i = 0; i < site.Buildings.Count; i++)
             {
                 var b = site.Buildings[i];
@@ -739,7 +745,7 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.PopData is not { } d || owner < 0 || owner >= d.Factions.Count) return null;
         if (owner == host.Session.World.Player.Faction)
-            return host.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
+            return host.InterfaceServices.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
 
         var snapshot = host.Session.CurrentSnapshot;
         bool shown = town switch
