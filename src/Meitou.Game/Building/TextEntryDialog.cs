@@ -9,9 +9,8 @@ namespace Meitou.Game.Building;
 
 /// <summary>
 /// Meitou's text entry dialog on the building panel (docs/game/ui-screens.md "Selected building"): the message box with a hint and a text box,
-/// whose accept button hands the text typed on, Cancel or Esc changing nothing. The panel's Rename (<see cref="AskName"/>) sends
-/// <see cref="RenameSite"/> with it (empty gives back the record's name); a click on a production hold's number (<see cref="ProductionHoldRows"/>)
-/// asks for an amount.
+/// whose accept button hands the text typed on, Cancel or Esc changing nothing. A click on a production hold's number
+/// (<see cref="ProductionHoldRows"/>) asks for an amount with it.
 /// </summary>
 sealed class TextEntryDialog(PlayerInterface player)
 {
@@ -44,13 +43,6 @@ sealed class TextEntryDialog(PlayerInterface player)
     /// Whether the text box still has to take the typing focus (the first frame after opening).
     /// </summary>
     bool _focusPending;
-
-    /// <summary>
-    /// Opens the rename dialog for site <paramref name="site"/> with <paramref name="current"/> in the box.
-    /// </summary>
-    internal void AskName(string site, string current) =>
-        Ask(Loc.Tr("Rename"), Loc.Tr("Leave it empty for the building's own name."), current, RenameSite.MaxLength,
-            text => player.Say(new RenameSite(site, text) { Tick = player.Session.World.Tick }));
 
     /// <summary>
     /// Opens the dialog captioned <paramref name="caption"/> (also its accept button) with <paramref name="hint"/> over the box and

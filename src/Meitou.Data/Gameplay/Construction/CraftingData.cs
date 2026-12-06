@@ -59,16 +59,22 @@ public readonly record struct CraftInput(string Item, float PerItem);
 public sealed record CraftRecipe(CraftOption Option, string Name, float Hours, IReadOnlyList<CraftInput> Inputs, float Quality)
 {
     /// <summary>
-    /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>): the item's record name, after
-    /// its weapon model's when it has one. Display only.
+    /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>): the item's record name, then for a weapon ", " and its
+    /// model's (<see cref="CraftBench.RowName"/>). Display only: the ITEMS and QUEUE rows.
     /// </summary>
     public string ShownName(GameDatabase db)
     {
         if (!ShownText.Any || db.Find(Option.Item) is not { } item) return Name;
 
-        string name = item.ShownName();
-        return Option.Model is { } model && db.Find(model) is { } spec ? spec.ShownName() + " " + name : name;
+        string? model = Option.Model is { } id && db.Find(id) is { } spec ? spec.ShownName() : null;
+        return CraftBench.RowName(item.ShownName(), model);
     }
+
+    /// <summary>
+    /// The made item's own name, as the mods' text sources show it: its record's, for a weapon the WEAPON type's without the model (the item's
+    /// name and record, <c>FUN_1400d3ce0</c> / <c>FUN_1400d1d70</c>). The bench's <c>Crafting:</c> line, <c>CraftingName</c> and <c>OutputText</c>.
+    /// </summary>
+    public string ItemName(GameDatabase db) => db.Find(Option.Item) is { } item ? item.ShownName() : Option.Item;
 }
 
 /// <summary>
@@ -320,18 +326,37 @@ public sealed record CraftBench
     }
 
     /// <summary>
-    /// The craft's inputs and hours (<b>Verified</b>, decompile of <c>setProductionItem</c> <c>FUN_1402bb470</c>, vtable slot 182): each <c>ingredients</c>
-    /// entry at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100 when the bench overrides ingredients or the item has none), times the item's
-    /// material cost (a weapon's <c>material cost</c>, else 1); armour draws the same items, each at its <c>total coverage</c> / 100 whatever the
-    /// list's value, Fabrics at that times <c>fabrics amount</c> on a bench of 2 sections. Hours: an ITEM's <c>production
-    /// time</c>, a crossbow's or robotic limb's <c>craft time hrs</c> / P, a weapon's clamp(q^2 x 100 x <c>value</c> / 300 x 2 / P, 2, 32) at q = its
+    /// A craft's ITEMS and QUEUE row text (<b>Verified</b>, <c>FUN_1402be110</c> and <c>FUN_1402b5ca0</c>, and the original's Craft tab): the item's
+    /// record name, for a weapon then ", " and its model's name ("Flesh Cleaver, Refitted Blade").
+    /// </summary>
+    public static string RowName(string item, string? model) => model is null ? item : item + ", " + model;
+
+    /// <summary>
+    /// The block of the ITEMS list a kind's rows stand in (<b>Verified</b>, <c>FUN_1402bbd20</c>, decompile): the weapons first, then the
+    /// <c>item crafts</c>, <c>armour crafts</c>, <c>crossbow crafts</c>, <c>backpack crafts</c> and <c>robotics crafts</c>.
+    /// </summary>
+    public static int ListBlock(CraftKind kind) => kind switch
+    {
+        CraftKind.Weapon => 0,
+        CraftKind.Item => 1,
+        CraftKind.Armour => 2,
+        CraftKind.Crossbow => 3,
+        CraftKind.Backpack => 4,
+        _ => 5,
+    };
+
+    /// <summary>
+    /// The craft's inputs and hours (<b>Verified</b>, decompile of <c>setProductionItem</c> <c>FUN_1402bb470</c>, vtable slot 182): the first
+    /// <see cref="Sections"/> <c>ingredients</c> entries at v0 / 100 per item (the bench's <c>consumes</c> at v1 / 100 when the bench overrides
+    /// ingredients or the item has none), times the item's material cost (a weapon's <c>material cost</c>, else 1); armour draws the same items, each
+    /// at its <c>total coverage</c> / 100 whatever the list's value, Fabrics at that times <c>fabrics amount</c> on a bench of 2 sections. Hours: an
+    /// ITEM's <c>production time</c>, a crossbow's or robotic limb's <c>craft time hrs</c> / P, a weapon's clamp(q^2 x 100 x <c>value</c> / 300 x 2 / P, 2, 32) at q = its
     /// level / 100 (<c>FUN_1402b76f0</c>), armour's below; a container's 4 (the field default, engine reading).
     /// </summary>
     public CraftRecipe Recipe(GameDatabase db, GameConstants constants, CraftOption option, IReadOnlyList<RecipeInput> consumes)
     {
         var record = db.Find(option.Item);
-        string name = record?.Name ?? option.Item;
-        if (option.Model is { } model && db.Find(model) is { } spec) name = spec.Name + " " + name;
+        string name = RowName(record?.Name ?? option.Item, option.Model is { } model ? db.Find(model)?.Name : null);
         float p = constants.ProductionSpeed > 0 ? constants.ProductionSpeed : 2;
         float quality = option.Kind == CraftKind.Weapon ? option.Level : option.Kind == CraftKind.Armour ? ArmourQuality(50, false) : 0;
         float hours = option.Kind switch
@@ -351,13 +376,16 @@ public sealed record CraftBench
 
     /// <summary>
     /// The items a craft draws and their amounts per item: the record's <c>ingredients</c> at v0 / 100, or the bench's <c>consumes</c> at v1 / 100 when
-    /// the bench overrides ingredients or the record has none, times <paramref name="cost"/>.
+    /// the bench overrides ingredients or the record has none, times <paramref name="cost"/>. Section k takes entry k, so entries past the bench's
+    /// <see cref="Sections"/> are never charged (<b>Verified</b>, <c>FUN_1402bb470</c>).
     /// </summary>
     List<CraftInput> Drawn(GameRecord? record, IReadOnlyList<RecipeInput> consumes, float cost)
     {
         var ingredients = record?.GetReferences("ingredients") ?? [];
-        if (OverridesIngredients || ingredients.Count == 0) return [.. consumes.Select(c => new CraftInput(c.Item, c.Rate * cost))];
-        return [.. ingredients.Select(i => new CraftInput(i.TargetStringId, i.Values.Value0 * 0.01f * cost))];
+        if (OverridesIngredients || ingredients.Count == 0)
+            return [.. consumes.Take(Sections).Select(c => new CraftInput(c.Item, c.Rate * cost))];
+
+        return [.. ingredients.Take(Sections).Select(i => new CraftInput(i.TargetStringId, i.Values.Value0 * 0.01f * cost))];
     }
 
     /// <summary>

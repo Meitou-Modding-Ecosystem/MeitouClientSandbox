@@ -1084,7 +1084,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bool mutual = SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle) && partnerSave.CarryIsCarrier != link.CarryIsCarrier;
             var (carrier, body) = link.CarryIsCarrier ? (i, b) : (b, i);
             if (mutual) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
-            else if (PlayerSide(world, cold) || PlayerSide(world, partnerCold)) continue;
+            else if (world.Player.Includes(cold) || world.Player.Includes(partnerCold)) continue;
             else if (SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle)) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
 
             Relink(world, carrier, body);
@@ -1125,7 +1125,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var (carrier, body) = cold.CarryRelinkIsCarrier ? (i, p) : (p, i);
             cold.CarryRelink = null;
             if (mutual) partner.CarryRelink = null;
-            else if (PlayerSide(world, cold) || PlayerSide(world, partner)) continue;
+            else if (world.Player.Includes(cold) || world.Player.Includes(partner)) continue;
             else if (ReferenceEquals(partner.CarryRelink, cold)) partner.CarryRelink = null;
 
             Relink(world, carrier, body);
@@ -1867,9 +1867,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var cold = table.Cold(slot)!;
             var type = cold.Jobs[k].Type;
             var task = type == TaskType.LootAnimalsJob ? CharacterTask.Loot : CharacterTask.PickUp;
-            if (cold.Running is { Source: TaskSource.Job } run && run.Job == k && run.Task == task
+            if (!world.Decisions.ExtraRuns(world, slot) && cold.Running is { Source: TaskSource.Job } run && run.Job == k && run.Task == task
                 && run.Runs((CharacterTask)table.Next[slot].Task))
+            {
                 return DecisionCheck.Runs;
+            }
             if (cold.Fleeing || !CanCarry(world, cold, type)) return DecisionCheck.No("cannot carry");
             int body;
             if (type == TaskType.LootAnimalsJob) body = cold.Inventory is null ? -1 : owner.FindForage(world, slot, Looting(table));
