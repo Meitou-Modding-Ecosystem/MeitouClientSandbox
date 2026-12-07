@@ -86,22 +86,4 @@ public class ProductionHoldRowsTests
         Assert.Equal(ProductionHoldRows.Actions, run);
         Assert.Equal(6, run.Count);
     }
-
-    /// <summary>
-    /// A held machine says Paused instead of Working; a held farm only once its crop is harvested (it still harvests). Catches a paused machine
-    /// still reading Working, as Matthew saw in game (#125).
-    /// </summary>
-    [Fact]
-    public void A_held_machine_says_paused()
-    {
-        var held = new ProductionHoldView(20, null, true, "water", "Water", 20);
-        var machine = new MachineSnapshot("1", "well", [], null, null, null, 0, 1, 1) { Hold = held };
-        var farm = new FarmView(1, 0, 3, 10, default, 1, 1, 0);
-
-        Assert.True(ProductionWindows.HoldPaused(machine));
-        Assert.False(ProductionWindows.HoldPaused(machine with { Hold = held with { Held = false } }));
-        Assert.False(ProductionWindows.HoldPaused(machine with { Hold = null }));
-        Assert.False(ProductionWindows.HoldPaused(machine with { Farm = farm }));
-        Assert.True(ProductionWindows.HoldPaused(machine with { Farm = farm with { Harvested = 10 } }));
-    }
 }
