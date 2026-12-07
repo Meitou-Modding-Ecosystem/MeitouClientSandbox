@@ -52,12 +52,6 @@ public static class MachineSave
     public const string PutPriorityKey = "meitou put priority", TakePriorityKey = "meitou take priority";
 
     /// <summary>
-    /// A machine's production hold (<see cref="ProductionHold"/>): Make until and Resume at as ints and each held item's string id under the
-    /// prefix and its number, written only while the hold is on. Meitou's keys, not the original's.
-    /// </summary>
-    public const string MakeUntilKey = "meitou make until", ResumeAtKey = "meitou resume at", HeldItemKey = "meitou held item ";
-
-    /// <summary>
     /// The key prefix of a remembered ingredient's string id (followed by its number).
     /// </summary>
     const string PartialSid = "craft partial item sid ";
@@ -176,7 +170,6 @@ public static class MachineSave
 
         WritePriority(state, PutPriorityKey, m.PutPriority);
         WritePriority(state, TakePriorityKey, m.TakePriority);
-        WriteHold(state, m.Hold);
         WriteProduction(state, m, gameHours);
     }
 
@@ -187,37 +180,6 @@ public static class MachineSave
     {
         if (level == StoragePriority.Normal) state.Ints.Remove(key);
         else state.Ints[key] = (int)level;
-    }
-
-    /// <summary>
-    /// Writes the production hold's keys (<see cref="MakeUntilKey"/>), removing any earlier ones first; none while the hold is off.
-    /// </summary>
-    static void WriteHold(FcsRecord state, ProductionHold hold)
-    {
-        state.Ints.Remove(MakeUntilKey);
-        state.Ints.Remove(ResumeAtKey);
-        foreach (var key in state.Strings.Keys.Where(k => k.StartsWith(HeldItemKey, StringComparison.Ordinal)).ToList()) state.Strings.Remove(key);
-        if (hold.MakeUntil is not { } until) return;
-
-        state.Ints[MakeUntilKey] = until;
-        if (hold.ResumeAt is { } at) state.Ints[ResumeAtKey] = at;
-
-        int n = 0;
-        foreach (var item in hold.Held) state.Strings[HeldItemKey + (n++).ToString(CultureInfo.InvariantCulture)] = item;
-    }
-
-    /// <summary>
-    /// Reads the production hold's keys of a machine that makes an item (<see cref="WriteHold"/>); without <see cref="MakeUntilKey"/> the hold
-    /// stays off.
-    /// </summary>
-    static void ReadHold(FcsRecord state, Machine m)
-    {
-        if (!ProductionHolds.CanHold(m) || !state.Ints.TryGetValue(MakeUntilKey, out int until)) return;
-
-        int? at = state.Ints.TryGetValue(ResumeAtKey, out int resume) ? resume : null;
-        m.Hold.Set(until, at);
-        for (int n = 0; state.Strings.TryGetValue(HeldItemKey + n.ToString(CultureInfo.InvariantCulture), out var item); n++)
-            m.Hold.Held.Add(item);
     }
 
     /// <summary>
@@ -516,7 +478,6 @@ public static class MachineSave
             m.TakePriority = ReadPriority(state, TakePriorityKey);
         }
 
-        ReadHold(state, m);
         ReadProduction(state, m);
     }
 

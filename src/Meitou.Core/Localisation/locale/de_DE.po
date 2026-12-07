@@ -6028,38 +6028,6 @@ msgid "Meitou is drawing on your CPU ({1}), not your graphics card, so it runs v
 msgstr "Meitou zeichnet auf deiner CPU ({1}), nicht auf deiner Grafikkarte, und läuft deshalb sehr langsam. Installiere oder aktualisiere den Treiber der Grafikkarte oder wähle die Karte unter Einstellungen, Anzeige, Grafikkarte."
 
 #. machine-translated
-msgid "Make until"
-msgstr "Herstellen bis"
-
-#. machine-translated
-msgid "Resume at"
-msgstr "Fortsetzen bei"
-
-#. machine-translated
-msgid "Production pauses once the outpost's storage holds this many of what the machine makes."
-msgstr "Die Produktion pausiert, sobald das Lager des Außenpostens so viel von dem enthält, was die Maschine herstellt."
-
-#. machine-translated
-msgid "{1} in storage: {2,num}"
-msgstr "{1} im Lager: {2,num}"
-
-#. machine-translated
-msgid "Paused: the operators go on to their next job."
-msgstr "Pausiert: Die Bediener gehen zu ihrer nächsten Aufgabe über."
-
-#. machine-translated
-msgid "Once paused, production waits until the outpost's storage holds this many or fewer. Off: it resumes as soon as the stock falls below Make until."
-msgstr "Einmal pausiert, wartet die Produktion, bis das Lager des Außenpostens so viel oder weniger enthält. Aus: Sie läuft weiter, sobald der Bestand unter „Herstellen bis“ fällt."
-
-#. machine-translated
-msgid "Click - or + to change it by 1, Shift+click by 10, or click the row to type it."
-msgstr "Klicke auf - oder +, um den Wert um 1 zu ändern, Umschalt+Klick um 10, oder klicke auf die Zeile, um ihn einzugeben."
-
-#. machine-translated
-msgid "Type an amount, or leave it empty to turn it off."
-msgstr "Gib eine Menge ein oder lass das Feld leer, um es auszuschalten."
-
-#. machine-translated
 msgid "{1} deleted; the look is Faithful."
 msgstr "{1} gelöscht; der Look ist Original."
 
@@ -6098,10 +6066,6 @@ msgstr "Kamera und Simulation in einer großen Basis"
 #. machine-translated
 msgid "Stress base: camera and simulation on a large base"
 msgstr "Stressbasis: Kamera und Simulation in einer großen Basis"
-
-#. machine-translated
-msgid "Production is paused: the outpost holds as many as Make until asks for. It resumes once the stock falls."
-msgstr "Die Produktion ist pausiert: Der Außenposten hat so viel, wie „Herstellen bis“ verlangt. Sie läuft weiter, sobald der Bestand sinkt."
 
 #. machine-translated
 msgid "Builders keep what they fetch"

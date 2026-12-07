@@ -146,38 +146,6 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A held bench's first craft whose item its hold does not pause (<see cref="ProductionHold"/>) moved to the front of the queue and the sections
-    /// bound to it; nothing while the front craft is free or every queued item is held.
-    /// </summary>
-    void FrontUnheld(World world, Machine m)
-    {
-        if (m.Craft is not { Queue.Count: > 1 } state || !m.Hold.Holds(state.Queue[0].Option.Item)) return;
-
-        int k = state.Queue.FindIndex(j => !m.Hold.Holds(j.Option.Item));
-        if (k <= 0) return;
-
-        var job = state.Queue[k];
-        state.Queue.RemoveAt(k);
-        state.Queue.Insert(0, job);
-        Bind(world, m, state, job);
-        world.Machines.Touch();
-    }
-
-    /// <summary>
-    /// Applies a machine panel's Make until / Resume at (<see cref="SetProductionHold"/>) to a complete machine of the player's faction that makes
-    /// an item; the holds are updated at once, so the panel shows the new state this tick.
-    /// </summary>
-    void SetHold(World world, SetProductionHold set)
-    {
-        if (world.Machines.Find(set.Site) is not { } m || !ProductionHolds.CanHold(m)) return;
-        if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) return;
-
-        m.Hold.Set(set.MakeUntil, set.ResumeAt);
-        UpdateHolds(world);
-        world.Machines.Touch();
-    }
-
-    /// <summary>
     /// Empties each section into a list of its stacks, oldest first: its leftovers, then its own item.
     /// </summary>
     static List<(string Item, int Count)>[] TakeContents(Machine m)
@@ -306,10 +274,6 @@ public sealed partial class ProductionSystem
         }
 
         var job = state.Queue[0];
-
-        // Every queued item held (FrontUnheld brought any other forward): the bench waits (Meitou's production hold).
-        if (m.Hold.Holds(job.Option.Item)) return false;
-
         if (OutputFull(state, job.Option))
         {
             m.Status = 1;

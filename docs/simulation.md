@@ -2307,25 +2307,6 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     spot's height; the original's arrival rule, [work distance](game/buildings-production.md), no settle slack), facing it holding `combatstance`, counts as its operator (so it draws power) and the
     combat system fires it ([Ranged](#ranged)); one gunner, engine choice; someone else at it: "is already in use".
 
-### Production hold
-
-Meitou's setting, not in the original (fork only until upstream reaches 1.0, Sandbox #125). Every player machine that makes an item (a production
-machine's or farm's output, a crafting bench's queue; not a storage) has `Machine.Hold` (`ProductionHold`): **Make until** X and optional **Resume
-at** Y (below X; null = off), set by `SetProductionHold` (complete machine of the player's faction).
-
-- **Stock:** each tick before the machines work, `ProductionHolds` counts every item the machine makes. In a player outpost (the site's `Town`,
-  owned by the site's owner) it is every complete, standing building of that owner in the outpost: storage grids, outputs and benches' finished
-  items (inputs and bags inside grids left out), the machine's own included. Outside every outpost: the machine itself and the owner's storages
-  within `ConstructionSystem.SourceRangeSquared`.
-- **Rule:** a free item pauses at stock >= X; a paused one resumes at stock <= Y, or without Y at stock < X. Off releases everything.
-- **Effect:** a held output is not made (`ProduceStep`, unattended machines too), the operate job has no work (`HasWork`), so the operator goes on
-  to the next job, and automatic machines' haulers (152/124) skip it. A bench brings its first queued craft whose item is free to the front
-  (rebinding its sections) and waits only when every queued item is held. A held farm still harvests but is not replanted until released.
-- **Save:** GAMESTATE_BUILDING ints `meitou make until` / `meitou resume at` and strings `meitou held item N`, written only while on
-  ([save](formats/save.md)). Hashed while on.
-- **Mods:** read `Machine.Hold` (`MakeUntil`, `ResumeAt`, `Held`, `Holds(item)`) and enqueue `SetProductionHold`. A mod that must also run on
-  upstream builds looks these up at runtime and works without them.
-
 ### Prospecting
 
 Facts: [Prospecting](game/ui-screens.md#prospecting), [Task_Prospecting](game/ai-tasks.md#prospecting). `ProductionSystem` (`ProductionSystem.Prospecting.cs`, `Production/Prospecting.cs`) owns it because it holds the `ResourceField`.
