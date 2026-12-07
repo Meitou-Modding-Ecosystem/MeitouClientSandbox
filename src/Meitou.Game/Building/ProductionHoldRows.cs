@@ -27,13 +27,6 @@ sealed class ProductionHoldRows(PlayerInterface player)
     internal const string ActionPrefix = "machine-hold-";
 
     /// <summary>
-    /// Every action of the rows' controls, registered as Meitou's shared actions (<c>PlayerUiExtension</c>): a HUD control runs only a registered
-    /// action.
-    /// </summary>
-    internal static readonly string[] Actions =
-        [.. from kind in new[] { Until, Resume } from verb in new[] { "down", "up", "edit" } select ActionPrefix + kind + "-" + verb];
-
-    /// <summary>
     /// The step of a Shift+click.
     /// </summary>
     internal const int ShiftStep = 10;

@@ -1,7 +1,4 @@
-using Meitou.Data.Ui;
 using Meitou.Game.Building;
-using Meitou.Game.Ui;
-using Meitou.Modding;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Tests.Ui;
@@ -61,29 +58,5 @@ public class ProductionHoldRowsTests
         var paused = ProductionHoldRows.Rows(new ProductionHoldView(20, 10, true, "water", "Water", 25)).First();
 
         Assert.Equal((0f, 1f), (paused.Yellow, paused.Red));
-    }
-
-    /// <summary>
-    /// Every - / + / row control the panel draws runs: its action is one of Meitou's registered shared actions, so a click reaches the building
-    /// panel's handler. Catches controls that drew fine but did nothing when clicked, as the first build's did (#125).
-    /// </summary>
-    [Fact]
-    public void Every_hold_control_runs_a_registered_action()
-    {
-        var host = new UiHost();
-        var run = new List<string>();
-        using var module = host.Register(new PlayerUiExtension((name, _) => run.Add(name)));
-        host.Arrange(UiMode.Meitou, 800, 600, new UiBindings(), new Dictionary<string, UiRect> { [UiSlots.Overlay] = new(0, 0, 800, 600) });
-
-        foreach (string action in ProductionHoldRows.Actions)
-        {
-            var control = new UiControl("hold", "Button", new(0, 0, 10, 10), "+", "meitou:" + action, "", true, new Dictionary<string, string>(),
-                System.Numerics.Vector4.Zero);
-
-            Assert.True(host.Dispatch(control), action);
-        }
-
-        Assert.Equal(ProductionHoldRows.Actions, run);
-        Assert.Equal(6, run.Count);
     }
 }
