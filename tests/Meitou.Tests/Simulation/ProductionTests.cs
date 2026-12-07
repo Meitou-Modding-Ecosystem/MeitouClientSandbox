@@ -2206,60 +2206,46 @@ public class ProductionTests
 
     #endregion
 
-    #region Production hold
+    #region Production holds
 
     /// <summary>
-    /// The hold's rule (docs/simulation.md "Production hold"): a free item pauses at Make until, a paused one resumes at Resume at or, without it,
-    /// below Make until; a Resume at not below Make until is turned off, amounts are clamped, and turning the hold off releases every item.
-    /// Catches an off-by-one at either edge or a resume amount that could never be reached.
+    /// A code mod's production hold that pauses every (site, item) in <see cref="Paused"/>, or throws with <see cref="Broken"/>.
     /// </summary>
-    [Fact]
-    public void A_hold_pauses_at_make_until_and_resumes_at_resume_at()
+    sealed class TestHold : IProductionHold
     {
-        var hold = new ProductionHold();
-        hold.Set(10, 4);
+        /// <summary>
+        /// The paused (site, item) pairs.
+        /// </summary>
+        public HashSet<(string Site, string Item)> Paused { get; } = [];
 
-        Assert.Equal((false, true), (hold.Next(false, 9), hold.Next(false, 10)));
-        Assert.Equal((true, true, false), (hold.Next(true, 10), hold.Next(true, 5), hold.Next(true, 4)));
+        /// <summary>
+        /// Whether every ask throws.
+        /// </summary>
+        public bool Broken { get; init; }
 
-        hold.Set(10, null);
-
-        Assert.Equal((true, false), (hold.Next(true, 10), hold.Next(true, 9)));
-
-        hold.Set(5, 5);
-        Assert.Null(hold.ResumeAt);
-
-        hold.Set(-3, null);
-        Assert.Equal(0, hold.MakeUntil);
-
-        hold.Set(int.MaxValue, 7);
-        Assert.Equal((ProductionHold.MaxAmount, 7), (hold.MakeUntil!.Value, hold.ResumeAt!.Value));
-
-        Assert.True(hold.Update(Water, ProductionHold.MaxAmount));
-        hold.Set(null, null);
-        Assert.Empty(hold.Held);
-        Assert.False(hold.Next(false, int.MaxValue));
+        public bool Holds(SimWorld world, in ProductionHoldAsk ask) =>
+            Broken ? throw new InvalidOperationException("broken hold") : Paused.Contains((ask.Site, ask.Item));
     }
 
     /// <summary>
-    /// A well held at 3 with 3 water in the outpost's tank makes nothing, and its labourer, whose jobs are that well then another, goes on to the
-    /// other; once the tank is emptied the well is released. Catches a hold that stopped the output but kept the operator standing at it.
+    /// A well a mod holds makes nothing, and its labourer, whose jobs are that well then another, goes on to the other. Catches a hold that
+    /// stopped the output but kept the operator standing at it.
     /// </summary>
     [Fact]
     public void A_held_well_makes_nothing_and_its_operator_goes_on_to_the_next_job()
     {
-        using var rig = new Rig(Database(), Constants, [Well, Well, Tank]);
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Well, Well], extra: [hold]);
         rig.World.Buildings.AddTown(At, PlayerFaction);
         var labourer = rig.Add(0, StatsEnumerated.Labouring, Unit);
         rig.World.RunTick();
-        rig.Machine(2).Storage!.Add(rig.Items.Create(Water, 3)!);
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], 3, null) { Tick = rig.World.Tick });
+        hold.Paused.Add((rig.Sites[0], Water));
         rig.World.Commands.Enqueue(new AddJob([labourer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[0]) { Tick = rig.World.Tick });
         rig.World.Commands.Enqueue(new AddJob([labourer], Data.Gameplay.Ai.TaskType.OperateMachinery, rig.Sites[1]) { Tick = rig.World.Tick });
         var cold = rig.World.Characters.Cold(labourer.Slot)!;
-        var held = rig.Machine(0);
+        var well = rig.Machine(0);
         rig.World.RunTick();
-        var (count, progress) = (held.Output!.Count, held.Output.Progress);
+        var (count, progress) = (well.Output!.Count, well.Output.Progress);
         int atHeld = 0;
         for (int t = 0; t < 3000 && !(cold.Operating && cold.OperateSite == rig.Sites[1]); t++)
         {
@@ -2267,69 +2253,32 @@ public class ProductionTests
             if (cold.OperateSite == rig.Sites[0]) atHeld++;
         }
 
-        Assert.True(held.Hold.Holds(Water));
-        Assert.Equal((count, progress), (held.Output!.Count, held.Output.Progress));
+        Assert.Equal((count, progress), (well.Output!.Count, well.Output.Progress));
         Assert.True(cold.Operating && cold.OperateSite == rig.Sites[1] && atHeld == 0, $"operating {cold.OperateSite}, {atHeld} ticks at the held well");
-        Assert.Equal((Water, 3), (held.Hold.ShownItem, held.Hold.ShownStock));
-
-        rig.Machine(2).Storage!.Items.Clear();
-        rig.World.RunTick();
-
-        Assert.False(held.Hold.Holds(Water));
     }
 
     /// <summary>
-    /// The stock a hold counts: in an outpost, every storage and output of that outpost's (the machine's own too) and nothing of another outpost;
-    /// outside every outpost, the machine and the storages within source range. Catches a count that reached across outposts or saw nothing
-    /// outside one.
-    /// </summary>
-    [Fact]
-    public void A_holds_stock_is_the_outposts_storage_or_the_nearby_storage_outside_one()
-    {
-        using var rig = new Rig(Database(), Constants, [Well, Tank, Tank]);
-        rig.World.Buildings.AddTown(At, PlayerFaction);
-        var other = rig.World.Buildings.AddTown(At + new Vector3(5000, 0, 0), PlayerFaction);
-        rig.World.Buildings.Find(rig.Sites[2])!.Town = other.Number;
-        rig.World.RunTick();
-        rig.Machine(0).Output!.Count = 2;
-        rig.Machine(1).Storage!.Add(rig.Items.Create(Water, 5)!);
-        rig.Machine(2).Storage!.Add(rig.Items.Create(Water, 7)!);
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], 100, null) { Tick = rig.World.Tick });
-        rig.Machine(0).Yield = 0;
-        rig.World.RunTick();
-
-        Assert.Equal(7, rig.Machine(0).Hold.ShownStock);
-
-        // Outside every outpost: the well's own 2 and both tanks, which stand within the source range.
-        foreach (var id in rig.Sites) rig.World.Buildings.Find(id)!.Town = 0;
-        rig.World.RunTick();
-
-        Assert.Equal(14, rig.Machine(0).Hold.ShownStock);
-    }
-
-    /// <summary>
-    /// A bench whose queued item is held works no craft, and its crafter's work leaves the craft's progress as it was. Catches a hold that only
-    /// production machines obeyed.
+    /// A bench whose queued item a mod holds works no craft; released, its crafter finishes it. Catches a hold that only production machines obeyed.
     /// </summary>
     [Fact]
     public void A_held_bench_works_no_craft()
     {
-        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Workshop], extra: [hold]);
         rig.World.Buildings.AddTown(At, PlayerFaction);
         var worker = rig.Add(0, StatsEnumerated.Engineering, Unit, (Crop, 5));
         rig.World.RunTick();
         rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Gadget, 2) { Tick = rig.World.Tick });
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], 0, null) { Tick = rig.World.Tick });
+        hold.Paused.Add((rig.Sites[0], Gadget));
         rig.World.RunTick();
         rig.Put(worker, Crop, 0, 0);
         rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
         var craft = rig.Machine(0).Craft!;
         for (int t = 0; t < 600; t++) rig.World.RunTick();
 
-        Assert.True(rig.Machine(0).Hold.Holds(Gadget));
         Assert.Equal((2, 0f), (craft.Queue.Count, craft.Queue[0].Progress));
 
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], null, null) { Tick = rig.World.Tick });
+        hold.Paused.Clear();
         rig.World.Commands.Enqueue(new OperateOrder([worker], rig.Sites[0]) { Tick = rig.World.Tick });
         for (int t = 0; t < 4000 && craft.Done.Count == 0; t++) rig.World.RunTick();
 
@@ -2337,24 +2286,24 @@ public class ProductionTests
     }
 
     /// <summary>
-    /// A held farm whose crop is all harvested is not replanted until the hold lets go. Catches a hold that let the farm replant and grow a crop
-    /// nobody may harvest.
+    /// A farm whose crop a mod holds, all harvested, is not replanted until the hold lets go. Catches a hold that let the farm replant and grow a
+    /// crop nobody may harvest.
     /// </summary>
     [Fact]
     public void A_held_farm_waits_to_replant()
     {
-        using var rig = new Rig(Database(), Constants, [Farm]);
+        var hold = new TestHold();
+        using var rig = new Rig(Database(), Constants, [Farm], extra: [hold]);
         rig.World.Buildings.AddTown(At, PlayerFaction);
         rig.World.RunTick();
         var farm = rig.Machine(0);
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], 0, null) { Tick = rig.World.Tick });
-        rig.World.RunTick();
+        hold.Paused.Add((rig.Sites[0], farm.Output!.Recipe.Item));
         farm.Farm!.Harvested = farm.Farm.Plants.Length;
         for (int t = 0; t < 200; t++) rig.World.RunTick();
 
         Assert.Equal(farm.Farm.Plants.Length, farm.Farm.Harvested);
 
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], null, null) { Tick = rig.World.Tick });
+        hold.Paused.Clear();
         rig.World.RunTick();
         rig.World.RunTick();
 
@@ -2362,50 +2311,22 @@ public class ProductionTests
     }
 
     /// <summary>
-    /// A hold survives a save round-trip as <c>meitou make until</c>, <c>meitou resume at</c> and <c>meitou held item 0</c>, and a machine
-    /// without one writes no key. Catches a paused machine that restarts on load, or keys written into every building.
+    /// A hold that throws pauses nothing, and its fault enters the state hash. Catches one broken mod stopping or crashing the world's machines.
     /// </summary>
     [Fact]
-    public void A_hold_saves_and_reads_back()
+    public void A_throwing_hold_pauses_nothing_and_is_hashed()
     {
-        const string playerFactionId = "204-gamedata.base";
-        var db = Database();
-        using var rig = new Rig(db, Constants, [Well, Well, Tank]);
-        rig.World.Buildings.AddTown(At, PlayerFaction);
-        rig.World.RunTick();
-        rig.Machine(2).Storage!.Add(rig.Items.Create(Water, 9)!);
-        rig.World.Commands.Enqueue(new SetProductionHold(rig.Sites[0], 8, 2) { Tick = rig.World.Tick });
-        rig.World.RunTick();
-
-        Assert.True(rig.Machine(0).Hold.Holds(Water));
-
-        var builder = new Meitou.Data.Save.SaveBuilder(1);
-        builder.AddFaction(playerFactionId, "Nameless", true, 1000, []);
-        builder.AddEmptyWorldState();
-        Meitou.Simulation.Saving.BuildingSave.Write(builder.Game, rig.World, playerFactionId, 5);
-        Meitou.Simulation.Saving.MachineSave.Write(builder.Game, rig.World);
-        string dir = Path.Combine(Path.GetTempPath(), "meitou-hold-" + Guid.NewGuid().ToString("N"));
-        try
+        using var broken = new Rig(Database(), Constants, [Well], extra: [new TestHold { Broken = true }]);
+        using var plain = new Rig(Database(), Constants, [Well], extra: [new TestHold()]);
+        foreach (var rig in new[] { broken, plain })
         {
-            builder.Game.Write(dir);
-            var save = Data.Save.SaveGame.Load(dir);
-            var states = Meitou.Simulation.Saving.HeldSave.BuildingStates(save);
-            bool Keyed(int site) => states.Values.Any(r => r.StringId.StartsWith(rig.Sites[site], StringComparison.Ordinal)
-                && r.Ints.ContainsKey(Meitou.Simulation.Saving.MachineSave.MakeUntilKey));
-            using var back = new Rig(db, Constants, []);
-            Meitou.Simulation.Saving.BuildingSave.Read(save, back.World, db, playerFactionId, PlayerFaction);
-            Meitou.Simulation.Saving.MachineSave.Read(save, back.World, back.Production, back.Items);
-            var read = back.World.Machines.Find(rig.Sites[0])!.Hold;
+            rig.World.Buildings.AddTown(At, PlayerFaction);
+            for (int t = 0; t < 60; t++) rig.World.RunTick();
+        }
 
-            Assert.Equal((8, 2), (read.MakeUntil!.Value, read.ResumeAt!.Value));
-            Assert.Equal([Water], read.Held);
-            Assert.False(back.World.Machines.Find(rig.Sites[1])!.Hold.On);
-            Assert.True(Keyed(0) && !Keyed(1));
-        }
-        finally
-        {
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
-        }
+        Assert.Equal((plain.Machine(0).Output!.Count, plain.Machine(0).Output!.Progress),
+            (broken.Machine(0).Output!.Count, broken.Machine(0).Output!.Progress));
+        Assert.NotEqual(plain.World.StateHash(), broken.World.StateHash());
     }
 
     #endregion

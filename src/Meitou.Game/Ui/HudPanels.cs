@@ -787,7 +787,7 @@ sealed class HudPanels(PlayerInterface player)
     void AddMedicalText(List<UiControl> controls, float sidePixels)
     {
         _medicalPanelRect = _medicalHiddenRows > 0 ? controls.FirstOrDefault(c => c.Name == "MedicalPanel_Back")?.Bounds : null;
-        foreach (var (bar, name, arrows, hold, tooltip) in _medicalRows)
+        foreach (var (bar, name, arrows) in _medicalRows)
         {
             // The names made once per row: inside the predicates they were a new string for every control compared, every frame.
             string panelName = bar + "Datapanel", valueName = bar + "Value";
@@ -800,8 +800,7 @@ sealed class HudPanels(PlayerInterface player)
                 new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = MyGuiColours.InkText },
                 Vector4.Zero, Pickable: false, Clip: host.Clip));
 
-            if (hold is not null) AddHoldControls(controls, bar, hold, tooltip, fullBar, pixels, host.Clip);
-            else if (arrows.Length > 0)
+            if (arrows.Length > 0)
             {
                 controls.Add(new($"{bar}-arrows", "TextBox", textBounds, arrows, "", "", true,
                     new Dictionary<string, string>
@@ -829,10 +828,9 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
-    /// The medical rows bound this frame: the bar widget, the row's name, its arrows, a production hold row's kind and its tooltip
-    /// (<see cref="BindMedicalBars"/>).
+    /// The medical rows bound this frame: the bar widget, the row's name and its arrows (<see cref="BindMedicalBars"/>).
     /// </summary>
-    readonly List<(string Bar, string Name, string Arrows, string? Hold, string? Tooltip)> _medicalRows = [];
+    readonly List<(string Bar, string Name, string Arrows)> _medicalRows = [];
 
     /// <summary>
     /// The first of a character's medical rows the panel shows when it has more rows than bars (<see cref="ScrolledRows"/>); 0 otherwise.
@@ -860,27 +858,6 @@ sealed class HudPanels(PlayerInterface player)
     /// see.
     /// </summary>
     static float BarStep(float fraction) => MathF.Round(fraction * 1024) / 1024;
-
-    /// <summary>
-    /// A production hold row's controls (<see cref="Building.ProductionHoldRows"/>): - and + as square buttons at the bar's right end, and the rest of
-    /// the bar a button without a face that opens the box to type the amount, carrying the row's tooltip.
-    /// </summary>
-    static void AddHoldControls(List<UiControl> controls, string bar, string hold, string? tooltip, UiRect fullBar, string pixels, UiRect? clip)
-    {
-        string action = "meitou:" + Building.ProductionHoldRows.ActionPrefix + hold;
-        float side = fullBar.Height;
-        var plus = new UiRect(fullBar.X + fullBar.Width - side, fullBar.Y, side, side);
-        var minus = plus with { X = plus.X - side };
-        var face = new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = PlayerInterface.MainColour };
-        var tip = tooltip is { Length: > 0 } ? UiTooltips.TextProperties(tooltip, "fixed") : [];
-
-        controls.Add(new($"{bar}-hold-edit", "Button", fullBar with { Width = Math.Max(0, minus.X - fullBar.X) }, "", action + "-edit", "", true,
-            tip, Vector4.Zero, Pickable: true, Clip: clip));
-        controls.Add(new($"{bar}-hold-down", "Button", minus, "-", action + "-down", "Kenshi_Button1Skin", true,
-            new Dictionary<string, string>(face), Vector4.Zero, Pickable: true, Clip: clip));
-        controls.Add(new($"{bar}-hold-up", "Button", plus, "+", action + "-up", "Kenshi_Button1Skin", true, face, Vector4.Zero, Pickable: true,
-            Clip: clip));
-    }
 
     /// <summary>
     /// The medical panel (docs/game/ui-screens.md section 4): Blood first, the body parts, Hunger last, each a name centred on its bar, arrows at its
@@ -1079,6 +1056,6 @@ sealed class HudPanels(PlayerInterface player)
             ["TextAlign"] = "Center",
             ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText"),
         };
-        _medicalRows.Add((name, r.Name, r.Arrows, r.Hold, r.Tooltip));
+        _medicalRows.Add((name, r.Name, r.Arrows));
     }
 }

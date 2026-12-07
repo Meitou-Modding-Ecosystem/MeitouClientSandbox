@@ -808,14 +808,6 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   - Meitou's addition, not in the original: a name stored on a player-built building ([`meitou custom name`](../formats/save.md), from a save or a
     `RenameSite` a code mod sent) replaces the record's name in the panel title, the context menu and inventory titles and the job list
     (`Hauling to: <name>`). The panel has no button to set one.
-  - Meitou's addition, not in the original: a complete machine the player built that makes an item gets two rows in section 4 after Condition
-    (and a farm's rows): `Make until` and `Resume at` ([production hold](../simulation.md#production-hold)), each with its amount or Off in the
-    number column and square `-` / `+` buttons (`Kenshi_Button1Skin`) at the bar's right end in place of the arrows: a click changes the amount by 1,
-    Shift+click by 10; - below 0 turns it Off, + on Off starts at the step; Resume at needs Make until and stays below it. A click on the rest of the
-    row opens the message box titled with the row's name and a text box (blank: Off; digits; anything else changes nothing). Make until's bar is
-    the outpost's stock over the amount, yellow, red while paused; Resume at's bar is its amount over Make until. Each row's tooltip says what it
-    does, the stock and the controls (`General_Click`; `SetProductionHold`). While the hold pauses it (a farm: once its crop is harvested) the
-    status word is `Paused` instead of the output's (power words still follow).
   - 4 is the medical panel's section (**Observed**: `MedicalDatapanel`'s constructor `FUN_140726a70` passes 4 to `FUN_1406fd7d0`; it finds the
     `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot`, `Crushed` and `Red` children, and `HealthText`). The
     header word is slot 114 (`FUN_1402fe040`: Normal / Broken / Under construction with a tooltip); the rows slot 115 (`FUN_140302380`): `Condition`, or

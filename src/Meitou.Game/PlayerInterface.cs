@@ -260,11 +260,6 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal StackSplitDialog StackSplitDialog => field ??= new(this);
 
-    /// <summary>
-    /// Meitou's text entry dialog: the amount typed for a production hold (<see cref="Building.ProductionHoldRows"/>).
-    /// </summary>
-    internal Building.TextEntryDialog TextEntryDialog => field ??= new(this);
-
     #endregion
 
     #region View
@@ -713,11 +708,6 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
         public IReadOnlyList<(string Key, string Value)>? TooltipRows { get; init; }
-        /// <summary>
-        /// A production hold row's kind (<see cref="Building.ProductionHoldRows.Until"/> or <see cref="Building.ProductionHoldRows.Resume"/>): its
-        /// - and + buttons and its row's box replace the arrows; null for any other row.
-        /// </summary>
-        public string? Hold { get; init; }
     }
 
     /// <summary>

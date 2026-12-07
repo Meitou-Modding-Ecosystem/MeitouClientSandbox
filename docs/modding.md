@@ -623,10 +623,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a refusal), so a mod ranks its own storage picks as the game's searches do. Same threading, paused-order and fault rules as `IStorageFilter`;
   one that throws answers `Normal`. Without a priority system or a storage's own level every search is the original's. Engine API, not in the
   original.
-- **Production hold:** `Machine.Hold` (`ProductionHold`) is the player's Make until / Resume at of a machine that makes an item: `MakeUntil`,
-  `ResumeAt` (null: off), `Held` and `Holds(item)` (production of that item is paused now). Enqueue `SetProductionHold(site, makeUntil, resumeAt)`
-  to change it ([production hold](simulation.md#production-hold)). Fork-only engine API until upstream reaches 1.0: a mod that must run on upstream
-  builds finds these types at runtime and works without them.
+- **Production holds:** a registered system implementing `IProductionHold` (`Meitou.Simulation.Production`) is asked
+  `Holds(World, in ProductionHoldAsk)` (tick, machine site id, item string id): whether production of that item there is paused. A paused item
+  is not made (`ProduceStep`, unattended machines too), the operate job has no work there so the operator goes on to the next job, automatic
+  machines' haulers (152/124) skip it, a bench brings its first queued craft whose item is free to the front and waits only when every queued
+  item is paused, and a farm still harvests but is not replanted. An item is paused when any hold says so. Asked in parallel phases too: quick,
+  thread-safe, a pure read, one answer within a tick. A throw counts as no pause; the hold is still asked for the rest of that tick, not from
+  the next, and the fault enters the state hash. Without a hold nothing is asked. Engine API, not in the original.
 - **World ready:** a registered system implementing `IWorldReady` receives `Ready(World, bool fromSave)` once, between ticks before the first
   (`world.Start` then says how: `WorldStartKind.NewGame`, `Load` or `Import`, with `SaveFolder` the full path of the save read, null for a new
   game; `Unknown` for a world the game host did not start; not saved, hashed or read by the engine, so a mod reads a file of its own or the

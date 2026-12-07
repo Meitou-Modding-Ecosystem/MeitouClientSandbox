@@ -829,7 +829,7 @@ public sealed partial class ProductionSystem
                 return !HasWorkingArm(cold);
             case TaskType.OperateAutomaticMachinery:
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.
-                if (!m.Data.IsHauledAutomatic || m.Hold.Holds(m.Output?.Recipe.Item)) return true;
+                if (!m.Data.IsHauledAutomatic || Held(world, m, m.Output?.Recipe.Item)) return true;
                 if (cold.HaulSite is not null && cold.OperateSite == id) return false;
                 return AutoHaulScore(world, slot, cold, id) <= 0;
             case TaskType.OperateStorage:
@@ -888,11 +888,11 @@ public sealed partial class ProductionSystem
             return m.HasEmptyInputs && Supplied(world, site, m, cold);
         }
 
-        // A held output is no work: the operator goes on to his next job (Meitou's production hold). A bench's front craft is held only when
-        // every queued item is (UpdateHolds brings a free one forward).
+        // A held output is no work: the operator goes on to the next job (a code mod's production hold). A bench's front craft is held only when
+        // every queued item is (FrontUnheld brings a free one forward).
         if (m.Craft is not { } craft)
-            return !m.Hold.Holds(m.Output?.Recipe.Item) && Supplied(world, site, m, cold) && Room(world, site, m, cold);
-        if (craft.Queue.Count == 0 || m.Hold.Holds(craft.Queue[0].Option.Item) || !Supplied(world, site, m, cold)) return false;
+            return !Held(world, m, m.Output?.Recipe.Item) && Supplied(world, site, m, cold) && Room(world, site, m, cold);
+        if (craft.Queue.Count == 0 || Held(world, m, craft.Queue[0].Option.Item) || !Supplied(world, site, m, cold)) return false;
 
         // Leftovers in a drawn section (state 169): row 92's desire (FUN_1405a6860) needs room for the bench's first listed record.
         if (Array.Exists(m.Inputs, i => i.Invalid))
@@ -939,7 +939,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     bool AutoWork(World world, BuildSite site, Machine m, CharacterCold cold)
     {
-        if (cold.Inventory is not { } inv || m.Hold.Holds(m.Output?.Recipe.Item)) return false;
+        if (cold.Inventory is not { } inv || Held(world, m, m.Output?.Recipe.Item)) return false;
         if (cold.HaulSite is not null && cold.OperateSite == site.Id) return true;
         foreach (var input in m.Inputs)
         {

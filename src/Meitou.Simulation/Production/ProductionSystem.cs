@@ -74,6 +74,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region State and wiring
 
     /// <summary>
+    /// Whether a code mod's hold pauses production of <paramref name="item"/> at <paramref name="m"/> (<see cref="IProductionHold"/>); false
+    /// without an item or a hold. Any thread.
+    /// </summary>
+    static bool Held(World world, Machine m, string? item) =>
+        item is not null && world.ProductionHolds.Active && world.ProductionHolds.Holds(world, m.Site, item);
+
+    /// <summary>
     /// The game data: the machines' and research records.
     /// </summary>
     readonly GameDatabase _db;
@@ -353,7 +360,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         (m.PowerOn, m.GetsBattery, m.Charge, m.Broken) = (old.PowerOn, old.GetsBattery, old.Charge, old.Broken);
-        m.Hold.CopyFrom(old.Hold);
         if (m.Data.IsStorage) (m.PutPriority, m.TakePriority) = (old.PutPriority, old.TakePriority);
         world.Machines.Replace(m);
         _sweep = true;
@@ -532,9 +538,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case SetStoragePriority set:
                     SetStoragePriority(world, set);
-                    break;
-                case SetProductionHold hold:
-                    SetHold(world, hold);
                     break;
                 case IncinerateFurnace burn when world.Machines.Find(burn.Site) is { Data.IsFurnace: true } furnace
                     && Site(world, burn.Site) is { Complete: true } lit && lit.Owner == world.Player.Faction:
@@ -1300,7 +1303,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (world.Machines.Count == 0) return;
 
         float dt = world.TickSeconds;
-        UpdateHolds(world);
+        FrontUnheld(world);
         FarmsStep(world, dt);
         ClearBlocked(world);
         UnattendedStep(world, dt);
@@ -1308,17 +1311,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         PowerTick(world, dt);
         if (research.Queue.Count > 0 && contributions > 0) research.Touch();
         world.Machines.Work();
-    }
-
-    /// <summary>
-    /// The production holds (<see cref="ProductionHolds"/>), then each held bench's first queued craft its hold does not pause brought to the front
-    /// (<see cref="FrontUnheld"/>).
-    /// </summary>
-    void UpdateHolds(World world)
-    {
-        ProductionHolds.Update(world);
-        foreach (var m in world.Machines.All)
-            if (m.Hold.On && m.Craft is not null) FrontUnheld(world, m);
     }
 
     /// <summary>
@@ -1649,8 +1641,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (m.Output is not { } output) return false;
 
-        // A held item is not made: the machine waits as it is (Meitou's production hold).
-        if (m.Hold.Holds(output.Recipe.Item)) return false;
+        // A held item is not made: the machine waits as it is (a code mod's production hold).
+        if (Held(world, m, output.Recipe.Item)) return false;
 
         float amount = m.Yield * m.Data.Rate * WorkFactor(world, m) * dt * _constants.ProductionSpeed * s * Settings.ProductionOption;
         foreach (var input in m.Inputs)
@@ -1909,8 +1901,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (f.Death > 0) changed = true;
         }
 
-        // A farm whose crop is held is not replanted until the hold lets go (Meitou's production hold); the harvest itself goes on.
-        if ((f.Death >= 1 || f.Harvested >= f.Plants.Length) && !m.Hold.Holds(m.Output?.Recipe.Item)) Replant(world, m);
+        // A farm whose crop a code mod holds is not replanted until the hold lets go; the harvest itself goes on.
+        if ((f.Death >= 1 || f.Harvested >= f.Plants.Length) && !Held(world, m, m.Output?.Recipe.Item)) Replant(world, m);
         _ = changed;
         bool harvestable = f.Growth >= 1 && f.Death < fd.DeathThreshold && f.Harvested < f.Plants.Length;
         if (harvestable) f.Status = f.Status == FarmStatus.OutputFull && m.Output is { Full: true } ? FarmStatus.OutputFull : FarmStatus.Harvest;
