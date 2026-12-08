@@ -77,19 +77,13 @@ internal sealed class BuildingInspector
     /// </summary>
     void SortLines(PlayerInterface.HudLine[] lines)
     {
-        _rows.Clear();
-        _actions.Clear();
-        foreach (var line in lines)
+        for (int i = 0; i < lines.Length; i++)
         {
+            var line = lines[i];
             if (!string.IsNullOrEmpty(line.Action) && line.Label.Length == 0) _actions.Add(line);
             else _rows.Add(line);
         }
     }
-
-    /// <summary>
-    /// Whether <paramref name="line"/> is a code mod's button (<see cref="BuildingModButtons.Lines"/>).
-    /// </summary>
-    static bool IsModButton(PlayerInterface.HudLine line) => line.Action == BuildingModButtons.LineAction;
 
     /// <summary>
     /// Splits <paramref name="leftR"/> between the scrollable state/stats rows and the scrollable action button grid beneath them.
@@ -253,24 +247,15 @@ internal sealed class BuildingInspector
     }
 
     /// <summary>
-    /// The logical height of a row: taller when it carries a button, an action button's height and gap for a mod's button.
+    /// The logical height of a row: taller when it carries a button.
     /// </summary>
-    internal static float RowHeight(PlayerInterface.HudLine line) =>
-        IsModButton(line) ? ActionHeight + ActionGap
-        : line.Action is null ? LineHeight
-        : ButtonLineHeight;
+    static float RowHeight(PlayerInterface.HudLine line) => line.Action is null ? LineHeight : ButtonLineHeight;
 
     /// <summary>
     /// One row: the label with the value at the right, or, for a line with an action, the label with the fitted button at the right.
     /// </summary>
     static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index, float s, bool inArea)
     {
-        if (IsModButton(line))
-        {
-            DrawModButton(canvas, player, line, row, index);
-            return;
-        }
-
         string label = Loc.Tr(line.Label).TrimEnd(':');
         string? tip = inArea ? FormatTooltip(line) : null;
         if (line.Action is null)
@@ -288,22 +273,6 @@ internal sealed class BuildingInspector
         string caption = canvas.Renderer.FitText(Loc.Tr(line.Value), MathF.Max(10f, button.Width - 8f * s), 11f * s);
         bool clicked = canvas.ForgedButton(id, button, caption, selected: line.Switched == true, danger: IsDangerAction(line),
             fontSize: 11f, uppercase: false, tooltip: tip);
-        Press(canvas, player, line, id, clicked);
-    }
-
-    /// <summary>
-    /// A mod's button row: the button across the row, as tall as an action button, under a gap.
-    /// </summary>
-    static void DrawModButton(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index)
-    {
-        float gap = row.Height * ActionGap / (ActionHeight + ActionGap);
-        var button = new UiRect(row.X, row.Y + gap, row.Width, row.Height - gap);
-        ulong id = KitMotion.Id(0x168u, index);
-        float scale = canvas.Scale;
-        string caption = canvas.Renderer.FitText(Loc.Tr(line.Value), button.Width - 12f * scale, 11.5f * scale, 0.6f * scale,
-            uppercase: true);
-        bool clicked = canvas.ForgedButton(id, button, caption, fontSize: 11.5f,
-            tooltip: InspectorDock.FormatTooltip(line.Tooltip, line.TooltipRows));
         Press(canvas, player, line, id, clicked);
     }
 
@@ -330,18 +299,53 @@ internal sealed class BuildingInspector
     static void DrawRightColumn(KitCanvas canvas, PlayerInterface player, BuildingSelection.SelectedBuilding focus,
         PlayerInterface.HudLine[] extended, UiRect rightR, float s, Action<UiRect, bool>? drawModSections)
     {
-        var bars = player.BuildingSelection.BuildingRows(focus);
-        float valueW = 36f * s;
-        float trackW = rightR.Width - valueW - 8f * s;
-        float y = rightR.Y;
-        for (int i = 0; i < bars.Count && y + 20f * s <= rightR.Y + rightR.Height - 36f * s; i++)
+        float wellH = 0f, wellGap = 0f;
+        if (extended.Length > 0)
         {
-            canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(rightR.X, y, trackW, 18f * s),
-                new UiRect(rightR.X + trackW + 8f * s, y, valueW, 18f * s), InspectorDock.ToSpec(bars[i]), cleanStyle: true);
-            y += 22f * s;
+            wellGap = 6f * s;
+            wellH = MathF.Min(extended.Length * 15f * s + 12f * s, rightR.Height * 0.42f);
         }
 
-        return y;
+        var barsArea = new UiRect(rightR.X, rightR.Y, rightR.Width, MathF.Max(0f, rightR.Height - wellH - wellGap));
+        DrawBars(canvas, player, player.BuildingSelection.BuildingRows(focus), barsArea, s);
+
+        if (extended.Length > 0 && wellH > 20f * s)
+            DrawExtendedLines(canvas, extended, new UiRect(rightR.X, barsArea.Y + barsArea.Height + wellGap, rightR.Width, wellH), s);
+
+        drawModSections?.Invoke(rightR, true);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow; a mod's bar with a press or
+    /// step gets its controls (<see cref="ModBarControls"/>).
+    /// </summary>
+    static void DrawBars(KitCanvas canvas, PlayerInterface player, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
+    {
+        float rowH = 18f * s, rowGap = 4f * s;
+        float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x175u), area, contentH);
+        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
+
+        float y = area.Y - scroll;
+        float valueW = 42f * s;
+        float trackW = MathF.Max(20f, area.Width - valueW - 8f * s);
+        for (int i = 0; i < bars.Count; i++)
+        {
+            if (y + rowH >= area.Y && y <= area.Y + area.Height)
+            {
+                var spec = InspectorDock.ToSpec(bars[i]);
+                if (!inArea) spec = spec with { Tooltip = null };
+                var track = new UiRect(area.X, y, trackW, rowH);
+                if (bars[i].ModBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod)
+                    track = ModBarControls(canvas, player, k, mod, track, i);
+
+                canvas.MedicalBar(KitMotion.Id(0x170u, i), track, new UiRect(area.X + trackW + 8f * s, y, valueW, rowH), spec, cleanStyle: true);
+            }
+
+            y += rowH + rowGap;
+        }
+
+        EndClip(canvas, prevBlocked);
     }
 
     /// <summary>
@@ -370,35 +374,6 @@ internal sealed class BuildingInspector
     /// </summary>
     static void PressBar(PlayerInterface player, int k, int step) =>
         player.ExecuteUiAction(BuildingModButtons.BarAction, BuildingModButtons.BarArgument(k, step));
-
-    /// <summary>
-    /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow.
-    /// </summary>
-    static void DrawBars(KitCanvas canvas, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
-    {
-        float rowH = 18f * s, rowGap = 4f * s;
-        float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x175u), area, contentH);
-        bool inArea = BeginClip(canvas, area, out bool prevBlocked);
-
-        float y = area.Y - scroll;
-        float valueW = 42f * s;
-        float trackW = MathF.Max(20f, area.Width - valueW - 8f * s);
-        for (int i = 0; i < bars.Count; i++)
-        {
-            if (y + rowH >= area.Y && y <= area.Y + area.Height)
-            {
-                var spec = InspectorDock.ToSpec(bars[i]);
-                if (!inArea) spec = spec with { Tooltip = null };
-                canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(area.X, y, trackW, rowH),
-                    new UiRect(area.X + trackW + 8f * s, y, valueW, rowH), spec, cleanStyle: true);
-            }
-
-            y += rowH + rowGap;
-        }
-
-        EndClip(canvas, prevBlocked);
-    }
 
     /// <summary>
     /// Draws the extended lines (such as turret workers and efficiency) in a scrollable well under the bars.
