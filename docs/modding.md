@@ -1048,8 +1048,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   wins over the game's own bars (lockpicking, cutting, training) while set. One bar per character: the last system to set it in the tick wins,
   so a mod clears only its own (`if (cold.ModTaskBar == mine) cold.ModTaskBar = null;`). Set it in the tick from the mod's own system (the
   character's own partition in a parallel phase). Display only: not saved, not hashed, read by no system, so the mod keeps its progress and sets
-  the bar again after a load. A carried character shows no bar. A player character working a machine shows Meitou's machine work bar when no mod set one
-  ([ui-screens](game/ui-screens.md) "Production window bars"); a mod job that wants its own sets `ModTaskBar`, which wins.
+  the bar again after a load. A carried character shows no bar.
 - **Skills:** `AddSkill(new ModSkill(id, label, column) { Description, Affects, Training, Start, Group })` (`ModSkills`,
   `src/Meitou.Simulation/Bodies`) lists the skill at the foot of a stats-window column (`SkillColumn`: Weapons, Combat, Thievery, Sciences, under that column's last heading)
   with its whole level. A `Group` (at most 32 characters) lists it under a heading of its own, `-Group-`, after the column's ungrouped skills,
