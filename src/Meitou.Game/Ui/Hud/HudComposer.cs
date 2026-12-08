@@ -71,6 +71,11 @@ internal sealed class HudComposer : IDisposable
     readonly HudBanners _banners = new();
 
     /// <summary>
+    /// Native Meitou floating Character Stats window.
+    /// </summary>
+    readonly MeitouStatsWindow _statsWindow = new();
+
+    /// <summary>
     /// Reusable edit-mode dock list (zero per-frame allocation).
     /// </summary>
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
@@ -195,6 +200,7 @@ internal sealed class HudComposer : IDisposable
         var cfg = Config;
         string? prevBarStyle = cfg?.HudBarStyle;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
+        bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
         string? prevSquadTabs = cfg?.HudSquadTabs;
         string? prevSquadAlign = cfg?.HudSquadAlign;
@@ -217,6 +223,7 @@ internal sealed class HudComposer : IDisposable
                 {
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
                     cfg.HudKatanaDecor = prevKatana;
+                    cfg.HudStatHairlines = prevStatHairlines;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
                     if (prevSquadTabs is not null) cfg.HudSquadTabs = prevSquadTabs;
                     if (prevSquadAlign is not null) cfg.HudSquadAlign = prevSquadAlign;
@@ -245,7 +252,8 @@ internal sealed class HudComposer : IDisposable
         _lastTimestamp = now;
         _motion.Step(dt);
 
-        bool blockedByWindow = EditOverlay.Active || player.FaithfulScreens.Contains(player.Mouse);
+        bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
+            || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
 
@@ -255,7 +263,8 @@ internal sealed class HudComposer : IDisposable
             && !player.TitleOpen
             && !player.CharacterEditor.EditorOpen
             && !player.DialogueWindow.ConversationShown
-            && !player.Build.Active;
+            && !player.Build.Active
+            && !player.HideHudForSettings;
 
         if (!showHud && !EditOverlay.Active) return;
 
@@ -266,6 +275,7 @@ internal sealed class HudComposer : IDisposable
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
+        bool statHairlines = cfg?.HudStatHairlines ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
         string squadTabs = cfg?.HudSquadTabs ?? "bottom";
         string squadAlign = cfg?.HudSquadAlign ?? "center";
@@ -288,7 +298,7 @@ internal sealed class HudComposer : IDisposable
 
         // Built-in docks
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
+            cleanBars, katana, statHairlines, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
@@ -321,7 +331,9 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
+        _input.BlockedByWindow = EditOverlay.Active;
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
+        bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -359,7 +371,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewPanels || drewEdit) _renderer.Flush(target);
+        if (drewStats || drewPanels || drewEdit) _renderer.Flush(target);
         _input.EndFrame();
     }
 
@@ -369,6 +381,16 @@ internal sealed class HudComposer : IDisposable
 
     /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock or panel.</summary>
     public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
+
+    /// <summary>
+    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels or HUD Edit Mode).
+    /// </summary>
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p);
+
+    /// <summary>
+    /// Commits any active inline label edit so an outside click on another window releases keyboard focus.
+    /// </summary>
+    public void CommitEdit() => _input.CommitEdit();
 
     /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
@@ -449,6 +471,13 @@ internal sealed class HudComposer : IDisposable
                 Loc.Tr("Decorative katana motif seated on the Left Inspector parchment header."),
                 () => cfg.HudKatanaDecor,
                 on => cfg.HudKatanaDecor = on));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "stat-hairlines",
+                Loc.Tr("XP hairlines"),
+                Loc.Tr("Show thin XP progress hairlines beneath character combat stats."),
+                () => cfg.HudStatHairlines,
+                on => cfg.HudStatHairlines = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-bg",

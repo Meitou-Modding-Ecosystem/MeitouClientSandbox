@@ -49,8 +49,11 @@ original's behaviour), or is to get one.
   home) was locked in a pen cage again 1.8 game hours later, still `[SLAVE]`. It becomes an escaped slave only when a looker of its owner's faction sees it escape
   ([escaping slave spotted](game/ai-tasks.md#slave-work-shout-and-capture)) or it leaves its owner's reach.
 - **Fix** (Fixes setting "Freed slaves stay free", `World.FreedSlaveFix`, on by default): a release by a player-faction character ends an NPC
-  slave's obedience and splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
-  dialogue and keeps its job), and 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
+  slave's obedience, splits it into a squad of its own (job 187 and the split as DA 28 does; a player-faction slave has no thanks-and-escape
+  dialogue and keeps its job) and marks it an escaped slave at once (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
+  owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
+  while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
+  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
   stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
   and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
   silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a
@@ -164,3 +167,16 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Steady slave hunger", `World.HungerFloorFix`, on by default): `MedicalState.TickHunger`
   (`MedicalContext.HoldHungerFloor`) stops positive hunger drain at `HungerFloor` when hunger is already at or above the floor, so characters kept
   fed by free food stay at their floor without dipping below it. Characters below the floor still recover through the stomach buffer as normal.
+
+## Beds without use nodes (#2129)
+
+- **Original** (**Observed**: decompile reading of `FUN_140549720` and a headless probe of #2129's save under its load order, no harness run;
+  [lie spot](game/locks.md#beds)): a bed is lain in at its nearest `Node Use` instance, or at its position marker facing its own yaw when it has none.
+  `sleepinbed` holds the pelvis 11.8 to the body's side, which the base `Bed`'s two nodes (Z +11.18 and -11.05) cancel; from the origin the body lies
+  across the foot of the mattress. Town Furniture Variety (workshop 3847396949) swaps the town's `Bed` for 102 `Bed (lived-in, ...)` copies that keep
+  `bed1_part` and the `sleeping` functionality but hold no instance, so their sleepers lie across. Old Bed, Camp Bed and Fish Bed have none either.
+- **Fix** (Fixes setting "Sleepers lie along mod beds", `World.BedNodeFix`, on by default; Meitou's, not the original's behaviour): a bed with no nodes
+  of its own uses the nodes of the bed that lists the same first part and plays the same clip (the lowest record id when several do), placed by its own
+  `scale` (`BedNodeDonors`). The probe's `sleeper` mode shows the lent nodes. It catches the 102 `Bed (lived-in, ...)` copies; Old Bed, Camp Bed, Fish
+  Bed and Town Furniture Variety's 103 `Camp Bed (lived-in, ...)` copies have no such donor and stay as they are, and so does a bed with nodes. Off keeps
+  the original's lie spot.

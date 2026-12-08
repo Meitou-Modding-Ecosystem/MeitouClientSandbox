@@ -5966,9 +5966,8 @@ msgstr "Турели и арбалетчики не стреляют в того
 msgid "Freed slaves stay free"
 msgstr "Освобождённые рабы остаются свободными"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Раб, которого вы выпустили из клетки, перестаёт подчиняться хозяину и помечается как беглый раб, поэтому может сбежать. В игре он продолжает подчиняться, и раб с фермы сразу возвращается в свою клетку, которая запирается за ним."
 
 #. machine-translated
 msgid "Sleepers stay in bed"
@@ -6671,3 +6670,108 @@ msgstr "Края: Выступ"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Режим краёв портрета: плавное затухание, чёткая обрезка или выход за пределы рамки."
+
+msgid "Save game"
+msgstr "Сохранить игру"
+
+msgid "Load game"
+msgstr "Загрузить игру"
+
+msgid "New game"
+msgstr "Новая игра"
+
+msgid "Exit game"
+msgstr "Выход из игры"
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Return to main menu?"
+msgstr "Вернуться в главное меню?"
+
+msgid "Unsaved progress will be lost."
+msgstr "Несохранённый прогресс будет потерян."
+
+msgid "Are you sure you want to exit?"
+msgstr "Вы уверены, что хотите выйти?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Вы уверены, что хотите выйти? Несохранённый прогресс будет потерян."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "Изменения применяются сразу. Нажмите на число, чтобы ввести точное значение."
+
+msgid "MEITOU MODE"
+msgstr "РЕЖИМ MEITOU"
+
+msgid "Load"
+msgstr "Загрузить"
+
+msgid "Water"
+msgstr "Вода"
+
+msgid "Exit"
+msgstr "Выход"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Мягкие каскады теней или попиксельная трассировка солнечных теней."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "Быстрый экранный SSAO или точный горизонтный GTAO."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Световые зонды с трассировкой лучей или зонды с кэшем у камеры."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Тени от солнца и ламп на рельефе, зданиях и персонажах."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Максимальная дальность теней; ноль отключает тени."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Разрешение текстур теней; выше делает края чётче."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Смягчает края теней дополнительными выборками фильтра."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Число каскадов теней; больше повышает чёткость."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Затемняет щели, углы и места соприкосновения."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Отражённый рассеянный свет от зондов трассировки лучей."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Здания, скалы и персонажи перекрывают свет ламп (нужна трассировка)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Короткие чёткие тени в местах касания мелких объектов."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Смягчает освещение рельефа при низком солнце без резких пятен."
+
+msgid "Sleepers lie along mod beds"
+msgstr "Спящие лежат вдоль кроватей из модов"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "Персонаж, спящий на кровати, которую мод скопировал с базовой кровати, например в Town Furniture Variety, лежит вдоль матраса, как на базовой кровати. Игра кладёт его посередине копии, потому что у копии пропали места для сна базовой кровати, и он лежит поперёк, в ногах кровати."
+
+msgid "Dock left"
+msgstr "Закрепить слева"
+
+msgid "Dock right"
+msgstr "Закрепить справа"
+
+msgid "Advanced stats"
+msgstr "Доп. параметры"
+
+msgid "XP hairlines"
+msgstr "Полоски опыта"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Показывать тонкие полоски прогресса опыта под боевыми характеристиками персонажа."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "Наведите курсор на характеристику, чтобы увидеть эффекты и способ тренировки"

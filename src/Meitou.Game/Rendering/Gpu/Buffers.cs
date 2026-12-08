@@ -475,17 +475,24 @@ public sealed class BufferArena : IDisposable
     {
         this._ctx = ctx;
         Buffer = DeviceBuffer.Create(ctx, size, use, name);
+
         lock (from._gate)
         {
-            if (!from.FitsLocked(Buffer.Size)) throw new InvalidOperationException($"{name}: ranges in use past {Buffer.Size} bytes");
+            if (!from.FitsLocked(Buffer.Size))
+                throw new InvalidOperationException($"{name}: ranges in use past {Buffer.Size} bytes");
+
             ulong oldSize = from.Buffer.Size;
             foreach (var (o, s) in from._free)
                 if (o < Buffer.Size) _free.Add((o, Math.Min(s, Buffer.Size - o)));
+
             if (Buffer.Size > oldSize)
             {
-                if (_free.Count > 0 && _free[^1].Offset + _free[^1].Size == oldSize) _free[^1] = (_free[^1].Offset, Buffer.Size - _free[^1].Offset);
-                else _free.Add((oldSize, Buffer.Size - oldSize));
+                if (_free.Count > 0 && _free[^1].Offset + _free[^1].Size == oldSize)
+                    _free[^1] = (_free[^1].Offset, Buffer.Size - _free[^1].Offset);
+                else
+                    _free.Add((oldSize, Buffer.Size - oldSize));
             }
+
             from._successor = this;
         }
     }

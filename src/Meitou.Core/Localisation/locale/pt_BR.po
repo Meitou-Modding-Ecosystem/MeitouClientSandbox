@@ -6390,9 +6390,8 @@ msgstr "Torretas e besteiros não atiram em alguém dentro de outra construção
 msgid "Freed slaves stay free"
 msgstr "Escravos libertados continuam livres"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "Um escravo que você liberta de uma jaula deixa de obedecer ao dono e é marcado como escravo fugitivo, então pode fugir. No jogo ele continua obedecendo, e um escravo de fazenda volta direto para a jaula, que se tranca atrás dele."
 
 #. machine-translated
 msgid "Sleepers stay in bed"
@@ -7095,3 +7094,105 @@ msgstr "Bordas: Transb."
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "Controla as bordas do retrato: desvanecimento suave, corte seco ou transbordamento."
+
+msgid "Save game"
+msgstr "Salvar jogo"
+
+msgid "Load game"
+msgstr "Carregar jogo"
+
+msgid "New game"
+msgstr "Novo jogo"
+
+msgid "Exit game"
+msgstr "Sair do jogo"
+
+msgid "Resume"
+msgstr "Continuar"
+
+msgid "Return to main menu?"
+msgstr "Voltar ao menu principal?"
+
+msgid "Unsaved progress will be lost."
+msgstr "O progresso não salvo será perdido."
+
+msgid "Are you sure you want to exit?"
+msgstr "Tem certeza de que deseja sair?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "Tem certeza de que deseja sair? O progresso não salvo será perdido."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "As alterações valem na hora. Clique em qualquer número para digitar um valor."
+
+msgid "MEITOU MODE"
+msgstr "MODO MEITOU"
+
+msgid "Load"
+msgstr "Carregar"
+
+msgid "Exit"
+msgstr "Sair"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Cascatas de sombra suaves ou sombras solares com ray tracing por pixel."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "SSAO rápido em espaço de tela ou GTAO preciso baseado no horizonte."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Sondas de luz com ray tracing, ou sondas com cache próximo à câmera."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Sombras do sol e de lâmpadas em terreno, construções e personagens."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Distância máxima das sombras; zero desativa as sombras."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Resolução da textura de sombras; maior deixa as bordas mais nítidas."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Suaviza as bordas das sombras com amostras extras de filtro."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Número de divisões de distância das sombras; mais melhora a nitidez."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Escurece frestas, cantos e áreas de contato."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Luz ambiente rebatida por sondas de ray tracing."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Construções, rochas e personagens bloqueiam lâmpadas (requer ray tracing)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Sombras curtas e nítidas onde pequenos objetos tocam superfícies."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Suaviza a luz de relevo com sol baixo para evitar manchas duras."
+
+msgid "Sleepers lie along mod beds"
+msgstr "Quem dorme deita ao longo das camas de mods"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "Um personagem que dorme numa cama que um mod copiou da Cama base, como as do Town Furniture Variety, deita ao longo do colchão como na cama base. O jogo o deita no meio da cópia, porque a cópia perdeu os pontos de dormir da cama base, então ele fica atravessado no pé da cama."
+
+msgid "Dock left"
+msgstr "Acoplar à esquerda"
+
+msgid "Dock right"
+msgstr "Acoplar à direita"
+
+msgid "Advanced stats"
+msgstr "Atributos avançados"
+
+msgid "XP hairlines"
+msgstr "Linhas de EXP"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "Exibe finas linhas de progresso de EXP abaixo dos atributos de combate do personagem."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "Passe o cursor sobre um atributo para ver seus efeitos e treinamento"
