@@ -55,6 +55,10 @@ sealed class HeldItems(PopulationData? data)
             break;
             case RotateHeld: Rotate(world);
             break;
+            case DebugHoldItem hold: HoldMade(world, hold);
+            break;
+            case DebugDestroyHeld: world.Player.Held = null;
+            break;
         }
     }
 
@@ -142,6 +146,18 @@ sealed class HeldItems(PopulationData? data)
         };
 
     /// <summary>
+    /// Puts a new item on the mouse (<see cref="DebugHoldItem"/>), from <see cref="ItemOwner.Nowhere"/>; nothing while one is held or when the item
+    /// cannot be made.
+    /// </summary>
+    void HoldMade(World world, DebugHoldItem hold)
+    {
+        if (world.Player.Held is not null || data is null) return;
+        if (DebugGiveItem.Make(data, hold.Record, Math.Max(1, hold.Quantity), hold.Quality, hold.Exact) is not { } made) return;
+
+        world.Player.Held = new HeldItem { Item = made, From = ItemOwner.Nowhere, Section = "", Actor = hold.Actor };
+    }
+
+    /// <summary>
     /// Turns the held item a quarter (<see cref="RotateHeld"/>); nothing for a square one.
     /// </summary>
     static void Rotate(World world)
@@ -221,12 +237,17 @@ sealed class HeldItems(PopulationData? data)
     {
         var t = lift.Item;
         string site = lift.From.Site;
+        if (ContainerSections.Find(world, site, t.Section) is { } spot)
+        {
+            LiftFromSection(world, lift, spot);
+            return;
+        }
         if (ContainerAccess.ContainerFor(world, site, lift.Actor, out var opener) is { } container)
         {
             if (opener is null || world.Player.OpenContainer != site) return;
             var grid = container.Contents!;
             var item = grid.Items.ElementAtOrDefault(t.Index);
-            if (!Matches(item, t, section: false)) return;
+            if (!Matches(item, t, section: false) || ContainerSections.Find(world, site, item!.Section) is not null) return;
             string section = GroundBags.IsKey(site) ? "backpack_content" : "main";
             Hold(world, lift, Split(grid, item!, lift.Count), grid, section, item!.X, item.Y);
             world.Machines.Touch();
@@ -234,6 +255,25 @@ sealed class HeldItems(PopulationData? data)
         }
         if (world.SystemOf<Production.ProductionSystem>()?.Reach(world, lift.Actor, site, fromSite: true, out _) is not { } m) return;
         LiftFromMachine(world, lift, m);
+    }
+
+    /// <summary>
+    /// A lift out of a section of a mod's container (<see cref="ContainerSections"/>), by a character in its reach, when its mods let the item
+    /// out (<see cref="IContainerSource.Refuses"/>).
+    /// </summary>
+    static void LiftFromSection(World world, LiftItem lift, ContainerSpot spot)
+    {
+        var t = lift.Item;
+        var item = spot.Grid.Items.ElementAtOrDefault(t.Index);
+        if (!Matches(item, t) || !ContainerSections.Reached(world, spot, lift.Actor)) return;
+        if (ContainerSections.TakeRefusal(world, spot, item!, lift.Actor) is { } refusal)
+        {
+            if (refusal.Length > 0) world.Post(refusal);
+            return;
+        }
+
+        Hold(world, lift, Split(spot.Grid, item!, lift.Count), spot.Grid, t.Section, item!.X, item.Y);
+        world.Machines.Touch();
     }
 
     /// <summary>
@@ -304,7 +344,13 @@ sealed class HeldItems(PopulationData? data)
     /// (0: one item whatever its footprint), and the window's character, container or machine.
     /// </summary>
     readonly record struct Target(Inventory Root, Inventory Grid, string Section, int Columns, int Rows, CharacterCold? Owner,
-            Locks.Fixture? Container, Production.Machine? Machine);
+            Locks.Fixture? Container, Production.Machine? Machine)
+    {
+        /// <summary>
+        /// The section of a mod's container it is (<see cref="ContainerSections"/>); null for the game's own.
+        /// </summary>
+        public ContainerSpot? Mod { get; init; }
+    }
 
     /// <summary>
     /// A placement past its checks: the held item, its target and cell, the units the target's stack takes (<see cref="Inventory.LimitOf"/>), the
@@ -328,7 +374,8 @@ sealed class HeldItems(PopulationData? data)
     {
         var player = world.Player;
         if (player.Held is not { } held) return;
-        if (place.Into.Holder == ItemHolder.Site && place.Section != "main")
+        bool machineSlot = place.Into.Holder == ItemHolder.Site && place.Section != "main";
+        if (machineSlot && ContainerSections.Find(world, place.Into.Site, place.Section) is null)
         {
             PlaceInSlot(world, held, place);
             return;
@@ -343,7 +390,7 @@ sealed class HeldItems(PopulationData? data)
             ReturnHeldItem(world);
             return;
         }
-        if (Refusal(target, item) is { } refusal)
+        if (Refusal(world, held, target) is { } refusal)
         {
             if (refusal.Length > 0) world.Post(refusal);
             ReturnHeldItem(world);
@@ -366,6 +413,13 @@ sealed class HeldItems(PopulationData? data)
         if (Under(target, item, place, out int x, out int y) is not { Count: < 2 } under
             || under.Count == 0 && InventoryCommands.SectionFull(target.Grid, target.Section))
         {
+            ReturnHeldItem(world);
+            return;
+        }
+        if (under is [var kept] && target.Mod is { } spot && ContainerSections.TakeRefusal(world, spot, kept, held.Actor) is { } keeps)
+        {
+            // The item under it would come out in a swap: its section's mods keep it in.
+            if (keeps.Length > 0) world.Post(keeps);
             ReturnHeldItem(world);
             return;
         }
@@ -463,7 +517,7 @@ sealed class HeldItems(PopulationData? data)
                         out var buyer) is { } stock && buyer == held.Actor
                     ? new(stock, stock, "main", stock.Width, stock.Height, null, null, null) : null;
             default:
-                if (place.Section != "main") return null;
+                if (place.Section != "main") return SectionTarget(world, held, place);
                 if (ContainerAccess.ContainerFor(world, into.Site, held.Actor, out var opener) is { } container)
                 {
                     var grid = container.Contents!;
@@ -476,6 +530,18 @@ sealed class HeldItems(PopulationData? data)
                         Closed: false } m
                     ? new(storage, storage, "main", storage.Width, storage.Height, null, null, m) : null;
         }
+    }
+
+    /// <summary>
+    /// A placement into a section of a mod's container (<see cref="ContainerSections"/>) by a character in its reach, as into a slot (0 x 0).
+    /// Null for any other section, or out of reach.
+    /// </summary>
+    static Target? SectionTarget(World world, HeldItem held, PlaceHeld place)
+    {
+        if (ContainerSections.Find(world, place.Into.Site, place.Section) is not { } spot || !ContainerSections.Reached(world, spot, held.Actor))
+            return null;
+
+        return new(spot.Grid, spot.Grid, place.Section, 0, 0, null, spot.Fixture, null) { Mod = spot };
     }
 
     /// <summary>
@@ -493,10 +559,14 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// Why the target's section refuses the item (posted unless empty), or null when it takes it.
+    /// Why the target's section refuses the held item (posted unless empty), or null when it takes it. A section of a mod's container asks its
+    /// mods instead of the game's slot rules (<see cref="ContainerSections.PutRefusal"/>).
     /// </summary>
-    string? Refusal(Target target, ItemInstance item)
+    string? Refusal(World world, HeldItem held, Target target)
     {
+        var item = held.Item;
+        if (target.Mod is { } spot) return ContainerSections.PutRefusal(world, spot, item, held.Actor);
+
         string? refusal = InventoryCommands.SlotRefusal(target.Section, item,
                 item.WearableBy(WearAsks.Of(target.Owner, item.Record, target.Section)));
         if (refusal is null && InventoryCommands.SectionClosedFor(target.Owner, target.Section, item))
@@ -789,16 +859,8 @@ sealed class HeldItems(PopulationData? data)
         if (player.Held is not { } held) return;
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Stock || held.From == ItemOwner.Of(give.Target) || !table.TryResolveNext(give.Target, out int s)
-                || table.Cold(s) is not { Inventory: { } into } taker
-            || DropSpot(world, held) is not var (from, _))
+                || table.Cold(s) is not { Inventory: { } into } taker || !Reaches(world, held, s))
         {
-            ReturnHeldItem(world);
-            return;
-        }
-        float reach = HeldItemTheft.FromPlayerWindow(world, held) ? GiveRange : StealRange;
-        if (Vector2.Distance(new(from.X, from.Z), new(table.Next[s].Position.X, table.Next[s].Position.Z)) > reach)
-        {
-            world.Post("Out of trading range.");
             ReturnHeldItem(world);
             return;
         }
@@ -835,6 +897,24 @@ sealed class HeldItems(PopulationData? data)
         HeldItemTheft.LeftLoot(world, held, death);
         HeldItemTheft.ReportTake(world, held, all ? before : before - item.Quantity, caught: false);
         if (held.From.Holder == ItemHolder.Site) world.Machines.Touch();
+    }
+
+    /// <summary>
+    /// Whether a give of the held item reaches the character in slot <paramref name="s"/>: within <see cref="GiveRange"/> of its window's character
+    /// or its holder (<see cref="StealRange"/> for a non-player window's item; "Out of trading range."), false when neither is about. An item made on
+    /// the mouse (<see cref="ItemOwner.Nowhere"/>) is at no one's side, so it reaches anyone.
+    /// </summary>
+    static bool Reaches(World world, HeldItem held, int s)
+    {
+        if (held.From.Holder == ItemHolder.Nowhere) return true;
+        if (DropSpot(world, held) is not var (from, _)) return false;
+
+        var at = world.Characters.Next[s].Position;
+        float reach = HeldItemTheft.FromPlayerWindow(world, held) ? GiveRange : StealRange;
+        if (Vector2.Distance(new(from.X, from.Z), new(at.X, at.Z)) <= reach) return true;
+
+        world.Post("Out of trading range.");
+        return false;
     }
 
     /// <summary>
@@ -949,13 +1029,16 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Puts the held item back (<c>FUN_14070d860</c>, <b>Observed</b>): into its old place when that is still free (a prosthetic refitted on its
     /// stump), else wherever its window's inventory takes it (<see cref="Inventory.Add"/>; a live animal's worn bag only), else after arranging that
-    /// inventory (<see cref="InventoryCommands.Arrange"/>), else onto the ground. A machine slot's units go back into the slot.
+    /// inventory (<see cref="InventoryCommands.Arrange"/>), else onto the ground. A machine slot's units go back into the slot. An item from
+    /// <see cref="ItemOwner.Nowhere"/> is deleted.
     /// </summary>
     internal void ReturnHeldItem(World world)
     {
         var player = world.Player;
         if (player.Held is not { } held) return;
         player.Held = null;
+        if (held.From.Holder == ItemHolder.Nowhere) return;   // made on the mouse: it has no place to go back to and is deleted
+
         var item = held.Item;
         item.Rotated = held.Rotated;   // as it lay, so its old cell takes it
         if (held.Grid is not { } root)
@@ -967,10 +1050,16 @@ sealed class HeldItems(PopulationData? data)
         var owner = held.From.Holder == ItemHolder.Character && table.TryResolveNext(held.From.Character, out int s) ? table.Cold(s) : null;
         if (held.From.Holder == ItemHolder.Site) world.Machines.Touch();
         var grid = held.From.Holder == ItemHolder.Character && held.Section == "backpack_content" ? root.Backpack?.Contents : root;
-        if (grid is not null && BackInPlace(grid, held, item, owner))
+        if (grid is not null && BackInPlace(world, grid, held, item, owner))
         {
             if (owner is not null && (InventoryCommands.IsEquipmentSection(held.Section) || InventoryCommands.IsLimbSection(held.Section)))
                 _assembly?.RefreshEquipment(owner);
+            return;
+        }
+
+        if (held.From.Holder == ItemHolder.Site && ContainerSections.Find(world, held.From.Site, held.Section) is not null)
+        {
+            ReturnFromSection(world, held, item, root);
             return;
         }
 
@@ -991,6 +1080,23 @@ sealed class HeldItems(PopulationData? data)
         if (canAdd && root.Add(item, shut)) return;
         if (canAdd && MakeRoom(world, root, held.From, shut) && root.Add(item, shut)) return;
         if (DropSpot(world, held) is var (at, from)) Ground(world, item, at, from);
+    }
+
+    /// <summary>
+    /// A held item out of a section of a mod's container whose place there is taken (the item a swap took out, engine choice): into the
+    /// inventory of the character that holds it, else the container's main grid, else onto the ground.
+    /// </summary>
+    static void ReturnFromSection(World world, HeldItem held, ItemInstance item, Inventory root)
+    {
+        var table = world.Characters;
+        if (table.TryResolveNext(held.Actor, out int a) && table.Cold(a) is { Inventory: { } own } actor
+            && own.Add(item, InventoryCommands.MainClosed(actor)))
+        {
+            return;
+        }
+
+        if (root.Add(item)) return;
+        if (DropSpot(world, held) is var (at, slot)) Ground(world, item, at, slot);
     }
 
     /// <summary>
@@ -1027,9 +1133,10 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// The held item into its old place: a free slot (a prosthetic on its stump), or its old cell when it is free and its stack fits there.
     /// </summary>
-    bool BackInPlace(Inventory grid, HeldItem held, ItemInstance item, CharacterCold? owner)
+    bool BackInPlace(World world, Inventory grid, HeldItem held, ItemInstance item, CharacterCold? owner)
     {
         string section = held.Section;
+        bool modSection = held.From.Holder == ItemHolder.Site && ContainerSections.Find(world, held.From.Site, section) is not null;
         if (InventoryCommands.LimbSlotOf(section) is >= 0 and var limbSlot)
         {
             if (owner?.Medical is not { } medical || data?.Items.Limb(item.Record) is not { } limb
@@ -1038,7 +1145,7 @@ sealed class HeldItems(PopulationData? data)
             medical.FitReplacement(limb, item, item.LimbDamage, item.LimbWear, item.LimbStun);
             (item.LimbDamage, item.LimbWear, item.LimbStun) = (0, 0, 0);
         }
-        else if (InventoryCommands.IsSingleSlot(section))
+        else if (modSection || InventoryCommands.IsSingleSlot(section))
         {
             if (grid.Items.Exists(i => i.Section == section)) return false;
         }
@@ -1056,11 +1163,12 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Each tick: the held item goes back when its window is gone (the loot, trade or container closed, its character gone) or its holder is gone, or
     /// down while working another's window. A downed player character's own items still move (<b>Observed</b> in the original by a player, #329),
-    /// and so does stock lifted by a knocked-out (not dead) customer while the trade stays open with them (<c>TradeSystem.OpenStock</c>).
+    /// and so does stock lifted by a knocked-out (not dead) customer while the trade stays open with them (<c>TradeSystem.OpenStock</c>). An item
+    /// from <see cref="ItemOwner.Nowhere"/> has no window here: the interface deletes it when the window that made it closes.
     /// </summary>
     internal void KeepHeld(World world)
     {
-        if (world.Player.Held is not { } held) return;
+        if (world.Player.Held is not { } held || held.From.Holder == ItemHolder.Nowhere) return;
         var table = world.Characters;
         bool own = held.From == ItemOwner.Of(held.Actor);
         bool stock = held.From.Holder == ItemHolder.Stock;
@@ -1069,7 +1177,8 @@ sealed class HeldItems(PopulationData? data)
         {
             ItemHolder.Character => CharacterWindow(world, held.From.Character, held.Actor, out _) is not null,
             ItemHolder.Stock => world.SystemOf<Trading.TradeSystem>()?.OpenStock(world, out _) is not null,
-            _ => world.Player.OpenContainer == held.From.Site || world.Machines.Find(held.From.Site) is not null,
+            _ => world.Player.OpenContainer == held.From.Site || world.Machines.Find(held.From.Site) is not null
+                || ContainerSections.Find(world, held.From.Site, held.Section) is not null,
         };
         if (!keep) ReturnHeldItem(world);
     }

@@ -206,6 +206,17 @@ or loot path). Thievery XP 2 x 20, caught 2 x 80, none when p >= 0.98, the thief
 The draw (`FUN_1409b1c10`, `rand()`, **Verified** decompile) is fresh for each roll, so a retry is a new chance; Meitou keys it on the tick
 and a count of the theft rolls drawn (`CrimeSystem.DrawCounter`, shared with the fence roll), since the paused interface's commands all run on
 one tick.
+Meitou uses `CharacterFacts.Down` for the owner in `TakeCode` and the thief in both roll chances: being carried counts even while conscious.
+**Verified** by `CrimeTests` (carried civilian / bandit, right click / drag / give) and `TheftContainersTests` (carried / knocked-out thief,
+container / character, pending crime preserved without a caught result).
+
+What a caught thief meets is the watcher's event-8 dialogue, not the roll. **Verified** (`meitou-tools record` / `probe talk` on the base load
+order): the skeletons' root `Steal from skeleton` (41882-Dialogue.mod, monologue, `repetition limit` 6 = 0.33 h, global per line) needs the thief
+not of an animals-only squad, not in combat, not running, not knocked out and in talking range (same floor, 260); its line "Thief." runs DA 6 and
+DA 33. So a thief caught again within 0.33 h of the last "Thief.", or out of those conditions, is told nothing and not attacked. A crawling thief
+(a leg down or a stump) is talked to but not fought: DA 6's Assault row ends on state 7 `isTargetDown`, true for a crawler, and the chooser leaves
+crippled candidates out ([combat](combat.md#crippled-flag)), so the watcher only runs to it (DA 33's order 67) and stands (**Observed** with a
+probe on #2121's save: the same watcher fights the thief once its leg is restored).
 
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
@@ -474,8 +485,10 @@ The same update (1.0.68 `FUN_1405a4f50`, **Verified** by decompile) makes a slav
 When the handle's character does not resolve, its platoon is looked up and the slave is measured to it the same way. A squad handle (0x5b) is resolved to its platoon.
 **Observed** (1.0.68 `FUN_1405a4f50` and `FUN_1404fe6e0`): with neither found, the slave escapes unless the handle still names a registered object.
 A null handle (type 11) fails that check, so an ownerless slave becomes escaped even inside town; only the resolved-owner distance branch checks the town.
-A cage or a carry is not tested. Meitou keeps an unloaded master squad or pending saved `slaver` handle until it can resolve, and a slave whose Meitou save lost its owner
-([save](../formats/save.md) "Slave state") until it finds one. A saved handle (or job 187's) whose platoon is not in the world, the owner's squad gone before the save,
+A cage or a carry is not tested. Meitou measures a pending saved owner to its platoon's ground-plane position: the authoritative slave list,
+else the `slaver` handle or job 187's target (**Verified**, `SlaveMasterLoadTests`, with an unloaded owner and in-town / nearby controls).
+An unloaded master with no known position waits to resolve, and a slave whose Meitou save lost its owner
+([save](../formats/save.md) "Slave state") waits to find one. A saved handle (or job 187's) whose platoon is not in the world, the owner's squad gone before the save,
 names no registered object: it is dropped and the slave escapes (`CaptiveSystem.OwnerGone`; **Observed** on #1073's save, whose Reaver owner platoon was no longer saved).
 
 A master squad that left the world is no longer kept by the next rule: 45 s on, the slave escapes ([below](#a-slave-whose-masters-are-beaten-escapes)).

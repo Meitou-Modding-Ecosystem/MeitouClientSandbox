@@ -2,8 +2,7 @@
 
 Design reference for the Meitou UI mode ([native-ui](native-ui.md)): the game's materials (rust,
 worn paper, charcoal button plates, Exo 2 SemiBold, `kenshi_colours.xml`) as floating plates with
-soft corners, used by the Meitou title and settings and, in the Meitou UI mode, by the in-game tooltips (one nine-sliced `rust` plate, radius 10; [ui-screens](game/ui-screens.md#tooltips)). In-game HUD and windows currently use
-the original layouts in both modes. Values: [tokens.json](meitou-ui/tokens.json). Live
+soft corners, used by the Meitou title, settings, tooltips, and the native GPU in-game HUD (`HudComposer`, `MeitouUiRenderer`, `KitCanvas`). Floating windows (`inventory`, `stats`, `overview`, `build`, `trade`, `dialogue`, `menu`) remain on `MyGuiScreenHost` while `OwnWindowAnchor` tracks the native Left Inspector's live top edge. Modding reference: [meitou-ui-modding.md](meitou-ui-modding.md). Values: [tokens.json](meitou-ui/tokens.json). Live
 components: [reference/](meitou-ui/reference/) (web, React 18): run
 `tools/scripts/meitou-ui-textures.ps1` once (crops the textures from the install into git-ignored
 `reference/textures/`), then open `reference/index.html`. Online copy (private):
@@ -41,6 +40,14 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   display more than its points: Retina's twice), at least 0.35 and no upper limit, so it fills the same share of the screen at any resolution.
 - Title, both modes: game data or level file problems of the load (missing mod, changed record type...) show bottom right as
   `N game data problems, see log.txt` (13, `InkDanger`); log.txt lists a count by kind and the first 20.
+- In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
+  - Inspector (`InspectorDock`): the lead character's panel, or while a building is selected its panel (`BuildingInspector`: the lines of
+    `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
+    (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
+    for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
+    Small Shack for c.1,500, the confirmation, the purchase).
+  - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the
+    player owns, as the original's town panel ([Town panel](game/ui-screens.md#town-panel)); a new game has none until a house is bought (**Observed**, the same run: the card appeared with the purchase).
 - Type: Exo 2 600. 24 window title, 22 primary label (upper, 0.08em), 20 headings, 16 body,
   14 menu items (upper, 0.1em) and stat rows, 12 captions, 10 key badges (upper).
 - Focus 2px `brass-light` ring offset 2. Meitou-only keyboard focus (Tab, Shift+Tab over a window's buttons) draws it round the button in the Meitou UI mode, also on the original layouts' windows ([ui-input](game/ui-input.md#edit-boxes-and-keyboard-focus)); the Faithful mode shows none. Disabled `greyed-bright`, plate at 50%. Paper brightens 10%

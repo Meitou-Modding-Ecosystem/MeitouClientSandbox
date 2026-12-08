@@ -53,6 +53,7 @@ public sealed partial class World
             // The pointer moved onto another character, the selection's grids are wanted or no longer, or a machine window opened or closed:
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
             // inspected (#878), and a storage's items only for a shown machine.
+            StateObservers.Loaded?.TellPending(this);
             bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             if (Player.Pointed != _publishedPointed || gridsChanged || shownChanged) PublishPaused();
@@ -74,6 +75,7 @@ public sealed partial class World
             Characters.EndTick();
         }
 
+        StateObservers.Loaded?.TellPending(this);
         Events.EndTick(this);
         ActionLog?.Observe(this);
         foreach (var trade in _systems.OfType<Trading.TradeSystem>()) trade.RefreshView(this);
@@ -89,11 +91,11 @@ public sealed partial class World
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
             or SquadFormationCommand or RenameFactionCommand or SeenDiscoveriesCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob
-            or Production.QueueCraft or Production.CancelCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
+            or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
-            or Items.ArrangeInventory or Items.RotateItem
+            or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
             or Carrying.TakeLootItem or Carrying.PutLootItem or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
             or Trading.BuyItem or Trading.SellItem or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
@@ -116,7 +118,7 @@ public sealed partial class World
                 or IPausedCommandHandler;
             if (!takesCommands) continue;
 
-            if (ModFaults.IsMod(k))
+            if (GuardSerial(k))
                 ModFaults.Run(k, "inputs", system, this, due, static (s, w, d) => s.Inputs(w, d));
             else
                 system.Inputs(this, due);

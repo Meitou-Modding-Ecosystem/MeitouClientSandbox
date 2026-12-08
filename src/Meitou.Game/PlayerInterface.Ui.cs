@@ -110,7 +110,20 @@ sealed partial class PlayerInterface
     /// <summary>
     /// The share of the screen under fully opaque controls in the last drawn UI frame (<see cref="UiPainter.OpaqueCoverage"/>); 0 without a painter.
     /// </summary>
-    public float OpaqueUiCoverage => UiPainter?.OpaqueCoverage ?? 0;
+    /// <summary>
+    /// The native GPU Meitou HUD composer (<see cref="UiMode.Meitou"/>); null until <see cref="CreateUiPainter"/> runs.
+    /// </summary>
+    internal Ui.Hud.HudComposer? HudComposer { get; private set; }
+
+    /// <summary>
+    /// Whether the native GPU Meitou HUD is active in place of the MyGUI HUD layout.
+    /// </summary>
+    internal bool NativeMeitouHud => UiMode == UiMode.Meitou && HudComposer is not null;
+
+    /// <summary>
+    /// The fraction of the viewport covered by opaque UI plates and widgets.
+    /// </summary>
+    public float OpaqueUiCoverage => Math.Clamp((UiPainter?.OpaqueCoverage ?? 0f) + (NativeMeitouHud ? HudComposer!.OpaqueCoverage : 0f), 0f, 1f);
 
     /// <summary>
     /// The controls this frame, arranged (<see cref="ArrangeUi"/>).
@@ -256,6 +269,8 @@ sealed partial class PlayerInterface
     public void CreateUiPainter(DebugOverlay overlay, Func<string, string?> resolve)
     {
         UiPainter = new(overlay, UiResources, resolve) { Mode = UiMode, FontSizeSetting = _fontSize, InterfaceScale = _interfaceScale };
+        HudComposer?.Dispose();
+        HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
         CharacterEditor.FindAsset = resolve;
 
         // The screens' pictures are read ahead (the overview's map is 43 MB), so that opening a screen only uploads them.
@@ -270,6 +285,8 @@ sealed partial class PlayerInterface
     {
         UiPainter?.Dispose();
         UiPainter = null;
+        HudComposer?.Dispose();
+        HudComposer = null;
         _uiRegistration?.Dispose();
         _uiRegistration = null;
         ShownText.Remove(_uiHost);
@@ -825,7 +842,7 @@ sealed partial class PlayerInterface
     /// <summary>
     /// The information panel's ^ button: extends or collapses it and reports the new state.
     /// </summary>
-    void ToggleInfoPanel()
+    internal void ToggleInfoPanel()
     {
         var anchor = OwnWindowAnchor();
         InfoExpanded = !InfoExpanded;
@@ -861,6 +878,7 @@ sealed partial class PlayerInterface
     /// </summary>
     internal Vector2? OwnWindowAnchor()
     {
+        if (NativeMeitouHud && HudComposer!.OwnWindowAnchor(Height) is { } nativeAnchor) return nativeAnchor;
         bool collapsed = !(FixBuildingWindowClear && InfoExpanded);
         return ExtendingPanel(collapsed) is { } panel ? new(panel.X, panel.Y - 0.01f * Height) : null;
     }
@@ -962,6 +980,11 @@ sealed partial class PlayerInterface
     /// The frame's floaters and speech bubbles while they are gathered (<see cref="AddUnderLayers"/>); empty between frames.
     /// </summary>
     readonly List<UiControl> _dialogLayer = [];
+    /// <summary>
+    /// The last arranged name tags, labels, task bars, floaters and speech bubbles while the native Meitou HUD is on: it draws in a pass of its own, so
+    /// they are painted before it (<see cref="DrawGameUi"/>) instead of leading the controls; empty otherwise.
+    /// </summary>
+    readonly List<UiControl> _underHudLayer = [];
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1001,6 +1024,7 @@ sealed partial class PlayerInterface
         Production.ShareShownMachines();
         TradeWindows.SyncLootScreen();
         InventoryWindows.SyncPinnedInventories();
+        ModWindowSlots.Sync();
         TradeWindows.SyncInventoryLayouts();
         InventoryWindows.SyncLimbsScreen();
         DialogueWindow.SyncDialogueScreen();
@@ -1017,8 +1041,11 @@ sealed partial class PlayerInterface
     /// </summary>
     List<UiControl> ArrangeBase(bool hud)
     {
-        var b = BindUi();
-        var controls = hud ? ArrangeHud(b) : [];
+        bool faithfulHud = hud && !NativeMeitouHud;
+        var b = faithfulHud ? BindUi() : new UiBindings();
+        var controls = faithfulHud ? ArrangeHud(b) : [];
+        if (hud && NativeMeitouHud && (Session.Simulation.Speed == 0 || Session.Simulation.LoadingHold))
+            AddVanillaPausedPanel(controls);
         UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
         var slots = new Dictionary<string, UiRect>
         {
@@ -1032,14 +1059,14 @@ sealed partial class PlayerInterface
         controls.InsertRange(0, layers[UiOverlayLayer.Back]);
         controls.AddRange(layers[UiOverlayLayer.Hud]);
         PortraitBar.SquadBarRow = 0;
-        if (FindControl(controls, "SquadPanel") is { } squadPanel)
+        if (faithfulHud && FindControl(controls, "SquadPanel") is { } squadPanel)
             PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
-        SquadTabAlerts.AddTabImages(controls);
-        HudPanels.AddHudText(controls);
-        if (hud) OrdersPanel.AddJobScrollBar(controls);
-        OrdersPanel.AddJobRowParts(controls);
-        if (hud) OrdersPanel.ModButtons.AddContent(controls);
-        if (hud) AddModScreenControls(UiScreens.Hud, controls);
+        if (faithfulHud) SquadTabAlerts.AddTabImages(controls);
+        if (faithfulHud) HudPanels.AddHudText(controls);
+        if (faithfulHud) OrdersPanel.AddJobScrollBar(controls);
+        if (faithfulHud) OrdersPanel.AddJobRowParts(controls);
+        if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
+        if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
         if (hud) TutorialWindow.AddTutorialPanel(controls);
         AddScreens(controls);
         controls.AddRange(layers[UiOverlayLayer.Popup]);
@@ -1049,6 +1076,25 @@ sealed partial class PlayerInterface
 
         // Last: the portraits the overlay, the screens' extension controls and the screen overrides ask for share the atlas cells.
         return [.. RecordPortraits.Resolve(controls)];
+    }
+
+    /// <summary>
+    /// Adds the vanilla <c>PausedPanel</c> (<c>Kenshi_FloatingPanelSkin</c> + <c>Kenshi_UI_Messages</c> "PAUSED" label)
+    /// when the native Meitou HUD is active and the simulation is paused.
+    /// </summary>
+    void AddVanillaPausedPanel(List<UiControl> controls)
+    {
+        var bounds = new UiRect(Width * 0.403646f, Height * 0.00462963f, Width * 0.192708f, Height * 0.101852f);
+        controls.Add(new("PausedPanel", "Widget", bounds, "", "", "Kenshi_FloatingPanelSkin", true,
+            new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
+        controls.Add(new("lbPaused", "TextBox", bounds, Loc.Tr("PAUSED"), "", "Kenshi_TextBoxEmptySkin", true,
+            new Dictionary<string, string>
+            {
+                ["FontName"] = "Kenshi_UI_Messages",
+                ["TextColour"] = "0.871345 0.845139 0.810198",
+                ["TextAlign"] = "Center",
+            },
+            Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
@@ -1092,11 +1138,11 @@ sealed partial class PlayerInterface
     void AddFrameControls(List<UiControl> controls, bool hud)
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
-        MessageRoller.AddNotice(controls);
+        if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
-        Production.AddResearchDrag(controls);
+        Production.AddQueueDrag(controls);
 
         AddUnderLayers(controls);
 
@@ -1109,7 +1155,8 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// Puts the name tags, ground item labels and task bars, then the floaters and speech bubbles, under <paramref name="controls"/> (gathered in
-    /// lists kept across frames, inserted with one move).
+    /// lists kept across frames, inserted with one move). With the native Meitou HUD, whose docks are painted before the controls, they are kept
+    /// in <see cref="_underHudLayer"/> for <see cref="DrawGameUi"/> to paint before the docks.
     /// </summary>
     void AddUnderLayers(List<UiControl> controls)
     {
@@ -1122,7 +1169,9 @@ sealed partial class PlayerInterface
         SpeechBubbles.AddSpeech(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
-        controls.InsertRange(0, _nameTagLayer);
+        _underHudLayer.Clear();
+        if (NativeMeitouHud) _underHudLayer.AddRange(_nameTagLayer);
+        else controls.InsertRange(0, _nameTagLayer);
         _nameTagLayer.Clear();
         _dialogLayer.Clear();
     }
@@ -1192,6 +1241,7 @@ sealed partial class PlayerInterface
     public bool ContainsUi(Vector2 p)
     {
         if (!UiVisible) return false;
+        if (NativeMeitouHud && HudComposer!.Contains(p)) return true;
         var controls = ArrangeUi();
         return FaithfulScreens.Contains(p) || MyGuiPresentation.HitTest(controls, p.X, p.Y) is not null;
     }
@@ -1209,7 +1259,7 @@ sealed partial class PlayerInterface
         if (ItemsWindow.PointerDown(p)) return true;
         if (WorldMap.MapPointerDown(p, MouseButton.Left)) return true;
         if (SquadWindows.SquadPointerDown(p)) return true;
-        if (FaithfulScreens.PointerDown(p, Production.ResearchPointerDown))
+        if (FaithfulScreens.PointerDown(p, Production.QueuePointerDown))
         {
             UpdateMenuPause();
             return true;
@@ -1284,7 +1334,7 @@ sealed partial class PlayerInterface
     /// shows it: the lead's pinned window closes too (the original's toggle finds the window in its per-character table and closes it,
     /// <c>FUN_1406e6f10</c>, Verified by decompile), and a closed one opens as one window, never a second beside the pinned one.
     /// </summary>
-    void ToggleWindow(string action)
+    internal void ToggleWindow(string action)
     {
         // toggle_inventory does nothing, opening or closing, without a living lead of the player's (FUN_140724980); the selection holds only
         // player characters.
@@ -1356,7 +1406,8 @@ sealed partial class PlayerInterface
     /// Whether the interface takes the pointer: a screen or drag that captures it, or an item lifted.
     /// </summary>
     public bool UiCapturesPointer => UiVisible && (FaithfulScreens.CapturesPointer || WorldMap.MapDrag is not null
-        || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.ResearchCapturesPointer || _uiHost.CapturesPointer);
+        || InventoryWindows.LiftPress is not null || ScrollBars.ScrollDrag is not null || Production.QueueCapturesPointer
+        || _uiHost.CapturesPointer || (NativeMeitouHud && HudComposer!.CapturesPointer));
 
     /// <summary>
     /// A modal screen (the Esc menu, a message box) is up: the pointer is the interface's, even in the free camera.
@@ -1433,16 +1484,23 @@ sealed partial class PlayerInterface
     internal ResourceLoadBar? LoadBar { get; set; }
 
     /// <summary>
-    /// Draws the interface: the camera grid, the arranged controls and the Faithful background-loading bar.
+    /// Draws the interface: the camera grid, with the native Meitou HUD the name tags and the like under its docks, the arranged controls and the
+    /// Faithful background-loading bar.
     /// </summary>
     void DrawGameUi(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
         IReadOnlyList<UiControl> controls = ArrangeUi();
         if (_cameraGrid) DrawCameraGrid(overlay, width, height);
+
+        // The same text size as the main call below: the painter's recordings are kept only while it stays the same.
+        float minimumTextPixels = TitleOpen ? 0 : StandardPixels;
+        if (_underHudLayer.Count > 0)
+            UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+        if (NativeMeitouHud) HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
         if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
             controls = [.. controls, .. bar.Controls(UiResources, width, height)];
-        UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction,
-            minimumTextPixels: TitleOpen ? 0 : StandardPixels, pass: pass);
+        UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+        if (NativeMeitouHud) HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
     }
 
     /// <summary>
@@ -1597,6 +1655,7 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return false;
+        if (NativeMeitouHud && HudComposer!.KeyDown(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 
@@ -1796,7 +1855,9 @@ sealed partial class PlayerInterface
     public void UiText(char value)
     {
         UiInput++;
-        if (UiVisible) FaithfulScreens.TextInput(value);
+        if (!UiVisible) return;
+        if (NativeMeitouHud && HudComposer!.TextInput(value)) return;
+        FaithfulScreens.TextInput(value);
     }
 
     /// <summary>
@@ -1806,6 +1867,7 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return false;
+        if (NativeMeitouHud && !FaithfulScreens.Contains(p) && HudComposer!.Wheel(p, steps)) return true;
         var controls = ArrangeUi();
         if (_uiHost.HasOverlayNodes && _uiHost.Wheel(MyGuiPresentation.HitTest(controls, p.X, p.Y), p, steps)) return true;
         if (ScrollBars.InventoryWheel(p, steps)) return true;
@@ -1840,7 +1902,7 @@ sealed partial class PlayerInterface
     /// <summary>
     /// An edit box has the keyboard: Ctrl+C and Ctrl+V are its, not the free camera's.
     /// </summary>
-    public bool UiEditing => UiVisible && FaithfulScreens.HasKeyboardFocus;
+    public bool UiEditing => UiVisible && (FaithfulScreens.HasKeyboardFocus || (NativeMeitouHud && HudComposer!.CapturesKeyboard));
 
     /// <summary>
     /// The edit command of a key (MyGUI's key table for Windows and Linux; Meitou uses Ctrl on every system): Ctrl+C / X / V / A / Z / Y, Ctrl+Insert

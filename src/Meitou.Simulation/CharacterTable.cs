@@ -1564,6 +1564,12 @@ public sealed class CharacterCold
     public float BuildBar { get; set; }
 
     /// <summary>
+    /// The last tick of construction work in reach (building, repairing, delivering or dismantling); -1 before any work. The animation uses it
+    /// to leave waiting walkers idle. Not saved or hashed: it follows from the construction task's work.
+    /// </summary>
+    public long BuildWorkTick { get; set; } = -1;
+
+    /// <summary>
     /// The player building (<see cref="Construction.BuildSite.Id"/>) a <see cref="CharacterTask.FetchMaterials"/> builder takes
     /// <see cref="FetchRecord"/> from (null: none, or a ground item). Hashed with <see cref="BuildSite"/>.
     /// </summary>
@@ -1994,11 +2000,16 @@ public sealed class CharacterTable
         _free.Count > 0 ? new CharacterId(_free.Peek(), _next[_free.Peek()].Generation + 1) : new CharacterId(_highWater, 0);
 
     /// <summary>
+    /// Whether it is safe to remove a character before the next phase reads the table.
+    /// </summary>
+    internal bool CanRemove => _phase is not (TablePhase.Parallel or TablePhase.Inputs or TablePhase.Schedule);
+
+    /// <summary>
     /// Removes a character in the state being computed; false when <paramref name="id"/> is not alive there. Serial phases only.
     /// </summary>
     public bool Remove(CharacterId id)
     {
-        if (_phase is TablePhase.Parallel or TablePhase.Inputs or TablePhase.Schedule)
+        if (!CanRemove)
             throw new InvalidOperationException("characters are removed in the commit or the slow world only (a phase reads them as alive)");
 
         if (!TryResolveNext(id, out int slot)) return false;

@@ -74,13 +74,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region State and wiring
 
     /// <summary>
-    /// Whether a code mod's hold pauses production of <paramref name="item"/> at <paramref name="m"/> (<see cref="IProductionHold"/>); false
-    /// without an item or a hold. Any thread.
-    /// </summary>
-    static bool Held(World world, Machine m, string? item) =>
-        item is not null && world.ProductionHolds.Active && world.ProductionHolds.Holds(world, m.Site, item);
-
-    /// <summary>
     /// The game data: the machines' and research records.
     /// </summary>
     readonly GameDatabase _db;
@@ -353,6 +346,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (m.Craft is { } nc)
             {
                 nc.Queue.AddRange(oc.Queue);
+                nc.QueueRevision = oc.QueueRevision + 1;
                 nc.Done.AddRange(oc.Done);
                 (nc.Repeat, nc.Bound, nc.Rolls) = (oc.Repeat, oc.Bound, oc.Rolls);
             }
@@ -523,6 +517,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 case MoveResearch move: MoveResearchTo(world, move); break;
                 case QueueCraft craft: QueueCraft(world, craft); break;
                 case CancelCraft cancel: CancelCraft(world, cancel); break;
+                case MoveCraft moveCraft: MoveCraft(world, moveCraft); break;
                 case RepeatCrafts repeat:
                     if (world.Machines.Find(repeat.Site)?.Craft is { } state)
                     {
@@ -1632,6 +1627,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #endregion
 
     #region Production
+
+    /// <summary>
+    /// Whether a code mod's hold pauses production of <paramref name="item"/> at <paramref name="m"/> (<see cref="IProductionHold"/>); false
+    /// without an item or a hold. Any thread.
+    /// </summary>
+    static bool Held(World world, Machine m, string? item) =>
+        item is not null && world.ProductionHolds.Active && world.ProductionHolds.Holds(world, m.Site, item);
 
     /// <summary>
     /// One operator's work on a producer (<b>Observed</b>, <c>FUN_140298700</c>): <c>yield x rate x dt x P x s x option</c>, clamped to what the

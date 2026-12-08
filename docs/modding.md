@@ -354,9 +354,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   size, 4 bytes a pixel: `PostProcess.CopySurfaceNormals`),
   and sets `uniform vec2 uViewport` (pixels), `uniform vec2 uPlanes` (near, far) and
   `uniform float uTime` (seconds, wrapped hourly). `Prepare(PostPassFrame)` runs on the render thread each frame the pass is on, before the
-  stage draws: it sets the pass's own uniforms by name (`Set`: float, int, vec2 to vec4, mat4; an unused name is ignored), reads the picture's
-  size, the scene camera (`FieldOfView`, `Aspect`, `Near`, `Far`, `View`, `Eye`), `Seconds`, `HasScene`, `HasNormals`, `Hdr`, `TopDown` (Metal:
-  `vUv.y` 0 is the top row), and may set `Skip` to leave the frame out. `PostPass.Enabled` turns a pass on and off at any time, from any thread.
+  stage draws: it sets the pass's own uniforms by name (`Set`: float, int, vec2 to vec4, mat4; an unused name is ignored), binds mod-owned
+  2D textures (`Bind(sampler, PostTexture?)`: `PostTexture(width, height, format, filter)` with `PostTextureFormat.Rgba8` or `R8`,
+  `PostTextureFilter.Linear` or `Nearest`, up to `PostTexture.MaxSize` = 2048 per side; `SetPixels` is thread-safe and uploads lazily only
+  when changed; unused textures are evicted after a few frames; `uImage`, `uDepth`, `uNormal` and unused samplers are ignored, and `null`
+  or omitting a previously bound sampler resets it to the stand-in), reads the picture's size, the scene camera (`FieldOfView`, `Aspect`,
+  `Near`, `Far`, `View`, `Eye`), `Seconds`, `HasScene`, `HasNormals`, `Hdr`, `TopDown` (Metal: `vUv.y` 0 is the top row), and may set `Skip`
+  to leave the frame out. `PostPass.Enabled` turns a pass on and off at any time, from any thread.
   With no pass on in a stage the chain draws as without mods: no picture is made, no pass added. A fragment that does not compile, or a
   `Prepare` that throws, turns the pass off for the session (`PostPass.Fault`, one log line with the compiler's message). Not run in a tile of
   a tiled screenshot (a pass works on the whole view). Both backends (`PostPassRunner`, called by `PostProcess` and `PostComposite`); Metal has
@@ -625,7 +629,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   original.
 - **Production holds:** a registered system implementing `IProductionHold` (`Meitou.Simulation.Production`) is asked
   `Holds(World, in ProductionHoldAsk)` (tick, machine site id, item string id): whether production of that item there is paused. A paused item
-  is not made (`ProduceStep`, unattended machines too), the operate job has no work there so the operator goes on to the next job, automatic
+  is not made (`ProduceStep`, unattended machines too; a furnace's burn waits), the operate job has no work there so the operator goes on to the next job, automatic
   machines' haulers (152/124) skip it, a bench brings its first queued craft whose item is free to the front and waits only when every queued
   item is paused, and a farm still harvests but is not replanted. An item is paused when any hold says so. Asked in parallel phases too: quick,
   thread-safe, a pure read, one answer within a tick. A throw counts as no pause; the hold is still asked for the rest of that tick, not from
@@ -1479,6 +1483,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - What may be built on an open floor is the mod's to say: [placement rules](#placement-rules) see the floor's carrier
     (`PlacementAsk.Carrier`), and a rule's `Refuse` refuses what the mod does not carry, with its own text. The engine moves a carried
     building's place, storage and turret, not its collision, navmesh or interior.
+  - A mod cuts its carriers away from view (a lower deck shown under an upper one) with `ModFrame.HiddenCarriers`
+    ([interior view and camera](#interior-view-and-camera)).
   - `CharacterCold.PursuitPaused`: the pursuit leaves an attacker to the mod, which walks it and swings, as a basher's door does.
     `CharacterCold.Strike` (`RagdollStrike`, with `Obstacle`) throws a struck body from a moving box, and `CombatSystem.ModBlow` runs the
     crime, relation and alarm rules of a blow a mod dealt in a character's name (a run-down), as a punch's.
@@ -1495,6 +1501,25 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="mod-containers"></a>**Mod containers:** a system implementing `IContainerSource` answers `Container(world, key)` (a fixture with
   contents) for keys of its own. Orders and windows reach such a container as any other. `Reaches(world, slot, key)` lets a character open it
   without walking (one seated in the carrier).
+- <a id="container-sections"></a>**Container sections:** `IContainerSource.Sections(world, key)` names the sections a mod's container has
+  beside its main grid: `ContainerSection(name, width, height)`, the places a [mod window's item slots](#item-slots) show. The declaration
+  alone gives a section's size; the `Inventory`'s own width and height are its main grid's (0 x 0 for a container of slots only). A section
+  holds one item, one unit, of a footprint up to its size: one of the container's items (`Contents.Items`) with `Section` the name, upright
+  (`Rotated` false) at cell 0, 0; dropping an accepted item on it swaps, as on an equipment slot. A mod that puts items in itself keeps to
+  this. The game's own paths (the container window, its right clicks, Arrange, returns) use only the main grid and never show or take a
+  section's item. `Refuses(world, in ContainerSectionAsk)` is the rule: the tick, key, section, item, moving character, `Use`
+  (`StorageUse.Put` or `Take`) and the answer so far; null allows, a text refuses and is posted as the game's refusals are, "" refuses
+  silently. Every container source is asked in system order about every mod container's sections, each handed the answer before it (return
+  `ask.Refusal` to leave it). Asked wherever the player moves an item by hand: a lift (Take), a placement (Put; Take for the item a swap takes
+  out), and each published frame for the preview of the item on the mouse (`Preview`: nothing moves). Occupancy and the footprint are the
+  engine's: the rule decides only whether the item may go in or out. A throw keeps the answer and disables that source's rule for
+  the world (hashed); a preview's throw only keeps the answer. The mover must have an inventory and stand within 60 of the fixture's
+  `Position`, or `Reaches` it ("Out of trading range."); the container need not be open. An item on the mouse goes back when its container or
+  section is gone; one whose place was taken goes to its mover's inventory, else the main grid, else the ground. Dropping on the ground
+  needs the fixture's `Owner` to be the player's faction, as for any container. Item moves have no observer: a mod compares its inventory in
+  its own phase. `ContainerSave.Write(inventory)` keeps each item's section; `ContainerSave.Read(text, inventory, factory, factionOf, sections)`
+  puts the items of the listed sections back into them (the four-argument `Read` puts all into `main`). **Observed** (2026-12-07, macOS Metal,
+  a scratch mod with six sections, Meitou and Faithful interface): drags in and out, swap, both refusals, a drop on the ground.
 - <a id="ground-items"></a>**Ground items:** `World.GroundItems.Move(id, position, rotation)` moves a lying world item in place without picking it
   up and dropping it again (keeping its id, stack and ownership, with no fall animation; for moving platforms, conveyor belts, vehicles, carts or
   tidying mods). `World.GroundItems.Move(ReadOnlySpan<GroundItemMove>)` moves many items in one batch, bumping `GroundItems.Revision` once when at
@@ -1517,7 +1542,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `Draw(key, meshes, tint)` takes `ModMesh(file, transform)`. `DrawBuilding(key, record, transform, turret)` draws a building record
   (FCS type BUILDING) whole: its parts and materials as the game builds them. The game's turrets are such records, so a mod can draw one it
   carries; `turret` (optional) is the simulation's key for that turret, and the barrel is turned to where it aims. A key not drawn in a frame is gone. The meshes are real objects with motion vectors, drawn as loose
-  pieces where the object renderer is off. `ModFrame.PreviousSnapshot` and `Alpha` let a mod draw between ticks.
+  pieces where the object renderer is off. `ModFrame.PreviousSnapshot` and `Alpha` let a mod draw between ticks. `Draw(key, meshes, tint,
+  carrier)` and `DrawBuilding(key, record, transform, turret, carrier)` draw them standing on a [carrier](#carriers): while it is in
+  `HiddenCarriers` ([interior view and camera](#interior-view-and-camera)) they are not drawn nor picked, as a building's floor above the
+  viewed one, and still cast their shadows (as loose pieces they are left out). Cost: once a frame a carrier test per key.
 - <a id="generated-sounds"></a>**Generated sounds:** `context.Streams.Play(stream, rate, at, volumeDb, reach)` plays an `ISampleStream`
   (mono, made on the audio thread) on a sound object of its own, heard to `reach` times the Sound range setting. `Move` and `Stop(fade)` act
   on it; `HeardDistanceSquared` measures from the ears. The main menu stops every stream (`ModStream.Alive` turns false).
@@ -1556,7 +1584,26 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Engine API, not in the original.
 - <a id="mod-windows"></a>**Mod windows:** `AddWindow(id, layout, bind, action)` registers a MyGUI layout window. `bind` gets
   `UiWindowBind` (bindings, screen size, UI scale, `SpeedText`) each draw, and `action` gets the widgets' events. `context.Interface.OpenWindow`,
-  `CloseWindow` and `IsWindowOpen` work it; a throw closes it.
+  `CloseWindow` and `IsWindowOpen` work it; a throw closes it. In `bind`, `bind.Place(name, x, y, width, height)` puts the layout widget of
+  that name at a rectangle in layout pixels (UI scale 1) from the top-left corner of its parent widget (a window's direct child: of the
+  window's inside), whatever the layout says: it follows the window when dragged and the UI scale (`UiBindings.LocalPositions`; `Positions`
+  are screen rectangles and `RelativePositions` are keyed by widget instances, which a registered layout does not keep). `bind.Hide(name)`
+  leaves a widget out, so a layout holding a pool of rows, frames or labels shows the ones placed. `bind.TextSize(text, font, textScale)`
+  measures a line in a font resource (default the standard text's), in layout pixels. `bind.Line(new UiWindowLine(from, to, colour) { Width,
+  Anchor })` draws a straight line over the layout's widgets and under the item slots, from the window's or `Anchor`'s corner.
+  **Observed** (2026-12-07, macOS Metal, a scratch mod): placed and hidden pooled widgets and lines following a dragged window.
+- <a id="item-slots"></a>**Item slots:** in a window's `bind`, `bind.ItemSlot(new UiItemSlot(key, section, x, y) { Anchor, Cell, Tint, Frame,
+  FrameWidth })` shows a [container section](#container-sections) as a slot, declared again at each binding (any number, changing with what
+  the window shows). `x`, `y`: its top-left in layout pixels (UI scale 1) from the window's top-left, or from the layout widget `Anchor`
+  names. Its size is the section's in cells of `Cell` layout pixels (0: the game's cell, `bind.ItemCell`, 25 in the stock game); its item is
+  drawn centred at that size, an item on the mouse at the game's. It is drawn with the game's slot skin, item cell and item tooltip; `Tint`
+  (RGBA) is laid over the cells while empty and `Frame` (RGBA, `FrameWidth` 2) is a border outside them, for a slot that must be filled. A
+  caption or a panel behind a slot is a layout widget placed with `bind.Place`. The item moves by drag and drop as in the inventory windows,
+  to and from any item window, a character in the world or the ground, with the placement highlight where the section takes the held item
+  (the world's answer, a frame or two late); a right click on it or with a slot window open does what it does in the game. The mover is the
+  inventory window's character, else the first selected; with neither nothing moves. The world publishes the shown containers' sections
+  (`WorldSnapshot.ContainerSections`) one snapshot after a slot is first declared. Mod windows are MyGUI windows in both interface modes; a
+  native panel (`MeitouUi.AddPanel`) has no slots.
 - <a id="ground-effects"></a>**Ground effects:** `GroundEffect(point)` names the particle system of the ground's own dust there, what a
   footstep on that ground kicks up (null under water, on a building's floor, where the ground has none, or with the Dry ground effect off). A
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
@@ -1626,7 +1673,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     and furniture), clears to black, and ground picks pass through the terrain (shadow passes unchanged; both Vulkan and Metal share `WorldFrame.Draw`).
     `CameraBounds` (`ModCameraBounds`: centre, radius, minimum pitch in degrees, maximum boom; or null): per-mod hold with the same stacking and
     cleanup rules; the strategy camera's pivot, pitch and boom are pulled back within them each step, zoom and pan working inside (the free camera
-    is not bounded). Scene dimming uses `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
+    is not bounded). `HiddenCarriers` (a set of [carriers](#carriers); empty for none): per-mod hold with the same stacking and cleanup rules, the
+    hidden carriers being every mod's together; what stands on their published floors (over a floor's rectangles, from 2 under its height to 18 over
+    it) is treated as what stands above a building's shown floor: its characters, ground items and player buildings (carried or only standing there)
+    are not drawn or picked, nor a mod's [moving meshes](#moving-meshes) drawn on them (still casting their shadows, as a building's floors above the
+    viewed one do), and move clicks and build ghosts pass through those floors to what lies below (a ship's lower deck while its upper deck is cut
+    away). Display only. Cost: once a frame the sets' union, the hidden floors and a test of each player building against them; per character, ground
+    item and drawn building a count check while none is hidden, else a set lookup and a test per hidden floor. Scene dimming uses
+    `context.Graphics.Override("Exposure", ...)` and `Override("Meitou: Adaptive exposure", 0)` without Harmony.
   - <a id="object-outlines"></a>**Object outlines** (`ModFrame.Outline(objectId, colour)`, Meitou only): outlines a building, furniture piece or
     container for this frame as the selected building is outlined ([hover outline](game/ui-input.md#hover-outline)), through walls, with its
     seen parts tinted. The id is its placement id: `ContainerSpot.Id`, `BuildingSnapshot.Id`, a level building's key, a town layout piece's
@@ -1728,6 +1782,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   order (the rest left out, logged once per extension). The source gets the same `UiBuildingContext` as the buttons and the same rules (host thread, possibly every frame, cheap, never
   touches the world); bars show state and have no press. A source that throws, or returns a bar without a name, is logged once and dropped
   for the session. Engine API, not in the original.
+- <a id="item-picker-categories"></a>**Item picker categories:** `AddItemPickerCategory(record, category, subCategory = "")` puts an item
+  record under a category and sub-category of the mod's in the debug menu's item picker (F10, Items), in place of the game's grouping by
+  record type and `item function`; nothing else reads it (traders, the item's behaviour and the exports keep `item function`). The names
+  are shown as given (the mod translates them; a `|` becomes `/`). New categories follow the game's in the order first named, several
+  mods share one by name, and a record named again takes the later answer. **Observed** (2026-12-07, a scratch mod: a category with two
+  sub-categories and a record without one).
+- **Rendered item icons:** an item whose record has `auto icon image` and a `mesh` but no `material` is drawn with the mesh's first
+  submesh's script material for every submesh (diffuse, normal map, `diffuse vertexcolour`), back faces culled: the triangles must wind
+  counter-clockwise seen from their normals' side, as the game's meshes do. A mesh wound the other way is lit from behind and comes out
+  black, though the world's mod meshes (`context.Meshes.Draw`), which are not culled, show it right. **Verified** (2026-12-07: a mod's
+  meshes whose every triangle wound clockwise against its normal drew black; the same meshes with the index order reversed drew lit and
+  textured, `meitou-tools icons`). **Observed** (same day, three sessions): these icons were drawn again in each session and none was in the
+  data folder's saved `icons`, so a changed mesh shows at the next start.
 - **Item tooltip lines:** in `Register`, `registration.AddItemTooltipLines(context => lines)` adds `UiItemTooltipLine`s (a label and an
   optional value) to an item's tooltip, after the game's own rows and before the record's description. The source gets `UiItemTooltipContext`:
   the item's record string id, name, code-mod tag (`ItemInstance.ModTag`, so a mod shows what it keeps on the item: a condition, rolled
@@ -2217,6 +2284,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   as player-owned with `meitou taken over` ([save](formats/save.md) "Taken over"), so a load keeps the owner and the contents. **Verified** by
   `BuildingTakeOverTests` (synthetic town, a house and a shop): the chest's contents and fixture owners kept, doors opened, the squad moved out
   with its shop off the building, and a save/read round trip of owner and contents.
+- **Placed-town lifecycle.** Register an `ITownLifecycleObserver` (`Meitou.Simulation.Population`) with `ModContext.AddSystem`.
+  `TownLoaded(World, in TownSiteNotice)` sees a committed site, including a site with zero residents. `TownUnloading` sees the loaded site
+  before captive or resident teardown. An unfinished or cancelled build produces neither callback. Read
+  `world.SystemOf<PopulationSystem>()!.Data.Sites[notice.Site]` during the call. The index is world-local. Its `InstanceId` identifies a
+  placement across compatible saves when nonempty and unambiguous. A TOWN record can have several placements.
+  Both callbacks run serially in system order, including loading-screen steps without a tick advance. Read world state in the callback and
+  queue commands for changes. A throw disables both callbacks of that registration for the world. After all world-ready callbacks, already
+  loaded sites are reported once in site order. Tools using this hook call `World.TellReady` on their accepted world.
+  A system added through `World.AddSystem` after readiness (before the first tick) hears future transitions only. Its first notice can be an unload.
+  A version change has its own `ITownSwitchObserver` notification. An offscreen override produces no residency event. A load that selects an
+  override reports the committed version under the same placement identity. `TownUnloading` announces the start of teardown. If native teardown
+  throws before resetting the site, a retry can announce unloading again.
+  World disposal ends delivery without individual unload notices. Generated nests and standalone player outposts have separate lifetimes.
+  Placed fixtures have registered, but shops can stock later and machine storage can restore on first use. A resident may outlive the site's residency.
+  **Verified** by `TownLifecycleTests`, `PopulationTests` and `HeldDeadPlatoonLoadTests` (streaming, a failed build, an override and save restoration).
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
@@ -2499,6 +2581,27 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- **Character loaded.** Register `ICharacterLoadedObserver` (`Meitou.Simulation.Bodies`) through `ModContext.AddSystem`.
+  `Loaded(World, in CharacterLoaded)` receives a live `CharacterId` (slot and generation) in this world. In the callback,
+  `world.Characters.IsAlive(notice.Character)` checks the committed generation. Read hot state from `Previous[slot]` and the name,
+  optional inventory and existing `LastingId` from `Cold(slot)`. `NameOf(id)` and `world.LastingIds.Find(lastingId)` resolve against
+  the writable buffer. Immediately after a swap they can return an empty string or `CharacterId.None` for the newly committed character.
+  Use `Cold(slot).Name` and `Cold(slot).LastingId` here. Observation never assigns a lasting id. `LastingId.IsNone` is valid.
+  The accepted world reports initial residents once in slot order after the world-ready pass. A restored player can be resident then.
+  A saved NPC in a deferred platoon is reported when activation actually creates its live generation. A stored character returning from
+  streaming gets a new live id and can carry the same lasting id. Headless hosts open delivery with `World.TellReady` on the accepted world.
+  Later admissions are delivered in insertion order at the next successful tick, population-loading step or paused boundary. Each native
+  setup must finish, including its squad and equipment work. In a serial tick-system call, registered dialogue effect or registered item use,
+  raw table insertions belong to the individual invocation. An exception that reaches its setup boundary excludes its unfinished insertions.
+  A nested native spawn that has already finished stays pending. Each item handler completes setup on a normal return of either true or false.
+  A mod that catches its own exception and returns normally signals completion to the engine. Gameplay changes already made follow their
+  usual rules. The generation must still be resident at delivery. An earlier removal can produce only the existing
+  removal notice. Several deliveries can share a tick. A town can become ready before its residents or their inventories.
+  Callbacks run serially in system order on the thread driving that world's step. Copy values during the call and enqueue commands for changes.
+  Starting another tick, loading step or paused update inside a callback is unsupported. A throwing registration is disabled for the world.
+  Registration after readiness gets future deliveries without replay. World replacement and disposal end the old stream. A discarded candidate
+  produces no admissions. **Verified** by `CharacterLoadedTests` (generated residents, save restoration, a registered handler fault around a
+  nested native spawn, and an unchanged state hash).
 - **Character observers** (`IKnockoutObserver`, `ILimbObserver`, `ICarryObserver`, `IHeldStateObserver`, `IFactionChangeObserver`,
   `IRecruitObserver`, `IEquipObserver`, `ICharacterRemovedObserver`): any `ITickSystem` implementing one or more of these interfaces is notified
   serially in slot order after the slow world (and when a character leaves the table, before `ICharacterRemovedObserver.Removed` fires while the
@@ -2642,13 +2745,15 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (6); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (8); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
   4 added the [carrier](#carriers) hooks and the mods' [moving meshes](#moving-meshes), [sounds](#generated-sounds), [world
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
-  patches](#terrain-patches). 6 added the [map patches](#map-patches).
+  patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
+  ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
+  picker categories](#item-picker-categories) and the production holds (`IProductionHold`).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a
