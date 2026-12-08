@@ -1053,10 +1053,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
         // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
-        bool turret = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction;
         bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
         if (autoHaul && OutputStorage(world, site, m, cold, n.Position) is { } carryInto) Go(cold, carryInto, null);
-        else if (!(turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        else if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
 
         _sweep = true;
     }
@@ -1163,9 +1162,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Approach(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
-        bool turret = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction;
-        if (turret) FindTurretSpot(world, ref n, cold, site, m);
-        if (turret ? AtTurretSpot(world, n, site, m) : AtSite(world, n, site, m))
+        if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
+        if (AtSite(world, n, site, m))
         {
             StopWalk(ref n, cold);
             return;
@@ -1183,20 +1181,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = PursuitSystem.RepathSeconds;
-    }
-
-    /// <summary>
-    /// Whether a gunner on its way to a turret has arrived: at its gunner spot (<see cref="AiSystem.TurretSlack"/>), or at the turret
-    /// (<see cref="AtSite"/>) once its walk there has ended short of the spot (engine choice: the original's gunner stops as soon as it is within
-    /// <c>use range</c> of the usage node, which beside a wall turret is the gun's side; Meitou walks it on to its place behind the gun).
-    /// </summary>
-    bool AtTurretSpot(World world, in CharacterHot n, BuildSite site, Machine m)
-    {
-        const ushort path = (ushort)MoveFlags.AnyPath;
-        if (_turretSpots.TryGetValue(site.Id, out var turret) && Gap(n.Position, turret.Spot) <= AiSystem.TurretSlack) return true;
-
-        bool walkEnded = (n.Flags & path) == 0 && n.TaskTime > 0;
-        return walkEnded && AtSite(world, n, site, m);
     }
 
     /// <summary>

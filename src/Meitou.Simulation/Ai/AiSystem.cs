@@ -4679,24 +4679,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The walkable spot at the node's height nearest its usage node: the node itself, the gunner's place behind the gun that the placement ghost
-    /// marks, else rings out to 0.9 of the turret's <c>use range</c>, each tried from the node's back (<see cref="TurretPost.NodeBackYaw"/>) round
-    /// to its front; null when none is walkable. Engine choice: the original's gunner stops as soon as it is within <c>use range</c> of the node,
-    /// wherever its walk enters it (<b>Observed</b>, docs/game/combat.md "Gunner's place"), which beside a wall turret is the gun's side; the node
-    /// itself may hang over a drop (a terrace turret's does).
+    /// The walkable spot at the node's height farthest inside the turret's <c>use range</c> of its usage node: rings from 0.9 of that range in to
+    /// the node, each tried from the node's back (<see cref="TurretPost.NodeBackYaw"/>) round to its front; null when none is walkable. The
+    /// original's gunner stops as soon as it is within <c>use range</c> of the node, behind it (<b>Observed</b>, docs/game/combat.md "Manning");
+    /// the node itself may hang over a drop (a terrace turret's does).
     /// </summary>
     static Vector3? NodeStand(IWalkability walk, in TurretPost turret, Vector3 node)
     {
         var at = Flat(node);
-        if (Stand(walk, at, node.Y) is { } on && MathF.Abs(on.Y - node.Y) <= MovementSystem.FloorSlack) return on;
-
         float heading = turret.NodeBackYaw;
-        for (float d = 1; d <= turret.UseRange * 0.9f; d += 1)
+
+        for (float d = turret.UseRange * 0.9f; d > 0; d -= 1)
         {
             if (NodeRingStand(walk, at, node.Y, d, heading) is { } spot) return spot;
         }
 
-        return null;
+        return Stand(walk, at, node.Y) is { } on && MathF.Abs(on.Y - node.Y) <= MovementSystem.FloorSlack ? on : null;
     }
 
     /// <summary>

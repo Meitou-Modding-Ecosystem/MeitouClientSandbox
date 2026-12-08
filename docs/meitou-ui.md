@@ -43,8 +43,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
   - Inspector (`InspectorDock`): the lead character's panel, or while a building is selected its panel (`BuildingInspector`: the lines of
     `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
-    (Dismantle, pause, doors, mod buttons) in the scrolling grid under the rows, two a row or across the row when its caption does not fit half
-    of it ([Building panel buttons](modding.md)); a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
+    (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase).
   - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the

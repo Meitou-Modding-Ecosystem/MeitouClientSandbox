@@ -1235,7 +1235,6 @@ sealed class ProductionWindows(PlayerInterface player)
         // RainCollectorBuilding slot 114 (FUN_140301410): unless the output is full, Collecting while it rains, else Not Raining.
         if (m.Efficiency is { Rain: { } rain } && m.Status != 1)
             (status, bad) = rain > 0 ? ("Collecting", false) : ("Not Raining", true);
-
         if (m.Efficiency is { } e) AddClassLines(m, e, rich?.Resource ?? 0, stats, extended, e.Active, gun, player.SpeedUnit);
 
         // Power, in the original's words where it has them (GeneratorBuilding vfunc_114, vfunc_153); "No power" and "Low power" are Meitou's.

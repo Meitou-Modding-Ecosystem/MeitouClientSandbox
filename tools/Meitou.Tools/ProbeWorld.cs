@@ -98,10 +98,9 @@ sealed class ProbeWorld : IDisposable
     /// character of the player's faction.
     /// </summary>
     public static ProbeWorld? Load(GameInstall install, LoadOrder order, string saveFolder, bool navmesh, Vector2? at = null, ulong seed = 1,
-        bool stream = false, bool mods = false)
+        bool stream = false)
     {
-        var phase = mods ? new Meitou.Modding.ModDataPhase(install) : null;
-        var db = phase is not null ? phase.LoadData() : GameDatabase.Load(order);
+        var db = GameDatabase.Load(order);
         var levels = WorldLevelData.Load(install, order, includeInteriors: true);
         var map = TerrainHeightmap.Open(install);
         var gate = new Lock();
@@ -128,10 +127,9 @@ sealed class ProbeWorld : IDisposable
         IWalkability walk = nav is null ? new OpenGroundWalkability(height) : new NavAdapter(nav.Walkability);
         var streamer = stream && nav is not null ? new ProbeZoneStreamer(nav, zones) : null;
         var buildings = nav is null ? null : Collision(install, db, levels, height, nav, SavedStart(save));
-        var host = phase is not null ? StartMods(phase, db, data) : null;
         var assets = new AssetLocator(install);
         var clips = AnimationLengths.Load(install.Root, db, name => assets.Find(name));
-        var (world, loaded) = MakeWorld(data, levels, walk, save, seed, streamer, buildings, clips, host);
+        var (world, loaded) = MakeWorld(data, levels, walk, save, seed, streamer, buildings, clips);
         if (nav is not null) AddPlayerSites(db, world, nav);
         if (nav is not null) GiveGateCodes(world, nav);
         if (streamer is null) PrepareAsTheLoad(world, save);
@@ -286,8 +284,7 @@ sealed class ProbeWorld : IDisposable
     /// what the load made of the save.
     /// </summary>
     static (World World, LoadedSave Loaded) MakeWorld(PopulationData data, WorldLevelData levels, IWalkability walk, SaveGame save, ulong seed,
-        ProbeZoneStreamer? streamer, Meitou.Simulation.Ragdolls.IRagdollEnvironment? buildings, AnimationLengths clips,
-        Meitou.Modding.ModHost? mods = null)
+        ProbeZoneStreamer? streamer, Meitou.Simulation.Ragdolls.IRagdollEnvironment? buildings, AnimationLengths clips)
     {
         var options = new StandardSystemOptions
         {
@@ -296,52 +293,18 @@ sealed class ProbeWorld : IDisposable
             Dialogue = new Meitou.Simulation.Dialogue.DialogueSettings { AmbientEvents = true },
             Population = new PopulationSettings { Background = false },
             RagdollEnvironment = buildings,
-            Extensions = mods?.Simulation,
         };
         var world = new World(new WorldSettings { Seed = seed, Threads = 1, PublishSnapshots = false }, walk, StandardSystems.Build(data, walk, options).Systems);
         if (HealthProbe.Pending is { } health) world.AddSystem(health);
         if (walk is Meitou.Simulation.Locks.IDoorGate doors) world.Fixtures.Doors = doors;
         streamer?.Attach(world);
 
-        s_world = world;
         var loadOptions = new SaveLoadOptions { Appearances = data.Appearances, Placements = [.. levels.Towns()], Levels = levels };
         var loaded = SaveLoader.Load(world, save, data, loadOptions);
-        mods?.RestoreSaveData(world, save.ModData);
         if (LeaderSlot(world) is null) WarnNoLeader(loaded);
 
         world.Commands.Enqueue(new FocusCommand(FocusOf(world, save)) { Tick = world.Tick });
         return (world, loaded);
-    }
-
-    /// <summary>
-    /// The world the code mods see (<c>--mods</c>).
-    /// </summary>
-    static World? s_world;
-
-    /// <summary>
-    /// The install's enabled code mods started as the game starts them, with the player's saved mod settings.
-    /// </summary>
-    static Meitou.Modding.ModHost StartMods(Meitou.Modding.ModDataPhase phase, GameDatabase db, PopulationData data)
-    {
-        var config = Meitou.Game.Host.UserConfig.Load();
-        Func<string, IReadOnlyDictionary<string, string>?> saved = id => config.ModSettings.TryGetValue(id, out var s) ? s : null;
-        Meitou.Content.CodeModVersion? version = null;   // the dev build passes every gameVersion range
-        Meitou.Modding.ModHost host;
-        if (phase.Mods is { } prepared)
-        {
-            prepared.Start(new Meitou.Modding.ModHostOptions(phase.Enabled, db, data, () => s_world, saved, version));
-            host = prepared;
-        }
-        else
-        {
-            var (enabled, disabled) = phase.CodeMods();
-            Meitou.Modding.BuiltInMods.SkipCovered(enabled, disabled);
-            host = Meitou.Modding.ModHost.Load(new Meitou.Modding.ModHostOptions(enabled, db, data, () => s_world, saved, version, disabled));
-        }
-
-        Console.Error.WriteLine($"mods: running {string.Join(", ", host.Mods.Select(m => m.Manifest.Id))}");
-        foreach (var notice in host.Notices) Console.Error.WriteLine($"mods: {notice}");
-        return host;
     }
 
     /// <summary>
