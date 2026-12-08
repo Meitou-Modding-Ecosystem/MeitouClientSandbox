@@ -897,15 +897,12 @@ values; trajectory, aim timing and obstruction uncertainties remain labelled.
   Start/end (slots 1/3) set the building's in-use flag; the end clears the controller (`FUN_140437470`), not the turret hand `+0x258`, which slot 150 writes and only a run faster than 6 clears: the gunner's sight ray starts 40 in front of it while it holds one ([sight](perception.md#sight)). Crossbows use the same controller with stat 35 (`Task_RangedAttack` `FUN_14033bfb0`).
 - **Gunner's place** (**Observed**, KenshiHarness: a player outpost with two Mounted Crossbows on a two-storey house's roof terrace, their gunners
   walking up from the ground floor): the walk heads for the turret's position marker, its usage node, and ends once within `use range` (10) of it
-  ([work distance](buildings-production.md#work-distance)): the gunners stood 9.8 and 10.2 from their nodes, on the node's -Z side, 14.2
-  and 15.5 from the guns (beside them), on the terrace (floor 1); each node hangs over the drop beside the terrace. Every vanilla turret holds
-  exactly one usage node, at local (-0.26, -1.11, -11.85), behind the gun, turned 90 degrees about Y (w 0.701, y 0.713) (**Verified**, probe of
-  `gamedata.base`, `Newwworld.mod`, `rebirth.mod`): it faces its yaw - 90 like every usage node ([beds](locks.md)), the gun's +Z, so its back
-  (+X) is the gun's back and its -Z the gun's side. Meitou: `TurretPost.UseNode`; the gunner spot
-  (`AiSystem.TurretSpot`) is the node itself when walkable at its height, else the nearest walkable point within 0.9 x `use range` of it, tried
-  from the node's back (behind the gun) round to its front, and a player's gunner walks on to it (within 3, `AiSystem.TurretSlack`) even when its
-  walk enters the range first (`ProductionSystem.AtTurretSpot`; engine choice: the original's gunner stops wherever its walk enters the range,
-  beside a wall turret on the gun's side). A gunner's reach while manning is measured from the node (`TurretManning.InReach`, `ProductionSystem.AtSite`).
+  ([work distance](buildings-production.md#work-distance)): the gunners stood 9.8 and 10.2 from their nodes, on the node's back (-Z) side, 14.2
+  and 15.5 from the guns, on the terrace (floor 1); each node hangs over the drop beside the terrace. Every vanilla turret holds exactly one usage
+  node, at local (-0.26, -1.11, -11.85), behind the gun (**Verified**, probe of `gamedata.base`). Meitou: `TurretPost.UseNode`; the gunner spot
+  (`AiSystem.TurretSpot`) is the walkable point at the node's height farthest inside 0.9 x `use range` of it, tried from the node's back round
+  to its front (engine choice: the original's gunner stops wherever its walk enters the range), and a gunner's reach is measured from the node
+  (`TurretManning.InReach`, `ProductionSystem.AtSite`).
 - **Controller tick** (`FUN_140438c70`): sets the trigger flag `+0x34` every tick (so the fire gate `FUN_14043aee0`, run from the character update `FUN_1405cf130`, works every
   frame); chooses the target; none → state 3. Empty gun → state 2. In range (`FUN_140436860`: squared distance gunner→target < h × range², h the height factor from the gunner):
   XP perception and the stat (`FUN_1408c7250`: turrets 1.0, perception 3.0 per second), then the fire decision. With a turret it never walks to the target (blocked or out of range: wait).

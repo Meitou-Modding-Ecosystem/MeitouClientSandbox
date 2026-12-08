@@ -124,9 +124,7 @@ public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseR
     public Vector3? UseNode { get; init; }
 
     /// <summary>
-    /// The yaw of its usage node's back: a usage node faces its yaw - 90 degrees, along its local -X (docs/game/locks.md "Beds"), so its
-    /// back is its +X, behind the gun (docs/game/combat.md "Gunner's place"). Every vanilla turret's node is turned 90 degrees, so its -Z is the
-    /// gun's side.
+    /// The yaw of its usage node's back (its -Z), the side of the node the original's gunners stand on (docs/game/combat.md "Manning").
     /// </summary>
     public float NodeBackYaw { get; init; }
 
@@ -143,7 +141,7 @@ public readonly record struct TurretPost(Vector3 Position, float Yaw, float UseR
     {
         if (UseNodeMarkerLayout.FirstUseNode(db, building, position, rotation) is not { } node) return this;
 
-        var back = Vector3.Transform(Vector3.UnitX, node.Rotation);
+        var back = Vector3.Transform(-Vector3.UnitZ, node.Rotation);
         return this with { UseNode = node.Position, NodeBackYaw = StrictMathF.Atan2(back.X, back.Z) };
     }
 }

@@ -5908,6 +5908,7 @@ msgstr "Rüstungs-Clipping"
 msgid "Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is supplied. Applies to newly loaded or re-equipped characters."
 msgstr "Passt nur männliche Rüstungs-Meshes an weibliche Charaktere an, damit sie nicht im Körper stecken, und zieht sperrige Beinrüstungen unter langen Mänteln ein, wenn kein Überlappungs-Mesh vorhanden ist. Gilt für neu geladene oder neu ausgerüstete Charaktere."
 
+#. machine-translated
 msgid "Letterbox"
 msgstr "Letterbox"
 
@@ -6070,6 +6071,7 @@ msgstr "Stressbasis: Kamera und Simulation in einer großen Basis"
 msgid "Builders keep what they fetch"
 msgstr "Bauarbeiter behalten, was sie holen"
 
+#. machine-translated
 msgid "A builder keeps the materials it fetched while it helps build, even when someone else brought the last ones, and a hauling job puts them away once the building is done. A builder with no room for a material first takes resources to storage when Ditch items is on. Without this, a hauling job above the building job puts the materials back as soon as the builder carries them, over and over, and a builder with a full inventory does its other jobs until something makes room."
 msgstr "Ein Bauarbeiter behält die geholten Materialien, während er beim Bau hilft, auch wenn jemand anderes die letzten gebracht hat, und ein Transportauftrag räumt sie weg, sobald das Gebäude fertig ist. Ein Bauarbeiter ohne Platz für ein Material bringt zuerst Ressourcen ins Lager, wenn „Gegenstände abladen“ an ist. Ohne dies legt ein Transportauftrag über dem Bauauftrag die Materialien immer wieder zurück, sobald der Bauarbeiter sie trägt, und ein Bauarbeiter mit vollem Inventar erledigt seine anderen Aufträge, bis etwas Platz schafft."
 
