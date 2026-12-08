@@ -107,6 +107,16 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (TooltipTarget(controls) is not { } hit)
         {
+            if (player.NativeMeitouHud && player.HudComposer?.HoveredTooltip is { Length: > 0 } nativeTip)
+            {
+                var nativeLines = ParseNativeTooltip(nativeTip);
+                if (nativeLines.Count > 0)
+                {
+                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, null);
+                    return;
+                }
+            }
+
             HideTooltip();
             return;
         }
@@ -208,6 +218,24 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// Splits a native Meitou HUD tooltip string (newline-separated rows, optional tab between key and value, optional colour tags)
+    /// into <see cref="TooltipLine"/> entries for <see cref="PlaceTooltip"/>.
+    /// </summary>
+    static List<TooltipLine> ParseNativeTooltip(string raw)
+    {
+        var rows = new List<TooltipLine>();
+        foreach (string line in raw.Split('\n'))
+        {
+            string[] parts = line.Split('\t', 2);
+            var (text, tone) = UiTooltips.SplitTag(parts[0]);
+            var (value, valueTone) = UiTooltips.SplitTag(parts.Length > 1 ? parts[1] : "");
+            rows.Add(new(text, value, tone, valueTone));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
     /// The rows of a control's tooltip and its class: from its item, else from its user strings by <c>tooltip_type</c> (0 text, 1 rows, 2 data
     /// record, 4 map place).
     /// </summary>
@@ -296,10 +324,11 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (Loc.Translating)
             lines = [.. lines.Select(l => l with { Key = l.Key.StartsWith('-') ? "-" + TipTr(l.Key[1..]) : TipTr(l.Key), Value = TipTr(l.Value) })];
 
-        var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale);
+        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
+        var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
+            compact: meitou);
         var panel = layout.Panel;
         float scale = player.UiScale;
-        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
         AddTooltipRows(controls, painter, lines, layout, prefix, meitou, minimum, valueColours);
@@ -784,14 +813,8 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         BindHudTips(b);
 
-        if (player.Lead() is { } wanted && ShowsBountyPanel(wanted))
+        if (player.Lead() is { } wanted && BountyPanelRows(wanted) is { } rows)
         {
-            var rows = wanted.Status is { } status ? StatusRows(status) : wanted.Slave is { } slave ? SlaveRows(slave, wanted.IsPlayer) : [];
-            // The leader, kidnapped and diplomat entries list no bounty rows (FUN_1405d4260, Verified: docs/game/ui-screens.md section 4).
-            var bare = wanted.Status is { Kind: StatusKind.Leader or StatusKind.WarLeader or StatusKind.Kidnapped or StatusKind.Diplomatic };
-            if (wanted.Bounties.Count > 0 && !bare)
-                rows.AddRange(BountyRows(wanted.Bounties, wanted.Prison, player.UiMode == UiMode.Meitou));
-
             var tip = UiTooltips.RowProperties(rows, "fixed");
             foreach (string name in BountyWidgets) b.Properties[name] = b.Properties.TryGetValue(name, out var existing) ? Merged(existing, tip) : tip;
         }
@@ -806,6 +829,24 @@ sealed class TooltipRuntime(PlayerInterface player)
             if (BuildingStatusTip(status, player.BuildingSelection.PanelMachine(focus)) is { } tip) Add("HealthText", tip);
         }
         else if (player.Lead() is { Body: not null } lead) Add("HealthText", HudPanels.HealthWord(lead, player.FixDyingLabel).Tip);
+    }
+
+    /// <summary>
+    /// The bounty panel's tooltip rows for the selected character (status or slave rows, then each faction's bounty rows), shared by the classic HUD's
+    /// <c>BountyPanel</c> widgets and the Meitou inspector's badge; null when the panel does not show (<see cref="ShowsBountyPanel"/>).
+    /// </summary>
+    internal List<(string Key, string Value)>? BountyPanelRows(CharacterSnapshot wanted)
+    {
+        if (!ShowsBountyPanel(wanted)) return null;
+
+        var rows = wanted.Status is { } status ? StatusRows(status) : wanted.Slave is { } slave ? SlaveRows(slave, wanted.IsPlayer) : [];
+
+        // The leader, kidnapped and diplomat entries list no bounty rows (FUN_1405d4260, Verified: docs/game/ui-screens.md section 4).
+        var bare = wanted.Status is { Kind: StatusKind.Leader or StatusKind.WarLeader or StatusKind.Kidnapped or StatusKind.Diplomatic };
+        if (wanted.Bounties.Count > 0 && !bare)
+            rows.AddRange(BountyRows(wanted.Bounties, wanted.Prison, player.UiMode == UiMode.Meitou));
+
+        return rows;
     }
 
     /// <summary>
@@ -1373,11 +1414,17 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
+    /// The body part a LOCATIONAL_DAMAGE record id names, for the health panel's order of an armour's coverage rows; null when the record is not
+    /// in the game data.
+    /// </summary>
+    BodyPartTemplate? BodyPartOf(string id) => ItemRecordOf?.Invoke(id) is { } part ? BodyPartTemplate.From(part) : null;
+
+    /// <summary>
     /// An armour piece's closing rows: its tail, the record's description and the crafter.
     /// </summary>
     void AddArmourTail(List<TooltipLine> lines, ItemTip t, GameRecord? record, ArmourData armour)
     {
-        lines.AddRange(ArmourTooltip.Tail(armour, id => player.RecordName?.Invoke(id), t.Level).Select(ArmourRow));
+        lines.AddRange(ArmourTooltip.Tail(armour, id => player.RecordName?.Invoke(id), BodyPartOf, t.Level).Select(ArmourRow));
 
         // Then a blank row and the record's description; for a piece with a crafter's name another blank row, the heading and a paragraph naming
         // the smith and the player's faction (FUN_1407a33a0, Observed: docs/game/ui-screens.md "Item tooltip"). Paragraphs wrap at the tooltip's

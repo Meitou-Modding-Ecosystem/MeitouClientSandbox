@@ -616,6 +616,8 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (not one the unload splits off as a captive), where the original's member-by-member thinning keeps such a member unless he lies out of view
   within 600 of the departed leader ([off-screen world](game/factions-squads-towns.md#off-screen-world)). **Observed** (headless, a reporter's
   save): with the leader sent 20000 away, his two knocked-out squad mates beside the player stay; before, both vanished.
+  Loading also restores a kept roamer for a nearby living, unconscious, uncaged and uncarried saved member, waiting for that member's navmesh
+  zone without moving the squad's anchor. **Verified** by `SavedRoamingTests` with synchronous/background loading and the leader's zone unavailable.
 - **Knocked out stay** (`KeepDowned`). Meitou: a squad that unloads (a town's with its town, or a platoon by its own place) splits off each
   living member lying knocked out inside the loaded zones into a squad of its own, as the original splits a carried one
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
@@ -625,9 +627,11 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
   ([modding](modding.md) "Off-screen fight rules"; a rule may also name the winner); strength per member able to fight is 10 + the
   mean of melee attack, melee defence and toughness (25 for a squad never made); A wins with S_A² / (S_A² + S_B²); the loser is despawned and the
-  winner loses its weakest members in the share min(1, (S_loser / S_winner)²) / 2. Faithful: none.
+  winner loses its weakest members in the share min(1, (S_loser / S_winner)²) / 2. Dead and unconscious saved members contribute no strength even
+  before their medical state is built; a newer medical state takes precedence over the record. **Verified** by `SavedRoamingTests`. Faithful: none.
 - **Healing far away** (`OffscreenHealing`). Meitou: when a kept squad comes back, `MedicalState.Recover` steps the hours it was away in one go:
-  wounds treated and closed, flesh healing at the part rate, stun gone, blood back at the resting rate, a KO ended if vital parts allow; no
+  wounds treated and closed, flesh healing at the part rate, stun gone, blood back at the resting rate, a KO ended if vital parts allow. Its timer
+  counts down during the absence even while a coma or blood loss keeps the character down (`MedicalTransitionTests`). No
   hunger, degeneration or death. Faithful: it comes back as it left.
 - **Wild squads stay** (`KeepWild`). Meitou: a wild site (sector or nest) that unloads keeps each squad with someone alive as a `StoredSquad`
   (nothing leaves a nest's pool) and makes them first, where they stood, when it loads; they count against the site like a save's wild
@@ -981,6 +985,9 @@ ground (own windows only), `ReturnHeld` puts it back (old cell, else `Inventory.
 (`TradeSystem.AffordHeld` / `PayHeld`, a stolen sale's `CaughtSelling`); out of the open loot it is marked stolen as a loot is and may butcher the body (`CarrySystem.TookHeld`); out of
 another faction's container it is marked stolen. It goes back each tick when its window closed or its holder is down or gone (`KeepHeld`) and before a save (`World.ReturnHeldItem`,
 `SaveCapture.Capture`). Hashed (record and quantity), not saved; the snapshot publishes `Held` and the serial of the last held command applied (`HeldSerial`).
+`DebugHoldItem` (the debug menu's Items window) makes a new item on the mouse from `ItemOwner.Nowhere`: it counts as the player's own, is given at any
+distance, and every way back (`ReturnHeld`, a refused placement, a save) deletes it; `KeepHeld` leaves it to the interface, which deletes it when the Items
+window closes.
 
 ## Combat
 
@@ -1268,8 +1275,8 @@ unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5
   (`TownBuildings` collects them as `TownFixture`s); bed k `<inst>@bed<k>`. Owner: the placement's `owner faction ID`, else
   the town's faction. Lock levels roll from `Rng.Hash(seed, StableHash(id), Lock, 0)`: load order never changes them.
 - **Doors**: a building no save has starts from its level-data GAMESTATE_BUILDING (`TownBuilding.LevelState`: lock levels and door
-  state; only doors with a `state` key count as restored). `AiSystem` applies the template's `initial door state` when it assigns a home (first squad, not to restored
-  doors). `IDoorGate` (the game's `NavAdapter` -> `NavDoors`, reset on `ReplaceWorld`) closes a building for every path while
+  state; only a gate's doors with a `state` key count as restored). `AiSystem` applies the template's `initial door state` when it assigns a home (first squad, not to doors
+  restored from a save or a gate's level state). `IDoorGate` (the game's `NavAdapter` -> `NavDoors`, reset on `ReplaceWorld`) closes a building for every path while
   all its doors are effectively locked and none broken (engine: one nav door state per building; closed-unlocked doors stay passable).
   Motion (`LockSystem.Doors.cs`, serial `SlowWorld`): `StepDoors` moves opening/closing leaves by `door move speed` per second and
   locks a closed one that `wants lock`; locking a home's doors closes them (animated, the lock holds at once). Engine stand-in for
@@ -1572,8 +1579,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   [locks](game/locks.md#cages-and-beds)). Its new squad has no town: its package's go-home rows lead it to the town `AiSystem.HomelessTown` finds
   ([127](game/ai-tasks.md#town-goals)), and a save writes it as a homeless platoon with its contract and `change AI`
   ([save](formats/save.md#wild-and-nest-platoons-meitou-mapping)). DA 48 opens the same window for animals ([buying animals](game/animals.md#buying-animals)). A sold character obeys the slaver's squad (187, [below](#captives)) and is chained: `Character::setChainedMode` (`FUN_14032e590`,
-**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no shackles, locked or open (`FUN_1405c8a10`, `LockSystem.ShackleSlot`; the capture's cuff too), `SHACKLES-BODY` when its boots section is disabled (Meitou: the race's `no shoes`),
-what it wore there going into its inventory (engine choice; `DialogueSystem.Chain`). Its other callers (a dialogue action, `FUN_1405dbd80`, `FUN_1405dc310`, `FUN_140583a10`) are not traced.
+**Verified** by decompile) puts the ARMOUR `SHACKLES` (boots) on one wearing no shackles, locked or open (`FUN_1405c8a10`, `LockSystem.ShackleSlot`; the capture's cuff too), `SHACKLES-BODY` when its boots section is disabled.
+Meitou uses `CharacterAssembly.Chain` for both sale and capture. The former occupant of the slot goes into inventory if there is room.
+Loading an older Meitou save with locked boot shackles in a disabled slot restores the body pair with the existing lock when the armour can be stowed (#2111). Its other callers (a dialogue action, `FUN_1405dbd80`, `FUN_1405dc310`, `FUN_140583a10`) are not traced.
 
 ## Kidnapping
 
@@ -2282,7 +2290,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   goal 15's finder, their weight squared, [precedence](game/ai-tasks.md#precedence)), Rescue Allies (above), Share Food (`FeedSystem`: a player character with no food takes it from a squad mate's backpack within 200,
   only with the option), Feed Animals (off: the player's animals do not eat), Shoot first (`SquadAiRules.ShootsFirstAt`: with no enemy in its
   sights a player turret gunner also takes dangerous neutrals at weight 0.6); Meitou-only Heal Neutrals and Heal All (player medics also treat downed non-hostile
-  strangers, or any downed character) and Heal Carried (on: they treat carried non-allies, as the original; [squad AI options](game/ai-tasks.md#squad-ai-options)).
+  strangers, or any downed character) and Heal Carried (on: outside any town they treat carried non-allies, as the original; [squad AI options](game/ai-tasks.md#squad-ai-options)).
 - **Saves** (`Saving/MachineSave`, `ResearchSave`). Each building's production and farm keys go into its
   GAMESTATE_BUILDING. Items go into the INVENTORY_STATE the building lists first (a new one `<site>-inventory`), in the original's
   [sections](formats/save.md#folder-and-state-mapping) `in<k + 1>`, `out` and `backpack_content` (a furnace's grid `in1`); older Meitou

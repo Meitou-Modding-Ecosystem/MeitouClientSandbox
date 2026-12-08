@@ -257,7 +257,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ProductionHolds,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -385,6 +385,22 @@ public sealed partial class World : IDisposable
     public WorldStart Start { get; private set; }
 
     /// <summary>
+    /// Whether the first world-ready pass has finished. Character and placed-town residency notices start at that boundary.
+    /// </summary>
+    internal bool ReadyForLifecycleNotices { get; private set; }
+
+    /// <summary>
+    /// Tracks character insertions for a serial operation until its own setup returns.
+    /// </summary>
+    internal Bodies.CharacterLoadedObservers.Setup BeginCharacterSetup() =>
+        StateObservers.Loaded is { } loads && Characters.Phase != TablePhase.Parallel ? new(loads, ReadyForLifecycleNotices) : default;
+
+    /// <summary>
+    /// Whether this serial call needs mod fault isolation or character setup tracking.
+    /// </summary>
+    bool GuardSerial(int index) => ModFaults.IsMod(index) || StateObservers.Loaded is not null;
+
+    /// <summary>
     /// Notes how the world came to be (<see cref="Start"/>), then tells the <see cref="IWorldReady"/> systems (<see cref="TellReady(bool)"/>).
     /// </summary>
     public void TellReady(WorldStart start)
@@ -408,13 +424,20 @@ public sealed partial class World : IDisposable
 
             try
             {
+                using var setup = BeginCharacterSetup();
                 ready.Ready(this, fromSave);
+                setup.Complete();
             }
             catch (Exception e)
             {
                 ReadyFailed(k, ready, e);
             }
         }
+
+        if (ReadyForLifecycleNotices) return;
+        ReadyForLifecycleNotices = true;
+        StateObservers.Loaded?.TellResidentCharacters(this);
+        TownSwitchObservers.Lifecycle?.TellResidentSites(this);
     }
 
     /// <summary>
@@ -786,6 +809,11 @@ public sealed partial class World : IDisposable
     /// The systems asked how the player's characters may handle another character's inventory (<see cref="Carrying.IInventoryAccessFilter"/>).
     /// </summary>
     internal Carrying.InventoryAccessFilters InventoryAccessFilters { get; } = new();
+
+    /// <summary>
+    /// The container sources asked about moves in and out of the sections of mods' containers (<see cref="Items.IContainerSource.Refuses"/>).
+    /// </summary>
+    internal Items.ContainerSectionRules ContainerSectionRules { get; } = new();
     /// <summary>
     /// The systems asked to score the AI's job candidates (<see cref="Ai.IJobScoreFilter"/>).
     /// </summary>
@@ -1274,6 +1302,7 @@ public sealed partial class World : IDisposable
         Player.Prune(table, Squads);
         table.Phase = TablePhase.Outside;
         table.EndTick();
+        StateObservers.Loaded?.TellPending(this);
         Events.EndTick(this);
         ActionLog?.Observe(this);
         prof?.Part("end tick");   // F12: the squads, the prune, the table's end and the logs, apart from the snapshot
@@ -1313,7 +1342,7 @@ public sealed partial class World : IDisposable
 
         for (int k = 0; k < _systems.Count; k++)
         {
-            if (ModFaults.IsMod(k))
+            if (GuardSerial(k))
                 ModFaults.Run(k, "inputs", _systems[k], this, due, static (s, w, d) => s.Inputs(w, d));
             else
                 _systems[k].Inputs(this, due);
@@ -1339,7 +1368,7 @@ public sealed partial class World : IDisposable
 
         for (int k = 0; k < _systems.Count; k++)
         {
-            if (ModFaults.IsMod(k))
+            if (GuardSerial(k))
                 ModFaults.Run(k, "schedule", _systems[k], this, 0, static (s, w, _) => s.Schedule(w));
             else
                 _systems[k].Schedule(this);
@@ -1412,7 +1441,7 @@ public sealed partial class World : IDisposable
         foreach (var e in _effects)
         {
             var system = _systems[e.System];
-            if (ModFaults.IsMod(e.System))
+            if (GuardSerial(e.System))
                 ModFaults.Run(e.System, "apply", system, this, e, static (s, w, effect) => s.Apply(w, effect));
             else
                 system.Apply(this, e);
@@ -1432,7 +1461,7 @@ public sealed partial class World : IDisposable
     {
         for (int k = 0; k < _systems.Count; k++)
         {
-            if (ModFaults.IsMod(k))
+            if (GuardSerial(k))
                 ModFaults.Run(k, "slow world", _systems[k], this, 0, static (s, w, _) => s.SlowWorld(w));
             else
                 _systems[k].SlowWorld(this);
@@ -1524,7 +1553,9 @@ public sealed partial class World : IDisposable
 
             try
             {
+                using var setup = BeginCharacterSetup();
                 due = taker.Take(this, due);
+                setup.Complete();
             }
             catch (Exception e) when (ModFaults.IsMod(index))
             {

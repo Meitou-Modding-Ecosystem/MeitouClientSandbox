@@ -166,6 +166,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _openSettingsForStill;
 
     /// <summary>
+    /// The window was shown behind the others and the user has not brought the game forward yet (<see cref="ComeForwardWhenActivated"/>).
+    /// </summary>
+    bool _shownBehind;
+
+    /// <summary>
     /// The text and quad painter of the HUD and the frame-stats lines (null when it could not be made).
     /// </summary>
     DebugOverlay? _overlay;
@@ -225,7 +230,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         bool vsync = host.GameOptions.VSync ?? host.Config.VSync;
         _fpsLimit = host.GameOptions.FpsLimit ?? host.Config.FpsLimit;
         _sceneRead = host.LoadScene is { } readScene ? Task.Run(readScene) : null;
-        return _display = new MetalDisplay(WindowOptions.Default with
+        _display = new MetalDisplay(WindowOptions.Default with
         {
             Size = new Vector2D<int>(host.WorldOptions.Width, host.WorldOptions.Height),
             Title = "Meitou (metal)",
@@ -234,6 +239,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FramesPerSecond = 0,
             UpdatesPerSecond = 0,
         }, vsync);
+
+        // The one time the game takes the focus by itself: while it loads, the user may go elsewhere (ShowWindow).
+        if (!host.WorldOptions.Background) _display.Activate();
+        return _display;
     }
 
     /// <summary>
@@ -427,8 +436,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The overlay painter and the loading screen, then the window brought forward with the first loading frame in it, in place of the splash, and
-    /// taken into full screen.
+    /// The overlay painter and the loading screen, then the window shown with the first loading frame in it, in place of the splash, and taken
+    /// into full screen. It comes forward only if the game still has the focus it took at start: one the user left while it loaded, or one started
+    /// with --background, is shown behind the others and stays there until the user brings it forward.
     /// </summary>
     void ShowWindow()
     {
@@ -444,10 +454,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // first frame right after showing; the next one does (Observed 2026-11-12, Apple M6, macOS 27.2). The window's black background fills
         // that moment. It is on screen before it goes full screen: AppKit ignores the request for a hidden window, and animates the Space from
         // what it shows.
-        _window.IsVisible = true;
-        _display.Activate();
+        bool front = !host.WorldOptions.Background && _display.AppActive;
+        if (front) _window.IsVisible = true;   // GLFW activates the app when it shows a window
+        else _display.ShowBehind();
         host.Loader.LoadingFrame();
-        EnterFullScreen();
+        if (front) EnterFullScreen();
+        else _shownBehind = true;
         host.Splash?.Dispose();
     }
 
@@ -1141,6 +1153,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         _hud.CreateUiPainter(overlay, host.Assets.Find);
+        if (_hud.HudComposer is { } hudComposer) hudComposer.Config = host.Config;
         host.InterfaceServices.Configure(_hud);
         if (host.Sandbox.IsSandbox)
             _hud.ReservedKeys.UnionWith([Meitou.Game.Host.Input.Key.Z, Meitou.Game.Host.Input.Key.X, Meitou.Game.Host.Input.Key.C,
@@ -1199,6 +1212,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         hud.Picking.BuildingMoveHit = (origin, direction, distance) => _objects?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         hud.Picking.CutGroundReach = (origin, direction, ground) => _objects?.CutGroundReach(origin, direction, ground);
         hud.Picking.SurfaceMoveHit = host.Interiors.SurfaceMoveHit;
+        hud.Picking.CarrierHidden = host.Interiors.Carriers.Hides;
         hud.Picking.InteriorFaceHit = (origin, direction, distance) => _objects?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         hud.Picking.HasRooms = key => _objects?.InteriorFor(key) is not null;
         hud.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
@@ -1208,6 +1222,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         hud.Picking.ShownInteriorHit = (origin, direction, distance) => _objects?.ShownInteriorHit(origin, direction, distance);
         hud.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
         hud.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;
+        hud.Furniture.CarrierSiteHidden = host.Interiors.Carriers.Sites.Contains;
         hud.Furniture.FloorHidden = host.Interiors.FloorHidden;
         hud.GroundItemPicks.GroundItemShape = host.GroundItemSync.GroundShape;
         hud.GroundItemPicks.GroundItemHidden = host.GroundItemSync.HiddenGround.Contains;
@@ -2066,59 +2081,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void HookMouse(Silk.NET.Input.IMouse mouse)
     {
         mouse.MouseMove += OnMouseMove;
-        mouse.MouseDown += (_, button) =>
-        {
-            if (host.Transitions.Covered) return;
-            if (KeyMap.Map(button) is not { } mapped) return;
-            host.Session.Input.SetPointer(mapped, true);
-            var at = Pixels(mouse.Position);
-            if (_settings?.MouseDown(at, mapped) == true) return;
-            if (_settings?.Contains(at) == true) return;
-            if (_photo is { Active: true } photo)
-            {
-                PhotoPointerDown(photo, mapped, at);
-                return;
-            }
-            // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
-            if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left
-                && host.DebugMenu.DebugMenuContains(at))
-            {
-                host.DebugMenu.DebugMenuClick(at);
-                _debugMenuClick = true;
-                return;
-            }
-            bool select = host.Input.PlayerButton(mapped) == Meitou.Game.Host.Input.MouseButton.Left;
-            // F12's legend opens and closes rows
-            if (select && host.DebugMenu.Profiler?.Click(at) == true)
-            {
-                _debugMenuClick = true;
-                return;
-            }
-            if (_hud is { UiVisible: true } && select && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true)
-                return;
-            if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
-            // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
-            if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, Ctrl(), host.Input.HighlightHeld())) return;
-            host.Session.Input.SetMouseButton(mapped, true);
-        };
-        mouse.MouseUp += (_, button) =>
-        {
-            if (KeyMap.Map(button) is { } up) host.Session.Input.SetPointer(up, false);
-            if (host.Transitions.Covered) return;
-            bool menuClick = _debugMenuClick;
-            _debugMenuClick = false;
-            bool settingsDrag = _settings?.MouseUp() == true;
-            if (_settings?.Modal == true || settingsDrag) return;
-            if (KeyMap.Map(button) is not { } mapped) return;
-            if (_photo is { Active: true } photo)
-            {
-                photo.Panel.MouseUp();
-                host.Session.Input.SetMouseButton(mapped, false);
-                return;
-            }
-            if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), Pixels(mouse.Position), _shiftDown);
-            host.Session.Input.SetMouseButton(mapped, false);
-        };
+        mouse.MouseDown += (_, button) => PointerDown(KeyMap.Map(button), Pixels(mouse.Position));
+        mouse.MouseUp += (_, button) => PointerUp(KeyMap.Map(button), Pixels(mouse.Position));
         mouse.Scroll += (_, wheel) =>
         {
             if (host.Transitions.Covered) return;
@@ -2144,6 +2108,111 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// The press of a pointer button at <paramref name="at"/> (interface pixels), shared by the window's events and the control channel's
+    /// <c>click</c> and <c>press</c>, which inject them at a pixel (<see cref="StepControlPointer"/>).
+    /// </summary>
+    void PointerDown(EngineButton? physical, Vector2 at)
+    {
+        if (host.Transitions.Covered) return;
+        if (physical is not { } mapped) return;
+
+        host.Session.Input.SetPointer(mapped, true);
+        if (_settings?.MouseDown(at, mapped) == true) return;
+        if (_settings?.Contains(at) == true) return;
+
+        if (_photo is { Active: true } photo)
+        {
+            PhotoPointerDown(photo, mapped, at);
+            return;
+        }
+
+        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
+        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == EngineButton.Left
+            && host.DebugMenu.DebugMenuContains(at))
+        {
+            host.DebugMenu.DebugMenuClick(at);
+            _debugMenuClick = true;
+            return;
+        }
+
+        bool select = host.Input.PlayerButton(mapped) == EngineButton.Left;
+
+        // F12's legend opens and closes rows
+        if (select && host.DebugMenu.Profiler?.Click(at) == true)
+        {
+            _debugMenuClick = true;
+            return;
+        }
+
+        if (_hud is { UiVisible: true } && select && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true)
+            return;
+        if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
+
+        // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
+        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, Ctrl(), host.Input.HighlightHeld())) return;
+        host.Session.Input.SetMouseButton(mapped, true);
+    }
+
+    /// <summary>
+    /// The release of a pointer button at <paramref name="at"/> (see <see cref="PointerDown"/>).
+    /// </summary>
+    void PointerUp(EngineButton? physical, Vector2 at)
+    {
+        if (physical is { } up) host.Session.Input.SetPointer(up, false);
+        if (host.Transitions.Covered) return;
+        bool menuClick = _debugMenuClick;
+        _debugMenuClick = false;
+        bool settingsDrag = _settings?.MouseUp() == true;
+        if (_settings?.Modal == true || settingsDrag) return;
+        if (physical is not { } mapped) return;
+        if (_photo is { Active: true } photo)
+        {
+            photo.Panel.MouseUp();
+            host.Session.Input.SetMouseButton(mapped, false);
+            return;
+        }
+        if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+        host.Session.Input.SetMouseButton(mapped, false);
+    }
+
+    /// <summary>
+    /// The pointer at <paramref name="at"/> (interface pixels) for the dialog, photo mode's panel and the interface, as a move of the window's
+    /// pointer gives it them; true when the dialog or the panel took it.
+    /// </summary>
+    bool PointerMoved(Vector2 at)
+    {
+        if (_settings?.MouseMove(at) == true) return true;
+        if (_photo is { Active: true } photo && !host.Input.OrbitHeld() && photo.Panel.MouseMove(at)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The control channel's <c>click</c>, <c>press</c> and <c>release</c>: one step per frame (move, a frame for the ghost and hover to follow,
+    /// press, release), through the window's press and release. Nothing without a queued step.
+    /// </summary>
+    void StepControlPointer()
+    {
+        if (host.DevConsoleHost.PointerSteps.Count == 0) return;
+
+        var (kind, right, at) = host.DevConsoleHost.PointerSteps.Dequeue();
+        var button = KeyMap.Map(right ? Silk.NET.Input.MouseButton.Right : Silk.NET.Input.MouseButton.Left);
+        switch (kind)
+        {
+            case 'm':
+                host.Session.Input.SetMousePosition(at.X, at.Y);
+                if (!host.Transitions.Covered && !PointerMoved(at)) _hud?.MouseMove(at);
+                break;
+            case 'd':
+                PointerDown(button, at);
+                break;
+            case 'u':
+                PointerUp(button, at);
+                break;
+        }
+    }
+
+    /// <summary>
     /// The pointer goes to the dialog or the interface; a held orbit turns the camera with the pointer held in place.
     /// </summary>
     void OnMouseMove(Silk.NET.Input.IMouse m, Vector2 p)
@@ -2153,12 +2222,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _lastMouse = p;
             return;
         }
-        if (_settings?.MouseMove(Pixels(p)) == true)
-        {
-            _lastMouse = p;
-            return;
-        }
-        if (_photo is { Active: true } photo && !host.Input.OrbitHeld() && photo.Panel.MouseMove(Pixels(p)))
+        if (PointerMoved(Pixels(p)))
         {
             _lastMouse = p;
             return;
@@ -2417,24 +2481,43 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Writes the control channel's (or photo mode's) <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved.
+    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's is cut to its
+    /// frame (<see cref="PhotoMode.Cropped"/>). Its Picture size is not drawn larger on Metal: the frame as drawn is saved.
     /// </summary>
     (int Width, int Height) SaveControlPicture(GpuTexture picture, string file)
     {
-        WritePicture(_ctx, picture, file);
-        return (picture.Desc.Width, picture.Desc.Height);
+        var pixels = OpaquePixels(_ctx, picture);
+        var (kept, width, height) = _photo is { Saving: true } photo
+            ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
+            : (pixels, picture.Desc.Width, picture.Desc.Height);
+        WritePng(file, width, height, kept);
+        return (width, height);
     }
 
     /// <summary>
     /// Writes the picture to <paramref name="path"/> as a PNG (its folder made, alpha opaque).
     /// </summary>
-    static void WritePicture(MetalContext ctx, GpuTexture picture, string path)
+    static void WritePicture(MetalContext ctx, GpuTexture picture, string path) =>
+        WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
+
+    /// <summary>
+    /// The picture's pixels (RGBA8 rows from the top) with the alpha made opaque.
+    /// </summary>
+    static byte[] OpaquePixels(MetalContext ctx, GpuTexture picture)
     {
         var pixels = ctx.Readback(picture);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        return pixels;
+    }
+
+    /// <summary>
+    /// Writes RGBA8 <paramref name="pixels"/> to <paramref name="path"/> as a PNG, its folder made.
+    /// </summary>
+    static void WritePng(string path, int width, int height, byte[] pixels)
+    {
         var dir = Path.GetDirectoryName(Path.GetFullPath(path));
         if (dir is not null) Directory.CreateDirectory(dir);
-        PngWriter.Write(path, picture.Desc.Width, picture.Desc.Height, pixels);
+        PngWriter.Write(path, width, height, pixels);
     }
 
     #endregion
@@ -2588,16 +2671,27 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }) { IsBackground = true, Name = "metal trace" };
             watchdog.Start();
         }
-        // Loading can take long enough for the terminal that started the game to take focus back: bring the game forward again
-        // before the interactive loop (its title and FPS are watched there).
-        _display.Activate();
         while (!_window.IsClosing && !_quit)
         {
             _bench.Lap(PlayBench.BenchTail);
             _window.DoEvents();
+            ComeForwardWhenActivated();
             if (_window.IsClosing) break;
             if (!Frame()) break;
         }
+    }
+
+    /// <summary>
+    /// A window shown behind the others, once the user activates the game (the Dock icon, Cmd+Tab): AppKit brings it forward but does not make
+    /// it the key window, as it never was one, so it would get no keys; it is made key here and taken into full screen when the setting asks.
+    /// </summary>
+    void ComeForwardWhenActivated()
+    {
+        if (!_shownBehind || !_display.AppActive) return;
+
+        _shownBehind = false;
+        _display.MakeKey();
+        EnterFullScreen();
     }
 
     /// <summary>
@@ -2616,6 +2710,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var screen = _window.FramebufferSize;
         var (uiWidth, uiHeight) = _upscaling.UiSize(screen.X, screen.Y);
         var size = new Vector2D<int>(uiWidth, uiHeight);
+        StepControlPointer();
         var pointerMouse = _input.Mice.FirstOrDefault();
         var pointerAt = pointerMouse is null ? Vector2.Zero : Pixels(pointerMouse.Position);
         host.DevConsoleHost.ConsolePointer = pointerAt;
@@ -3054,7 +3149,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // One shared frame: the weather and sky preparation, streaming, shadows, the scene host pass, the post-chain scene
         // effects, the particles and the post chain, then the overlays over the finished picture. The Metal chain fills the
         // seam's Vulkan-only gaps (no reflection, GI, low-resolution particles or fog-rate target).
-        PrepareSharedDraw();
+        PrepareSharedDraw(titleLook);
         var (savedParticles, savedDensity, savedWeatherParticles) = (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles);
         // the staged title sky and its own particles (its dust and the fight's twisters), not the world's weather: as the title's world pass
         if (titleLook)
@@ -3135,9 +3230,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The game hours, the blood, the mods' hits and the characters' look before the shared draw.
+    /// The title scene's game hours and effects: the heat haze's clock, blood, trails, wakes, splashes and the mods' hits.
     /// </summary>
-    void PrepareSharedDraw()
+    void PrepareTitleEffects()
     {
         host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
         host.BloodDecals.UpdateBlood();
@@ -3145,11 +3240,24 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Wakes.UpdateWakes();
         host.Splashes.UpdateSplashes(host.CameraSync.ViewAspect);
         host.Modding.UpdateModsFrame();
+    }
+
+    /// <summary>
+    /// The frame's clocks and effects (the world's, or the title's) and the characters' look before the shared draw.
+    /// </summary>
+    void PrepareSharedDraw(bool titleLook)
+    {
+        if (titleLook) PrepareTitleEffects();
+        else host.FrameRunner.PrepareWorldFrame(host.CameraSync.ViewAspect);
+
         if (_characters is not null)
         {
             _characters.Look = Meitou.Game.Rendering.Characters.PreviewLook.Of(host.WorldOptions.Post);
             if (_hud is not null)
             {
+                _characters.SquadPortraitDistanceScale = _hud.NativeMeitouHud
+                    && string.Equals(_hud.HudComposer?.Config?.HudSquadPortraitEdge, "overflow", StringComparison.OrdinalIgnoreCase)
+                    ? 1.28f : 1f;
                 _hud.PortraitBar.PortraitSize = Meitou.Game.Rendering.Characters.CharacterRenderer.PortraitSizeFor(_characters.Look);
                 host.ItemIconFiles.SyncIconLook();
             }
@@ -3441,8 +3549,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (feedbackShot)
         {
             _hud!.FeedbackPanel.ShotWithoutMenus = false;
-            var picture = _ctx.Readback(backbuffer);
-            for (int i = 3; i < picture.Length; i += 4) picture[i] = 255;
+            var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
     }

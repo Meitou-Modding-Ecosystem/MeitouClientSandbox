@@ -9,6 +9,10 @@ Feature algorithms: render-* docs/[index](README.md).
 GpuContext owns device/libraries/bindless/uploads/frame/globals. GpuFeatures.Require needs
 bindless descriptor indexing, multiDrawIndirect/drawIndirectFirstInstance. VulkanDevice requires
 Vulkan1.3/dynamic-rendering/synchronization2/timeline; check optional capabilities before use.
+Instance extensions: **Verified** (`VulkanInstanceExtensions`, `InstanceExtensionTests`): caller and surface requirements are checked against
+the loader and enabled validation layer, with missing names reported before instance creation. On macOS the portability extension and its
+flag are enabled together only when advertised. Vulkan [rejects unavailable requested extensions](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateInstance.html);
+the [portability opt-in](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_portability_enumeration.html) is a loader extension.
 FrameLoop: two default slots, pre-frame primary (uploads/culls/bakes) then draw primary, full
 barriers around pre-frame. Reuse/retire only after GPU completion. Updating uploads while
 recording affects the whole submitted frame; never overwrite a used DeviceBuffer range.
@@ -108,6 +112,14 @@ Metal keeps `discard`.
   receiver plane (`cross(dFdx(world), dFdy(world))`) is taken after the `discard`; terrain, whose shaders have no `discard`, is clean.
   With FSR every edge kept its render-resolution steps; with TAA edges were smooth.
 - **Unknown**: whether that driver renders the demote build correctly (no AMD hardware to test on), and why FSR did not accumulate there.
+
+### Unculled draws
+
+`CommandList.SetRaster` sets back-face culling just before it sets "no culling". **Observed** (#2094, Radeon RX 7600, AMD driver 26.8.1,
+two diagnostic builds reading targets back): with `vkCmdSetCullMode(NONE)` alone that driver went on culling back faces on some frames. The
+interior mask's unculled draw lost its eye-facing faces every other frame, and the interface layer stayed empty for frames in which about 80
+draws went into it (up to 359 of 599 frames in 10 seconds); with the culling set first, 0 empty frames in every 10 seconds measured, in the
+same run. Culled draws were never affected.
 
 ### Vertex bindings
 

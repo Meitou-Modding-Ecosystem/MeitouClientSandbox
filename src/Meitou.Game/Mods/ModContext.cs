@@ -667,6 +667,25 @@ public sealed class ModContext
     public ModInterface Interface => field ??= new ModInterface(_registry.Interface, Id);
 
     /// <summary>
+    /// First-class MyGUI-free Meitou UI API for registering native HUD docks, inspector drawers/sections, utility pills, command extensions,
+    /// portrait overlays, standalone floating Meitou panels, and UI themes.
+    /// </summary>
+    public MeitouUiApi MeitouUi => field ??= CreateMeitouUiApi();
+
+    /// <summary>
+    /// Creates the mod's <see cref="MeitouUiApi"/> and binds its pending list into <see cref="Pending"/>.
+    /// </summary>
+    MeitouUiApi CreateMeitouUiApi()
+    {
+        var api = new MeitouUiApi(Id);
+        Pending.MeitouUi.Add(host =>
+        {
+            foreach (var apply in api.Pending) apply(host);
+        });
+        return api;
+    }
+
+    /// <summary>
     /// Tells <paramref name="written"/> the full path of each save folder the game finishes writing (docs/modding.md "Persistence"), on the host's
     /// thread once the files are on disk, so a mod writes a file of its own beside the save. A tick may be in flight: it must not touch the world.
     /// A throw is logged and the listener is not called again.
@@ -975,6 +994,24 @@ public sealed class ModContext
         ArgumentNullException.ThrowIfNull(bind);
         if (!Pending.Objects.AddWindow(Id, id, new ModObjects.Window(Id, layout, bind, action)))
             throw new InvalidOperationException($"The window '{id}' is registered twice by mod '{Id}'.");
+    }
+
+    /// <summary>
+    /// Puts the item record <paramref name="record"/> (a weapon, crossbow, armour, item, container, limb replacement or map item record's string
+    /// id) under <paramref name="category"/> and <paramref name="subCategory"/> ("" none) in the debug menu's item picker (docs/modding.md
+    /// "Item picker categories"), in place of the game's grouping by record type and <c>item function</c>; nothing else reads it. The names are
+    /// shown as given: the mod translates them. A category no game category has is listed after the game's, in the order the mods first name
+    /// them; several mods may share one by its name. A record named again (by this or a later mod) takes the later answer. A record the picker
+    /// does not offer is left out as before.
+    /// </summary>
+    public void AddItemPickerCategory(string record, string category, string subCategory = "")
+    {
+        CheckOpen();
+        ArgumentException.ThrowIfNullOrWhiteSpace(record);
+        ArgumentException.ThrowIfNullOrWhiteSpace(category);
+        ArgumentNullException.ThrowIfNull(subCategory);
+        // The picker joins a category and its sub-category with a bar in its row ids.
+        Pending.Objects.AddItemCategory(record, category.Trim().Replace('|', '/'), subCategory.Trim().Replace('|', '/'));
     }
 
     /// <summary>

@@ -134,6 +134,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal ModWindows ModWindows => field ??= new(this);
     /// <summary>
+    /// The item slots of the code mods' windows (docs/modding.md "Item slots").
+    /// </summary>
+    internal ModWindowSlots ModWindowSlots => field ??= new(this);
+    /// <summary>
     /// Squad management (docs/game/ui-screens.md "Squads tab", the original's SquadManagementScreen).
     /// </summary>
     internal SquadPanel SquadWindows => field ??= new(this);
@@ -583,7 +587,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// <summary>
     /// Gives the interface a texture drawn at run time (the portrait atlas) under <paramref name="name"/>.
     /// </summary>
-    public void SetUiTexture(string name, GpuTexture texture, SampledTexture sampled) => UiPainter?.SetTexture(name, texture, sampled);
+    public void SetUiTexture(string name, GpuTexture texture, SampledTexture sampled)
+    {
+        UiPainter?.SetTexture(name, texture, sampled);
+        if (name == PortraitBar.PortraitTexture) HudComposer?.SetPortraitAtlas(texture, sampled);
+    }
 
     /// <summary>
     /// The HUD and the drag box, over the finished picture.
@@ -1102,6 +1110,8 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
+        if (NativeMeitouHud && (HudComposer!.EditOverlay.Active || !FaithfulScreens.Contains(p)) && HudComposer.MouseDown(button, p, shift, ctrl))
+            return true;
         if (CharacterEditor.EditorPointerDown(button, p)) return true;
         if (button != MouseButton.Left && ModButtonDown(button, p)) return true;
         if (Session.Bindings.Get(InputAction.RotateItem).Contains(Binding.Of(button)) && InventoryWindows.RotateAt(p)) return true;
@@ -1407,7 +1417,8 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public void MouseMove(Vector2 p)
     {
         Mouse = p;
-        Production.ResearchPointerMove(p);
+        if (NativeMeitouHud) HudComposer!.MouseMove(p);
+        Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
         if (UiVisible && _uiHost.PointerMove(p)) return;
@@ -1424,9 +1435,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     {
         Mouse = p;
         UiInput++;
+        if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);
-        if (button == MouseButton.Left) Production.ResearchPointerUp(p, contextRelease);
+        if (button == MouseButton.Left) Production.QueuePointerUp(p, contextRelease);
 
         // A left release the context menu took still ends a job row's drag (its copy would follow the pointer on).
         if (button == MouseButton.Left && contextRelease) OrdersPanel.JobDrag = null;
@@ -1440,7 +1452,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (button == MouseButton.Left)
         {
             WorldMap.MapPickUp(p);
-            ItemsWindow.PointerUp(p, shift);
+            ItemsWindow.PointerUp(p);
             InventoryWindows.InventoryPointerUp(p);
             OrdersPanel.JobDragEnd(p);
             _uiHost.PointerUp(p);
@@ -1577,7 +1589,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// <summary>
     /// A portrait's right click: selects the member (Shift toggles) and focuses the camera on it, as the double click.
     /// </summary>
-    void FocusMember(CharacterId member, bool shift)
+    internal void FocusMember(CharacterId member, bool shift)
     {
         Select([member], shift, toggle: true);
         if (FlyTo?.Invoke(member) != true) CentreOn(member);

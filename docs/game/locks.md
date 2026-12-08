@@ -392,9 +392,14 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   (`Defensive Gate II-IV`, `Defensive Gate level 2`, `Makeshift Gate`) are mostly open (51 open, 22 closed, 29 closed and locked,
   2 opening; all `wants lock`). Rebirth's Prisoner Poles carry `lock lvl` 16..35 (five) and 75 (four, `9034`..`9040-rebirth-INGAME`).
   That the original applies them on a new game is **Observed** (the save format: base buildings keep their level state's handle,
-  [save](../formats/save.md#object-handles-and-slot-lists)). Meitou: lock and door state from the level state, the save's on top;
-  only doors with a `state` key count as restored, so `initial door state` still applies to the others (**engine choice**, the
-  +0xa8 gate is Unknown).
+  [save](../formats/save.md#object-handles-and-slot-lists)). The squad's `initial door state` is applied after them (**Verified**: `FUN_140583a10` calls
+  `FUN_140553210` right after it makes the home building, a new game's platoon creation; a loaded save's platoons are not made again).
+  **Observed** (saves the original wrote, with no "meitou" key: the clean `METARU` and its autosaves, hour 5): the five Settled Nomads
+  huts (zone 28.36, level `10`, `12`, `16` closed and locked, `8`, `14` open; template `Nomad town resident`, initial state CLOSED, package
+  with no lock goals) are all saved unlocked, `10` and `12` closed and `16` open, so the template's state replaced the level's. Meitou: lock and door
+  state from the level state, the save's on top, then the squad's `initial door state` on every house door; a gate door with a `state`
+  key keeps its level state (`FixtureRegistry.KeepsLevelDoorState`, **engine choice**: the same saves cannot tell, the gate guards open
+  a gate either way).
 
 ### Wardens' goals
 
@@ -528,7 +533,7 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   +0x26c and the orientation the building's; else the usage node nearest the
   character (squared 3D distance; nodes in the bad-node map +0x300 skipped), turned by Quaternion(w -0.707107, y 0.707107): the node's yaw - 90°, as for
   town nodes ([ai-tasks](ai-tasks.md#town-goals)). Data (**Verified**, base game probe): `Bed` and `Skeleton Repair Bed` hold two `Node Use` (node type 4)
-  instances at local Z +11.18 / -11.05 (+12.18 / -12.05), the second turned 180°; Old, Camp and Fish Bed have none. A bed with exactly one node (Forgotten Buildings' `Bed with Pillow`, its node at Z -11.05 turned 180°; the mod also gives `Old Bed` one) faces that node's yaw - 90° (`FUN_140549720` reads any node; #718: Meitou faced the bed's own yaw, 90° off, and the sleeper lay across).
+  instances at local Z +11.18 / -11.05 (+12.18 / -12.05), the second turned 180°; Old, Camp and Fish Bed have none. A bed with exactly one node (Forgotten Buildings' `Bed with Pillow`, its node at Z -11.05 turned 180°; the mod also gives `Old Bed` one) faces that node's yaw - 90° (`FUN_140549720` reads any node; #718: Meitou faced the bed's own yaw, 90° off, and the sleeper lay across). A `Bed` copy in a mod with no `Node Use` instance at all gets the zero-node rule, so its sleeper lies across the mattress's foot (#2129, **Observed** by probe under the reporter's load order: Town Furniture Variety's 119 `Bed (lived-in, ...)` copies hold no instance, `sleepinbed` side offset as above; the original's rule is the decompile reading above, no harness run); the fix is the two `Node Use` instances of `Bed` in the copy.
   **Marker +0x26c** (**Verified** by decompile): the constructor `FUN_14055ca90` and the setup `FUN_1405609e0` set it to the construction position, the part setup
   `FUN_14055f6e0` (called from the setup) to a flagged part's offset (below), and every change of the usage node list then sets it to node 0's position: the node add
   `FUN_14054fdd0`, the revalidation `FUN_14054f7c0` (after a navmesh change, logged "Updated interior usage nodes") and `FUN_14054fad0`, the removal `FUN_14054d9d0`, and the
