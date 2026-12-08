@@ -5960,9 +5960,8 @@ msgstr "포탑과 석궁병은 보이지 않는 다른 건물 안의 대상을 �
 msgid "Freed slaves stay free"
 msgstr "풀어준 노예는 자유로 남음"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않아 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "우리에서 풀어준 노예는 더 이상 주인에게 복종하지 않고 탈출한 노예로 표시되어 달아날 수 있습니다. 게임에서는 계속 복종하며, 농장 노예는 곧장 자기 우리로 돌아가고 우리는 뒤에서 잠깁니다."
 
 #. machine-translated
 msgid "Sleepers stay in bed"
@@ -6665,3 +6664,108 @@ msgstr "가장자리: 넘침"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "초상화 가장자리를 부드럽게 흐리기, 깔끔하게 자르기 또는 타일 밖으로 넘치기로 전환합니다."
+
+msgid "Save game"
+msgstr "게임 저장"
+
+msgid "Load game"
+msgstr "게임 불러오기"
+
+msgid "New game"
+msgstr "새 게임"
+
+msgid "Exit game"
+msgstr "게임 종료"
+
+msgid "Resume"
+msgstr "계속하기"
+
+msgid "Return to main menu?"
+msgstr "메인 메뉴로 돌아가시겠습니까?"
+
+msgid "Unsaved progress will be lost."
+msgstr "저장하지 않은 진행 내용은 사라집니다."
+
+msgid "Are you sure you want to exit?"
+msgstr "정말 종료하시겠습니까?"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "정말 종료하시겠습니까? 저장하지 않은 진행 내용은 사라집니다."
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "변경 사항은 즉시 적용됩니다. 슬라이더 숫자를 클릭해 값을 직접 입력할 수 있습니다."
+
+msgid "MEITOU MODE"
+msgstr "MEITOU 모드"
+
+msgid "Load"
+msgstr "불러오기"
+
+msgid "Water"
+msgstr "물"
+
+msgid "Exit"
+msgstr "종료"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "부드러운 캐스케이드 그림자 또는 픽셀별 레이 트레이싱 태양 그림자."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "빠른 화면 공간 SSAO 또는 정확한 지평선 기반 GTAO."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "레이 트레이싱 광원 프로브 또는 카메라 근접 캐시 포함 프로브."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "지형, 건물, 캐릭터에 드리우는 태양 및 램프 그림자."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "최대 그림자 표시 거리. 0이면 그림자를 끕니다."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "그림자 텍스처 해상도. 높을수록 경계가 선명해집니다."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "추가 필터 샘플로 그림자 경계를 부드럽게 합니다."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "그림자 거리 분할 수. 많을수록 선명도가 높아집니다."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "틈새, 모서리, 접촉 부위에 음영을 더합니다."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "레이 트레이싱 광원 프로브의 간접 반사광."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "건물, 바위, 캐릭터가 램프 빛을 가립니다(레이 트레이싱 필요)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "작은 물체가 표면에 닿는 곳의 짧고 선명한 그림자."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "낮은 태양 각도에서 요철 조명을 부드럽게 하여 거친 얼룩을 줄입니다."
+
+msgid "Sleepers lie along mod beds"
+msgstr "모드 침대에서 침대 방향으로 눕기"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "모드가 기본 침대를 복사해 만든 침대(Town Furniture Variety의 침대 등)에서 자는 캐릭터는 기본 침대처럼 매트리스를 따라 눕습니다. 게임에서는 복사본이 기본 침대의 취침 위치를 잃었기 때문에 복사본의 한가운데에 눕혀져 침대 발치 쪽에 가로로 눕습니다."
+
+msgid "Dock left"
+msgstr "왼쪽에 고정"
+
+msgid "Dock right"
+msgstr "오른쪽에 고정"
+
+msgid "Advanced stats"
+msgstr "상세 능력치"
+
+msgid "XP hairlines"
+msgstr "경험치 선"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "캐릭터 전투 능력치 아래에 얇은 경험치 진행 선을 표시합니다."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "능력치에 커서를 올려 효과와 훈련 방법을 확인하세요"

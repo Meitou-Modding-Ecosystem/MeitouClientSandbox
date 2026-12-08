@@ -260,16 +260,35 @@ sealed class SettingsSearch(SettingsMenu menu)
     internal void DrawBox()
     {
         var canvas = menu.Canvas;
-        var box = canvas.R(758, 9, 262, 26);
+        var (boxX, boxW) = menu.Window.SearchBoxSlot();
+        var box = canvas.R(boxX, 7, boxW, 22);
         bool lit = Focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
-        canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
-        canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, SettingsCanvas.Brass with { W = lit ? 0.9f : 0.45f });
+        canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.94f));
+        float line = MathF.Max(1, MathF.Round(menu.Scale));
+        var rim = lit ? SettingsCanvas.Brass with { W = 0.85f } : SettingsCanvas.MainInk with { W = 0.22f };
+        canvas.Rect(box with { Height = line }, rim);
+        canvas.Rect(box with { Y = box.Y + box.Height - line, Height = line }, rim);
+        canvas.Rect(box with { Width = line }, rim);
+        canvas.Rect(box with { X = box.X + box.Width - line, Width = line }, rim);
         menu.Hits.Add(new(box, () => Begin(), Label: "Search"));
 
-        var textAt = box with { X = box.X + 8 * menu.Scale, Width = box.Width - 16 * menu.Scale };
+        bool showHint = !Focused && Query.Length == 0 && boxW >= 170;
+        var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - (showHint ? 48 : 14) * menu.Scale };
         if (Focused) DrawEdit(textAt);
-        else if (Query.Length > 0) canvas.Text(Query, textAt, 13, SettingsCanvas.LightInk, translate: false);
-        else canvas.Text("Search settings", textAt, 13, SettingsCanvas.MutedInk);
+        else if (Query.Length > 0) canvas.Text(Query, textAt, 11, SettingsCanvas.LightInk, translate: false);
+        else canvas.Text("Search settings", textAt, 11, SettingsCanvas.MutedInk);
+
+        if (showHint)
+        {
+            var keycap = new UiRect(box.X + box.Width - 40 * menu.Scale, box.Y + 3 * menu.Scale, 36 * menu.Scale, box.Height - 6 * menu.Scale);
+            canvas.Rect(keycap, SettingsCanvas.MainInk with { W = 0.10f });
+            var kRim = SettingsCanvas.MainInk with { W = 0.22f };
+            canvas.Rect(keycap with { Height = line }, kRim);
+            canvas.Rect(keycap with { Y = keycap.Y + keycap.Height - line, Height = line }, kRim);
+            canvas.Rect(keycap with { Width = line }, kRim);
+            canvas.Rect(keycap with { X = keycap.X + keycap.Width - line, Width = line }, kRim);
+            canvas.Text("Ctrl+F", keycap, 9, SettingsCanvas.MutedInk, "Center", translate: false);
+        }
     }
 
     /// <summary>
@@ -282,7 +301,7 @@ sealed class SettingsSearch(SettingsMenu menu)
             {
                 ["Focused"] = "true",
                 ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = ((int)MathF.Round(13 * menu.Scale)).ToString(CultureInfo.InvariantCulture),
+                ["FontPixels"] = ((int)MathF.Round(11 * menu.Scale)).ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = _field.Caret.ToString(CultureInfo.InvariantCulture),
                 ["SelectionStart"] = _field.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = _field.SelectionLength.ToString(CultureInfo.InvariantCulture),

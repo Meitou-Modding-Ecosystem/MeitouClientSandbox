@@ -6793,9 +6793,8 @@ msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的
 msgid "Freed slaves stay free"
 msgstr "被释放的奴隶保持自由"
 
-#. machine-translated
-msgid "A slave you set free from a cage stops obeying its owner, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
-msgstr "你从笼子里释放的奴隶不再服从主人，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
+msgid "A slave you set free from a cage stops obeying its owner and is marked an escaped slave, so it can run off. In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it."
+msgstr "你从笼子里释放的奴隶不再服从主人，并被标记为逃跑的奴隶，因此可以逃走。在游戏中它仍会服从，农场奴隶会径直走回笼子，笼子随即在它身后锁上。"
 
 #. machine-translated
 msgid "Sleepers stay in bed"
@@ -7495,3 +7494,102 @@ msgstr "边缘: 溢出"
 
 msgid "Control portrait edges: smooth fade, hard cut-off, or overflow beyond the tile."
 msgstr "控制头像边缘显示：平滑渐隐、硬裁切或超出边框溢出。"
+
+msgid "Save game"
+msgstr "保存游戏"
+
+msgid "Load game"
+msgstr "读取游戏"
+
+msgid "New game"
+msgstr "新游戏"
+
+msgid "Resume"
+msgstr "继续游戏"
+
+msgid "Return to main menu?"
+msgstr "返回主菜单？"
+
+msgid "Unsaved progress will be lost."
+msgstr "未保存的进度将会丢失。"
+
+msgid "Are you sure you want to exit?"
+msgstr "确定要退出吗？"
+
+msgid "Are you sure you want to exit? Unsaved progress will be lost."
+msgstr "确定要退出吗？未保存的进度将会丢失。"
+
+msgid "Changes apply live. Click any slider number to type an exact value."
+msgstr "更改会立即生效。点击滑块数值可直接输入精确数字。"
+
+msgid "MEITOU MODE"
+msgstr "MEITOU 模式"
+
+msgid "Load"
+msgstr "读取"
+
+msgid "Exit"
+msgstr "退出"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "柔和级联阴影，或逐像素光线追踪太阳阴影。"
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "快速的屏幕空间 SSAO，或更精准的地平线 GTAO。"
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "光线追踪光照探针，或带相机近处缓存的探针。"
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "地形、建筑与角色上的太阳及灯光阴影。"
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "阴影最大绘制距离；设为 0 可关闭阴影。"
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "阴影贴图分辨率；越高边缘越锐利。"
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "通过更多滤波采样柔化阴影边缘。"
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "阴影距离级联分段数；越多越清晰。"
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "加深缝隙、角落与物体接触处的阴影。"
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "来自光线追踪探针的间接反射环境光。"
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "建筑、岩石和角色会遮挡灯光（需要光线追踪）。"
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "小物体接触表面时的短而锐利的阴影。"
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "柔化低太阳角度下的凹凸光照，避免出现生硬色块。"
+
+msgid "Sleepers lie along mod beds"
+msgstr "模组床上的睡眠者顺着床躺"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "在模组从基础“床”复制出来的床（例如 Town Furniture Variety 的床）上睡觉的角色，会像在基础床上一样顺着床垫躺下。游戏会把他放在副本的正中，因为副本丢失了基础床的睡眠位置，所以他会横躺在床尾。"
+
+msgid "Dock left"
+msgstr "停靠在左侧"
+
+msgid "Dock right"
+msgstr "停靠在右侧"
+
+msgid "Advanced stats"
+msgstr "高级属性"
+
+msgid "XP hairlines"
+msgstr "经验细线"
+
+msgid "Show thin XP progress hairlines beneath character combat stats."
+msgstr "在角色战斗属性下方显示细长的经验进度线。"
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "将鼠标悬停在属性上以查看其效果和训练方式"

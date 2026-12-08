@@ -828,7 +828,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   every reader) returns it: a getter-only bonus, as a hook on the original's `maxHealth` (Limb Toughness's mode 0); what is saved stays the
   game's terms. Not asked for a stored maximum of 0 or below. Filters run in system order, each seeing the earlier answer, in the parallel body
   step: quick, thread-safe, a pure read. A throw or an answer not finite and above 0 keeps the maximum; the filter is still asked for the rest
-  of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked and the factor is 1. Engine API.
+  of that tick, not from the next, and the fault enters the state hash. Without a filter nothing is asked and the factor is 1. Engine API. A mod that instead sets `HealthPart.HpMultiplier` of a growing animal keeps its factor: ageing multiplies the multiplier by the size ratio (an unchanged one gets the size), so the medical tick heals to the raised maximum.
 - **Inventory access:** a registered system implementing `IInventoryAccessFilter` (`Meitou.Simulation.Carrying`) is asked
   `Access(World, in InventoryAccessAsk)` wherever the game decides how the player's characters may handle another character's inventory: the
   right-click menu's Inventory and Loot rows (`CharacterSnapshot.CanOpenInventory`, every character each published frame), an open-inventory
@@ -1702,10 +1702,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Building panel buttons:** in `Register`, `registration.AddBuildingActions(context => buttons)` adds button lines to the panel of a selected
   building, placed piece or piece of furniture, after the game's own stats lines (Open/Close, Security, Open to public), one line each, highest
   `Priority` first (`new UiBuildingAction(...) { Priority = 10 }`, default 0), in registration order within a priority (mods in load order), so
-  several mods share the panel. In the Faithful HUD each is drawn as the game's own neutral action lines are (the button across the line, its
-  caption in the panel's main colour); in the Meitou HUD's inspector each is a button across the left column under the stats lines, not in the
-  Dismantle grid, its caption cut to fit. The panel holds about six lines at the stock layout and 1080 pixels, the building's own included; lines
-  past its lower edge are reached by scrolling the panel (the mouse wheel over it), as character panel lines are, so keep to one or two. The
+  several mods share the panel. Each is drawn as the game's own neutral action lines are (the button across the line, its caption in the panel's
+  main colour; in the Meitou HUD's scrollable action grid, full-width when its caption does not fit half a column). The panel holds about six
+  lines at the stock layout and 1080 pixels, the building's own included; lines past its lower edge are reached by scrolling the panel, as
+  character panel lines are, so keep to one or two. The
   source runs on the host thread whenever the panel is arranged, which while a building is selected can be every frame (each tick, each mouse
   move, at least 20 times a second), so it must be cheap and read only its context; a tick may be in flight, so it must not touch the world.
   It gets `UiBuildingContext`: `Building` (`UiSelectedBuilding`: `Instance`, the key the simulation
