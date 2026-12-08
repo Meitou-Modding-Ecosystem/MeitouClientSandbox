@@ -328,7 +328,6 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         host.Player.SpeedUnit = host.Config.SpeedUnit;
         host.Player.ShowNames = host.Config.ShowNames;
-        host.Player.MachineBars = host.Config.MachineBars;
         host.Player.Floaters = host.Config.Floaters;
         host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;
         host.Player.FixLockpickLabel = host.Config.FixLockpickLabel;

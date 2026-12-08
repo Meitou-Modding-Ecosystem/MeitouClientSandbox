@@ -442,8 +442,6 @@ public static class PlacementCheck
         // goes either way.
         if (parent is null && q.Carrier is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
-        // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
-        if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside)) return PlacementFailure.MustBeOutside;
 
         // A rain collector may not stand on a building's floor; a roof or wall top (a raised surface outside the rooms) is outside.
         if (q.On is not null && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
