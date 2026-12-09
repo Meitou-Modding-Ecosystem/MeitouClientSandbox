@@ -859,6 +859,12 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the answer as it came and is logged once; the filter is still asked, so the world does not depend on what the menu asked. A mod built for an
   engine without it can bind it by reflection: `typeof(ModContext).GetMethod("AddLiftFilter")` and
   `Delegate.CreateDelegate(parameterType, target, method)`. Engine API, not in the original.
+- **Slave owners:** `FixtureRegistry.SetSlaveOwner(World, CharacterCold slave, CharacterId owner)` (`Meitou.Simulation.Locks`) makes a character
+  the owner of a slave or escaped slave, as the original's owner handle names one: the far-escape rule measures to it, its going down frees the slave
+  when no member of the master squad stands, the Obedient Slave job names it and saves write it as `slaver`. `CharacterId.None` or a dead owner gives
+  back the stand-in, the master squad's leader; nothing happens for a free character. Freeing the slave or handing it to another master clears it.
+  `FixtureRegistry.SlaveOwnerOf(World, CharacterCold)` reads the owner (the stand-in included; `CharacterId.None` for none). Serial phases or between
+  ticks. Engine API, not in the original.
 - **Bed search:** a registered system implementing `IBedFilter` (`Meitou.Simulation.Locks`) is asked `Allows(World, in BedAsk)` by the bed search
   (`FixtureRegistry.FindBed`: the go-to-bed goals, rescue, the bed orders' spare bed): the tick, sleeper, bed fixture id, its building and owner
   faction and `Allowed`, the game's verdict; it answers whether the bed may be taken. For a player character every free, reachable bed in reach
