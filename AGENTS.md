@@ -87,6 +87,11 @@ drop-in replacement that runs original content and mods unchanged.
 
 - After merging a branch into master, remove its worktree (`git worktree remove`) and delete the branch
   (`git branch -d`) without asking, once the worktree has no uncommitted work.
+- Fork only (not part of upstream): `master` mirrors upstream and only fast-forwards; `fork` is the default branch. Branch a change
+  that may go upstream from `master`, not `fork`. Merge that branch into `fork` with a merge commit, and open the upstream PR from the
+  same branch, not a rebased copy. If upstream's master has moved on, merge it into the branch; don't rebase. Upstream then merges the
+  same commits, so the next upstream sync already has them. A rebased copy conflicts in the sync wherever the two copies differ.
+  Branch from `fork` only for work that needs fork-only code; that work stays in the fork.
 
 ## Rendering on both backends
 
@@ -136,8 +141,7 @@ drop-in replacement that runs original content and mods unchanged.
 
 ## Build
 
-- Get the user's explicit approval before adding tests, including new cases in existing tests.
-  Explain briefly what they would catch and why existing coverage is insufficient; wait for approval.
+- Add tests for every change, including new cases in existing tests, without asking first (fork only; this rule is not part of upstream).
 
 `dotnet build`, `dotnet test`, `dotnet run --project tools/Meitou.Tools`. Warnings are errors. Naming follows `.editorconfig` and the build enforces it (IDE1006): private fields `_camelCase`, private static `s_camelCase`, static readonly and non-private fields PascalCase, locals, parameters and local constants camelCase; Metal-only code is checked by the `-p:MeitouMetal=true` build. Tests that need the game, a GPU or
 long runs are marked `[Slow]`; tests that assert a timing are marked `[Bench]` (they fail on a loaded machine). The quick run while
