@@ -76,6 +76,31 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouStatsWindow _statsWindow = new();
 
     /// <summary>
+    /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
+    /// </summary>
+    readonly MeitouBuildWindow _buildWindow = new();
+
+    /// <summary>
+    /// Native Meitou New Game dialog (rendered when <c>"new-game"</c> is open in <see cref="UiMode.Meitou"/>).
+    /// </summary>
+    readonly Title.MeitouNewGameDialog _newGameDialog = new();
+
+    /// <summary>
+    /// Native Meitou Load &amp; Import Game dialog (rendered when <c>"load"</c> or <c>"import"</c> is open in <see cref="UiMode.Meitou"/>).
+    /// </summary>
+    readonly Title.MeitouLoadDialog _loadDialog = new();
+
+    /// <summary>
+    /// Active player interface reference from the latest frame (used to route frontend dialog shortcuts).
+    /// </summary>
+    PlayerInterface? _lastPlayer;
+
+    /// <summary>
+    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, <c>import</c>) is open and not covered by a message box.
+    /// </summary>
+    bool _frontendDialogActive;
+
+    /// <summary>
     /// Reusable edit-mode dock list (zero per-frame allocation).
     /// </summary>
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
@@ -93,6 +118,16 @@ internal sealed class HudComposer : IDisposable
     /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
     /// </summary>
     string? _overlayTooltip;
+
+    /// <summary>
+    /// Duration (seconds) of the slide transition between the regular HUD and the native Build Mode HUD, and vertical slide distance (logical px).
+    /// </summary>
+    const float BuildOpenDuration = 0.24f, BuildCloseDuration = 0.20f, BuildSlidePx = 56f;
+
+    /// <summary>
+    /// Normalized blend between the regular HUD (<c>0</c>) and the Build Mode HUD (<c>1</c>).
+    /// </summary>
+    float _buildTransition;
 
     /// <summary>
     /// Stopwatch timestamp of the previous frame for accurate <c>dt</c>.
@@ -126,19 +161,19 @@ internal sealed class HudComposer : IDisposable
     public float OpaqueCoverage => _renderer.OpaqueCoverage;
 
     /// <summary>
-    /// Whether the pointer is currently over a native Meitou HUD dock or mod panel.
+    /// Whether the pointer is currently over a native Meitou HUD dock, mod panel, or build gizmo arrow.
     /// </summary>
-    public bool PointerOverHud => _input.PointerOverKit || EditOverlay.Active;
+    public bool PointerOverHud => _input.PointerOverKit || _buildWindow.PointerOverGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether the pointer is currently hovering an interactive kit control.
     /// </summary>
-    public bool PointerOverButton => _input.PointerOverInteractive;
+    public bool PointerOverButton => _input.PointerOverInteractive || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Whether a native kit widget or inline editor is currently capturing pointer or keyboard input.
+    /// Whether a native kit widget, inline editor, or build gizmo drag is currently capturing pointer or keyboard input.
     /// </summary>
-    public bool CapturesPointer => _input.CapturesPointer || EditOverlay.Active;
+    public bool CapturesPointer => _input.CapturesPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.
@@ -154,6 +189,11 @@ internal sealed class HudComposer : IDisposable
     /// Current hovered widget rectangle for tooltip anchoring.
     /// </summary>
     public UiRect HoveredRect => _input.HoveredRect;
+
+    /// <summary>
+    /// Screen rectangles of all native HUD docks and overlay panels drawn last frame (for non-overlapping tooltip placement).
+    /// </summary>
+    public IReadOnlyList<UiRect> DockBounds => _input.HitRects;
 
     #endregion
 
@@ -207,6 +247,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
         bool prevVignette = cfg?.HudVignette ?? true;
+        RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         RebuildBuiltInDockOptions();
 
@@ -230,6 +271,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
                     if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
                     cfg.HudVignette = prevVignette;
+                    cfg.RunSpeedLabels = prevRunSpeedLabels;
                 }
 
                 _renderer.InvalidateAllDocks();
@@ -251,22 +293,36 @@ internal sealed class HudComposer : IDisposable
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
         _lastTimestamp = now;
         _motion.Step(dt);
+        _squad.ForgetTiles();
 
-        bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
+        bool blockedByWindow = EditOverlay.Active || player.ModalOpen || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
-        _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
+        _input.PlayClick = () => player.InterfaceSounds.Sound("General_Click");
+        _input.ClipboardRead = player.ClipboardRead;
+        _input.ClipboardWrite = player.ClipboardWrite;
 
         _renderer.BeginFrame(width, height);
 
-        bool showHud = player.UiVisible
-            && !player.TitleOpen
-            && !player.CharacterEditor.EditorOpen
-            && !player.DialogueWindow.ConversationShown
-            && !player.Build.Active
-            && !player.HideHudForSettings;
+        bool hardHidden = !player.UiVisible
+            || player.TitleOpen
+            || player.CharacterEditor.EditorOpen
+            || player.DialogueWindow.ConversationShown
+            || player.HideHudForSettings;
 
-        if (!showHud && !EditOverlay.Active) return;
+        if (hardHidden && !EditOverlay.Active)
+        {
+            _buildTransition = player.Build.Active ? 1f : 0f;
+            return;
+        }
+
+        if (EditOverlay.Active)
+            _buildTransition = 0f;
+        else
+            _buildTransition = Math.Clamp(_buildTransition + dt / (player.Build.Active ? BuildOpenDuration : -BuildCloseDuration), 0f, 1f);
+
+        float hudVis = EditOverlay.Active ? 1f : EaseOutCubic(Math.Clamp(1f - _buildTransition / 0.55f, 0f, 1f));
+        if (hudVis <= 0.001f) return;
 
         var cfg = Config;
         float rustOp = cfg?.HudRustOpacity ?? 0.65f;
@@ -281,10 +337,21 @@ internal sealed class HudComposer : IDisposable
         string squadAlign = cfg?.HudSquadAlign ?? "center";
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
+        RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
+
+        bool prevBlocked = _input.BlockedByWindow;
+        if (player.Build.Active) _input.BlockedByWindow = true;
+
+        bool sliding = hudVis < 0.999f;
+        if (sliding)
+        {
+            _renderer.PushOffset(new Vector2(0f, (1f - hudVis) * BuildSlidePx * baseScale));
+            _renderer.PushOpacity(hudVis);
+        }
 
         if (vignette && !solidSquad) _canvas.Vignette(width, height);
 
@@ -306,7 +373,7 @@ internal sealed class HudComposer : IDisposable
             (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
-            r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
+            runSpeedLabels, r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
@@ -314,6 +381,13 @@ internal sealed class HudComposer : IDisposable
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
 
+        if (sliding)
+        {
+            _renderer.PopOpacity();
+            _renderer.PopOffset();
+        }
+
+        _input.BlockedByWindow = prevBlocked;
         _renderer.Flush(target);
     }
 
@@ -331,9 +405,18 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
-        _input.BlockedByWindow = EditOverlay.Active;
+        _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
+        float buildVis = EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
+        if (buildVis > 0.001f)
+        {
+            var cfg = Config;
+            _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
+                _renderer.Atlas.PaperInkColour);
+        }
+
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale, buildVis, BuildSlidePx);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -371,49 +454,109 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewStats || drewPanels || drewEdit) _renderer.Flush(target);
-        _input.EndFrame();
+        if (drewStats || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
     }
+
+    /// <summary>
+    /// Draws native Meitou frontend modal dialogs (<see cref="Title.MeitouNewGameDialog"/> and <see cref="Title.MeitouLoadDialog"/>) above
+    /// the title menu and in-game HUD, and below any <c>"message"</c> confirmation box.
+    /// </summary>
+    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    {
+        _lastPlayer = player;
+        bool hasDialog = player.UiVisible
+            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load")
+                || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"));
+        _frontendDialogActive = hasDialog && !player.FaithfulScreens.IsOpen("message");
+
+        var cfg = Config;
+        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
+            _renderer.Atlas.PaperInkColour);
+
+        string? tipBefore = _input.HoveredTooltip;
+        bool drewNewGame = _newGameDialog.Draw(_canvas, player, width, height);
+        bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
+        if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
+
+        if (drewNewGame || drewLoad) _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Completes the native Meitou UI input frame after all layers have drawn.
+    /// </summary>
+    public void EndFrame() => _input.EndFrame();
 
     #endregion
 
     #region Input Routing
 
-    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock or panel.</summary>
-    public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
+    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock, panel, frontend dialog, or active build gizmo.</summary>
+    public bool Contains(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.Contains(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels or HUD Edit Mode).
+    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels, frontend dialogs, build window/gizmo, or HUD Edit Mode).
     /// </summary>
-    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p);
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.ContainsOverlay(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
     /// Commits any active inline label edit so an outside click on another window releases keyboard focus.
     /// </summary>
     public void CommitEdit() => _input.CommitEdit();
 
-    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
-    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
-        _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
+    /// <summary>
+    /// The squad dock member whose portrait was drawn under screen point <paramref name="p"/> last frame; null over none, or where the overlay
+    /// layer (floating mod panels, Edit Mode) covers it.
+    /// </summary>
+    public Simulation.CharacterId? SquadMemberAt(Vector2 p) => ContainsOverlay(p) ? null : _squad.MemberAt(p);
+
+    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD, frontend dialog, or build gizmo.</summary>
+    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
+    {
+        if (button == MouseButton.Left && !EditOverlay.Active && !_frontendDialogActive && _buildWindow.TryStartGizmoDrag(p)) return true;
+        return _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active || _frontendDialogActive);
+    }
 
     /// <summary>Feeds a mouse move.</summary>
     public void MouseMove(Vector2 p) => _input.OnMouseMove(p);
 
-    /// <summary>Feeds a mouse release; returns true if consumed by the native HUD.</summary>
-    public bool MouseUp(MouseButton button, Vector2 p, bool shift) => _input.OnMouseUp(button, p, shift);
+    /// <summary>Feeds a mouse release; returns true if consumed by the native HUD or build gizmo.</summary>
+    public bool MouseUp(MouseButton button, Vector2 p, bool shift)
+    {
+        if (button == MouseButton.Left && _buildWindow.TryEndGizmoDrag()) return true;
+        return _input.OnMouseUp(button, p, shift);
+    }
 
-    /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well.</summary>
-    public bool Wheel(Vector2 p, float steps) => _input.OnWheel(p, steps);
+    /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well or active modal frontend dialog.</summary>
+    public bool Wheel(Vector2 p, float steps)
+    {
+        bool consumed = _input.OnWheel(p, steps);
+        return consumed || _frontendDialogActive;
+    }
 
-    /// <summary>Feeds a key press; handles Escape in Edit Mode, Esc-closable mod panels, inline editing, and Tab focus.</summary>
+    /// <summary>Feeds a key press; handles frontend modal dialogs, Edit Mode, gizmo drag cancel, Esc-closable mod panels, inline editing, and Tab focus.</summary>
     public bool KeyDown(Key key, bool ctrl, bool shift)
     {
+        if (_frontendDialogActive && _lastPlayer is { } player)
+        {
+            if ((player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"))
+                && _loadDialog.HandleKey(player, _input, key))
+                return true;
+
+            if (player.FaithfulScreens.IsOpen("new-game")
+                && _newGameDialog.HandleKey(player, _input, key))
+                return true;
+
+            if (_input.OnKey(key, ctrl, shift)) return true;
+            return true;
+        }
+
         if (EditOverlay.Active && key == Key.Escape)
         {
             EditOverlay.Cancel(Layout);
             return true;
         }
 
+        if (key == Key.Escape && _buildWindow.TryCancelGizmoDrag()) return true;
         if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
         return _input.OnKey(key, ctrl, shift);
     }
@@ -426,12 +569,21 @@ internal sealed class HudComposer : IDisposable
     #region Helpers
 
     /// <summary>
+    /// Cubic ease-out curve for smooth HUD slide transitions.
+    /// </summary>
+    static float EaseOutCubic(float t)
+    {
+        float inv = 1f - Math.Clamp(t, 0f, 1f);
+        return 1f - inv * inv * inv;
+    }
+
+    /// <summary>
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
-    /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.0</c>, scaling smoothly at 1440p/4K and smaller viewports.
+    /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.11</c>, scaling smoothly at 1440p/4K and smaller viewports.
     /// </summary>
     static float ComputeBaseScale(int width, int height, float userScale)
     {
-        float auto = MathF.Min(width / 1920f, height / 1080f) * 1.075f;
+        float auto = MathF.Min(width / 1920f, height / 1080f) * 1.11f;
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
     }
 
@@ -559,6 +711,22 @@ internal sealed class HudComposer : IDisposable
                 () => cfg.HudVignette,
                 on => cfg.HudVignette = on,
                 isVisible: () => !string.Equals(cfg.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase)));
+
+            _commandOptions.Add(MeitouDockOption.Cycle(
+                "run-speed-labels",
+                Loc.Tr("How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."),
+                () => Loc.Tr("Run speed: {1}", cfg.RunSpeedLabels switch
+                {
+                    RunSpeedLabelMode.IconOnly => Loc.Tr("Icon only"),
+                    RunSpeedLabelMode.TextOnly => Loc.Tr("Text only"),
+                    _ => Loc.Tr("Icon and text"),
+                }),
+                () => cfg.RunSpeedLabels = cfg.RunSpeedLabels switch
+                {
+                    RunSpeedLabelMode.IconAndText => RunSpeedLabelMode.IconOnly,
+                    RunSpeedLabelMode.IconOnly => RunSpeedLabelMode.TextOnly,
+                    _ => RunSpeedLabelMode.IconAndText,
+                }));
         }
 
         _squadOptions.Add(MeitouDockOption.Cycle(
@@ -596,5 +764,9 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     /// <summary>Releases GPU resources.</summary>
-    public void Dispose() => _renderer.Dispose();
+    public void Dispose()
+    {
+        _loadDialog.Dispose();
+        _renderer.Dispose();
+    }
 }

@@ -244,12 +244,23 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
+    /// The shown name of the Current Skill line: its own label translated, else the editor's stat name.
+    /// </summary>
+    internal static string SkillLabel(CurrentSkillView skill) =>
+        skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
+
+    /// <summary>
+    /// A shown label without its trailing colon, the ASCII one or the full-width one the Chinese and Japanese catalogs use.
+    /// </summary>
+    internal static string WithoutColon(string label) => label.TrimEnd(':', '\uFF1A', ' ');
+
+    /// <summary>
     /// The state panel's "Current Skill" line: the job's skill by the editor's stat names (<c>FUN_140888440</c>) and its level
     /// (<c>{1,num=fix,p=0}</c>), Bad when penalised; a fallback keeps its own label; Swimming shows the swim speed like the run speed.
     /// </summary>
     static PlayerInterface.HudLine SkillLine(CurrentSkillView skill, SpeedUnit unit)
     {
-        string label = skill.Label is { } own ? Loc.Tr(own) : EditorRaceStats.EditorStatName(skill.Stat);
+        string label = SkillLabel(skill);
         string? colour = skill.Penalised ? PlayerInterface.BadColour : null;
         string value = skill.Speed ? SpeedText(skill.Value, unit) : skill.Accuracy is not null ? Degrees(skill.Value) : Num(skill.Value);
 
@@ -800,7 +811,8 @@ sealed class HudPanels(PlayerInterface player)
                 new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = MyGuiColours.InkText },
                 Vector4.Zero, Pickable: false, Clip: host.Clip));
 
-            if (modBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod) AddModBarControls(controls, bar, k, mod, fullBar, pixels, host.Clip);
+            if (modBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod)
+                AddModBarControls(controls, bar, k, mod, fullBar, pixels, host.Clip);
             else if (arrows.Length > 0)
             {
                 controls.Add(new($"{bar}-arrows", "TextBox", textBounds, arrows, "", "", true,
@@ -838,9 +850,11 @@ sealed class HudPanels(PlayerInterface player)
         float side = mod.Step is null ? 0 : fullBar.Height;
         var plus = new UiRect(fullBar.X + fullBar.Width - side, fullBar.Y, side, side);
         var minus = plus with { X = plus.X - side };
+
         if (mod.Press is not null)
         {
             var rest = fullBar with { Width = Math.Max(0, minus.X - fullBar.X) };
+
             // The bar's tooltip carried on the button, which covers the bar's own tooltip widget.
             var tip = mod.Tooltip is { Length: > 0 } text ? UiTooltips.TextProperties(text, "fixed") : new Dictionary<string, string>();
             controls.Add(new($"{bar}-mod-press", "Button", rest, "", action, "", true, tip, Vector4.Zero, Pickable: true,

@@ -211,7 +211,7 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a primary worn-paper button (<c>.m-paper-btn</c>) with hover brightening and 1px press sink.
+    /// Draws a primary worn-paper button (<c>.m-paper-btn</c>) with hover brightening, 1px press sink, and legible disabled ink.
     /// </summary>
     public bool PaperButton(ulong id, UiRect r, string label, bool disabled = false, float fontSize = 12f,
         bool uppercase = true, string? tooltip = null)
@@ -224,8 +224,9 @@ internal sealed class KitCanvas
         float sink = pressed ? 1f * Scale : 0f;
         var drawR = new UiRect(r.X, r.Y + sink, r.Width, r.Height);
 
-        PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.6f : (1f + 0.10f * hover), dropShadow: true);
-        DrawCenteredText(label, drawR, fontSize * Scale, disabled ? Tokens.Greyed : Tokens.Secondary, uppercase ? 0.6f * Scale : 0f, uppercase);
+        PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.72f : (1f + 0.10f * hover), dropShadow: true);
+        var ink = disabled ? Tokens.Secondary with { W = 0.78f } : Tokens.Secondary;
+        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
         FocusRingIfFocused(id, drawR, Tokens.RadiusButton * Scale);
         return clicked;
     }
@@ -317,7 +318,7 @@ internal sealed class KitCanvas
         DrawCenteredText(label, midR, 11f * Scale, Tokens.Secondary, 0.5f * Scale, uppercase: true);
         if (ForgedButton(id ^ 0x22UL, nextR, ">", disabled: !canNext, fontSize: 11f, uppercase: false)) delta = 1;
 
-        if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y)) Input.HoveredTooltip = tooltip;
+        if (!string.IsNullOrEmpty(tooltip) && Input.Hovers(r)) Input.SetTooltip(r, tooltip);
         return delta;
     }
 
@@ -345,7 +346,7 @@ internal sealed class KitCanvas
     /// </summary>
     public float ForgedSlider(ulong id, UiRect r, float value, float min, float max, string? tooltip = null)
     {
-        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true);
+        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true, silent: true);
         float frac = max > min ? Math.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
 
         float trackH = 6f * Scale;
@@ -366,6 +367,42 @@ internal sealed class KitCanvas
         }
 
         return value;
+    }
+
+    /// <summary>
+    /// Draws the unified Meitou vertical scrollbar along the right edge of <paramref name="wellR"/>, smoothly expanding in width and brightness
+    /// when hovered or dragged via <see cref="KitInput.Scroll"/>.
+    /// </summary>
+    public void Scrollbar(ulong id, UiRect wellR, float contentHeight, float viewHeight = -1f, float insetRight = 3f, float padY = 4f)
+    {
+        float vh = viewHeight > 0f ? viewHeight : wellR.Height;
+        if (contentHeight <= vh + 1f) return;
+
+        var (hovered, dragging, scroll) = Input.ScrollbarState(id);
+        float expandTarget = dragging ? 1f : hovered ? 0.55f : 0f;
+        float expand = Motion.Approach(id ^ 0x5CB0UL, expandTarget, KitMotion.HoverTau);
+        float dragGlow = Motion.Approach(id ^ 0x5CB1UL, dragging ? 1f : 0f, KitMotion.HoverTau);
+
+        float trackW = (3.5f + 4.5f * expand) * Scale;
+        float pad = padY * Scale;
+        float trackH = MathF.Max(16f * Scale, wellR.Height - pad * 2f);
+        float rightEdge = wellR.X + wellR.Width - insetRight * Scale;
+        float trackX = rightEdge - trackW;
+        float trackY = wellR.Y + pad;
+
+        float maxScroll = MathF.Max(1f, contentHeight - vh);
+        float thumbH = Math.Clamp(trackH * (vh / contentHeight), MathF.Min(trackH, 20f * Scale), trackH);
+        float thumbY = trackY + Math.Clamp(scroll / maxScroll, 0f, 1f) * (trackH - thumbH);
+
+        var trackCol = Tokens.Main with { W = 0.08f + 0.12f * expand };
+        var restThumb = Tokens.PlateRim with { W = 0.52f };
+        var hoverThumb = Tokens.PaperLight with { W = 0.84f };
+        var dragThumb = Tokens.BrassLight with { W = 0.96f };
+        var thumbCol = Vector4.Lerp(Vector4.Lerp(restThumb, hoverThumb, expand), dragThumb, dragGlow);
+
+        float rad = trackW * 0.5f;
+        Renderer.Rect(new UiRect(trackX, trackY, trackW, trackH), trackCol, rad);
+        Renderer.Rect(new UiRect(trackX, thumbY, trackW, thumbH), thumbCol, rad);
     }
 
     #endregion
@@ -456,19 +493,49 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws the label, rate chevron, and tabular value for a medical bar (called after the rib-cage overlay in Rib Cage mode).
+    /// Splits label ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track.
     /// </summary>
     public void MedicalBarText(UiRect trackR, UiRect valueR, in MedicalBarSpec spec, float life, bool cleanStyle)
     {
         float innerX = trackR.X + (cleanStyle ? 1f : 0f);
         float innerW = MathF.Max(0f, trackR.Width - (cleanStyle ? 2f : 0f));
 
-        bool lightText = spec.IsRobot || (life < 0.55f && spec.HealedFrac < 0.55f);
-        var labelCol = lightText ? Tokens.PaperLight : Tokens.Secondary;
+        float brightFrac = spec.IsRobot ? 0f : Math.Clamp(MathF.Max(life, MathF.Max(spec.HealedFrac, spec.SplintFrac)), 0f, 1f);
+        float brightEndX = innerX + innerW * brightFrac;
+
         float fontPx = 13f * Scale;
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
             ? $"{spec.Label} {spec.RateText}"
             : spec.Label;
-        DrawCenteredText(displayLabel, trackR, fontPx, labelCol);
+
+        float textW = Renderer.MeasureText(displayLabel, fontPx);
+        float textH = Renderer.LineHeight(fontPx);
+        float tx = trackR.X + (trackR.Width - textW) * 0.5f;
+        float ty = trackR.Y + (trackR.Height - textH) * 0.5f;
+
+        if (spec.IsRobot)
+        {
+            Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+        }
+        else if (brightEndX <= tx)
+        {
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+        }
+        else if (brightEndX >= tx + textW)
+        {
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+        }
+        else
+        {
+            Renderer.PushClip(new UiRect(trackR.X, trackR.Y, MathF.Max(0f, brightEndX - trackR.X), trackR.Height));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+            Renderer.PopClip();
+
+            Renderer.PushClip(new UiRect(brightEndX, trackR.Y, MathF.Max(0f, trackR.X + trackR.Width - brightEndX), trackR.Height));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+            Renderer.PopClip();
+        }
 
         if (!cleanStyle && !string.IsNullOrEmpty(spec.RateText))
         {
@@ -476,7 +543,8 @@ internal sealed class KitCanvas
             float wearPx = innerW * Math.Clamp(spec.WearCapFrac, 0f, 1f);
             float rx = innerX + innerW - wearPx - rateW - 4f * Scale;
             float ry = trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f;
-            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, spec.RateBad ? Tokens.BadBright : Tokens.PaperLight);
+            var rateCol = !spec.IsRobot && rx < brightEndX ? Tokens.Secondary : Tokens.PaperLight;
+            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, rateCol);
         }
 
         if (valueR.Width > 0 && !string.IsNullOrEmpty(spec.ValueText))
@@ -694,13 +762,36 @@ internal sealed class KitCanvas
         bool editing = Input.EditingId == id;
         if (editing)
         {
+            Input.SetEditRect(r);
             Well(r, 3f);
             string shown = Input.EditBuffer;
             float px = fontSize * Scale;
-            float ty = r.Y + (r.Height - Renderer.LineHeight(px)) * 0.5f;
-            float w = Renderer.DrawText(shown, r.X + 4f * Scale, ty, px, Tokens.PaperLight);
+            float lh = Renderer.LineHeight(px);
+            float tx = r.X + 4f * Scale;
+            float ty = r.Y + (r.Height - lh) * 0.5f;
+
+            var (_, _, _, dbl, _) = Input.Interact(id, r, null, focusable: true, silent: true);
+            if (dbl)
+                Input.SelectEditWord(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx));
+            else if (Input.LeftJustPressed && r.Contains(Input.Pointer.X, Input.Pointer.Y))
+                Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), Input.ShiftHeld, startDrag: true);
+            else if (Input.EditDragging && Input.LeftDown)
+                Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), extend: true);
+
+            if (Input.EditSelectionLength > 0)
+            {
+                float s0 = Renderer.MeasureText(shown[..Input.EditSelectionStart], px);
+                float s1 = Renderer.MeasureText(shown[..(Input.EditSelectionStart + Input.EditSelectionLength)], px);
+                Renderer.Rect(new UiRect(tx + s0, ty, MathF.Max(1f, s1 - s0), lh), Tokens.Brass with { W = 0.55f }, 2f * Scale);
+            }
+
+            Renderer.DrawText(shown, tx, ty, px, Tokens.PaperLight);
             if (((int)(Motion.Time * 2f) & 1) == 0)
-                Renderer.Rect(new UiRect(r.X + 4f * Scale + w + 1f, ty, 1.5f * Scale, Renderer.LineHeight(px)), Tokens.PaperLight);
+            {
+                float caretX = tx + Renderer.MeasureText(shown[..Input.EditCaret], px);
+                Renderer.Rect(new UiRect(caretX, ty, 1.5f * Scale, lh), Tokens.PaperLight);
+            }
+
             return null;
         }
 
@@ -716,7 +807,7 @@ internal sealed class KitCanvas
         string fitted = Renderer.FitText(currentText, r.Width - 2f * Scale, fPx);
         Renderer.DrawText(fitted, r.X, textY, fPx, colour ?? Tokens.PaperLight);
 
-        if (clicked && canEdit) Input.BeginEdit(id, currentText);
+        if (clicked && canEdit) Input.BeginEdit(id, currentText, r);
         return null;
     }
 

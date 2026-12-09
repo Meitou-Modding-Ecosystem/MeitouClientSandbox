@@ -113,8 +113,13 @@ sealed class BuildingModButtons(PlayerInterface player)
     /// <summary>
     /// The <see cref="BarAction"/> argument of bar <paramref name="k"/>: a click on it (<paramref name="step"/> 0) or its - (-1) or + (+1) button.
     /// </summary>
-    internal static string BarArgument(int k, int step) =>
-        k.ToString(CultureInfo.InvariantCulture) + (step < 0 ? "-" : step > 0 ? "+" : "");
+    internal static string BarArgument(int k, int step)
+    {
+        string suffix = step < 0 ? "-"
+            : step > 0 ? "+"
+            : "";
+        return k.ToString(CultureInfo.InvariantCulture) + suffix;
+    }
 
     /// <summary>
     /// A click on a mod's bar or its - or + button (<see cref="BarArgument"/>): runs its <see cref="UiBuildingRow.Press"/> or
@@ -122,16 +127,30 @@ sealed class BuildingModButtons(PlayerInterface player)
     /// </summary>
     internal void PressBar(string argument)
     {
-        int step = argument.EndsWith('-') ? -1 : argument.EndsWith('+') ? 1 : 0;
+        int step = argument.EndsWith('-') ? -1
+            : argument.EndsWith('+') ? 1
+            : 0;
         string index = step == 0 ? argument : argument[..^1];
         if (!int.TryParse(index, NumberStyles.Integer, CultureInfo.InvariantCulture, out int k) || Bar(k) is not { } bar) return;
         if (player.BuildingSelection.BuildingFocus()?.Instance != _barsFor) return;
 
-        Action? run = step == 0 ? bar.Press : bar.Step is { } stepBy ? () => stepBy(step * (player.SlowModifier ? 10 : 1)) : null;
+        Action? run = step == 0 ? bar.Press : Stepper(bar, step);
         if (run is null) return;
 
         player.InterfaceSounds.Sound("General_Click");
         run();
+    }
+
+    /// <summary>
+    /// <paramref name="bar"/>'s <see cref="UiBuildingRow.Step"/> by <paramref name="step"/> (ten times that with Shift) as an action; null for
+    /// a bar without - and + buttons.
+    /// </summary>
+    Action? Stepper(UiBuildingRow bar, int step)
+    {
+        if (bar.Step is not { } stepBy) return null;
+
+        int by = player.SlowModifier ? 10 * step : step;
+        return () => stepBy(by);
     }
 
     /// <summary>

@@ -132,9 +132,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     int _lastNonGraphicsPage;
     /// <summary>
-    /// The centered window's logical width and height.
+    /// The centered window's logical width and height (16:9; renders at 1600x900 on 1080p and the same proportion on smaller/larger screens).
     /// </summary>
-    internal const float FullWidth = 1040, FullHeight = 720;
+    internal const float FullWidth = 1440, FullHeight = 810;
     /// <summary>
     /// The docked Graphics panel's logical width (~29% of a 16:9 screen at 1080p scale).
     /// </summary>
@@ -142,7 +142,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The left navigation sidebar's logical width when centered.
     /// </summary>
-    internal const float SidebarWidth = 156;
+    internal const float SidebarWidth = 176;
     /// <summary>
     /// Symmetric outer horizontal margin around the content column (left and right).
     /// </summary>
@@ -156,13 +156,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal const float TitleTop = HeaderHeight + 8, TitleHeight = 24, PageContentTop = TitleTop + TitleHeight + 6;
     /// <summary>
-    /// The window's current logical height (720 when centered; stretches to viewport height when docked on Graphics).
+    /// The window's current logical height (810 when centered; stretches to viewport height when docked on Graphics).
     /// </summary>
     internal float WindowHeight { get; private set; } = FullHeight;
     /// <summary>
+    /// Whether the Graphics settings page is currently active (not searching or minimized).
+    /// </summary>
+    internal bool OnGraphicsPage => Page == GraphicsPageIndex && !Search.Active && !Window.Minimized;
+    /// <summary>
     /// Whether the Graphics live-preview docked layout is active (hides the HUD and nav sidebar, docks the panel on the left or right edge).
     /// </summary>
-    internal bool GraphicsDocked => Page == GraphicsPageIndex && !Search.Active && !Window.Minimized;
+    internal bool GraphicsDocked => OnGraphicsPage && Window.DockMode != GraphicsDockMode.Normal;
     /// <summary>
     /// Eased dock progress (0: full centered window with sidebar; 1: docked narrow Graphics panel without sidebar).
     /// </summary>
@@ -172,7 +176,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal float DockSide => MenuMotion.Ease(Motion.DockSideProgress);
     /// <summary>
-    /// Current logical window width (1040 centered, 560 when docked on Graphics).
+    /// Current logical window width (1440 centered, 560 when docked on Graphics).
     /// </summary>
     internal float WindowWidth => FullWidth + (DockedWidth - FullWidth) * Dock;
     /// <summary>
@@ -220,6 +224,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     float? _thumbGrab;
     /// <summary>
+    /// The widget a left press went down on (its bounds and label, as <see cref="Hits"/> is rebuilt each frame): it acts on the release over it;
+    /// null when none.
+    /// </summary>
+    (UiRect Bounds, string Label)? _pressedHit;
+    /// <summary>
     /// The action waiting for a key or button to bind; null when none.
     /// </summary>
     internal InputAction? Rebinding;
@@ -247,6 +256,26 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// Where the typed value's box is.
     /// </summary>
     internal UiRect NumberBounds;
+
+    /// <summary>
+    /// The text field currently being drag-selected by the pointer; null when none.
+    /// </summary>
+    TextField? _selectingField;
+
+    /// <summary>
+    /// The bounds of the text field being drag-selected, for resolving a pointer move before the next focused draw.
+    /// </summary>
+    UiRect? _selectingFieldBounds;
+
+    /// <summary>
+    /// The last press in a text field and when, for the double click that selects a word.
+    /// </summary>
+    (TextField Field, long At)? _lastFieldPress;
+
+    /// <summary>
+    /// A text field's double-click time, seconds.
+    /// </summary>
+    const double FieldDoubleClickSeconds = 0.25;
 
     /// <summary>
     /// Groups the look switches into features.
@@ -466,7 +495,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         PresetNaming.Open = false;
         Search.Clear();
         ScrollOffset = ScrollTarget = 0;
-        Motion.DockProgress = 1f;
+        Motion.DockProgress = GraphicsDocked ? 1f : 0f;
         Motion.DockSideProgress = Window.DockRight ? 1f : 0f;
         SyncHudVisibility();
     }
@@ -594,6 +623,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
     public Action<bool>? AnimalMovesChanged { get; set; }
+
+    /// <summary>
+    /// Applies the arm-out kick fix (<see cref="UserConfig.FixArmOutKick"/>) to the running combat system.
+    /// </summary>
+    public Action<bool>? ArmOutKickChanged { get; set; }
 
     /// <summary>
     /// Applies the turret assault fix (<see cref="UserConfig.FixTurretAssault"/>) to the running combat system.
@@ -1505,12 +1539,14 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public bool Contains(Vector2 at) => Visible && (!Window.Minimized || Window.MinimizedBounds.Contains(at.X, at.Y));
 
     /// <summary>
-    /// A button press: a binding being set takes it, a typed value is committed first, then the hit widget acts (a slider starts its drag); true
-    /// while the menu takes the point.
+    /// A button press: a binding being set takes it, a typed value is committed first, then a slider starts its drag and any other widget acts on
+    /// the release over it (<see cref="MouseUp(Vector2, MouseButton?)"/>); true while the menu takes the point.
     /// </summary>
     public bool MouseDown(Vector2 at, MouseButton button = MouseButton.Left)
     {
         if (!Visible) return false;
+
+        _pressedHit = null;
 
         if (Window.Minimized)
         {
@@ -1521,7 +1557,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             if (button != MouseButton.Left) return true;
 
             var barHit = Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y));
-            if (barHit is not null) barHit.Activate();
+            if (barHit is not null) _pressedHit = (barHit.Bounds, barHit.Label);
             else Window.BeginDrag(at);
             return true;
         }
@@ -1534,7 +1570,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             if (button == MouseButton.Left && Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y)) is { } cancel)
             {
-                cancel.Activate();
+                _pressedHit = (cancel.Bounds, cancel.Label);
                 return true;
             }
 
@@ -1544,19 +1580,38 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (button != MouseButton.Left) return true;
 
+        if (PresetNaming.Open && PresetNaming.BoxBounds.Contains(at.X, at.Y))
+        {
+            PressTextField(PresetNaming.Field, PresetNaming.BoxBounds, at);
+            return true;
+        }
+
         // A press anywhere leaves the search and filter boxes; one on them focuses them again.
         Search.Focused = false;
         ModsPage.FilterFocused = false;
 
         if (EditingNumber is not null)
         {
-            if (NumberBounds.Contains(at.X, at.Y)) return true;
+            if (NumberBounds.Contains(at.X, at.Y))
+            {
+                PressTextField(Number, NumberBounds, at);
+                return true;
+            }
             if (!CommitNumber()) return true;
         }
         if (TextEdit.Editing is not null)
         {
-            if (TextEdit.Bounds.Contains(at.X, at.Y)) return true;
+            if (TextEdit.Bounds.Contains(at.X, at.Y))
+            {
+                PressTextField(TextEdit.Field, TextEdit.Bounds, at);
+                return true;
+            }
             TextEdit.Commit();
+        }
+
+        if (!PresetNaming.Open && !ResetPending && PendingAction is null && ActiveChoice is null)
+        {
+            if (Search.PressIfHit(at) || ModsPage.PressFilterIfHit(at)) return true;
         }
 
         if (GrabScrollBar(at)) return true;
@@ -1576,10 +1631,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (hit.Slider is not null)
         {
+            Player.InterfaceSounds.Sound("Slider");
             _dragging = hit;
             MouseMove(at);
         }
-        else hit.Activate();
+        else _pressedHit = (hit.Bounds, hit.Label);
 
         return true;
     }
@@ -1599,6 +1655,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
 
         if (Window.Minimized) return Window.MinimizedBounds.Contains(at.X, at.Y);
+        if (_selectingField is not null)
+        {
+            if (Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) is { } caret)
+                _selectingField.Place(caret, extend: true);
+            return true;
+        }
         if (_dragging is { Slider: { } slider, Track: { } track }) slider.SetFraction((at.X - track.X) / track.Width);
         else if (_thumbGrab is not null) DragScrollBar(at);
 
@@ -1606,15 +1668,63 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The button's release ends a slider's, the scroll bar's or the window's drag; true when one was dragged.
+    /// A press inside a settings <see cref="TextField"/>: places the caret for a drag selection, or on a second press soon after selects the word
+    /// there.
     /// </summary>
-    public bool MouseUp()
+    internal void PressTextField(TextField field, UiRect bounds, Vector2 at)
     {
-        bool had = _dragging is not null || _thumbGrab is not null || Window.EndDrag();
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool twice = _lastFieldPress is { } last && ReferenceEquals(last.Field, field)
+            && System.Diagnostics.Stopwatch.GetElapsedTime(last.At, now).TotalSeconds < FieldDoubleClickSeconds;
+        _lastFieldPress = twice ? null : (field, now);
+        if (Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false) is not { } index) return;
+
+        if (twice)
+        {
+            field.SelectWord(index);
+            return;
+        }
+
+        field.Place(index);
+        _selectingField = field;
+        _selectingFieldBounds = bounds;
+    }
+
+    /// <summary>
+    /// The button's release ends a slider's, text selection's, the scroll bar's or the window's drag; true when one was dragged. Without a position
+    /// a pressed button does not act.
+    /// </summary>
+    public bool MouseUp() => MouseUp(Pointer, null);
+
+    /// <summary>
+    /// The release of <paramref name="button"/> at <paramref name="at"/>: as <see cref="MouseUp()"/>, and a left release over the widget the press
+    /// went down on makes it act (a click, as the game's buttons).
+    /// </summary>
+    public bool MouseUp(Vector2 at, MouseButton? button)
+    {
+        bool had = _selectingField is not null || _dragging is not null || _thumbGrab is not null || Window.EndDrag();
+        _selectingField = null;
+        _selectingFieldBounds = null;
         _dragging = null;
         _thumbGrab = null;
         PointerDown = false;
+        if (button == MouseButton.Left) ClickPressedHit(at);
         return had;
+    }
+
+    /// <summary>
+    /// Makes the pressed widget act when <paramref name="at"/> is on it, and forgets it.
+    /// </summary>
+    void ClickPressedHit(Vector2 at)
+    {
+        if (_pressedHit is not { } pressed) return;
+
+        _pressedHit = null;
+        if (!Visible || Hits.LastOrDefault(h => h.Bounds.Contains(at.X, at.Y)) is not { } hit) return;
+        if (hit.Bounds != pressed.Bounds || hit.Label != pressed.Label) return;
+
+        Player.InterfaceSounds.Sound("General_Click");
+        hit.Activate();
     }
 
     /// <summary>
@@ -1721,7 +1831,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             var hit = Hits[Focus];
             if (hit.Slider is { } slider && key is Key.Left or Key.Right)
                 slider.SetFraction(slider.Fraction + (key == Key.Left ? -1 : 1) * slider.KeyStep);
-            else if (key is Key.Enter or Key.Space) hit.Activate();
+            else if (key is Key.Enter or Key.Space)
+            {
+                Player.InterfaceSounds.Sound("General_Click");
+                hit.Activate();
+            }
         }
 
         return true;
@@ -1735,7 +1849,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         if (!Modal) return false;
         _heldModifiers = InputBindings.Modifiers(ctrl, shift, alt);
-        if (PresetNaming.Open) return PresetNaming.OnKey(key);
+        if (PresetNaming.Open) return PresetNaming.OnKey(key, shift, ctrl);
         if (Search.Focused) return Search.OnKey(key, shift, ctrl);
         if (ModsPage.FilterFocused) return ModsPage.OnFilterKey(key, shift, ctrl);
         if (TextEdit.Editing is not null) return TextEdit.OnKey(key, shift, ctrl);
@@ -1897,7 +2011,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Bindings.Set(other, [.. Bindings.Get(other).Where(b => b != binding), previous]);
             Bindings.Set(action, binding);
             Rebinding = null;
-            Notice = $"{Label(action)} bound to {binding}; {Label(other)} moved to {previous}.";
+            Notice = $"{Label(action)} bound to {binding.DisplayName()}; {Label(other)} moved to {previous.DisplayName()}.";
             return;
         }
 
@@ -1907,8 +2021,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Bindings.Set(action, binding);
         Rebinding = null;
         Notice = conflicts.Length == 0
-            ? $"{Label(action)} bound to {binding}."
-            : $"{Label(action)} bound to {binding}, taken from {string.Join(", ", conflicts.Select(Label))}.";
+            ? $"{Label(action)} bound to {binding.DisplayName()}."
+            : $"{Label(action)} bound to {binding.DisplayName()}, taken from {string.Join(", ", conflicts.Select(Label))}.";
     }
 
     /// <summary>
@@ -1967,6 +2081,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.AdvancedRagdolls = true;
         Player.FormationDrag = Config.FormationDrag = false;
         Player.SquadFormations = Config.SquadFormations = false;
+        Player.LimitBuildMoveDistance = Config.LimitBuildMoveDistance = true;
         Config.PauseOnLoad = true;
         Config.LoadingPause = false;
         Player.InventoryWindows.AutoOpenBags = Config.AutoOpenBags = true;
@@ -1986,6 +2101,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         IndoorShotsChanged?.Invoke(true);
         Config.FixAnimalMoves = true;
         AnimalMovesChanged?.Invoke(true);
+        Config.FixArmOutKick = true;
+        ArmOutKickChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
@@ -1994,6 +2111,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
         Player.FixDyingLabel = Config.FixDyingLabel = true;
         Player.FixBuildingWindowClear = Config.FixBuildingWindowClear = true;
+        Player.FixFloaterRange = Config.FixFloaterRange = true;
         Player.FixReplaceTargetWindow = Config.FixReplaceTargetWindow = true;
         Config.FixRaidClocks = true;
         Config.FixArrestLifts = true;
@@ -2036,10 +2154,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.SetUiMode(UiMode.Meitou);
         Player.MeitouMainMenu = Config.MeitouMainMenu = true;
         Player.SpeedUnit = Config.SpeedUnit = SpeedUnit.Mph;
+        Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
         Player.Floaters = Config.Floaters = FloaterMode.Simple;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs = true;
         Player.InterfaceScale = Config.InterfaceScale = 1;
         Config.SettingsOpacity = 1;
+        Config.GraphicsWindowDock = GraphicsDockMode.Normal;
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
@@ -2105,8 +2225,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void PlaceWindow(int width, int height)
     {
-        float fullScale = Math.Max(0.35f, Math.Min(height / 1020f, width / 1400f));
-        float dockScale = Math.Max(0.35f, Math.Min(height / 1060f, (width * 0.31f) / DockedWidth));
+        float fullScale = Math.Max(0.35f, Math.Min(width / (FullWidth * 1.2f), height / (FullHeight * 1.2f)));
+        float dockScale = Math.Max(0.35f, Math.Min(fullScale, (width * 0.34f) / DockedWidth));
         float dock = Dock;
         Scale = fullScale + (dockScale - fullScale) * dock;
         float targetDockHeight = Math.Clamp((height - 24f) / Math.Max(0.35f, dockScale), FullHeight, 1140f);
@@ -2152,16 +2272,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (dock > 0.01f)
         {
             int backStart = Controls.Count;
-            var backR = Canvas.R(12, 7, 74, 22);
+            var backR = Canvas.R(12, 7, 82, 22);
             Canvas.Button("Settings", backR, () => Navigate(_lastNonGraphicsPage), prefix: "< ");
-            Canvas.Text("Graphics", Canvas.R(92, 4, 80, 28), 15.5f, SettingsCanvas.LightInk);
+            Canvas.Text("Graphics", Canvas.R(100, 4, 100, 28), 18, SettingsCanvas.LightInk);
             Motion.Opacity(backStart, dock);
         }
 
         if (dock < 0.99f)
         {
             int titleStart = Controls.Count;
-            Canvas.Text("Settings", Canvas.R(OuterMargin, 4, 240, 28), 16, SettingsCanvas.LightInk);
+            Canvas.Text("Settings", Canvas.R(OuterMargin, 4, 240, 28), 18, SettingsCanvas.LightInk);
             Motion.Opacity(titleStart, 1f - dock);
         }
 
@@ -2192,29 +2312,30 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Draws the integrated Esc-menu gameplay actions as quiet borderless rows at the bottom of the left sidebar.
+    /// Draws the integrated Esc-menu gameplay actions as larger, prominent rows at the bottom of the left sidebar.
     /// </summary>
     void DrawGameMenuActions(bool interactive)
     {
-        float baseY = FooterTop - 132;
-        Canvas.Rect(Canvas.R(12, baseY - 8, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.14f });
+        const float rowH = 34, step = 38;
+        float baseY = FooterTop - step * 5 - 12;
+        Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
 
-        Canvas.SidebarAction("Save game", Canvas.R(10, baseY, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Save game", Canvas.R(10, baseY, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Load game", Canvas.R(10, baseY + 24, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Load game", Canvas.R(10, baseY + step, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("New game", Canvas.R(10, baseY + 48, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("New game", Canvas.R(10, baseY + step * 2, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + 72, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + step * 3, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
             Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
@@ -2227,7 +2348,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ActiveChoice = null;
             Focus = -1;
         }, interactive: interactive);
-        Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + 96, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + step * 4, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
             Confirmation = Player.Session.World.Player.Exists
@@ -2259,7 +2380,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         var titleR = Canvas.C(0, TitleTop, cw, TitleHeight);
         Canvas.Surface(titleR, "paper");
 
-        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(SettingsCanvas.CardPadX, TitleTop, cw - 200, TitleHeight), 13.5f,
+        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(SettingsCanvas.CardPadX, TitleTop, cw - 200, TitleHeight), 15.5f,
             PaperInk.On(Player));
         DrawFoldButtons();
         float top = PageContentTop;
@@ -2307,11 +2428,40 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         Motion.AnimationScope = "chrome";
 
-        if (MaxScroll > 0)
-        {
-            Canvas.Rect(ScrollTrack(), SettingsCanvas.MainInk with { W = 0.08f });
-            Canvas.Rect(ScrollThumb(), SettingsCanvas.LightInk with { W = 0.58f });
-        }
+        if (MaxScroll > 0) DrawScrollbar();
+    }
+
+    /// <summary>
+    /// Draws the unified expanding vertical scrollbar along the right edge of the scrolled viewport (widens and brightens on hover/drag to match
+    /// <see cref="Ui.Kit.KitCanvas.Scrollbar"/>).
+    /// </summary>
+    void DrawScrollbar()
+    {
+        var baseTrack = ScrollTrack();
+        var zone = new UiRect(baseTrack.X - 8 * Scale, baseTrack.Y, baseTrack.Width + 16 * Scale, baseTrack.Height);
+        bool dragging = _thumbGrab is not null;
+        bool hovered = dragging || (ActiveChoice is null && !ResetPending && PendingAction is null && !PresetNaming.Open
+            && zone.Contains(Pointer.X, Pointer.Y));
+
+        float hover = Motion.Hover("scrollbar-hover", hovered);
+        float drag = Motion.Hover("scrollbar-drag", dragging);
+        float expand = MathF.Max(hover * 0.55f, drag);
+        float width = (3.5f + 4.5f * expand) * Scale;
+        float rightEdge = baseTrack.X + baseTrack.Width + 2f * Scale;
+        var track = new UiRect(rightEdge - width, baseTrack.Y, width, baseTrack.Height);
+
+        float thumbH = Math.Max(24 * Scale, track.Height * track.Height / (track.Height + MaxScroll));
+        float thumbY = MaxScroll > 0 ? track.Y + (track.Height - thumbH) * ScrollOffset / MaxScroll : track.Y;
+        var thumb = track with { Y = thumbY, Height = thumbH };
+
+        var trackCol = SettingsCanvas.MainInk with { W = 0.08f + 0.12f * expand };
+        var restThumb = SettingsCanvas.LightInk with { W = 0.54f };
+        var hoverThumb = SettingsCanvas.LightInk with { W = 0.86f };
+        var dragThumb = SettingsCanvas.Brass with { W = 0.96f };
+        var thumbCol = Vector4.Lerp(Vector4.Lerp(restThumb, hoverThumb, expand), dragThumb, drag);
+
+        Canvas.Rect(track, trackCol);
+        Canvas.Rect(thumb, thumbCol);
     }
 
     /// <summary>
@@ -2355,8 +2505,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         float w = WindowWidth, fy = FooterTop;
         bool narrow = w < 700;
         float pad = narrow ? 12 : OuterMargin;
-        float resetW = narrow ? 116 : 132;
-        float saveW = narrow ? 96 : 116;
+        float resetW = Math.Max(narrow ? 148 : 168, MathF.Ceiling(Canvas.TextWidth(Loc.Tr("Restore defaults").ToUpperInvariant(), 13)) + 26);
+        string saveLabel = Player.TitleOpen ? "Save" : "Resume";
+        float saveW = Math.Max(narrow ? 96 : 116, MathF.Ceiling(Canvas.TextWidth(Loc.Tr(saveLabel).ToUpperInvariant(), 14)) + 26);
 
         if (!Canvas.Meitou) Canvas.Rect(Canvas.R(pad, fy + 3, w - pad * 2, 1), SettingsCanvas.MainInk with { W = 0.12f });
         Canvas.Button("Restore defaults", Canvas.R(pad, fy + 7, resetW, 24), () =>
@@ -2371,7 +2522,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         var mid = Canvas.R(midX, fy + 7, midW, 24);
         if (Notice.Length > 0)
         {
-            Canvas.Text(Notice, mid, 10.5f, SettingsCanvas.Brass, "Center");
+            Canvas.Text(Notice, mid, 12.5f, SettingsCanvas.Brass, "Center");
         }
         else
         {
@@ -2380,16 +2531,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             {
                 bool over = mid.Contains(Pointer.X, Pointer.Y);
                 var ink = over ? SettingsCanvas.LightInk : ModsPage.HasProblems ? SettingsCanvas.Brass : SettingsCanvas.MutedInk;
-                Canvas.Text($"{version}  |  {mods}", mid, 10.5f, ink, "Center", translate: false);
+                Canvas.Text($"{version}  |  {mods}", mid, 12.5f, ink, "Center", translate: false);
                 Hits.Add(new(mid, () => Navigate(ModsPageIndex), Label: "Mods"));
             }
             else
             {
-                Canvas.Text(version, mid, 10.5f, SettingsCanvas.MutedInk, "Center", translate: false);
+                Canvas.Text(version, mid, 12.5f, SettingsCanvas.MutedInk, "Center", translate: false);
             }
         }
 
-        Canvas.Button(Player.TitleOpen ? "Save" : "Resume", Canvas.R(w - pad - saveW, fy + 6, saveW, 26), () => Visible = false, primary: true,
+        Canvas.Button(saveLabel, Canvas.R(w - pad - saveW, fy + 6, saveW, 26), () => Visible = false, primary: true,
             uppercase: true);
     }
 

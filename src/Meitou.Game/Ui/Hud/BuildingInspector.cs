@@ -165,7 +165,8 @@ internal sealed class BuildingInspector
     /// </summary>
     void DrawActionGrid(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float halfW, float buttonH, float gap, float s)
     {
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x165u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x165u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -189,6 +190,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
@@ -231,7 +233,8 @@ internal sealed class BuildingInspector
     /// </summary>
     void DrawRows(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float s)
     {
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x167u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x167u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -244,6 +247,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
@@ -256,7 +260,7 @@ internal sealed class BuildingInspector
     /// </summary>
     static void DrawRow(KitCanvas canvas, PlayerInterface player, PlayerInterface.HudLine line, UiRect row, int index, float s, bool inArea)
     {
-        string label = Loc.Tr(line.Label).TrimEnd(':');
+        string label = HudPanels.WithoutColon(Loc.Tr(line.Label));
         string? tip = inArea ? FormatTooltip(line) : null;
         if (line.Action is null)
         {
@@ -316,14 +320,14 @@ internal sealed class BuildingInspector
     }
 
     /// <summary>
-    /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow; a mod's bar with a press or
-    /// step gets its controls (<see cref="ModBarControls"/>).
+    /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow.
     /// </summary>
     static void DrawBars(KitCanvas canvas, PlayerInterface player, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
     {
         float rowH = 18f * s, rowGap = 4f * s;
         float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x175u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x175u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -335,22 +339,25 @@ internal sealed class BuildingInspector
             {
                 var spec = InspectorDock.ToSpec(bars[i]);
                 if (!inArea) spec = spec with { Tooltip = null };
+
                 var track = new UiRect(area.X, y, trackW, rowH);
                 if (bars[i].ModBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod)
                     track = ModBarControls(canvas, player, k, mod, track, i);
 
-                canvas.MedicalBar(KitMotion.Id(0x170u, i), track, new UiRect(area.X + trackW + 8f * s, y, valueW, rowH), spec, cleanStyle: true);
+                var value = new UiRect(area.X + trackW + 8f * s, y, valueW, rowH);
+                canvas.MedicalBar(KitMotion.Id(0x170u, i), track, value, spec, cleanStyle: true);
             }
 
             y += rowH + rowGap;
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
-    /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons at the track's right
-    /// end and the rest of the track a click target. Returns the track left for the bar.
+    /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons at the track's
+    /// right end and the rest of the track a click target. Returns the track left for the bar.
     /// </summary>
     static UiRect ModBarControls(KitCanvas canvas, PlayerInterface player, int k, UiBuildingRow mod, UiRect track, int i)
     {
@@ -383,7 +390,9 @@ internal sealed class BuildingInspector
         canvas.Well(wellR);
         var inner = new UiRect(wellR.X + 8f * s, wellR.Y + 5f * s, wellR.Width - 16f * s, wellR.Height - 10f * s);
         float rowH = 15f * s;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x178u), inner, extended.Length * rowH);
+        float contentH = extended.Length * rowH;
+        ulong scrollId = KitMotion.Id(0x178u);
+        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: inner.Height, barPadY: 4f * s, barHitW: 12f * s);
         bool inWell = BeginClip(canvas, inner, out bool prevBlocked);
 
         float y = inner.Y - scroll;
@@ -392,7 +401,7 @@ internal sealed class BuildingInspector
             if (y + rowH >= inner.Y && y <= inner.Y + inner.Height)
             {
                 var line = extended[i];
-                canvas.KeyValueRow(new UiRect(inner.X, y, inner.Width, rowH), Loc.Tr(line.Label).TrimEnd(':'),
+                canvas.KeyValueRow(new UiRect(inner.X, y, inner.Width, rowH), HudPanels.WithoutColon(Loc.Tr(line.Label)),
                     Loc.Tr(line.Value), InspectorDock.ResolveLineColour(line.ValueColour, canvas.Tokens), 11.5f,
                     inWell ? FormatTooltip(line) : null);
             }
@@ -401,6 +410,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, wellR, contentH, inner.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>

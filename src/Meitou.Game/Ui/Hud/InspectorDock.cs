@@ -201,14 +201,8 @@ internal sealed class InspectorDock
         float y = r.Y + 9f * s;
         float innerW = r.Width - padX * 2f;
 
-        float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
-        string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
-        string summary = string.Format(CultureInfo.InvariantCulture, "KO {0}  {1} {2}",
-            (int)MathF.Round(ext.KoPoint), (int)MathF.Round(runDisplay), unitLbl);
-
         var headRow = new UiRect(r.X + padX, y, innerW, 15f * s);
         canvas.Renderer.DrawText(Loc.Tr("Stats & Vitals"), headRow.X, headRow.Y, 12f * s, canvas.Tokens.BrassLight, 0.8f * s, uppercase: true);
-        canvas.DrawRightText(summary, headRow, 12f * s, canvas.Tokens.GreyedBright);
         y += 19f * s;
 
         var extLines = HudPanels.ExtendedLines(lead, player.SpeedUnit);
@@ -227,13 +221,15 @@ internal sealed class InspectorDock
         DrawXpCell(canvas, KitMotion.Id(0x110u, 2), new UiRect(r.X + padX, y, colW, cellH),
             Loc.Tr("Toughness XP"), $"{(int)MathF.Round(ext.ToughnessXp)}x", Math.Clamp(ext.ToughnessXp / 4f, 0f, 1f), s, ExtTip(2));
         float skillXp = lead.Hud?.Skill is { } curSkill ? Math.Clamp(curSkill.Value - MathF.Floor(curSkill.Value), 0f, 1f) : 0f;
-        string skillName = lead.Hud?.Skill is { } sk ? (sk.Label ?? sk.Stat.ToString()) : Loc.Tr("Combat XP");
+        string skillName = lead.Hud?.Skill is { } sk ? HudPanels.WithoutColon(HudPanels.SkillLabel(sk)) : Loc.Tr("Combat XP");
         string skillVal = lead.Hud?.Skill is { } sk2 ? $"{(int)sk2.Value}" : "-";
         DrawXpCell(canvas, KitMotion.Id(0x110u, 3), new UiRect(r.X + padX + colW + colGap, y, colW, cellH),
             skillName, skillVal, skillXp, s);
         y += cellH + 7f * s;
 
         // 3-column vitals strip
+        float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
+        string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
         canvas.Rule(r.X + padX, y, innerW, soft: true);
         y += 5f * s;
         float vColW = (innerW - 20f * s) / 3f;
@@ -304,7 +300,7 @@ internal sealed class InspectorDock
         {
             var line = stateLines[i];
             var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
-            canvas.KeyValueRow(new UiRect(x, y, w, kvH), line.Label.TrimEnd(':'), line.Value, col, 12.5f,
+            canvas.KeyValueRow(new UiRect(x, y, w, kvH), HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
         }
@@ -320,7 +316,7 @@ internal sealed class InspectorDock
         {
             for (int i = 0; i < stats.Count; i++)
             {
-                if (stats[i].Text is null && (int)stats[i].Value != (int)stats[i].Base)
+                if (StatRow(lead, stats[i]).Delta != 0)
                 {
                     hasAnyDelta = true;
                     break;
@@ -329,47 +325,64 @@ internal sealed class InspectorDock
         }
 
         float btnH = 23f * s;
-        float btnTopMargin = 6f * s;
-        float bottomY = r.Y + r.Height - 5f * s - btnH;
+        float btnTopMargin = statHairlines ? 5f * s : 6f * s;
+        float bottomY = r.Y + r.Height - (statHairlines ? 4f : 5f) * s - btnH;
         float statsAvailH = MathF.Max(16f, bottomY - y - btnTopMargin);
         var modLines = player.ModCharacterLines(lead);
         int statCount = stats?.Count ?? 0;
         int totalRows = statCount + modLines.Count;
-        float rowH = 16.5f * s;
-        float contentH = totalRows * rowH;
+        float rowGap = statHairlines ? 2f * s : 1f * s;
+        float rowDrawH = (statHairlines ? 15f : 15.5f) * s;
+        float rowStep = rowDrawH + rowGap;
+        float contentH = totalRows > 0 ? totalRows * rowDrawH + (totalRows - 1) * rowGap : 0f;
 
         var statsArea = new UiRect(x, y, w, statsAvailH);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x120u), statsArea, contentH);
+        ulong statsScrollId = KitMotion.Id(0x120u);
+        float scroll = canvas.Input.Scroll(statsScrollId, statsArea, contentH, barPadY: 2f * s, barHitW: 12f * s);
         canvas.Renderer.PushClip(statsArea);
 
         float rowY = y - scroll;
         for (int i = 0; i < statCount; i++)
         {
             var st = stats![i];
-            string baseStr = st.Text ?? ((int)st.Base).ToString(CultureInfo.InvariantCulture);
-            int delta = st.Text is null ? (int)st.Value - (int)st.Base : 0;
+            var (baseStr, delta, xpFrac) = StatRow(lead, st);
             string? deltaStr = delta > 0 ? $"+{delta}" : delta < 0 ? $"{delta}" : null;
-            float xpFrac = st.Base - MathF.Floor(st.Base);
-            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowH - 1f * s), st.Label.TrimEnd(':'), baseStr,
+            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowDrawH), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
                 deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines);
-            rowY += rowH;
+            rowY += rowStep;
         }
 
         for (int i = 0; i < modLines.Count; i++)
         {
             var ml = modLines[i];
-            canvas.KeyValueRow(new UiRect(x, rowY, w, rowH - 1f * s), ml.Label, ml.Value ?? "", fontSize: 12f, tooltip: ml.Tooltip);
-            rowY += rowH;
+            canvas.KeyValueRow(new UiRect(x, rowY, w, rowDrawH), ml.Label, ml.Value ?? "", fontSize: 12f, tooltip: ml.Tooltip);
+            rowY += rowStep;
         }
 
         drawModSections?.Invoke(new UiRect(x, rowY, w, MathF.Max(0f, statsArea.Y + statsArea.Height - rowY)), false);
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(statsScrollId, statsArea, contentH, insetRight: 1f, padY: 2f);
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
     }
 
     /// <summary>
-    /// Draws the bottom speed / Advanced stats toggle button with a left-aligned speed readout, an internal vertical divider,
+    /// A stat row's left number, change and XP fraction: for a line with a stat the trained level and its change to the effective value, read as
+    /// the stats window reads them (<see cref="MeitouStatsWindow.ReadStat"/>), so the two show the same numbers; a line without a stat its unhurt
+    /// value and change; a word line its word alone.
+    /// </summary>
+    static (string Base, int Delta, float XpFrac) StatRow(CharacterSnapshot lead, HudStatLine line)
+    {
+        if (line.Text is { } word) return (word, 0, 0f);
+        if (line.Stat is not { } stat)
+            return (((int)line.Base).ToString(CultureInfo.InvariantCulture), (int)line.Value - (int)line.Base, line.Base - MathF.Floor(line.Base));
+
+        var (_, baseInt, delta, xpFrac, _) = MeitouStatsWindow.ReadStat(lead, stat);
+        return (baseInt.ToString(CultureInfo.InvariantCulture), delta, xpFrac);
+    }
+
+    /// <summary>
+    /// Draws the bottom speed / Advanced stats toggle button with a left-aligned speed readout,
     /// centered "Advanced stats" label, and the right-aligned vanilla expand icon.
     /// </summary>
     static void DrawAdvancedStatsButton(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect btnR, float s, bool dropDown)
@@ -389,11 +402,6 @@ internal sealed class InspectorDock
         float speedW = canvas.Renderer.MeasureText(speedText, fontPx);
         canvas.Renderer.DrawText(speedText, speedX, textY, fontPx, textCol);
 
-        float divW = MathF.Max(1f, MathF.Round(s));
-        float divX = speedX + speedW + 6f * s;
-        float divInsetY = 4f * s;
-        canvas.Renderer.Rect(new UiRect(divX, drawR.Y + divInsetY, divW, drawR.Height - divInsetY * 2f), canvas.Tokens.PlateRim);
-
         float iconH = 15f * s;
         float iconW = iconH * (37f / 36f);
         float iconX = drawR.X + drawR.Width - marginX - iconW;
@@ -411,7 +419,7 @@ internal sealed class InspectorDock
         else
             canvas.DrawCenteredText(pointDown ? "v" : "^", iconR, fontPx, textCol);
 
-        float labelAreaX = divX + divW + 4f * s;
+        float labelAreaX = speedX + speedW + 6f * s;
         float labelAreaW = MathF.Max(10f, iconX - 4f * s - labelAreaX);
         string label = canvas.Renderer.FitText(Loc.Tr("Advanced stats"), labelAreaW, fontPx);
         float labelW = canvas.Renderer.MeasureText(label, fontPx);
@@ -475,7 +483,8 @@ internal sealed class InspectorDock
         float rowH = 17f * s;
         float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x145u), listR, contentH);
+        ulong medScrollId = KitMotion.Id(0x145u);
+        float scroll = canvas.Input.Scroll(medScrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
 
         canvas.Renderer.PushClip(listR);
         float curY = listR.Y - scroll;
@@ -491,6 +500,7 @@ internal sealed class InspectorDock
         }
 
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(medScrollId, listR, contentH, insetRight: 1f, padY: 2f);
     }
 
     #endregion

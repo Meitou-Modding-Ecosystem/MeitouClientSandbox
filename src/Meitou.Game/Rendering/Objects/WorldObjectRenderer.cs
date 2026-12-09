@@ -645,10 +645,27 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         Invalid,
 
         /// <summary>
-        /// Queued, waiting for Confirm: tinted blue.
+        /// Queued, waiting for Confirm: tinted blue in Faithful mode, settled with brass outline in Meitou mode.
         /// </summary>
-        Queued
+        Queued,
+
+        /// <summary>
+        /// Queued and currently selected with the translation gizmo (Meitou mode): settled normal colour with bright brass-light outline.
+        /// </summary>
+        QueuedSelected,
+
+        /// <summary>
+        /// Building usage node / interaction spot marker: always rendered as translucent green even in Meitou ghost mode (its mesh carries no surface
+        /// texture of its own).
+        /// </summary>
+        UseNode
     }
+
+    /// <summary>
+    /// When true (Meitou UI mode), placement ghosts render in normal material colours with a white highlight sheen and crisp green/red/brass
+    /// silhouette outlines instead of the Faithful flat green/red/blue ghost tints.
+    /// </summary>
+    public bool MeitouGhosts { get; set; }
 
     /// <summary>
     /// The placement ghosts of Build mode (docs/render-objects.md "Placement ghost"): each list of parts is laid out once (the same list keeps its
@@ -698,15 +715,24 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
-    /// The ghosts' instances into the batches at their LOD levels, dithered to 65 % coverage and tinted by their state; an instance whose mesh was
-    /// unloaded waits for it again.
+    /// The ghosts' instances into the batches at their LOD levels, tinted by their state (or drawn in normal colours with white highlight + outline
+    /// masks when <see cref="MeitouGhosts"/> is set); an instance whose mesh was unloaded waits for it again.
     /// </summary>
     void DrawGhosts(Vector3 eye, Vector4[] frustum, long now)
     {
+        bool meitou = MeitouGhosts;
         foreach (var slot in _ghostSlots)
         {
-            int tint = slot.State switch { GhostState.Valid => BatchKind.Ghost, GhostState.Invalid => BatchKind.GhostBad,
-                _ => BatchKind.GhostQueued };
+            int tint = slot.State switch
+            {
+                GhostState.Valid => BatchKind.Ghost,
+                GhostState.Invalid => BatchKind.GhostBad,
+                GhostState.UseNode => BatchKind.GhostMarker,
+                _ => BatchKind.GhostQueued,
+            };
+            bool marker = slot.State == GhostState.UseNode;
+            bool queued = slot.State is GhostState.Queued or GhostState.QueuedSelected;
+            float coverage = meitou && !marker ? (queued ? 0.82f : 1.0f) : 0.65f;
             foreach (var inst in slot.Instances)
             {
                 if (inst.Gpu is not { } gpu) continue;
@@ -721,8 +747,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 DrawnInstances++;
                 int level = Math.Max(gpu.Curve.Select(Math.Max(value, 0) * LodBias), gpu.MinLevel);
 
-                // A dither coverage of 65 %: the building shows through as a screen-door.
-                Add(gpu, inst.Materials!, level, inst.Transform, 0, 0.65f, value, ghost: tint);
+                Add(gpu, inst.Materials!, level, inst.Transform, 0, coverage, value, ghost: tint);
+                if (meitou && !marker)
+                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, inst.Centre, inst.Radius);
             }
         }
     }
@@ -2607,12 +2634,13 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 Materials = materials,
                 Level = level,
                 Town = kind == BatchKind.Town,
-                Fading = (kind & ~(BatchKind.BackCull | BatchKind.Ghost | BatchKind.GhostBad | BatchKind.GhostQueued | BatchKind.Highlight
-                    | BatchKind.Cut)) != BatchKind.Solid,
+                Fading = (kind & ~(BatchKind.BackCull | BatchKind.Ghost | BatchKind.GhostBad | BatchKind.GhostQueued
+                    | BatchKind.GhostMarker | BatchKind.Highlight | BatchKind.Cut)) != BatchKind.Solid,
                 BackCull = (kind & BatchKind.BackCull) != 0,
                 Highlight = (kind & BatchKind.Highlight) != 0,
                 Cut = (kind & BatchKind.Cut) != 0,
-                Ghost = (kind & BatchKind.GhostQueued) != 0 ? 3 : (kind & BatchKind.GhostBad) != 0 ? 2 : (kind & BatchKind.Ghost) != 0 ? 1 : 0
+                Ghost = (kind & BatchKind.GhostMarker) != 0 ? 4 : (kind & BatchKind.GhostQueued) != 0 ? 3
+                    : (kind & BatchKind.GhostBad) != 0 ? 2 : (kind & BatchKind.Ghost) != 0 ? 1 : 0
             };
         }
         return batch;
@@ -2650,7 +2678,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         public bool BackCull;
 
         /// <summary>
-        /// The placement ghost: 0 not, 1 valid (green), 2 invalid (red), 3 queued (blue) (<see cref="BatchKind.Ghost"/>).
+        /// The placement ghost: 0 not, 1 valid (green), 2 invalid (red), 3 queued (blue), 4 usage node marker (always flat green).
         /// </summary>
         public int Ghost;
 
@@ -2719,9 +2747,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         public const int BackCull = 4;
 
         /// <summary>
-        /// Flags: the placement ghost, valid or invalid (<see cref="Batch.Ghost"/>).
+        /// Flags: the placement ghost, valid, invalid, queued or usage-node marker (<see cref="Batch.Ghost"/>).
         /// </summary>
-        public const int Ghost = 8, GhostBad = 16, GhostQueued = 32;
+        public const int Ghost = 8, GhostBad = 16, GhostQueued = 32, GhostMarker = 256;
 
         /// <summary>
         /// A flag: <see cref="Batch.Highlight"/>.
@@ -2948,9 +2976,15 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                     var pm = b.Materials.Parts[Math.Min(i, b.Materials.Parts.Length - 1)];
                     Material(ref d, gp, pm, options);
 
-                    // The placement ghost: the shader tints a draw whose flat colour is non-zero.
-                    if (b.Ghost != 0) d.Push.FlatColour = b.Ghost == 1 ? new Vector3(0.35f, 1f, 0.45f) : b.Ghost == 2 ? new Vector3(1f, 0.3f,
-                            0.25f) : new Vector3(0.5f, 0.7f, 1f);
+                    // The placement ghost: usage-node markers (4) always use the flat green tint (no surface texture); Faithful mode tints via positive
+                    // RGB; Meitou mode uses negative-x sentinel modes for normal colours + white sheen.
+                    if (b.Ghost != 0)
+                    {
+                        d.Push.FlatColour = b.Ghost == 4 ? new Vector3(0.35f, 1f, 0.45f)
+                            : MeitouGhosts
+                                ? b.Ghost == 1 ? new Vector3(-1f, 0f, 0f) : b.Ghost == 2 ? new Vector3(-2f, 0f, 0f) : new Vector3(-3f, 0f, 0f)
+                                : b.Ghost == 1 ? new Vector3(0.35f, 1f, 0.45f) : b.Ghost == 2 ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.5f, 0.7f, 1f);
+                    }
                     if (b.Highlight) d.Push.FlatColour = new Vector3(1f, 1f, 0f);
 
                     // A part whose diffuse map is not resident yet is drawn plain grey (pop-in the benchmark counts).

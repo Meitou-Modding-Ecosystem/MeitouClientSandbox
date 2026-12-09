@@ -40,6 +40,8 @@ their own; the screen-space contact shadows, in the Shadows group, have no row w
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
 
+Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.
+
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two
 rows above its tabs:
 - **Look**: Faithful | Meitou (`faithfulLook`), then the active **look** (`lookPreset`) in one drop-down of every look: Faithful and
@@ -181,7 +183,7 @@ AddMapMarkers adds world map markers from a per-frame source (modding.md "Map ma
 AddSquadAiOptions adds tick buttons to the overview's AI tab, AddBuildingActions button lines to the
 selected building's panel after the game's own, AddBuildingRows bars under its Condition, AddTownPanelLines lines (text or buttons) to the
 town panel under the game's own, AddCharacterPanelLines lines under the HUD's stats lines,
-AddJobPanelButtons buttons above the jobs list; a press queues SimCommands
+AddJobPanelButtons buttons above the jobs list; a click queues SimCommands
 ([modding](modding.md#registration-surface)).
 Source/test interfaces are authoritative for signatures; samples in Ui extension tests.
 

@@ -827,6 +827,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game's data gives it a negative reach, so they throw it only when nearly touching their target.",
             Toggle: new("Weak punch reach", () => menu.Config.FixPunchReach,
                 v => { menu.Config.FixPunchReach = v; menu.PunchReachChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Kick with an arm out",
+            "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. "
+            + "The game finds no attack for them, so they stand facing their enemy and never strike.",
+            Toggle: new("Kick with an arm out", () => menu.Config.FixArmOutKick,
+                v => { menu.Config.FixArmOutKick = v; menu.ArmOutKickChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Shots into buildings",
             "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. "
             + "In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls.",
@@ -950,6 +955,16 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it stops following until its jobs are turned back on.",
             Toggle: new("Animal bodyguards keep following", () => menu.Config.FixAnimalStayClose,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalStayClose, v), Remaster: true, OnOff: true)));
+        result.Add(new("Animals get out of bed to fight",
+            "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. "
+            + "In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back.",
+            Toggle: new("Animals get out of bed to fight", () => menu.Config.FixAnimalBed,
+                v => menu.SetWorldSwitch(WorldSwitch.AnimalBed, v), Remaster: true, OnOff: true)));
+        result.Add(new("Squads relax with their leader",
+            "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. "
+            + "In the game they stand around the seated leader until it gets up.",
+            Toggle: new("Squads relax with their leader", () => menu.Config.FixRelaxWithLeader,
+                v => menu.SetWorldSwitch(WorldSwitch.RelaxWithLeader, v), Remaster: true, OnOff: true)));
         result.Add(new("Talk past ambient speech",
             "You can talk to someone even while a bystander is speaking a line at them. "
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",
@@ -1005,6 +1020,11 @@ sealed class GamePages(SettingsMenu menu)
             + "back above zero.",
             Toggle: new("Dying only while bleeding", () => menu.Config.FixDyingLabel,
                 v => menu.Player.FixDyingLabel = menu.Config.FixDyingLabel = v, Remaster: true, OnOff: true)));
+        result.Add(new("Floating text only nearby",
+            "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near "
+            + "the camera, as damage numbers do. The game shows it at any distance, even over a base across the map.",
+            Toggle: new("Floating text only nearby", () => menu.Config.FixFloaterRange,
+                v => menu.Player.FixFloaterRange = menu.Config.FixFloaterRange = v, Remaster: true, OnOff: true)));
         result.Add(GroundRow());
         result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
     }
@@ -1292,6 +1312,10 @@ sealed class GamePages(SettingsMenu menu)
             + "item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items "
             + "cannot be turned. From ErasmianFolly's GetRotatedIdiot.",
             Toggle: new("Item rotation", () => menu.Config.RotateItems, SetRotateItems)));
+        result.Add(new("Limit building move distance",
+            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
+            + "distance limit.",
+            Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
         AddHideHatsRows(result);
     }
 
@@ -1335,11 +1359,17 @@ sealed class GamePages(SettingsMenu menu)
     void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
 
     /// <summary>
+    /// The Limit building move distance switch, into the config and the player interface.
+    /// </summary>
+    void SetLimitBuildMoveDistance(bool on) => menu.Player.LimitBuildMoveDistance = menu.Config.LimitBuildMoveDistance = on;
+
+    /// <summary>
     /// Restore defaults for the optional rows: all off, the follow camera's values as shipped.
     /// </summary>
     internal void ResetOptional()
     {
         SetRotateItems(false);
+        SetLimitBuildMoveDistance(true);
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);

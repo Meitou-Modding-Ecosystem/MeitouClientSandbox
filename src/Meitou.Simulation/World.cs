@@ -616,6 +616,18 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalStayCloseFix { get; set; } = true;
     /// <summary>
+    /// An animal lying in a bed gets out of it when it is in trouble (<see cref="Ai.AiSystem.SleepDanger"/> above 0: attacked, an enemy near), as a
+    /// person does (Fixes settings, Meitou; <see cref="Ai.Repertoire.CanLeaveBed"/>); off, no row of the animal repertoire gets it out, so it lies on
+    /// and is hit freely, as the game does (docs/optional-fixes.md "Animals never leave a bed").
+    /// </summary>
+    public bool AnimalBedFix { get; set; } = true;
+    /// <summary>
+    /// Under a package that gives only its leader Relaxing (214) and its members Follow leader (141), the members take seats of the squad's bar
+    /// while the leader relaxes (Fixes settings, Meitou, #2203; <see cref="Ai.RelaxWithLeader"/>); off, they stand at their formation slots beside
+    /// the seated leader, as the game does (docs/optional-fixes.md "Squads stand by their relaxing leader").
+    /// </summary>
+    public bool RelaxWithLeaderFix { get; set; } = true;
+    /// <summary>
     /// Event 1 ignores a starter that is only speaking an ambient bubble (<see cref="Dialogue.DialogueSystem"/>; Fixes settings, Meitou, #1899); off,
     /// talking to someone greeted by a bystander's ambient line fails silently until that bystander finishes talking, as the game does
     /// (docs/optional-fixes.md "Ambient lines block talking to their target").
@@ -1060,6 +1072,11 @@ public sealed partial class World : IDisposable
     /// (<see cref="Ragdolls.RagdollSystem.LimbReach"/>). An input like <see cref="GameHours"/>: not hashed, not saved.
     /// </summary>
     public System.Numerics.Vector3? ViewPosition { get; set; }
+    /// <summary>
+    /// Game seconds a standing building's interior stays open after the last player character leaves it (<c>BuildingInterior +0x28</c> reset to
+    /// 10.0 in <c>FUN_1407f7230</c>, counted down by game time in <c>FUN_14054a790</c> and closed below 0 in <c>FUN_14054b690</c>).
+    /// </summary>
+    public const double InteriorKeepOpenSeconds = 10;
     /// <summary>
     /// The town buildings whose interior the player sees (by <see cref="Data.World.TownBuilding.Key"/>: one holding a player character, or left by
     /// one within the keep-open time); a character inside another says no line for most events (<see cref="Dialogue.DialogueSystem"/>). Null without

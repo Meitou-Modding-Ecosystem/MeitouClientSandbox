@@ -1142,7 +1142,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FixDyingLabel = host.Config.FixDyingLabel,
             FormationDrag = host.Config.FormationDrag,
             SquadFormations = host.Config.SquadFormations,
+            LimitBuildMoveDistance = host.Config.LimitBuildMoveDistance,
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
+            FixFloaterRange = host.Config.FixFloaterRange,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
         };
@@ -1280,7 +1282,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             _hud.ScreenAction += e =>
             {
-                if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.Folder(QuickSave.DefaultRoot, e.Text);
+                if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
                 else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, _hud.Frontend.LoadResetsSquads(e));
                 else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, _hud.Frontend.ImportFlags);
                 else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
@@ -2161,16 +2163,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.Transitions.Covered) return;
         bool menuClick = _debugMenuClick;
         _debugMenuClick = false;
-        bool settingsDrag = _settings?.MouseUp() == true;
+        bool settingsDrag = _settings?.MouseUp(at, physical) == true;
         if (_settings?.Modal == true || settingsDrag) return;
         if (physical is not { } mapped) return;
         if (_photo is { Active: true } photo)
         {
-            photo.Panel.MouseUp();
+            photo.Panel.MouseUp(at, mapped);
             host.Session.Input.SetMouseButton(mapped, false);
             return;
         }
-        if (!menuClick) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+        bool selectUp = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
+        if (!menuClick && !pickerRelease) _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
         host.Session.Input.SetMouseButton(mapped, false);
     }
 
@@ -2763,6 +2767,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var view = host.Camera.View;
         DrawSharedFrame(worldSize, now, titleLook, hour);
         if (editorBarFrame is { } barFrame) host.CharacterEditor.Bar.EndEditorBar(barFrame, worldSize.X, worldSize.Y);
+        host.Saves.ScreenshotCaptureAvailable = !_still;
         var shown = ShowPicture(picture);
         // The feedback screenshot: the frame without the menus, the settings, the debug overlays and the pointer (FeedbackCapture).
         bool feedbackShot = host.FeedbackCapture.FeedbackShotRequested && _hud is not null && !_still;
@@ -3122,7 +3127,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));
         }
         host.Gpu.HoverKeys = hoverKeys;
+        if (host.ActiveObjects is { } objs) objs.MeitouGhosts = _hud?.NativeMeitouHud == true;
         var outlined = outlines && host.Config.BuildingOutline ? _hud!.BuildingSelection.OutlinedBuildings(hover: true) : [];
+        if (outlines && _hud is not null) _hud.Build.Gizmo.AddOutlines(_hud.Build, outlined);
         if (outlines) host.Modding.AppendModOutlines(outlined);
         host.Gpu.OutlinedBuildings = outlined;
         host.Gpu.HoverOutline = _hoverOutline;
@@ -3550,6 +3557,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud!.FeedbackPanel.ShotWithoutMenus = false;
             var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
+        }
+        if (host.Saves.SaveScreenshotRequested)
+        {
+            var worldPixels = OpaquePixels(_ctx, backbuffer);
+            host.Saves.CompleteSaveScreenshot(worldPixels, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
     }
 

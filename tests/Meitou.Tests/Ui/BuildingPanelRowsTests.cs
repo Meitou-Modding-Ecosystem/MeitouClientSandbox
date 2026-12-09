@@ -37,7 +37,8 @@ public class BuildingPanelRowsTests
         var host = new UiHost();
         Action press = () => { };
         Action<int> step = _ => { };
-        using var module = host.Register(new Extension("a", r => r.AddBuildingRows(_ => [new UiBuildingRow("Hold", 0.5f) { Press = press, Step = step }])));
+        var bar = new UiBuildingRow("Hold", 0.5f) { Press = press, Step = step };
+        using var module = host.Register(new Extension("a", r => r.AddBuildingRows(_ => [bar])));
 
         var row = Assert.Single(host.BuildingRows(Context()));
 
