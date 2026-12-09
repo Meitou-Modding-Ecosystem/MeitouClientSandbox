@@ -112,6 +112,26 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly Stack<UiRect> _clips = new(8);
 
     /// <summary>
+    /// Active opacity multiplier stack (<c>0..1</c>) applied to emitted quads.
+    /// </summary>
+    readonly Stack<float> _opacities = new(4);
+
+    /// <summary>
+    /// Current effective opacity multiplier (<c>0..1</c>).
+    /// </summary>
+    float _opacity = 1f;
+
+    /// <summary>
+    /// Active 2D translation offset stack in framebuffer pixels (used for HUD slide transitions).
+    /// </summary>
+    readonly Stack<Vector2> _offsets = new(4);
+
+    /// <summary>
+    /// Current effective 2D translation offset in framebuffer pixels.
+    /// </summary>
+    Vector2 _offset;
+
+    /// <summary>
     /// Opaque plate rectangles accumulated during the current frame.
     /// </summary>
     readonly List<UiRect> _opaqueRects = new(16);
@@ -196,6 +216,10 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _floatCount = 0;
         _runs.Clear();
         _clips.Clear();
+        _opacities.Clear();
+        _opacity = 1f;
+        _offsets.Clear();
+        _offset = Vector2.Zero;
         _previousOpaqueRects.Clear();
         _previousOpaqueRects.AddRange(_opaqueRects);
         _opaqueRects.Clear();
@@ -209,6 +233,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public bool TryReplayOrBeginDock(ulong dockId, ulong stateHash)
     {
+        if (_opacity < 0.999f || _offset != Vector2.Zero) return false;
+
         if (!_dockSlices.TryGetValue(dockId, out var slice))
             _dockSlices[dockId] = slice = new DockSlice();
 
@@ -282,7 +308,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public void PushClip(UiRect rect)
     {
-        var next = _clips.Count > 0 ? _clips.Peek().Intersect(rect) : rect.Intersect(new(0, 0, _width, _height));
+        var shifted = _offset == Vector2.Zero ? rect : new UiRect(rect.X + _offset.X, rect.Y + _offset.Y, rect.Width, rect.Height);
+        var next = _clips.Count > 0 ? _clips.Peek().Intersect(shifted) : shifted.Intersect(new(0, 0, _width, _height));
         _clips.Push(next);
     }
 
@@ -292,6 +319,40 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public void PopClip()
     {
         if (_clips.Count > 0) _clips.Pop();
+    }
+
+    /// <summary>
+    /// Pushes an opacity multiplier (<c>0..1</c>) combined with the current opacity for subsequent draws.
+    /// </summary>
+    public void PushOpacity(float opacity)
+    {
+        _opacities.Push(_opacity);
+        _opacity = Math.Clamp(_opacity * opacity, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Pops the top opacity multiplier.
+    /// </summary>
+    public void PopOpacity()
+    {
+        _opacity = _opacities.Count > 0 ? _opacities.Pop() : 1f;
+    }
+
+    /// <summary>
+    /// Pushes a 2D pixel translation offset combined with the current offset for subsequent draws (e.g. HUD slide transitions).
+    /// </summary>
+    public void PushOffset(Vector2 delta)
+    {
+        _offsets.Push(_offset);
+        _offset += delta;
+    }
+
+    /// <summary>
+    /// Pops the top 2D pixel translation offset.
+    /// </summary>
+    public void PopOffset()
+    {
+        _offset = _offsets.Count > 0 ? _offsets.Pop() : Vector2.Zero;
     }
 
     /// <summary>
@@ -480,19 +541,92 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws an analytical SDF anti-aliased rounded-cap line segment between <paramref name="a"/> and <paramref name="b"/>.
+    /// </summary>
+    public void Line(Vector2 a, Vector2 b, float thickness, Vector4 colour)
+    {
+        if (_opacity <= 0.001f || thickness <= 0f || colour.W <= 0.001f) return;
+
+        var d = b - a;
+        float len = d.Length();
+        if (len < 0.001f) return;
+
+        var u = d / len;
+        var n = new Vector2(-u.Y, u.X);
+        float halfLen = len * 0.5f + thickness * 0.5f;
+        float halfThick = thickness * 0.5f;
+        float padLen = halfLen + 1f;
+        float padThick = halfThick + 1f;
+
+        var mid = (a + b) * 0.5f;
+        var p0 = mid - u * padLen - n * padThick;
+        var p1 = mid + u * padLen - n * padThick;
+        var p2 = mid + u * padLen + n * padThick;
+        var p3 = mid - u * padLen + n * padThick;
+
+        float minX = MathF.Min(MathF.Min(p0.X, p1.X), MathF.Min(p2.X, p3.X));
+        float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
+        float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
+        float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
+        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
+
+        EnsureCapacity(MeitouUiShader.VertexFloats * 6);
+        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+        var parms = new Vector4(halfThick, 0f, MeitouUiShader.ModeSolid, 0f);
+
+        WriteVertex(p0.X, p0.Y, -padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p1.X, p1.Y, padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p0.X, p0.Y, -padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p3.X, p3.Y, -padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 6);
+    }
+
+    /// <summary>
+    /// Draws a solid filled 2D triangle (used for gizmo arrowheads).
+    /// </summary>
+    public void Triangle(Vector2 a, Vector2 b, Vector2 c, Vector4 colour)
+    {
+        if (_opacity <= 0.001f || colour.W <= 0.001f) return;
+
+        float minX = MathF.Min(a.X, MathF.Min(b.X, c.X));
+        float minY = MathF.Min(a.Y, MathF.Min(b.Y, c.Y));
+        float maxX = MathF.Max(a.X, MathF.Max(b.X, c.X));
+        float maxY = MathF.Max(a.Y, MathF.Max(b.Y, c.Y));
+        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
+
+        EnsureCapacity(MeitouUiShader.VertexFloats * 3);
+        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+        var parms = new Vector4(0f, 0f, MeitouUiShader.ModeSolid, 0f);
+
+        WriteVertex(a.X, a.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(b.X, b.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(c.X, c.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 3);
+    }
+
+    /// <summary>
     /// Draws single-line text using <see cref="UiFont"/> at <paramref name="pixelSize"/> with optional <paramref name="letterSpacing"/>.
     /// </summary>
     public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false)
     {
         if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return 0f;
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return 0f;
 
         if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
         font.Ensure(text);
 
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         float startX = x;
         float baseline = y + font.Baseline * scale;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
@@ -529,12 +663,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public float MeasureText(string text, float pixelSize, float letterSpacing = 0f, bool uppercase = false)
     {
         if (string.IsNullOrEmpty(text)) return 0f;
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return text.Length * pixelSize * 0.55f;
 
         if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         float w = 0f;
         int prev = -1;
         foreach (var rune in MyGuiText.Runes(text))
@@ -549,13 +682,31 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Returns the character index (<c>0..text.Length</c>) closest to horizontal offset <paramref name="localX"/> pixels from the start of
+    /// <paramref name="text"/> rendered at <paramref name="pixelSize"/> (for caret placement and mouse drag text selection).
+    /// </summary>
+    public int HitCharIndex(string text, float pixelSize, float localX)
+    {
+        if (string.IsNullOrEmpty(text) || localX <= 0f) return 0;
+
+        float prevW = 0f;
+        for (int i = 1; i <= text.Length; i++)
+        {
+            float w = MeasureText(text[..i], pixelSize);
+            if (localX < (prevW + w) * 0.5f) return i - 1;
+            prevW = w;
+        }
+
+        return text.Length;
+    }
+
+    /// <summary>
     /// Returns the line height for <paramref name="pixelSize"/>.
     /// </summary>
     public float LineHeight(float pixelSize)
     {
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return pixelSize * 1.25f;
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         return font.LineHeight * scale;
     }
 
@@ -641,16 +792,21 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     static int FontKey(float pixelSize) => Math.Clamp((int)MathF.Round(pixelSize), 9, 48);
 
     /// <summary>
-    /// Gets or creates the cached <see cref="UiFont"/> for <paramref name="pixelSize"/>.
+    /// Gets or creates the cached <see cref="UiFont"/> for <paramref name="pixelSize"/> and its draw scale: <c>1</c> when the font is
+    /// rasterised at the requested integer size (keeping 1:1 texel-to-pixel snapping and subpixel phases crisp), scaling only outside the
+    /// clamped range or on cache fallback.
     /// </summary>
-    UiFont? FontFor(float pixelSize)
+    (UiFont? Font, float Scale) ResolveFont(float pixelSize)
     {
-        if (_fontPath is null) return null;
+        if (_fontPath is null) return (null, 1f);
         int key = FontKey(pixelSize);
-        if (_fonts.TryGetValue(key, out var existing)) return existing;
+        float exactScale = pixelSize is >= 9f and <= 48f ? 1f : pixelSize / Math.Max(key, 1);
+        if (_fonts.TryGetValue(key, out var existing)) return (existing, exactScale);
+
         if (_fonts.Count >= MaxFonts)
         {
             UiFont? nearest = null;
+            int bestKey = key;
             int bestDiff = int.MaxValue;
             foreach (var (k, v) in _fonts)
             {
@@ -658,16 +814,17 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
                 if (diff < bestDiff)
                 {
                     bestDiff = diff;
+                    bestKey = k;
                     nearest = v;
                 }
             }
 
-            if (nearest is not null) return nearest;
+            if (nearest is not null) return (nearest, pixelSize / Math.Max(bestKey, 1));
         }
 
         var font = new UiFont(_gpu, new UiFontOptions(_fontPath, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
         _fonts[key] = font;
-        return font;
+        return (font, exactScale);
     }
 
     /// <summary>
@@ -677,9 +834,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         if (_clips.Count == 0) return _fullScissor;
         var clip = _clips.Peek();
-        if (quad.X >= clip.X && quad.Y >= clip.Y
-            && quad.X + quad.Width <= clip.X + clip.Width
-            && quad.Y + quad.Height <= clip.Y + clip.Height)
+        float qx = quad.X + _offset.X;
+        float qy = quad.Y + _offset.Y;
+        if (qx >= clip.X && qy >= clip.Y
+            && qx + quad.Width <= clip.X + clip.Width
+            && qy + quad.Height <= clip.Y + clip.Height)
         {
             return _fullScissor;
         }
@@ -697,7 +856,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void RecordOpaque(UiRect r)
     {
-        var clipped = _clips.Count > 0 ? r.Intersect(_clips.Peek()) : r.Intersect(new(0, 0, _width, _height));
+        if (_opacity < 0.98f) return;
+        var shifted = _offset == Vector2.Zero ? r : new UiRect(r.X + _offset.X, r.Y + _offset.Y, r.Width, r.Height);
+        var clipped = _clips.Count > 0 ? shifted.Intersect(_clips.Peek()) : shifted.Intersect(new(0, 0, _width, _height));
         if (clipped.Width > 0 && clipped.Height > 0) _opaqueRects.Add(clipped);
     }
 
@@ -706,8 +867,26 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void EmitQuad(SampledTexture texture, UiRect quad, UiRect sdfBox, Vector4 uv, Vector4 color, Vector4 color2, Vector4 parms, Vector4 rectUv)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(quad);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f)
+        {
+            if (parms.Z == MeitouUiShader.ModeRustPlate)
+            {
+                uv.X *= _opacity;
+            }
+            else if (parms.Z is MeitouUiShader.ModeWell or MeitouUiShader.ModeNineSlice)
+            {
+                color.W *= _opacity;
+            }
+            else
+            {
+                color.W *= _opacity;
+                color2.W *= _opacity;
+            }
+        }
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
@@ -734,8 +913,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     void EmitSpriteQuad(SampledTexture texture, UiRect r, float u0, float v0, float u1, float v1, Vector4 tint,
         float radius, Vector4? border, float borderWidth, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(r);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        var bCol = border ?? Vector4.Zero;
+        if (_opacity < 0.999f)
+        {
+            tint.W *= _opacity;
+            bCol.W *= _opacity;
+        }
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
@@ -743,7 +930,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float hw = r.Width * 0.5f, hh = r.Height * 0.5f;
         float x0 = r.X, y0 = r.Y, x1 = r.X + r.Width, y1 = r.Y + r.Height;
         var parms = new Vector4(radius, border is not null ? borderWidth : 0f, MeitouUiShader.ModeSprite, bottomFade);
-        var bCol = border ?? Vector4.Zero;
 
         WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
         WriteVertex(x1, y0, hw, -hh, hw, hh, new(u1, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
@@ -760,8 +946,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void EmitGlyphQuad(SampledTexture texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Vector4 colour)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(new UiRect(x, y, w, h));
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
@@ -787,7 +976,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         int i = _floatCount;
         var v = _vertices;
-        v[i] = px; v[i + 1] = py;
+        v[i] = px + _offset.X; v[i + 1] = py + _offset.Y;
         v[i + 2] = lx; v[i + 3] = ly;
         v[i + 4] = hw; v[i + 5] = hh;
         v[i + 6] = uv.X; v[i + 7] = uv.Y; v[i + 8] = uv.Z; v[i + 9] = uv.W;
@@ -829,6 +1018,18 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     #endregion
+
+    /// <summary>
+    /// Uploads an <see cref="RgbaImage"/> as a clamped linear <see cref="GpuTexture"/> and <see cref="SampledTexture"/> owned by the caller.
+    /// </summary>
+    public (GpuTexture Texture, SampledTexture Sampled) CreateRgbaTexture(RgbaImage image, string name)
+    {
+        using var upload = _gpu.Uploads.Begin();
+        var texture = upload.Create(new TextureDesc(InternalFormat.Rgba8, image.Width, image.Height, Name: name));
+        upload.Write(texture, 0, 0, new PixelRect(0, 0, (uint)image.Width, (uint)image.Height), image.Pixels);
+        var sampled = new SampledTexture(_gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)), texture.View());
+        return (texture, sampled);
+    }
 
     /// <summary>
     /// Releases shader, atlas, and font GPU resources.

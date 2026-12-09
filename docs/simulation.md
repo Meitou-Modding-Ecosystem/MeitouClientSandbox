@@ -1366,7 +1366,7 @@ unload, hashed only once non-empty. Facts: [locks](game/locks.md), [economy 11.5
   timer on the lock, seeded roll by the lock's roll counter, XP), `Allowed` (min chance; engine: conscious, an arm, not
   carried), `Sheathe` (a weapon in hand put away first by every pick and cut, one update, [locks](game/locks.md#lockpicking-task_picklock-76-task_picklock_shackles-201)), `Break` (strength > 3 x hardness); `CutLock` / `Break` also serve doors, containers and cages (Use Tools / Use Strength, `LockSystem.Force.cs`, [locks](game/locks.md#player-orders-on-locks)).
   A player-faction character (only, as the original) picking a lock or shackles at the lock gets the floating bar (`CharacterSnapshot.Bar`, drawn in the
-  `Kenshi_ProgressBarPanel` layout just above the name tag; anchor engine choice). No bar for cutting.
+  `Kenshi_ProgressBarPanel` layout hanging under the feet, [task bars](game/ui-screens.md#task-bars)). No bar for cutting.
 - **Bashing doors** (`LockSystem.Bash`, `DoorPlan`; rules in [locks](game/locks.md)): every 30 ticks an NPC attacking whose target is inside a building
   whose doors are all locked (`IsShut`; inside: nearer the door fixture's origin than its farthest door spot) while it is outside plans row 4 with the
   original's rows (85 → 72 / 81 / 287 → 82); a plan with a bash takes the building's main door (lowest door index with a spot) (`CharacterCold.Bashing`).
@@ -2313,8 +2313,8 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   - A quick right click on the player's furnace walks the selection there and opens its window
     (the original's 26 LOOT_TARGET); on the player's turret the nearest able selected character operates it (146 USE_TURRET, `UseTurretOrder`): it
     walks to its gunner spot (as for town turrets below; a spot found while the turret's zone has no navmesh yet lies on the terrain and is found
-    again until the mesh loads, so a wall's gunner is not left at its foot, #1422 **Observed**: that save's `--stream` probe) and mans it from within the turret's `use range` of its usage node ([gunner's place](game/combat.md#turrets); doubled once stopped, at the
-    spot's height; the original's arrival rule, [work distance](game/buildings-production.md), no settle slack), facing it holding `combatstance`, counts as its operator (so it draws power) and the
+    again until the mesh loads, so a wall's gunner is not left at its foot, #1422 **Observed**: that save's `--stream` probe) and mans it from within the turret's `use range` of its usage node ([gunner's place](game/combat.md#turrets); doubled once stopped, on the
+    turret's floor number or near the node's height; the original's arrival rule, [work distance](game/buildings-production.md), no settle slack), facing it holding `combatstance`, counts as its operator (so it draws power) and the
     combat system fires it ([Ranged](#ranged)); one gunner, engine choice; someone else at it: "is already in use".
 
 ### Prospecting
@@ -2558,9 +2558,12 @@ test and its list A, a walk once the next step can run, else by the goal's hours
 skipped while its list A holds; with none left the goal goes), and the current goal with a step left is kept without a new plan
 (`AiSystem.Kept`). Engine choices: the original's per-frame test runs at the think, and a walk's end (followed or given up,
 `MovementSystem.EndWalk`) asks the think at the next tick; a walk or stand step is planned again at each think to where the act-out walks
-(`AiSystem.FollowsWalk`: the spots move with the package cadence's claims); a task an engine reaction or an NPC's engine start runs that is no
-step of the plan (`TaskFinished.EngineRow`, `AiSystem.Displaced`) ends the goal, gives it no continuity and is the running task the finished
-tests read, as the original's own goal and job for it would be. The goal's
+(`AiSystem.FollowsWalk`: the spots move with the package cadence's claims), but one that would turn a walk under way back home (19 Going
+home after it, where the kept plan walks elsewhere) is dropped and the walk goes on, as the original never makes a running plan again
+(`AiSystem.TurnsBackHome`; **Observed** headless on #2182's save: 43's walk round a ruin to its stool left the home's reach, 19 turned it
+back, and it paced between the two); a task an engine
+reaction or an NPC's engine start runs that is no step of the plan (`TaskFinished.EngineRow`, `AiSystem.Displaced`) ends the goal, gives it no
+continuity and is the running task the finished tests read, as the original's own goal and job for it would be. The goal's
 act-out does the walk and the goal's own action; steps of their own are getting out of bed, sheathing and drawing a weapon (one think each,
 then dropped from the plan, so a plan a committed goal keeps goes on to its next step instead of repeating it), putting a carried body down (69
 `Task_PutDownObject`, the only provider of `!47`: the serial step starts the put-down order's task, `AiSystem.PutDownForSteps`; the step ends by
@@ -2629,10 +2632,13 @@ public shop that sells what the character's shopping list wants, else (not in a 
 member on the package cadence, and the wanderer walks to the nearest town. A bar package (both kinds) reserves
 one table per squad as the original (`AiSystem.PickTable`: public bars tried from a random one, first table no
 other bar squad holds; the outdoors kind: a free table placed outdoors in the town; a town without bars gives
-the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice),
-at an outdoor table they stand (idle) at its origin, never sit: 214 operates the piece (row 87), and its functionality stands (`table` has no clip,
-`Corpse disposal` plays `stand 1`; **Verified**, gamedata.base). A walk that ends short of it counts as arrival (#1758: End Poem's corpse-disposal
-Holy Sinner Torch in a Holy Nation town: sitting there re-walked every 15 ticks). A home node goal takes a
+the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice; a member whose list only follows the leader joins it there under the Fixes setting, [optional fixes](optional-fixes.md#squads-stand-by-their-relaxing-leader-2203)),
+at an outdoor table they never sit: 214 operates the piece (row 87, `Task_OperateMachine`), so they play its functionality's clip (`Campfire`:
+`medic`, the crouch round the fire, `use range` 15; `Corpse disposal`: `stand 1`; **Verified**, gamedata.base) as a pretended workstation
+(`TownPlaceClaims.OutdoorTableSpot`, `AiSystem.AtPiece`: within the use range of its nearest use node, facing it, with its operating XP), and
+stand idle at the origin of one with none (`table`), where a walk that ends short of it counts as arrival (#1758: sitting there re-walked
+every 15 ticks). **Observed** headless on #2196's save: the Empire Peasants of the `homeless town vagrants` package relax at their camp's
+Campfires playing `medic`. A home node goal takes a
 node of its kind, a guard post a general node next (as the original), then any node but a shopkeeper's
 (engine; only the shopkeeper goal falls back onto the counter). Static town guard (157) holds a guard post of its town
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,

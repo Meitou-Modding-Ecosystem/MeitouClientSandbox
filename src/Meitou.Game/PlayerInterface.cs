@@ -440,10 +440,22 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     internal Formations.FormationInput Formations => field ??= new(this);
 
     /// <summary>
+    /// Caps how far an already-placed building or furniture piece can be moved in build mode to half its size
+    /// (<see cref="UserConfig.LimitBuildMoveDistance"/>).
+    /// </summary>
+    public bool LimitBuildMoveDistance { get; set; } = true;
+
+    /// <summary>
     /// A selected building's own window opens above the information panel extended, and follows its ^ button, instead of over its state lines
     /// (<see cref="UserConfig.FixBuildingWindowClear"/>); off, it sits above the collapsed panel as in the original.
     /// </summary>
     public bool FixBuildingWindowClear { get; set; } = true;
+
+    /// <summary>
+    /// Every floater (a harvest's "Failed", a pick's result, a price, a label...) shows only within a hit's 4000 units of the camera
+    /// (<see cref="UserConfig.FixFloaterRange"/>); off, only a hit's is held to it, as in the original.
+    /// </summary>
+    public bool FixFloaterRange { get; set; } = true;
 
     /// <summary>
     /// Selecting another building replaces an order's storage or container window and the looter's inventory with the selected building's window
@@ -1099,6 +1111,20 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiVisible && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c && BuildingSelection.PriorityRightClick(c.Action);
 
     /// <summary>
+    /// Whether a <paramref name="button"/> press at <paramref name="p"/> passes the Meitou HUD by. Any press while a context menu is open: its rows,
+    /// drawn over the HUD, act on the release and a press beside it does nothing (<see cref="LeftDown"/>). On a squad portrait
+    /// (<see cref="PortraitBar.PortraitMemberAt"/>), a right press, which is the portrait's hold for the context menu (<see cref="PortraitRightDown"/>)
+    /// as on the classic bar, and any press while an item is held, which gives the item to that member; the dock would select or focus it at once.
+    /// </summary>
+    bool PressPassesHud(MouseButton button, Vector2 p)
+    {
+        if (NativeFrontendDialogActive) return false;
+        if (ContextMenuWindow.OpenMenu is not null) return true;
+
+        return (button == MouseButton.Right || InventoryWindows.Held is not null) && PortraitBar.PortraitMemberAt(p) is not null;
+    }
+
+    /// <summary>
     /// Returns true when the click belonged to the HUD or the interface (the camera input should not see it).
     /// </summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl = false, bool alt = false)
@@ -1107,12 +1133,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         UiInput++;
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
+        if (button == MouseButton.Left) _hudPress = null;
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
         bool overPopup = OverPopupOverlay(p);
         if (NativeMeitouHud)
         {
-            if (HudComposerTakesPointer(p, overPopup))
+            if (HudComposerTakesPointer(p, overPopup) && !PressPassesHud(button, p))
             {
                 if (HudComposer!.MouseDown(button, p, shift, ctrl)) return true;
             }
@@ -1136,9 +1163,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (overPopup) return true;
         if (button == MouseButton.Right && WorldMap.MapRightDown(p)) return true;
 
-        // A right press on a squad bar portrait held 0.25 s opens the member's context menu; a quicker release over it selects the member and
-        // focuses the camera on it, as the double click (FUN_140413d80, FUN_140415630, docs/game/ui-input.md "Squad bar portraits").
-        if (button == MouseButton.Right && PortraitBar.SquadBarMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
+        // A right press on a squad portrait (the classic bar's or the Meitou HUD dock's) held 0.25 s opens the member's context menu; a quicker
+        // release over it selects the member and focuses the camera on it, as the double click (FUN_140413d80, FUN_140415630,
+        // docs/game/ui-input.md "Squad bar portraits").
+        if (button == MouseButton.Right && PortraitBar.PortraitMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
         if (button == MouseButton.Right && PriorityRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
         if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
@@ -1175,7 +1203,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// A right press on squad bar portrait <paramref name="member"/>: the context press on it, else the press a quick release selects; always
+    /// A right press on squad portrait <paramref name="member"/>: the context press on it, else the press a quick release selects; always
     /// taken.
     /// </summary>
     bool PortraitRightDown(Vector2 p, CharacterId member, bool shift)
@@ -1291,6 +1319,15 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
+    /// The sneaking quick click on a standing character that is not imprisoned: loot (26) on a slave (state 1), else stealth KO (228). Engine:
+    /// the slave's loot only when its inventory opens (<see cref="CharacterSnapshot.CanOpenInventory"/>, a slave asleep in a bed), else the
+    /// stealth KO; the original gives the loot only on a slave the lead is not an enemy of, a test Meitou does not model, and loot is refused on a
+    /// standing slave, so the click did nothing (docs/game/ui-input.md "Quick right click on a character").
+    /// </summary>
+    static (string Pointer, CharacterId Target, Action? Do) SneakOrder(CharacterSnapshot c, Action? loot, Action? knockOut) =>
+        c.Slave is { State: 1 } && c.CanOpenInventory ? ("scavenge", c.Id, loot) : ("knockout", c.Id, knockOut);
+
+    /// <summary>
     /// The talk pointer:<c>s_talk</c> while the character holds a line for the player (Dialogue <c>playerInterruptionDialog</c> +0xc8,
     /// <c>FUN_1407fb410</c>), else <c>talk</c>.
     /// </summary>
@@ -1360,8 +1397,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
                     Say(new Simulation.Locks.PickLockOrder([doer], id) { Tick = tick });
                     Say(new Simulation.Locks.ShackleOrder([doer], id, Simulation.Locks.ShackleWork.Pick) { Tick = tick });
                 }));
-            return c.Slave is { State: 1 } ? ("scavenge", id, loot)
-                : ("knockout", id, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+            return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         }
 
         // Order 12 (Task_PlayerTalkto) walks over and starts the conversation, a trader's included: its trade window is a reply of that conversation
@@ -1374,7 +1410,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
     /// <summary>
     /// The quick right click's rows for a hostile <paramref name="c"/> (<c>FUN_1407fb410</c>): down, loot; standing and the lead sneaking, stealth KO
-    /// (or loot of a slave); a prisoner, loot; fighting or without a talk, attack; else talk. With only animals selected
+    /// (or loot of a slave, <see cref="SneakOrder"/>); a prisoner, loot; fighting or without a talk, attack; else talk. With only animals selected
     /// (<paramref name="animalsOnly"/>) a downed or imprisoned one gives nothing and a standing one is attacked even when it would talk.
     /// </summary>
     (string Pointer, CharacterId Target, Action? Do)? HostileQuickOrder(CharacterSnapshot c, IReadOnlyList<CharacterId> selection,
@@ -1386,9 +1422,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
-        if (c.CanStealthKo)
-            return c.Slave is { State: 1 } ? ("scavenge", id, loot)
-                : ("knockout", id, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+        if (c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         if (c.Prison is not null) return animalsOnly ? null : ("search", id, loot);
         if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !world.CanTalk(id, lead.Id))
             return ("attk", id, selection.Count == 0 ? null : AttackClick(c, selection, lead, tick));
@@ -1446,6 +1480,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Mouse = p;
         UiInput++;
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+        if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);
         bool contextRelease = ContextMenuWindow.ContextMenuRelease(button, p);
         if (button == MouseButton.Left) Production.QueuePointerUp(p, contextRelease);
@@ -1459,6 +1494,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             if (GroundItemPicks.LabelAt(p) == labelled) GroundItemPicks.LabelPickUp(labelled);
             return;
         }
+        if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {
             WorldMap.MapPickUp(p);
@@ -1466,16 +1502,18 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             InventoryWindows.InventoryPointerUp(p);
             OrdersPanel.JobDragEnd(p);
             _uiHost.PointerUp(p);
+            ClickHudControl(p);
             SquadWindows.SquadPointerUp(p, shift);
             CharactersWindow.PointerUp();
-            FaithfulScreens.PointerUp();
+            FaithfulScreens.PointerUp(p);
+            UpdateMenuPause();
             WorldMap.MapDrag = null;
         }
         if (button == MouseButton.Middle) WorldMap.MapDrag = null;
         if (button == MouseButton.Right && _memberPress is { } pressed)
         {
             _memberPress = null;
-            if (PortraitBar.SquadBarMemberAt(p) == pressed) FocusMember(pressed, shift);
+            if (PortraitBar.PortraitMemberAt(p) == pressed) FocusMember(pressed, shift);
             return;
         }
         if (button == MouseButton.Right && WorldMap.MapRightUp(p)) return;

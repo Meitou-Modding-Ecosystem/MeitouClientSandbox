@@ -781,7 +781,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnScreenAction(MyGuiEvent e)
     {
-        if (e.Action == "save") host.Saves.SaveRequestedFolder = Data.Save.SaveCatalog.Folder(Simulation.Saving.QuickSave.DefaultRoot, e.Text);
+        if (e.Action == "save") host.Saves.SaveRequestedFolder = Data.Save.SaveCatalog.SlotFolder(Simulation.Saving.QuickSave.DefaultRoot, e.Text);
         else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
         else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
         else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
@@ -1369,7 +1369,7 @@ sealed class GameLoop(GameHost host)
         if (physical is { } up) host.Session.Input.SetPointer(up, false);
         if (_photo.Active)
         {
-            _photo.Panel.MouseUp();
+            _photo.Panel.MouseUp(at, physical);
             if (physical == EngineButton.Left)
             {
                 _photo.Poses.Release();
@@ -1381,11 +1381,16 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        if (!host.Transitions.Covered && !cinemaDrag && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true && physical is { } released)
+        bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
+        bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
+        if (!host.Transitions.Covered && !cinemaDrag && !pickerRelease && !_panelDrag && !_profilerClick && !_debugMenuClick && _panel?.Modal != true
+                && physical is { } released)
+        {
             host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
+        }
         _profilerClick = false;
         _debugMenuClick = false;
-        _panel?.MouseUp();
+        _panel?.MouseUp(at, physical);
         _panelDrag = false;
         if (physical is { } button) host.Session.Input.SetMouseButton(button, false);
     }
@@ -1816,18 +1821,20 @@ sealed class GameLoop(GameHost host)
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
             host.Gpu.HoverKeys = [(host.Characters.DrawKey(chosen), PhotoPanel.ChosenOutline)];
+        if (host.ActiveObjects is { } objs) objs.MeitouGhosts = host.Player.NativeMeitouHud;
         host.Gpu.OutlinedBuildings = OutlinedObjects(outlines, pointerWorld);
     }
 
     /// <summary>
-    /// The buildings and objects to outline: the selected and hovered building (Building outline on), then the mods' object outlines
-    /// (docs/modding.md "Object outlines", whatever the setting); none where <paramref name="outlines"/> is off.
+    /// The buildings and objects to outline: the selected and hovered building (Building outline on), Meitou build-mode movable furniture outlines,
+    /// then the mods' object outlines (docs/modding.md "Object outlines", whatever the setting); none where <paramref name="outlines"/> is off.
     /// </summary>
     List<(string Key, float Floor, Vector4 Colour)> OutlinedObjects(bool outlines, bool pointerWorld)
     {
         if (!outlines) return [];
 
         var list = host.Config.BuildingOutline ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
+        host.Player.Build.Gizmo.AddOutlines(host.Player.Build, list);
         host.Modding.AppendModOutlines(list);
         return list;
     }
@@ -1872,10 +1879,11 @@ sealed class GameLoop(GameHost host)
         StageClock.UiPart(StageClock.UiLoading);
         if (!shot && !take && !feedbackShot) DrawPointer(size, pointer);
         StageClock.UiPart(StageClock.UiPointer);
+        host.Saves.ScreenshotCaptureAvailable = true;
         var finalPicture = Present(backbuffer, uiTarget, shot || take || feedbackShot);
         host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(t0).TotalMilliseconds, _display.Context.Pipelines.LatePipelines);
         TallyFrame();
-        SavePictures(size, takeFile, shot, feedbackShot, finalPicture ?? backbuffer, topDown: finalPicture is not null);
+        SavePictures(size, takeFile, shot, feedbackShot, finalPicture ?? backbuffer, backbuffer, topDown: finalPicture is not null);
     }
 
     /// <summary>
@@ -2213,9 +2221,9 @@ sealed class GameLoop(GameHost host)
 
     /// <summary>
     /// The pictures asked of this frame: the cinema's take, the control channel's shot, a screenshot (tiled when screens.cfg multiplies it), the
-    /// feedback shot.
+    /// feedback shot and the clean world preview for a save in flight.
     /// </summary>
-    void SavePictures(Vector2D<int> size, string? takeFile, bool shot, bool feedbackShot, GpuTexture picture, bool topDown)
+    void SavePictures(Vector2D<int> size, string? takeFile, bool shot, bool feedbackShot, GpuTexture picture, GpuTexture worldBackbuffer, bool topDown)
     {
         if (takeFile is not null)
         {
@@ -2240,6 +2248,11 @@ sealed class GameLoop(GameHost host)
             host.Player.FeedbackPanel.ShotWithoutMenus = false;
             var captured = FramebufferCapture.ReadPicture(_display.Context, picture, size.X, size.Y, topDown: topDown);
             host.FeedbackCapture.FeedbackCaptured(captured, size.X, size.Y);
+        }
+        if (host.Saves.SaveScreenshotRequested)
+        {
+            var worldPixels = FramebufferCapture.ReadPicture(_display.Context, worldBackbuffer, size.X, size.Y, topDown: false);
+            host.Saves.CompleteSaveScreenshot(worldPixels, size.X, size.Y);
         }
     }
 

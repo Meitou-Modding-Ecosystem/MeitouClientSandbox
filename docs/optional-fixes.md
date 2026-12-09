@@ -123,6 +123,28 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Animal bodyguards keep following", `World.AnimalStayCloseFix`, on by default): 289 also runs with the switch off
   (`PermaJobs.IgnoresSwitch(World, TaskType)`), in the job passes and the jobs list's alpha alike.
 
+## Animals never leave a bed
+
+- **Original** (**Verified** by the TaskData tables, [animals in beds](game/ai-tasks.md#animals-in-beds)): no row of the animal repertoire provides
+  not-in-bed, so an animal laid in a bed knocked out lies on once it wakes, fights nobody and is hit freely (the "gorillo boxing" exploit).
+- **Fix** (Fixes setting "Animals get out of bed to fight", `World.AnimalBedFix`, on by default): while its danger score is above 0 (the bed danger
+  that gets a person up through goal 208: attacked, an enemy sensed, an alarm of its town near, a stranger in its home), an animal in a bed plans the
+  get-out-of-bed rows as a person does (`Repertoire.CanLeaveBed`, `Repertoire.ProvidersOf`) and gets up to fight; out of danger it lies on as in the
+  original, so an animal laid in a bed to heal stays there.
+
+## Squads stand by their relaxing leader (#2203)
+
+- **Original** (**Verified** by the merged base data and the decompile): rebirth.mod's `town thugs night patrol + day bar` (signal 17, the United
+  Heroes League's `UC town racists`) lists Relaxing (214, `obey the AI package (non urgent)`, 8-19 h, weight 100) for the leader only; its Squad list
+  holds Protect squad and Follow leader (141). So the members follow the relaxing leader at 0.5 x its `followMe` of 0.1
+  ([desires](game/ai-tasks.md#desire-and-commitment)), and the follow update (`14033b350`) reads no seated state: they stand at their formation
+  slots round the seated leader ([following](game/pathfinding.md#squads-travelling-together)). **Observed** (headless, #2203's save, Meitou with
+  the setting off): the three City Heroes stand 35 to 57 from their seated Hero Boss.
+- **Fix** (Fixes setting "Squads relax with their leader", `World.RelaxWithLeaderFix`, on by default): under a package whose Leader list has 214 and
+  whose Squad or Squad2 list has 141 without 214, a member's list also holds the leader's 214 goal (its hours and weight) while the acting leader's
+  current goal is 214 (`RelaxWithLeader`, `AiSystem.PackageRoles`), so it takes a seat of the squad's bar as a relaxing member does and gets up to
+  follow again when the leader leaves. A member with no free seat, or that cannot relax (an animal), follows as in the original.
+
 ## Upgrades that owe nothing (#1786)
 
 - **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` and the base data): an upgrade keeps each delivered amount and caps progress at 50
@@ -180,3 +202,22 @@ original's behaviour), or is to get one.
   `scale` (`BedNodeDonors`). The probe's `sleeper` mode shows the lent nodes. It catches the 102 `Bed (lived-in, ...)` copies; Old Bed, Camp Bed, Fish
   Bed and Town Furniture Variety's 103 `Camp Bed (lived-in, ...)` copies have no such donor and stay as they are, and so does a bed with nodes. Off keeps
   the original's lie spot.
+
+## One-armed brawlers never strike (#2189)
+
+- **Original** (**Observed**: decompile of the chooser `FUN_140888030` / `FUN_1408876d0`, limbs `FUN_140886030`, arm bytes `FUN_140649320`, and a headless
+  probe of #2189's save with the base load order, no harness run): an unarmed person under martial arts 5 whose left arm is out has no attack, so it and a
+  foe in the same state face each other and never swing ([consequences](game/combat.md#attack-technique-choice)).
+- **Fix** (Fixes setting "Kick with an arm out", `CombatSystem.ArmOutKickFix`, on by default): such a fighter kicks ([the fallback](game/combat.md#attack-technique-choice)).
+  **Observed** (the same probe, its `fight` mode run with the fix set on the combat system): the Dust Bandit's first "ma kicklow" landed and the fight ended. Off keeps the standoff.
+
+## Floaters across the map (#2192)
+
+- **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe`): a hit's floater is made only within 4000 units of the camera
+  (`FUN_1406508d0`, [damage floaters](game/ui-screens.md#8-damage-floaters)). A farm harvest's "Failed" (`FUN_1400e59e0`) and the "Ate"
+  label (`FUN_1405d0780`, whose camera-distance test gates only the eating sound) are made with no distance test, and neither the label's update
+  (`FUN_1406ea9f0`, run for every label by `FUN_1406ea070`) nor the world-to-screen step (`FUN_1409b2190`) culls by distance.
+  **Observed** in Meitou (the #2192 feedback save): a farm being harvested at the player's base about 45 km from the camera floated "Failed"
+  near the horizon in its direction.
+- **Fix** (Fixes setting "Floating text only nearby", `UserConfig.FixFloaterRange`, on by default): every floater kind is held to the hit's
+  4000 units from the camera eye when the interface takes it from the world's queue (`DamageFloaters.OutOfRange`); off, only a hit's is, as in the original.

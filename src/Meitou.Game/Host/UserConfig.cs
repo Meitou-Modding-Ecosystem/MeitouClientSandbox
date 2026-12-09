@@ -12,6 +12,25 @@ using Meitou.Modding;
 namespace Meitou.Game.Host;
 
 /// <summary>
+/// How the Graphics settings page positions the settings window (<see cref="UserConfig.GraphicsWindowDock"/>).
+/// </summary>
+enum GraphicsDockMode
+{
+    /// <summary>
+    /// Stays at the settings window's normal size and position (the default).
+    /// </summary>
+    Normal,
+    /// <summary>
+    /// Docks as a narrow full-height panel on the left edge of the screen.
+    /// </summary>
+    Left,
+    /// <summary>
+    /// Docks as a narrow full-height panel on the right edge of the screen.
+    /// </summary>
+    Right
+}
+
+/// <summary>
 /// The unit the run speed is shown in.
 /// </summary>
 enum SpeedUnit
@@ -24,6 +43,25 @@ enum SpeedUnit
     /// Kilometres per hour.
     /// </summary>
     Kmh
+}
+
+/// <summary>
+/// How the Meitou HUD's run speed control labels the mode it shows (Walk, Jog, Run, Group; <see cref="UserConfig.RunSpeedLabels"/>).
+/// </summary>
+enum RunSpeedLabelMode
+{
+    /// <summary>
+    /// The mode's icon and its name beside it (the default).
+    /// </summary>
+    IconAndText,
+    /// <summary>
+    /// The icon alone; the name where the icon is missing.
+    /// </summary>
+    IconOnly,
+    /// <summary>
+    /// The name alone.
+    /// </summary>
+    TextOnly
 }
 
 /// <summary>
@@ -383,6 +421,12 @@ sealed class UserConfig
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
     /// <summary>
+    /// How the Meitou HUD's run speed control labels its mode (Interface settings, Meitou's own): icon and text, icon only or text only. The classic
+    /// bar keeps the game's icon.
+    /// </summary>
+    [BenchmarkNeutral]
+    public RunSpeedLabelMode RunSpeedLabels { get; set; } = RunSpeedLabelMode.IconAndText;
+    /// <summary>
     /// The Interface scale (Interface settings, Meitou's own; 1 = 100%): the whole UI, its text, skins and layout-sized windows, is this much
     /// larger than the window height alone makes it.
     /// </summary>
@@ -392,6 +436,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float SettingsOpacity { get; set; } = 1;
+    /// <summary>
+    /// How the Graphics settings page positions the settings window: normal size and position (default), docked left, or docked right.
+    /// </summary>
+    [BenchmarkNeutral]
+    public GraphicsDockMode GraphicsWindowDock { get; set; } = GraphicsDockMode.Normal;
     /// <summary>
     /// The damage floaters (Interface settings): the original's <c>floaters</c> option, Simple by default; Meitou also floats a green "+N" over a
     /// player character that heals.
@@ -638,6 +687,10 @@ sealed class UserConfig
     /// </summary>
     public bool SquadFormations { get; set; }
     /// <summary>
+    /// Caps how far an already-placed building or furniture piece can be moved in build mode to half its size (Advanced settings, on by default).
+    /// </summary>
+    public bool LimitBuildMoveDistance { get; set; } = true;
+    /// <summary>
     /// What the XP gains of the player's characters and faction are multiplied by (Advanced settings "Squad XP"; 1, as in the game;
     /// docs/game/character-stats.md "Levelling (XP)").
     /// </summary>
@@ -743,6 +796,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalMoves { get; set; } = true;
     /// <summary>
+    /// An unarmed fighter whose only attacks need an arm that is out kicks instead (Fixes settings; off: it never strikes, as in the game).
+    /// </summary>
+    public bool FixArmOutKick { get; set; } = true;
+    /// <summary>
     /// A player gunner's turret harpoon that hits its target is an Assault, as an unprovoked attack is (Fixes settings; off: no crime, as the game
     /// does; docs/game/economy.md "Turret fire").
     /// </summary>
@@ -841,6 +898,18 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalStayClose { get; set; } = true;
     /// <summary>
+    /// An animal lying in a bed gets out to fight when it is attacked or an enemy is near, as a person does (Fixes settings,
+    /// <see cref="Simulation.World.AnimalBedFix"/>; off: it never gets out on its own and is hit freely, as in the game; docs/optional-fixes.md
+    /// "Animals never leave a bed").
+    /// </summary>
+    public bool FixAnimalBed { get; set; } = true;
+    /// <summary>
+    /// The members of a squad whose leader alone relaxes in a bar sit down in the bar with it (Fixes settings,
+    /// <see cref="Simulation.World.RelaxWithLeaderFix"/>; off: they stand round the seated leader, as in the game; docs/optional-fixes.md
+    /// "Squads stand by their relaxing leader").
+    /// </summary>
+    public bool FixRelaxWithLeader { get; set; } = true;
+    /// <summary>
     /// You can talk to someone even while a bystander is speaking a line at them (Fixes settings,
     /// <see cref="Simulation.World.TalkOverStarterFix"/>; off: clicking Talk does nothing until the bystander finishes talking, as the game does;
     /// docs/optional-fixes.md "Ambient lines block talking to their target").
@@ -922,6 +991,11 @@ sealed class UserConfig
     /// the collapsed panel, over the extended panel's state lines, as the game does; docs/optional-fixes.md).
     /// </summary>
     public bool FixBuildingWindowClear { get; set; } = true;
+    /// <summary>
+    /// Every floater shows only within 4000 units of the camera, as a hit's does (Fixes settings; off: the other floaters at any distance, a harvest's
+    /// "Failed" over a base across the map, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool FixFloaterRange { get; set; } = true;
     /// <summary>
     /// Selecting another building while an order's storage or container is open beside the inventory closes them and shows the selected building's
     /// window alone (Fixes settings; off: its window opens beside them, two storage windows at once, as the game does; docs/optional-fixes.md).

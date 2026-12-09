@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -38,23 +40,29 @@ internal sealed class CommandDock
     const string WikiUrl = "https://kenshi.wiki";
 
     /// <summary>
-    /// Stance toggles displayed in Column 2.
+    /// Stance toggles displayed in Column 2 with their localized tooltip keys and rebindable hotkeys.
     /// </summary>
-    static readonly (string Label, CharacterOrders Order)[] Stances =
+    static readonly (string Label, string Tip, CharacterOrders Order, InputAction Action)[] Stances =
     [
-        ("BLOCK", CharacterOrders.Block),
-        ("HOLD", CharacterOrders.Hold),
-        ("PASSIVE", CharacterOrders.Passive),
-        ("JOBS", CharacterOrders.Jobs),
-        ("RANGED", CharacterOrders.Ranged),
-        ("TAUNT", CharacterOrders.Taunt),
-        ("SNEAK", CharacterOrders.Sneak),
+        ("BLOCK", "Block", CharacterOrders.Block, InputAction.ToggleBlock),
+        ("HOLD", "Hold", CharacterOrders.Hold, InputAction.ToggleHold),
+        ("PASSIVE", "Passive", CharacterOrders.Passive, InputAction.TogglePassive),
+        ("JOBS", "Jobs", CharacterOrders.Jobs, InputAction.ToggleJobs),
+        ("RANGED", "Ranged", CharacterOrders.Ranged, InputAction.ToggleRanged),
+        ("TAUNT", "Taunt", CharacterOrders.Taunt, InputAction.ToggleTaunt),
+        ("SNEAK", "Sneak", CharacterOrders.Sneak, InputAction.ToggleSneak),
     ];
 
     /// <summary>
-    /// Run speed mode labels matching <see cref="OrdersPanel.RunSpeedIcons"/>.
+    /// Simulation speed buttons with their localized tooltip keys and rebindable hotkeys.
     /// </summary>
-    static readonly string[] RunLabels = ["WALK", "JOG", "RUN", "GROUP"];
+    static readonly (string Fallback, string Tip, InputAction Action)[] SpeedButtons =
+    [
+        ("||", "Pause Game", InputAction.Pause),
+        ("1x", "Normal game speed", InputAction.Speed1),
+        ("2x", "Faster game speed", InputAction.Speed2),
+        ("5x", "Fastest game speed", InputAction.Speed3),
+    ];
 
     /// <summary>
     /// Currently dragged job index (-1 when not dragging).
@@ -74,7 +82,8 @@ internal sealed class CommandDock
     /// Draws the right command dock at <paramref name="placement"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
-        float baseScale, Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
+        float baseScale, RunSpeedLabelMode runSpeedLabels = RunSpeedLabelMode.IconAndText,
+        Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
         Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null)
     {
         if (!placement.Visible) return;
@@ -93,7 +102,7 @@ internal sealed class CommandDock
         var bodyR = new UiRect(bounds.X, bounds.Y + stripH + gap, bounds.Width, 204f * s);
 
         DrawUtilityStrip(canvas, player, stripR, s, drawModPills);
-        DrawCommandBody(canvas, player, bodyR, s, drawModNav, drawModStances, drawModActions);
+        DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, drawModNav, drawModStances, drawModActions);
 
         canvas.Scale = prevScale;
     }
@@ -141,7 +150,7 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws the <c>Floor N</c> stepper plate.
+    /// Draws the <c>Floor N</c> stepper plate: the arrows step the viewed floor, and so do clicks on the readout between them (left up, right down).
     /// </summary>
     static void DrawFloorPill(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -151,25 +160,61 @@ internal sealed class CommandDock
         float by = r.Y + (r.Height - btnH) * 0.5f;
         var dnR = new UiRect(r.X + 5f * s, by, btnW, btnH);
         var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
+        var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
+
+        DrawFloorArrows(canvas, player, r, dnR, upR, midR, floor, s);
+        DrawFloorReadout(canvas, player, midR, floor, s);
+    }
+
+    /// <summary>
+    /// Draws the floor stepper's down and up arrows in <paramref name="dnR"/> and <paramref name="upR"/>; each takes the plate's press beside
+    /// <paramref name="midR"/> on its side.
+    /// </summary>
+    static void DrawFloorArrows(KitCanvas canvas, PlayerInterface player, UiRect r, UiRect dnR, UiRect upR, UiRect midR, int floor, float s)
+    {
+        var dnHitR = new UiRect(r.X, r.Y, midR.X - r.X, r.Height);
+        var upHitR = new UiRect(midR.X + midR.Width, r.Y, r.X + r.Width - (midR.X + midR.Width), r.Height);
 
         var atlas = canvas.Renderer.Atlas;
-        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnR, Loc.Tr("Floor down"), focusable: true);
+        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnHitR,
+            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true, silent: true);
         if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
             canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
         else
             canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
-        if (dnClick && floor > 0) player.Floor?.Step(-1);
+        if (dnClick) StepFloor(player, floor, -1);
 
-        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upR, Loc.Tr("Floor up"), focusable: true);
+        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upHitR,
+            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true, silent: true);
         if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
             canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
         else
             canvas.DrawCenteredText("^", upR, 11f * s, canvas.Tokens.PaperLight);
-        if (upClick) player.Floor?.Step(1);
+        if (upClick) StepFloor(player, floor, 1);
+    }
+
+    /// <summary>
+    /// Draws the floor stepper's <c>Floor N</c> readout in <paramref name="midR"/>: a left click on it steps the floor up, a right click down.
+    /// </summary>
+    static void DrawFloorReadout(KitCanvas canvas, PlayerInterface player, UiRect midR, int floor, float s)
+    {
+        var (_, _, clicked, _, rightClicked) = canvas.Input.Interact(KitMotion.Id(0x303u), midR, silent: true);
+        if (clicked) StepFloor(player, floor, 1);
+        if (rightClicked) StepFloor(player, floor, -1);
 
         string readout = Loc.Tr("Floor {1}", floor);
-        var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
         canvas.DrawCenteredText(readout, midR, 12.5f * s, canvas.Tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// Steps the viewed floor by <paramref name="step"/> from <paramref name="floor"/> with the level sound; the stepper goes no lower than floor 0.
+    /// </summary>
+    static void StepFloor(PlayerInterface player, int floor, int step)
+    {
+        if (step < 0 && floor <= 0) return;
+
+        player.InterfaceSounds.Sound("Change_Level");
+        player.Floor?.Step(step);
     }
 
     /// <summary>
@@ -181,7 +226,6 @@ internal sealed class CommandDock
         var sim = player.Session.Simulation;
         int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
         double[] speeds = [0.0, sim.Speeds.Count > 0 ? sim.Speeds[0] : 1.0, sim.Speeds.Count > 1 ? sim.Speeds[1] : 2.0, sim.Speeds.Count > 2 ? sim.Speeds[2] : 5.0];
-        string[] fallbacks = ["||", "1x", "2x", "5x"];
 
         float btnW = 30f * s, btnH = 32f * s;
         float padX = 4f * s;
@@ -193,7 +237,9 @@ internal sealed class CommandDock
         {
             var btnR = new UiRect(r.X + padX + i * (btnW + gap), by, btnW, btnH);
             bool active = i == activeIdx;
-            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, focusable: true);
+            var (fallback, tipKey, action) = SpeedButtons[i];
+            string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
+            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
             int state = active ? 2 : hov ? 1 : 0;
 
             if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
@@ -202,7 +248,7 @@ internal sealed class CommandDock
             }
             else
             {
-                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallbacks[i], selected: active, fontSize: 10.5f, uppercase: false);
+                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallback, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
             }
 
             if (click)
@@ -214,22 +260,34 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> + <c>HH:MM</c> right).
+    /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> and <c>HH:MM</c> right).
     /// </summary>
     static void DrawCatsClockCard(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         canvas.PaperCard(r);
-        float padX = 12f * s;
-        string cats = "c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture);
-        canvas.Renderer.DrawText(cats, r.X + padX, r.Y + (r.Height - canvas.Renderer.LineHeight(15f * s)) * 0.5f,
-            15f * s, canvas.Tokens.Secondary);
+        float padX = 10f * s;
+        float clockPx = 13f * s;
+        float clockGap = 8f * s;
 
         string dayText = Loc.Tr("Day {1}", player.Session.Clock.Day);
         string timeText = player.Session.Clock.TimeText;
-        var dayR = new UiRect(r.X + padX, r.Y + 5f * s, r.Width - padX * 2f, 13f * s);
-        var timeR = new UiRect(r.X + padX, r.Y + 18f * s, r.Width - padX * 2f, 15f * s);
-        canvas.DrawRightText(dayText, dayR, 11f * s, canvas.Tokens.Title, 0.5f * s, uppercase: true);
-        canvas.DrawRightText(timeText, timeR, 13f * s, canvas.Tokens.Secondary);
+        float timeW = canvas.Renderer.MeasureText(timeText, clockPx);
+        float dayW = canvas.Renderer.MeasureText(dayText, clockPx, 0.4f * s, uppercase: true);
+
+        float rightEdge = r.X + r.Width - padX;
+        float timeX = rightEdge - timeW;
+        float dayX = timeX - clockGap - dayW;
+        float clockY = r.Y + (r.Height - canvas.Renderer.LineHeight(clockPx)) * 0.5f;
+
+        canvas.Renderer.DrawText(dayText, dayX, clockY, clockPx, canvas.Tokens.Secondary, 0.4f * s, uppercase: true);
+        canvas.Renderer.DrawText(timeText, timeX, clockY, clockPx, canvas.Tokens.Secondary);
+
+        float catsPx = 15f * s;
+        float catsMaxW = MathF.Max(0f, dayX - (r.X + padX) - clockGap);
+        string cats = canvas.Renderer.FitText("c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture),
+            catsMaxW, catsPx);
+        float catsY = r.Y + (r.Height - canvas.Renderer.LineHeight(catsPx)) * 0.5f;
+        canvas.Renderer.DrawText(cats, r.X + padX, catsY, catsPx, canvas.Tokens.Secondary);
     }
 
     /// <summary>
@@ -240,7 +298,8 @@ internal sealed class CommandDock
         canvas.Plate(r);
         var btnR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
         bool active = player.Build.Active;
-        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, Loc.Tr("Build"), focusable: true);
+        string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr("Build"), InputAction.ToggleBuild);
+        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, tip, focusable: true);
         var atlas = canvas.Renderer.Atlas;
 
         if (atlas.HasAtlas && atlas.BuildNormal.Valid)
@@ -250,7 +309,7 @@ internal sealed class CommandDock
         }
         else
         {
-            canvas.ForgedButton(KitMotion.Id(0x321u), btnR, Loc.Tr("Bld"), selected: active, fontSize: 10.5f);
+            canvas.ForgedButton(KitMotion.Id(0x321u), btnR, Loc.Tr("Bld"), selected: active, fontSize: 10.5f, tooltip: tip);
         }
 
         if (click) player.Build.ToggleBuildMode();
@@ -263,7 +322,7 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws the 3-column command plate: Col 1 nav buttons (58px), Col 2 stances &amp; run cycle (116px), Col 3 jobs queue &amp; field actions (flex).
     /// </summary>
-    void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s,
+    void DrawCommandBody(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
         Action<UiRect>? drawModNav, Action<UiRect>? drawModStances, Action<UiRect>? drawModActions)
     {
         canvas.Plate(r, tileOffset: new Vector2(180f, 140f));
@@ -279,7 +338,7 @@ internal sealed class CommandDock
         canvas.Renderer.Rect(new UiRect(col3R.X, r.Y + 1f, 1f, r.Height - 2f), canvas.Tokens.PlateRim);
 
         DrawNavColumn(canvas, player, col1R, s, drawModNav);
-        DrawStancesColumn(canvas, player, col2R, s, drawModStances);
+        DrawStancesColumn(canvas, player, col2R, s, runSpeedLabels, drawModStances);
         DrawJobsAndActionsColumn(canvas, player, col3R, s, drawModActions);
     }
 
@@ -296,29 +355,37 @@ internal sealed class CommandDock
         bool overviewOpen = player.FaithfulScreens.IsOpen("overview");
         int overviewTab = overviewOpen ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("INV"),
-            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 12f, tooltip: Loc.Tr("Inventory")))
+        var invR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), invR, Loc.Tr("INV"),
+            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, invR, player, Loc.Tr("Inventory"), InputAction.ToggleInventory)))
         {
             player.ToggleWindow("inventory");
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("STA"),
-            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 12f, tooltip: Loc.Tr("Stats")))
+        var staR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), staR, Loc.Tr("STA"),
+            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, staR, player, Loc.Tr("Stats"), InputAction.ToggleCharacterStats)))
         {
             player.ToggleWindow("stats");
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("MAP"),
-            selected: overviewOpen && overviewTab == 0, fontSize: 12f, tooltip: Loc.Tr("Map")))
+        var mapR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), mapR, Loc.Tr("MAP"),
+            selected: overviewOpen && overviewTab == 0, fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, mapR, player, Loc.Tr("Map"), InputAction.ToggleMap)))
         {
             ToggleOverviewTab(player, 0);
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("TEC"),
-            selected: overviewOpen && overviewTab == 2, fontSize: 12f, tooltip: Loc.Tr("Technology")))
+        var tecR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), tecR, Loc.Tr("TEC"),
+            selected: overviewOpen && overviewTab == 2, fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, tecR, player, Loc.Tr("Technology"), InputAction.ToggleResearch)))
         {
             ToggleOverviewTab(player, 2);
         }
@@ -343,7 +410,8 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws Column 2: 7 per-character stance toggles + the 4-state run speed cycle control.
     /// </summary>
-    static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModStances)
+    static void DrawStancesColumn(KitCanvas canvas, PlayerInterface player, UiRect r, float s, RunSpeedLabelMode runSpeedLabels,
+        Action<UiRect>? drawModStances)
     {
         var own = player.Selected().FirstOrDefault() ?? player.Lead();
         bool hasSelected = player.Selected().Count > 0;
@@ -356,45 +424,83 @@ internal sealed class CommandDock
 
         for (int i = 0; i < Stances.Length; i++)
         {
-            var (label, order) = Stances[i];
+            var (label, tipKey, order, action) = Stances[i];
+            var stanceR = new UiRect(r.X + padX, y, w, rowH);
             bool isOn = (orders & order) != 0;
-            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), new UiRect(r.X + padX, y, w, rowH), label, isOn, disabled: !hasSelected))
+            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, disabled: !hasSelected,
+                tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action)))
                 player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.World.Tick });
             y += rowH + gap;
         }
 
-        // Run speed cycle control
         float runH = 25f * s;
         var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
+        DrawRunSpeedControl(canvas, player, runR, s, (int)(own?.RunSpeed ?? 0), hasSelected, runSpeedLabels);
+
+        drawModStances?.Invoke(r);
+    }
+
+    /// <summary>
+    /// Draws the run speed cycle control in <paramref name="runR"/>: the arrows step the selection's mode, the middle shows
+    /// <paramref name="speed"/> (the shown character's) as <paramref name="runSpeedLabels"/> says.
+    /// </summary>
+    static void DrawRunSpeedControl(KitCanvas canvas, PlayerInterface player, UiRect runR, float s, int speed, bool hasSelected,
+        RunSpeedLabelMode runSpeedLabels)
+    {
         canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
+        string? runTip = HudHotkeyTips.For(canvas, runR, player, Loc.Tr("Cycle movement speed"), InputAction.CycleRunSpeed);
+        canvas.Input.SetTooltip(runR, runTip);
 
         float arrowW = 19f * s;
         float ay = runR.Y + (runR.Height - arrowW) * 0.5f;
         var leftR = new UiRect(runR.X + 3f * s, ay, arrowW, arrowW);
         var rightR = new UiRect(runR.X + runR.Width - 3f * s - arrowW, ay, arrowW, arrowW);
 
-        if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
             player.Say(new RunSpeedCommand(player.SelectedIds(), -1) { Tick = player.Session.World.Tick });
-        if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
-        int speedIdx = Math.Clamp((int)(own?.RunSpeed ?? 0), 0, 3);
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
+        if (hasSelected) CycleRunSpeedOnLabel(canvas, player, midR, runTip);
+        DrawRunSpeedLabel(canvas, midR, s, Math.Clamp(speed, 0, 3), runSpeedLabels);
+    }
+
+    /// <summary>
+    /// Clicks on the run speed label in <paramref name="midR"/> step the selection's mode as the arrows do: a left click forward, a right click back.
+    /// </summary>
+    static void CycleRunSpeedOnLabel(KitCanvas canvas, PlayerInterface player, UiRect midR, string? runTip)
+    {
+        var (_, _, clicked, _, rightClicked) = canvas.Input.Interact(KitMotion.Id(0x348u, 2), midR, runTip, silent: true);
+        if (!clicked && !rightClicked) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new RunSpeedCommand(player.SelectedIds(), clicked ? 1 : -1) { Tick = player.Session.World.Tick });
+    }
+
+    /// <summary>
+    /// Draws the run speed mode <paramref name="speedIdx"/> in <paramref name="midR"/> as <paramref name="mode"/> says: the icon and the name
+    /// beside it, the icon centred alone, or the name alone; without the icon (no atlas), the name.
+    /// </summary>
+    static void DrawRunSpeedLabel(KitCanvas canvas, UiRect midR, float s, int speedIdx, RunSpeedLabelMode mode)
+    {
+        string runLabel = RunLabel(speedIdx);
         var atlas = canvas.Renderer.Atlas;
-        if (atlas.HasAtlas && atlas.RunSpeedIcons[speedIdx].Valid)
+        var strip = atlas.RunSpeedIconStrip;
+        if (strip is null || mode == RunSpeedLabelMode.TextOnly)
         {
-            float iconSz = 15f * s;
-            var iconR = new UiRect(midR.X + 3f * s, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
-            canvas.Renderer.Sprite(atlas.RunSpeedIcons[speedIdx], iconR, canvas.Tokens.PaperLight);
-            var lblR = new UiRect(iconR.X + iconSz + 3f * s, midR.Y, midR.Width - iconSz - 6f * s, midR.Height);
-            canvas.DrawCenteredText(RunLabels[speedIdx], lblR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
-        }
-        else
-        {
-            canvas.DrawCenteredText(RunLabels[speedIdx], midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(runLabel, midR, 11f * s, canvas.Tokens.PaperLight, 0.5f * s, uppercase: true);
+            return;
         }
 
-        drawModStances?.Invoke(r);
+        float iconSz = (mode == RunSpeedLabelMode.IconOnly ? 19f : 16f) * s;
+        float iconX = mode == RunSpeedLabelMode.IconOnly ? midR.X + (midR.Width - iconSz) * 0.5f : midR.X + 1f * s;
+        var iconR = new UiRect(iconX, midR.Y + (midR.Height - iconSz) * 0.5f, iconSz, iconSz);
+        canvas.Renderer.Texture(strip.Value, iconR, new Vector4(speedIdx * 0.25f, 0f, (speedIdx + 1) * 0.25f, 1f), canvas.Tokens.PaperLight);
+        if (mode == RunSpeedLabelMode.IconOnly) return;
+
+        var lblR = new UiRect(iconR.X + iconSz + 2f * s, midR.Y, midR.Width - iconSz - 3f * s, midR.Height);
+        canvas.DrawCenteredText(runLabel, lblR, 10.5f * s, canvas.Tokens.PaperLight, 0.4f * s, uppercase: true);
     }
 
     /// <summary>
@@ -422,7 +528,8 @@ internal sealed class CommandDock
         float rowGap = 4f * s;
         int jobCount = jobs?.Count ?? 0;
         float contentH = (jobCount + (modButtons.Count > 0 ? 1 : 0)) * (rowH + rowGap);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x350u), innerR, contentH);
+        ulong jobsScrollId = KitMotion.Id(0x350u);
+        float scroll = canvas.Input.Scroll(jobsScrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 12f * s);
 
         canvas.Renderer.PushClip(innerR);
         if (jobCount == 0 && modButtons.Count == 0)
@@ -447,7 +554,7 @@ internal sealed class CommandDock
 
                 // Drag-to-reorder detection
                 var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i),
-                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height));
+                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height), silent: true);
                 if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
                 if (_dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
 
@@ -495,6 +602,7 @@ internal sealed class CommandDock
         }
 
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(jobsScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
 
         // Bottom 3 field action buttons: RESCUE, MEDIC, PROSPECT
         float actY = wellR.Y + wellR.Height + gap;
@@ -502,20 +610,26 @@ internal sealed class CommandDock
         float actW = (w - actGap * 2f) / 3f;
         bool hasSelected = player.Selected().Count > 0;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), new UiRect(r.X + padX, actY, actW, actH), Loc.Tr("RESCUE"),
-            selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f))
+        var rescueR = new UiRect(r.X + padX, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), rescueR, Loc.Tr("RESCUE"),
+            selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, rescueR, player, Loc.Tr("Rescue"), InputAction.Rescue)))
         {
             player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
         }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), new UiRect(r.X + padX + actW + actGap, actY, actW, actH), Loc.Tr("MEDIC"),
-            selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f))
+        var medicR = new UiRect(r.X + padX + actW + actGap, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), medicR, Loc.Tr("MEDIC"),
+            selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, medicR, player, Loc.Tr("Medic"), InputAction.Medic)))
         {
             player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
         }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH), Loc.Tr("PROSPECT"),
-            selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f))
+        var prospectR = new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), prospectR, Loc.Tr("PROSPECT"),
+            selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, prospectR, player, Loc.Tr("Prospect"), InputAction.Prospect)))
         {
             player.Prospecting.ProspectAction();
         }
@@ -526,6 +640,17 @@ internal sealed class CommandDock
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// The shown name of a run speed mode, in the order of <see cref="OrdersPanel.RunSpeedIcons"/>.
+    /// </summary>
+    static string RunLabel(int speedIdx) => speedIdx switch
+    {
+        0 => Loc.Tr("WALK"),
+        1 => Loc.Tr("JOG"),
+        2 => Loc.Tr("RUN"),
+        _ => Loc.Tr("GROUP"),
+    };
 
     /// <summary>
     /// Toggles the overview screen on <paramref name="tab"/> (closes if already on that tab, else opens and selects it).

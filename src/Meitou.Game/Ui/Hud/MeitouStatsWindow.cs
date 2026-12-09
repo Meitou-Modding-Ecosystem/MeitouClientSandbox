@@ -36,7 +36,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Logical rust body plate height.
     /// </summary>
-    const float BodyHeight = 518f;
+    const float BodyHeight = 648f;
 
     /// <summary>
     /// Total logical window height (<see cref="HeadHeight"/> + <see cref="HeadGap"/> + <see cref="BodyHeight"/>).
@@ -71,7 +71,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Height of the bottom detail inspector well.
     /// </summary>
-    const float DetailHeight = 142f;
+    const float DetailHeight = 232f;
 
     /// <summary>
     /// Vertical height of one skill row including its 2px XP hairline.
@@ -94,6 +94,16 @@ internal sealed class MeitouStatsWindow
     const float DetailLeftWidth = 316f;
 
     /// <summary>
+    /// The right pane's text sizes at scale 1: the headings', the Training strip's and the description's, and the gap between wrapped lines.
+    /// </summary>
+    const float DetailHeadingPx = 10.5f, TrainingPx = 11.5f, DescriptionPx = 12f, DescriptionLineGap = 1.5f;
+
+    /// <summary>
+    /// Opening and closing animation durations (seconds) and vertical glide distance in logical pixels.
+    /// </summary>
+    const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
+
+    /// <summary>
     /// User drag offset in logical units from the default centered position.
     /// </summary>
     Vector2 _dragOffset;
@@ -113,6 +123,11 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     Vector2 _dragStartOffset;
 
+    /// <summary>
+    /// Current open/close animation progress (<c>0</c> closed .. <c>1</c> open).
+    /// </summary>
+    float _openProgress;
+
     #endregion
 
     #region Entry Point
@@ -122,12 +137,6 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        if (!player.FaithfulScreens.IsOpen("stats"))
-        {
-            _dragging = false;
-            return false;
-        }
-
         bool hidden = !player.UiVisible
             || player.TitleOpen
             || player.CharacterEditor.EditorOpen
@@ -137,19 +146,35 @@ internal sealed class MeitouStatsWindow
         if (hidden)
         {
             _dragging = false;
+            _openProgress = 0f;
             return false;
         }
 
+        bool isOpen = player.FaithfulScreens.IsOpen("stats");
+        if (!isOpen) _dragging = false;
+
+        float dt = canvas.Motion.DeltaTime;
+        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        if (_openProgress <= 0.001f) return false;
+
+        float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         float prevScale = canvas.Scale;
+        bool prevBlocked = canvas.Input.BlockedByWindow;
         float s = baseScale;
         canvas.Scale = s;
+        if (!isOpen) canvas.Input.BlockedByWindow = true;
 
         var lead = player.Selected().FirstOrDefault();
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s);
-        canvas.Input.RegisterOverlayHitArea(winR);
+        float slideY = (1f - ease) * OpenSlidePx * s;
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
+
+        canvas.Renderer.PushOpacity(ease);
 
         if (DrawHeader(canvas, player, lead, headR, s))
         {
+            canvas.Renderer.PopOpacity();
+            canvas.Input.BlockedByWindow = prevBlocked;
             canvas.Scale = prevScale;
             return true;
         }
@@ -160,21 +185,26 @@ internal sealed class MeitouStatsWindow
         float innerW = bodyR.Width - PadX * 2f * s;
         float y = bodyR.Y + PadY * s;
 
-        DrawAttributesStrip(canvas, player, lead, new UiRect(innerX, y, innerW, AttrCardHeight * s), s);
-        y += AttrCardHeight * s + 4f * s;
+        DrawSectionHeader(canvas, Loc.Tr("Attributes"), new UiRect(innerX, y, innerW, 16f * s), s);
+        y += 18f * s;
 
-        canvas.Rule(innerX, y, innerW, soft: true);
-        y += 5f * s;
+        DrawAttributesStrip(canvas, player, lead, new UiRect(innerX, y, innerW, AttrCardHeight * s), s);
+        y += AttrCardHeight * s + 8f * s;
+
+        DrawSectionHeader(canvas, Loc.Tr("Skills"), new UiRect(innerX, y, innerW, 16f * s), s);
+        y += 18f * s;
 
         DrawSkillsGrid(canvas, player, lead, new UiRect(innerX, y, innerW, SkillsHeight * s), s);
-        y += SkillsHeight * s + 4f * s;
+        y += SkillsHeight * s + 6f * s;
 
         canvas.Rule(innerX, y, innerW, soft: true);
-        y += 5f * s;
+        y += 6f * s;
 
         float detailH = MathF.Max(DetailHeight * s, bodyR.Y + bodyR.Height - PadY * s - y);
         DrawDetailBar(canvas, player, lead, new UiRect(innerX, y, innerW, detailH), s);
 
+        canvas.Renderer.PopOpacity();
+        canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
     }
@@ -186,7 +216,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Computes the clamped screen-space window, header and body rectangles, seated above the bottom HUD by default.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
     {
         float w = LogicalWidth * s;
         float h = LogicalHeight * s;
@@ -200,7 +230,7 @@ internal sealed class MeitouStatsWindow
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
         float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, maxX));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY));
+        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY) + slideY);
 
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x, y, w, headH);
@@ -221,7 +251,6 @@ internal sealed class MeitouStatsWindow
         if (canvas.ForgedButton(KitMotion.Id(0x6100u), closeR, "x", fontSize: 12f, uppercase: false))
         {
             player.FaithfulScreens.Close("stats");
-            player.InterfaceSounds.Sound("Stats_Close");
             _dragging = false;
             return true;
         }
@@ -233,22 +262,8 @@ internal sealed class MeitouStatsWindow
         float availW = closeR.X - headR.X - padX - 10f * s;
         float titlePx = 17f * s;
         string fittedTitle = canvas.Renderer.FitText(title, availW, titlePx);
-        float titleW = canvas.Renderer.DrawText(fittedTitle, headR.X + padX,
+        canvas.Renderer.DrawText(fittedTitle, headR.X + padX,
             headR.Y + (headR.Height - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, canvas.Tokens.Secondary);
-
-        string subtitle = BuildSubtitle(player, lead);
-        if (subtitle.Length > 0)
-        {
-            float subX = headR.X + padX + titleW + 10f * s;
-            float subMaxW = closeR.X - subX - 10f * s;
-            if (subMaxW > 24f * s)
-            {
-                float subPx = 13f * s;
-                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, subPx);
-                canvas.Renderer.DrawText(fittedSub, subX,
-                    headR.Y + (headR.Height - canvas.Renderer.LineHeight(subPx)) * 0.5f + 1f * s, subPx, canvas.Tokens.Title);
-            }
-        }
 
         return false;
     }
@@ -258,7 +273,7 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     void HandleHeaderDrag(KitCanvas canvas, UiRect dragArea, float s)
     {
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea);
+        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea, silent: true);
         if (pressed && !_dragging)
         {
             _dragging = true;
@@ -272,19 +287,6 @@ internal sealed class MeitouStatsWindow
             _dragOffset = _dragStartOffset + (canvas.Input.Pointer - _dragStartMouse) / MathF.Max(s, 0.1f);
         else
             _dragging = false;
-    }
-
-    /// <summary>
-    /// Builds the character's header subtitle (<c>Race · Faction</c>) using the Meitou copy separator.
-    /// </summary>
-    static string BuildSubtitle(PlayerInterface player, CharacterSnapshot? lead)
-    {
-        if (lead is null) return "";
-
-        string race = lead.Hud?.RaceName ?? "";
-        string faction = player.ShownFactionName(lead.Faction) ?? "";
-        if (race.Length > 0 && faction.Length > 0) return race + " · " + faction;
-        return race.Length > 0 ? race : faction;
     }
 
     #endregion
@@ -328,12 +330,6 @@ internal sealed class MeitouStatsWindow
             var tint = UiTokens.Rgba(196, 174, 140, (selected ? 0.11f : 0.07f) * hoverT);
             var rim = selected ? canvas.Tokens.BrassLight with { W = 0.55f } : canvas.Tokens.PaperLight with { W = 0.25f * hoverT };
             canvas.Renderer.Rect(cardR, tint, canvas.Tokens.RadiusInner * s, rim, 1f);
-        }
-
-        if (selected)
-        {
-            float accentW = cardR.Width - 12f * s;
-            canvas.Renderer.Rect(new UiRect(cardR.X + 6f * s, cardR.Y + 1f, accentW, 2f * s), canvas.Tokens.BrassLight, 1f * s);
         }
 
         var (baseVal, baseInt, delta, xpFrac, raceMult) = ReadStat(lead, stat);
@@ -412,7 +408,8 @@ internal sealed class MeitouStatsWindow
 
         bool hasAnyDelta = ColumnHasDelta(lead, stats);
         float contentH = MeasureColumnHeight(stats.Length, headings.Length, modEntries, s);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6200u, column), colR, contentH);
+        ulong colScrollId = KitMotion.Id(0x6200u, column);
+        float scroll = canvas.Input.Scroll(colScrollId, colR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
 
@@ -453,8 +450,20 @@ internal sealed class MeitouStatsWindow
 
         canvas.Renderer.PopClip();
 
-        if (contentH > innerR.Height + 1f)
-            DrawScrollThumb(canvas, colR, innerR.Height, contentH, scroll, s);
+        canvas.Scrollbar(colScrollId, colR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws a top-level section label (such as <c>ATTRIBUTES</c> or <c>SKILLS</c>) with an extending soft hairline rule.
+    /// </summary>
+    static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
+    {
+        float px = 11f * s;
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float w = canvas.Renderer.DrawText(caption, r.X, textY, px, canvas.Tokens.BrassLight, 0.9f * s, uppercase: true);
+        float ruleX = r.X + w + 8f * s;
+        float ruleW = r.X + r.Width - ruleX;
+        if (ruleW > 8f * s) canvas.Rule(ruleX, r.Y + r.Height * 0.5f, ruleW, soft: true);
     }
 
     /// <summary>
@@ -519,9 +528,8 @@ internal sealed class MeitouStatsWindow
         if (selected || hovered)
         {
             var bg = UiTokens.Rgba(196, 174, 140, selected ? 0.14f : 0.08f);
-            canvas.Renderer.Rect(rowR, bg, 3f * s);
-            if (selected)
-                canvas.Renderer.Rect(new UiRect(rowR.X, rowR.Y + 2f * s, 2f * s, rowR.Height - 5f * s), canvas.Tokens.BrassLight, 1f * s);
+            var rim = selected ? canvas.Tokens.BrassLight with { W = 0.36f } : (Vector4?)null;
+            canvas.Renderer.Rect(rowR, bg, 3f * s, rim, selected ? 1f : 0f);
         }
 
         float padL = 5f * s;
@@ -552,7 +560,7 @@ internal sealed class MeitouStatsWindow
         float bonusW = 0f;
         if (StatsWindow.FormatRaceBonus(raceMult) is { } bonusText)
         {
-            float bPx = 9.5f * s;
+            float bPx = 11.5f * s;
             bonusW = canvas.Renderer.MeasureText(bonusText, bPx);
             float bY = rowR.Y + (textH - canvas.Renderer.LineHeight(bPx)) * 0.5f;
             var bCol = (raceMult > 1f ? canvas.Tokens.Good : canvas.Tokens.BadBright) with { W = 0.85f };
@@ -657,7 +665,9 @@ internal sealed class MeitouStatsWindow
         var listR = new UiRect(x, y, w, availH);
         float rowH = 15.5f * s;
         float contentH = info.Help.Affected.Count * rowH;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6410u), listR, contentH);
+        ulong affScrollId = KitMotion.Id(0x6410u);
+        var affTrackR = new UiRect(r.X, listR.Y, r.Width, listR.Height);
+        float scroll = canvas.Input.Scroll(affScrollId, affTrackR, contentH, viewHeight: listR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(listR);
         float rowY = listR.Y - scroll;
@@ -672,68 +682,92 @@ internal sealed class MeitouStatsWindow
         }
 
         canvas.Renderer.PopClip();
-        if (contentH > listR.Height + 1f)
-            DrawScrollThumb(canvas, new UiRect(r.X, listR.Y, r.Width, listR.Height), listR.Height, contentH, scroll, s);
+        canvas.Scrollbar(affScrollId, affTrackR, contentH, listR.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
-    /// Draws the right detail pane: Training strip and scrollable word-wrapped Description body.
+    /// Draws the right detail pane: the Training strip and the word-wrapped Description body, scrolled together so a long Training list cannot
+    /// push the description out of the pane.
     /// </summary>
     static void DrawDetailRightPane(KitCanvas canvas, PlayerInterface player, in SelectedStatInfo info, UiRect r, float s)
     {
         float padX = 12f * s;
         float padY = 8f * s;
-        float x = r.X + padX;
-        float w = r.Width - padX * 2f;
-        float y = r.Y + padY;
+        var paneR = new UiRect(r.X + padX, r.Y + padY, r.Width - padX * 2f, MathF.Max(0f, r.Height - padY * 2f));
+        if (paneR.Height < 10f * s) return;
 
-        float headPx = 10.5f * s;
-        float headH = canvas.Renderer.LineHeight(headPx);
-
-        if (info.Help.Training.Count > 0)
-        {
-            string trainingHeading = player.StatsWindow.StatHelp.TextAt(684).TrimEnd(':');
-            canvas.Renderer.DrawText(trainingHeading, x, y, headPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
-            y += headH + 2f * s;
-
-            string trainingJoined = string.Join(" · ", info.Help.Training);
-            float trainPx = 11.5f * s;
-            float usedH = canvas.Renderer.DrawWrappedText(trainingJoined, x, y, w, trainPx, canvas.Tokens.PaperLight, 1f * s);
-            y += usedH + 4f * s;
-
-            canvas.Rule(x, y, w, soft: true);
-            y += 5f * s;
-        }
-
-        string descHeading = player.StatsWindow.StatHelp.TextAt(440).TrimEnd(':');
-        canvas.Renderer.DrawText(descHeading, x, y, headPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
-        y += headH + 2f * s;
-
-        float availH = MathF.Max(0f, r.Y + r.Height - padY - y);
-        if (availH < 10f * s) return;
-
+        string training = string.Join(", ", info.Help.Training);
         string description = player.StatsWindow.FormatDescriptionBody(info.Help, info.RaceMultiplier);
-        float bodyPx = 12f * s;
-        float lineGap = 1.5f * s;
-        var lines = canvas.Renderer.WrapText(description, w, bodyPx);
-        float step = canvas.Renderer.LineHeight(bodyPx) + lineGap;
-        float contentH = lines.Count * step;
+        var lines = canvas.Renderer.WrapText(description, paneR.Width, DescriptionPx * s);
+        float descriptionH = DetailHeadingHeight(canvas, s) + lines.Count * DescriptionStep(canvas, s);
+        float contentH = TrainingHeight(canvas, info, training, paneR.Width, s) + descriptionH;
+        ulong descScrollId = KitMotion.Id(0x6420u);
+        var descTrackR = new UiRect(r.X, paneR.Y, r.Width, paneR.Height);
+        float scroll = canvas.Input.Scroll(descScrollId, descTrackR, contentH, viewHeight: paneR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
-        var descR = new UiRect(x, y, w, availH);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6420u), descR, contentH);
+        canvas.Renderer.PushClip(paneR);
+        float y = DrawTraining(canvas, player, info, training, paneR.X, paneR.Y - scroll, paneR.Width, s);
+        DrawDescription(canvas, player, lines, paneR, y, s);
+        canvas.Renderer.PopClip();
 
-        canvas.Renderer.PushClip(descR);
-        float curY = descR.Y - scroll;
+        canvas.Scrollbar(descScrollId, descTrackR, contentH, paneR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// A right-pane heading's height with the gap under it.
+    /// </summary>
+    static float DetailHeadingHeight(KitCanvas canvas, float s) => canvas.Renderer.LineHeight(DetailHeadingPx * s) + 2f * s;
+
+    /// <summary>
+    /// The step from one wrapped description line to the next.
+    /// </summary>
+    static float DescriptionStep(KitCanvas canvas, float s) => canvas.Renderer.LineHeight(DescriptionPx * s) + DescriptionLineGap * s;
+
+    /// <summary>
+    /// The Training strip's height in a pane <paramref name="width"/> wide (<see cref="DrawTraining"/>): its heading, the wrapped list and the rule
+    /// under it; 0 without training ways.
+    /// </summary>
+    static float TrainingHeight(KitCanvas canvas, in SelectedStatInfo info, string training, float width, float s)
+    {
+        if (info.Help.Training.Count == 0) return 0f;
+
+        float step = canvas.Renderer.LineHeight(TrainingPx * s) + 1f * s;
+        return DetailHeadingHeight(canvas, s) + canvas.Renderer.WrapText(training, width, TrainingPx * s).Count * step + 9f * s;
+    }
+
+    /// <summary>
+    /// Draws the Training heading, the wrapped list and a rule from <paramref name="y"/>; returns the top of what follows.
+    /// </summary>
+    static float DrawTraining(KitCanvas canvas, PlayerInterface player, in SelectedStatInfo info, string training, float x, float y, float w, float s)
+    {
+        if (info.Help.Training.Count == 0) return y;
+
+        string trainingHeading = player.StatsWindow.StatHelp.TextAt(684).TrimEnd(':');
+        canvas.Renderer.DrawText(trainingHeading, x, y, DetailHeadingPx * s, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+        y += DetailHeadingHeight(canvas, s);
+
+        y += canvas.Renderer.DrawWrappedText(training, x, y, w, TrainingPx * s, canvas.Tokens.PaperLight, 1f * s) + 4f * s;
+        canvas.Rule(x, y, w, soft: true);
+        return y + 5f * s;
+    }
+
+    /// <summary>
+    /// Draws the Description heading and the description's wrapped <paramref name="lines"/> from <paramref name="y"/>, only the lines within
+    /// <paramref name="paneR"/>.
+    /// </summary>
+    static void DrawDescription(KitCanvas canvas, PlayerInterface player, IReadOnlyList<string> lines, UiRect paneR, float y, float s)
+    {
+        string descHeading = player.StatsWindow.StatHelp.TextAt(440).TrimEnd(':');
+        canvas.Renderer.DrawText(descHeading, paneR.X, y, DetailHeadingPx * s, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+        y += DetailHeadingHeight(canvas, s);
+
+        float step = DescriptionStep(canvas, s);
         for (int i = 0; i < lines.Count; i++)
         {
-            if (curY + step >= descR.Y && curY <= descR.Y + descR.Height && lines[i].Length > 0)
-                canvas.Renderer.DrawText(lines[i], x, curY, bodyPx, canvas.Tokens.Main);
-            curY += step;
+            if (y + step >= paneR.Y && y <= paneR.Y + paneR.Height && lines[i].Length > 0)
+                canvas.Renderer.DrawText(lines[i], paneR.X, y, DescriptionPx * s, canvas.Tokens.Main);
+            y += step;
         }
-
-        canvas.Renderer.PopClip();
-        if (contentH > descR.Height + 1f)
-            DrawScrollThumb(canvas, new UiRect(r.X, descR.Y, r.Width, descR.Height), descR.Height, contentH, scroll, s);
     }
 
     #endregion
@@ -785,7 +819,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Reads a vanilla stat's base level, effective modifier delta, fractional XP progress and race XP multiplier from <paramref name="lead"/>.
     /// </summary>
-    static (float BaseVal, int BaseInt, int Delta, float XpFrac, float RaceMult) ReadStat(CharacterSnapshot? lead, StatsEnumerated stat)
+    internal static (float BaseVal, int BaseInt, int Delta, float XpFrac, float RaceMult) ReadStat(CharacterSnapshot? lead, StatsEnumerated stat)
     {
         int id = (int)stat;
         float baseVal = lead?.AllSkills.ElementAtOrDefault(id) ?? 0f;
@@ -842,7 +876,7 @@ internal sealed class MeitouStatsWindow
     {
         if (StatsWindow.FormatRaceBonus(multiplier) is not { } text) return 0f;
 
-        float px = 10f * s;
+        float px = 11.5f * s;
         float textW = canvas.Renderer.MeasureText(text, px);
         float textH = canvas.Renderer.LineHeight(px);
         float chipW = textW + 8f * s;
@@ -868,19 +902,6 @@ internal sealed class MeitouStatsWindow
 
         var fillCol = highlighted ? canvas.Tokens.BrassLight with { W = 0.85f } : canvas.Tokens.Main with { W = 0.52f };
         canvas.Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clamped, trackR.Height), fillCol, 1f * s);
-    }
-
-    /// <summary>
-    /// Draws a subtle 3px vertical scrollbar thumb along the right inner edge of a scrollable well.
-    /// </summary>
-    static void DrawScrollThumb(KitCanvas canvas, UiRect wellR, float viewH, float contentH, float scroll, float s)
-    {
-        float maxScroll = MathF.Max(1f, contentH - viewH);
-        float trackH = MathF.Max(16f * s, viewH - 4f * s);
-        float thumbH = Math.Clamp(trackH * (viewH / contentH), 18f * s, trackH);
-        float thumbY = wellR.Y + 4f * s + (scroll / maxScroll) * (trackH - thumbH);
-        var thumbR = new UiRect(wellR.X + wellR.Width - 5f * s, thumbY, 3f * s, thumbH);
-        canvas.Renderer.Rect(thumbR, canvas.Tokens.Main with { W = 0.35f }, 1.5f * s);
     }
 
     #endregion

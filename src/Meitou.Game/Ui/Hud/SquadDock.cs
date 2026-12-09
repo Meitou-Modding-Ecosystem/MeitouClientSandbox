@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -13,7 +15,8 @@ namespace Meitou.Game.Ui.Hud;
 /// Bottom-center native Meitou Squad dock.
 /// Supports Solid vs Frameless backgrounds, Tabs Top / Tabs Bottom / Stepper squad switchers, off-screen <see cref="SquadTabAlerts"/> combat pulses,
 /// live <c>PortraitAtlas</c> tiles (standard 68x60 up to 9 members, compact 60x52 multi-row grid with wheel scroll for large squads),
-/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges.
+/// click / Shift-click selection, double-click camera focus, and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
+/// dock: it is the portrait's hold for the context menu, as on the classic bar (<c>PlayerInterface.PortraitRightDown</c>).
 /// </summary>
 internal sealed class SquadDock
 {
@@ -48,6 +51,11 @@ internal sealed class SquadDock
     /// Pooled per-frame shown squad names reused across width measurement and tab rendering.
     /// </summary>
     readonly List<string> _tabNames = new(8);
+
+    /// <summary>
+    /// The portrait tiles drawn last frame: each member's screen rectangle, cut to the grid when it scrolls (<see cref="MemberAt"/>).
+    /// </summary>
+    readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
 
     #endregion
 
@@ -159,7 +167,8 @@ internal sealed class SquadDock
         // Portrait grid (wheel-scrollable when > visibleRows, aligned horizontally and vertically)
         var gridR = new UiRect(plateR.X + padX * s, plateR.Y + padTop * s, gridW * s, gridH * s);
         float contentH = (totalRows * tileH + Math.Max(0, totalRows - 1) * tileGap) * s;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x210u), gridR, contentH, (tileH + tileGap) * s);
+        ulong squadScrollId = KitMotion.Id(0x210u);
+        float scroll = canvas.Input.Scroll(squadScrollId, gridR, contentH, (tileH + tileGap) * s, barPadY: 3f * s, barHitW: 12f * s);
 
         if (totalRows > visibleRows) canvas.Renderer.PushClip(gridR);
 
@@ -206,11 +215,18 @@ internal sealed class SquadDock
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
 
-            var (clicked, dbl, right) = canvas.PortraitTile(
+            string shownName = player.ShownName(m, ShownPlace.Squad);
+            bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            string? portraitTip = i < 10 && inGrid
+                ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
+                : null;
+
+            var (clicked, dbl, _) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                player.ShownName(m, ShownPlace.Squad), m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
+                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
+            _tiles.Add((totalRows > visibleRows ? tileR.Intersect(gridR) : tileR, m.Id));
 
             if (dbl)
             {
@@ -220,15 +236,34 @@ internal sealed class SquadDock
             {
                 player.Select([m.Id], canvas.Input.ShiftHeld);
             }
-            else if (right)
-            {
-                player.FocusMember(m.Id, canvas.Input.ShiftHeld);
-            }
         }
 
-        if (totalRows > visibleRows) canvas.Renderer.PopClip();
+        if (totalRows > visibleRows)
+        {
+            canvas.Renderer.PopClip();
+            canvas.Scrollbar(squadScrollId, plateR with { Y = gridR.Y, Height = gridR.Height }, contentH, gridR.Height, insetRight: 3f, padY: 3f);
+        }
+
         canvas.Scale = prevScale;
     }
+
+    /// <summary>
+    /// The member whose portrait tile was drawn under screen point <paramref name="p"/> last frame; null over none (an item let go there is given
+    /// to that member, as over a classic squad bar portrait, <see cref="PortraitBar.SquadBarMemberAt"/>).
+    /// </summary>
+    public CharacterId? MemberAt(Vector2 p)
+    {
+        foreach (var (rect, id) in _tiles)
+            if (rect.Contains(p.X, p.Y)) return id;
+
+        return null;
+    }
+
+    /// <summary>
+    /// Forgets last frame's portrait tiles: called at the start of every HUD frame, so a frame that does not draw the dock (the HUD hidden) leaves
+    /// none for <see cref="MemberAt"/>.
+    /// </summary>
+    public void ForgetTiles() => _tiles.Clear();
 
     #endregion
 
@@ -370,7 +405,8 @@ internal sealed class SquadDock
 
         var cur = squads[idx];
         string lbl = string.Format(CultureInfo.InvariantCulture, "{0} ({1})", player.ShownName(cur), cur.Members.Count);
-        int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1);
+        string? tip = HudHotkeyTips.For(canvas, r, player, Loc.Tr("Cycle squads"), InputAction.ChangeSquad);
+        int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1, tooltip: tip);
         if (delta != 0)
         {
             int next = (idx + delta + squads.Count) % squads.Count;

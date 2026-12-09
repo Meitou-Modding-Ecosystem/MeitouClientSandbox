@@ -1257,6 +1257,24 @@ msgstr "Heure du jeu"
 msgid "Gear sway"
 msgstr "Balancement de l'équipement"
 
+msgid "Big head mode"
+msgstr "Mode grosse tête"
+
+msgid "big heads"
+msgstr "grosses têtes"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "mode grosse tête arcade classique : agrandit la tête de chaque personnage (humains, races personnalisées et animaux), avec mâchoire, cheveux, barbe, casques et accessoires de tête, autour de l'articulation du cou (visuel uniquement ; désactivé par défaut)"
+
+msgid "Bobblehead wobble"
+msgstr "Oscillation bobblehead"
+
+msgid "spring wobble"
+msgstr "ressort oscillant"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "oscillation à ressort optionnelle pour le mode grosse tête : les têtes ballottent selon les déplacements, les rotations et le combat, calculée en temps de jeu et figée en pause (visuel uniquement ; désactivé par défaut)"
+
 msgid "German"
 msgstr "Allemand"
 
@@ -6260,6 +6278,18 @@ msgstr "Les animaux gardes du corps continuent de suivre"
 msgid "An animal you set to bodyguard someone keeps following them when you turn its jobs off, as people do. In the game it stops following until its jobs are turned back on."
 msgstr "Un animal que vous avez chargé de protéger quelqu'un continue de le suivre quand vous désactivez ses tâches, comme le font les personnes. Dans le jeu, il cesse de le suivre jusqu'à ce que ses tâches soient réactivées."
 
+msgid "Animals get out of bed to fight"
+msgstr "Les animaux sortent du lit pour se battre"
+
+msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
+msgstr "Un animal couché dans un lit en sort et se défend quand on l'attaque ou qu'un ennemi est proche, comme le font les gens. Dans le jeu, un animal mis dans un lit n'en sort jamais de lui-même, on peut donc le frapper sans qu'il riposte."
+
+msgid "Squads relax with their leader"
+msgstr "Les escouades se détendent avec leur chef"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "Quand le chef d'une escouade s'assoit pour boire un verre dans un bar, le reste de l'escouade s'y installe aussi. Dans le jeu, ils restent debout autour du chef assis jusqu'à ce qu'il se lève."
+
 msgid "Talk past ambient speech"
 msgstr "Parler malgré les répliques ambiantes"
 
@@ -6515,6 +6545,9 @@ msgstr "INV"
 msgid "JOBS"
 msgstr "TÂCHES"
 
+msgid "JOG"
+msgstr "TROTTER"
+
 msgid "KO"
 msgstr "KO"
 
@@ -6538,6 +6571,9 @@ msgstr "PROSPECTER"
 
 msgid "RANGED"
 msgstr "DISTANCE"
+
+msgid "RUN"
+msgstr "COURIR"
 
 msgid "RESCUE"
 msgstr "SECOURIR"
@@ -6766,3 +6802,399 @@ msgstr "Affiche de fines lignes de progression d'EXP sous les statistiques de co
 
 msgid "Hover a stat to inspect its effects and training"
 msgstr "Survolez une statistique pour voir ses effets et son entraînement"
+
+msgid "Attributes"
+msgstr "Attributs"
+
+msgid "Skills"
+msgstr "Compétences"
+
+msgid "Kick with an arm out"
+msgstr "Coup de pied avec un bras hors d'usage"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Les combattants à mains nues dont les seules attaques exigent un bras hors d'usage, comme un piètre cogneur au bras gauche cassé, donnent des coups de pied à la place. Le jeu ne leur trouve aucune attaque : ils restent face à leur ennemi sans jamais frapper."
+
+msgid "Floating text only nearby"
+msgstr "Texte flottant seulement à proximité"
+
+msgid "Text that floats up over characters and things, such as a harvest's Failed, a lock pick's result or a price paid, shows only near the camera, as damage numbers do. The game shows it at any distance, even over a base across the map."
+msgstr "Le texte qui s'élève au-dessus des personnages et des objets, comme une récolte ratée, le résultat d'un crochetage ou un prix payé, n'apparaît que près de la caméra, comme les chiffres de dégâts. Le jeu l'affiche à toute distance, même au-dessus d'une base à l'autre bout de la carte."
+
+msgid "Run speed: {1}"
+msgstr "Allure : {1}"
+
+msgid "How the HUD's run speed control shows Walk, Jog, Run and Group: the icon and the name, the icon only, or the name only."
+msgstr "Comment le sélecteur d'allure du HUD affiche Marcher, Trotter, Courir et Groupe : l'icône et le nom, l'icône seule ou le nom seul."
+
+msgid "Icon and text"
+msgstr "Icône et texte"
+
+msgid "Icon only"
+msgstr "Icône seule"
+
+msgid "Text only"
+msgstr "Texte seul"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Precision"
+msgstr "Précision"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > Pivoter  |  + - Hauteur  |  [ ] Pente  |  Clic droit Effacer"
+
+msgid "Gizmo"
+msgstr "Gizmo"
+
+msgid "1mm Grid"
+msgstr "Grille 1mm"
+
+msgid "Click a placed item to move"
+msgstr "Cliquez sur un objet placé pour le déplacer"
+
+msgid "+ New folder"
+msgstr "+ Nouveau dossier"
+
+msgid "... and {1} more"
+msgstr "... et {1} de plus"
+
+msgid "< Back"
+msgstr "< Retour"
+
+msgid "Advanced settings"
+msgstr "Paramètres avancés"
+
+msgid "All saves"
+msgstr "Toutes les sauvegardes"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "Voulez-vous vraiment supprimer définitivement le dossier vide « {1} » ?"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement le dossier « {1} » et ses {2} sauvegarde(s) ? Cette action est irréversible."
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement cette sauvegarde ? Cette action est irréversible."
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement {1} sauvegardes ? Cette action est irréversible."
+
+msgid "Carry over from save"
+msgstr "Conserver de la sauvegarde"
+
+msgid "Cash"
+msgstr "Argent"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "Choisissez un dossier de destination pour « {1} » :"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "Choisissez un dossier de destination pour les {1} sauvegardes sélectionnées :"
+
+msgid "Clear"
+msgstr "Effacer"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Crée un véritable dossier de partie dans votre répertoire de sauvegardes Meitou."
+
+msgid "Create playthrough folder in save directory:"
+msgstr "Créer un dossier de partie dans le répertoire des sauvegardes :"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "Créer un sous-dossier dans « {1} » :"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Currently loaded save"
+msgstr "Sauvegarde actuellement chargée"
+
+msgid "Custom difficulty settings active"
+msgstr "Paramètres de difficulté personnalisés actifs"
+
+msgid "Day {1} | {2}"
+msgstr "Jour {1} | {2}"
+
+msgid "Delete ({1})"
+msgstr "Supprimer ({1})"
+
+msgid "Delete folder"
+msgstr "Supprimer le dossier"
+
+msgid "Delete save"
+msgstr "Supprimer la sauvegarde"
+
+msgid "Delete saves"
+msgstr "Supprimer les sauvegardes"
+
+msgid "Difficulty"
+msgstr "Difficulté"
+
+msgid "Empty folder"
+msgstr "Dossier vide"
+
+msgid "Faction"
+msgstr "Faction"
+
+msgid "Hide Kenshi saves"
+msgstr "Masquer les sauvegardes Kenshi"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "Masque les sauvegardes des dossiers originaux de Kenshi (mémorisé entre les sessions)."
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "Survolez un paramètre ci-dessus pour afficher une explication détaillée de ses effets."
+
+msgid "Import game..."
+msgstr "Importer la partie..."
+
+msgid "Import save"
+msgstr "Importer la sauvegarde"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "Conserve toutes les technologies terminées, les plans débloqués et votre file de recherche active."
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "Conserve vos avant-postes, maisons achetées, meubles et objets stockés. Décochez pour supprimer tous les bâtiments du joueur."
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "Conserve vos relations avec les factions et vos primes. Décochez pour tout réinitialiser par défaut."
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "Conserve la mort des PNJ uniques et les changements d'état des villes. Décochez pour les ressusciter et réinitialiser les villes."
+
+msgid "Kenshi save"
+msgstr "Sauvegarde Kenshi"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "Option héritée du Kenshi original conservée pour la compatibilité des sauvegardes. Elle n'a aucun effet en jeu, ni dans Kenshi (1.0.68) ni dans Meitou."
+
+msgid "Legacy option with no gameplay effect"
+msgstr "Option héritée sans effet en jeu"
+
+msgid "Loading preview..."
+msgstr "Chargement de l'aperçu..."
+
+msgid "Main save folder (Root)"
+msgstr "Dossier principal des sauvegardes (Racine)"
+
+msgid "Meitou save"
+msgstr "Sauvegarde Meitou"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "Déplace toutes les escouades du joueur vers la position enregistrée de la caméra au chargement."
+
+msgid "Move saves to folder"
+msgstr "Déplacer les sauvegardes"
+
+msgid "Move to folder"
+msgstr "Déplacer..."
+
+msgid "Move..."
+msgstr "Déplacer..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "Replace toutes vos escouades à la position enregistrée de la caméra. Utile en cas de blocage ou de mods modifiant le terrain."
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "Multiplie tous les dégâts de combat dans le monde et ajuste l'XP de combat en conséquence."
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "Multiplie la vitesse de saignement et de dégradation des blessures. N'affecte pas la vitesse de famine."
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "Multiplie le temps nécessaire pour que les personnages aient faim. Des valeurs élevées ralentissent la faim."
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "Multiplie la vitesse de construction des bâtiments et des meubles."
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "Multiplie le nombre de nids d'animaux sauvages et de camps de bandits dans chaque région."
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "Multiplie la vitesse d'achèvement des recherches technologiques."
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "Multiplie la vitesse des ateliers d'artisanat et des machines de production."
+
+msgid "New save folder"
+msgstr "Nouveau dossier de sauvegardes"
+
+msgid "No game starts available"
+msgstr "Aucun départ disponible"
+
+msgid "No matching starts"
+msgstr "Aucun départ correspondant"
+
+msgid "No preview screenshot yet"
+msgstr "Aucun aperçu pour le moment"
+
+msgid "No save selected"
+msgstr "Aucune sauvegarde sélectionnée"
+
+msgid "No saves match your search."
+msgstr "Aucune sauvegarde ne correspond à votre recherche."
+
+msgid "Original Kenshi save"
+msgstr "Sauvegarde Kenshi originale"
+
+msgid "Play Style"
+msgstr "Style de jeu"
+
+msgid "Playthrough name..."
+msgstr "Nom de la partie..."
+
+msgid "Reading save details..."
+msgstr "Lecture des détails de la sauvegarde..."
+
+msgid "Reset defaults"
+msgstr "Réinitialiser"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "Sauvegarde : {1} | Jour {2} | {3}"
+
+msgid "Save: {1}"
+msgstr "Sauvegarde : {1}"
+
+msgid "Saved"
+msgstr "Enregistré"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "Les sauvegardes antérieures à 0.90.0 ne peuvent conserver que les relations de faction."
+
+msgid "Search saves..."
+msgstr "Rechercher des sauvegardes..."
+
+msgid "Search starts..."
+msgstr "Rechercher un départ..."
+
+msgid "Select a save to inspect"
+msgstr "Sélectionnez une sauvegarde à consulter"
+
+msgid "Select all saves"
+msgstr "Tout sélectionner"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "Démarre un nouveau monde en conservant vos escouades et les progrès choisis de cette sauvegarde."
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "Vole nourriture et armes ; jamais les Cats ni l'armure des vivants"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "Ce dossier contient la sauvegarde en cours d'utilisation et ne peut pas être supprimé."
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "Ce dossier est vide. Déplacez des sauvegardes ici depuis la liste principale."
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "Cette sauvegarde est en cours d'utilisation et ne peut pas être supprimée."
+
+msgid "Type {1} below to confirm:"
+msgstr "Saisissez {1} ci-dessous pour confirmer :"
+
+msgid "Unable to read save: {1}"
+msgstr "Impossible de lire la sauvegarde : {1}"
+
+msgid "Unreadable save"
+msgstr "Sauvegarde illisible"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "Une fois activée, les PNJ hostiles et bandits peuvent piller vos personnages vivants à terre : ils volent la nourriture dans l'inventaire et les sacs à dos et, s'ils sont désarmés, prennent une arme à la hanche ou dans le dos. Ils ne volent jamais de Cats (argent) et ne retirent pas d'armure aux personnages vivants du joueur. Désactivée, les PNJ ne touchent pas vos personnages vivants à terre. Les personnages morts et la confiscation policière des biens volés ne sont pas concernés."
+
+msgid "World & difficulty settings"
+msgstr "Paramètres du monde et de difficulté"
+
+msgid "{1} matching save(s)"
+msgstr "{1} sauvegarde(s) correspondante(s)"
+
+msgid "{1} of {2} starts"
+msgstr "{1} sur {2} départs"
+
+msgid "{1} save(s)"
+msgstr "{1} sauvegarde(s)"
+
+msgid "{1} selected"
+msgstr "{1} sélectionné(s)"
+
+msgid "{1} starts"
+msgstr "{1} départs"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Hauteur  |  [ ] Pente  |  Ctrl+Z / Ctrl+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "Cliquer pour placer  |  Glisser pour pivoter"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Glisser pour pivoter  |  < > Pivoter  |  Clic droit Effacer"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "Rétablir (Ctrl+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "Relâcher pour placer  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Annuler (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Vue en grille"
+
+msgid "List view"
+msgstr "Vue en liste"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Seules les sauvegardes Meitou peuvent être déplacées dans des dossiers."
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "Rename folder"
+msgstr "Renommer le dossier"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Renommer le dossier de partie « {1} » :"
+
+msgid "This save is currently in use."
+msgstr "Cette sauvegarde est actuellement utilisée."
+
+msgid "Grid Snap"
+msgstr "Grille aimantée"
+
+msgid "Save name..."
+msgstr "Nom de la sauvegarde..."
+
+msgid "Saving to: Main save folder"
+msgstr "Enregistrement dans : Dossier principal"
+
+msgid "Saving to: {1}"
+msgstr "Enregistrement dans : {1}"
+
+msgid "Max range"
+msgstr "Portée max."
+
+msgid "Drag to move (X/Z)"
+msgstr "Glisser pour déplacer (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "Clic droit pour reprendre"
+
+msgid "Limit building move distance"
+msgstr "Limiter le déplacement des bâtiments"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "Limite la distance sur laquelle un bâtiment peut être déplacé avec le gizmo en mode construction à la moitié de sa taille. Désactivé, les bâtiments se déplacent librement sans limite."
+
+msgid "Remove queued building"
+msgstr "Retirer le bâtiment en attente"
+
+msgid "Delete placed furniture"
+msgstr "Supprimer le meuble placé"
+
+msgid "Days"
+msgstr "Jours"
