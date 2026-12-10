@@ -10,6 +10,7 @@ using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
+using Meitou.Simulation.Trading;
 using static Meitou.Tests.Save.SaveSamples;
 using SimWorld = Meitou.Simulation.World;
 
@@ -84,12 +85,12 @@ public class TownArtifactTests
             buildings: new Dictionary<string, List<TownBuilding>> { ["inst"] = [vaultHome, hutHome] });
     }
 
-    static SimWorld World(PopulationData data, StandardParts parts = 0)
+    static SimWorld World(PopulationData data, StandardParts parts = 0, params ITickSystem[] extra)
     {
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false }, walk,
             SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Movement | parts,
-                    new PopulationSettings { CheckEveryTicks = 1, UnloadGraceSeconds = 1 }).Systems);
+                    new PopulationSettings { CheckEveryTicks = 1, UnloadGraceSeconds = 1 }).Systems.Concat(extra));
         world.Player.Faction = data.PlayerFaction;
         return world;
     }
@@ -281,5 +282,52 @@ public class TownArtifactTests
         {
             Directory.Delete(Path.GetDirectoryName(folder)!, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Takes the junk out of every fill and notes what each fill was for.
+    /// </summary>
+    sealed class NoJunk : IStockFillFilter
+    {
+        internal readonly List<StockFill> Fills = [];
+
+        public void Filter(SimWorld world, in StockFill fill, List<ItemInstance> units)
+        {
+            Fills.Add(fill);
+            units.RemoveAll(u => u.Record == "junk-t");
+        }
+    }
+
+    /// <summary>
+    /// Catches a stock fill filter not asked for a building shop's fill, its change not reaching the chests, or the artifacts handed to it.
+    /// </summary>
+    [Fact]
+    public void A_stock_fill_filter_changes_what_a_building_shop_places()
+    {
+        var filter = new NoJunk();
+        using var world = World(Data(), StandardParts.Trade, filter);
+        Visit(world, 30);
+
+        var squad = world.Squads.All.Single(s => s.TemplateId == "vault-t");
+        var fill = Assert.Single(filter.Fills);
+        Assert.Equal((squad.Id, 0, squad.Faction, "vault-t", false), (fill.Squad, fill.Town, fill.Faction, fill.Template, fill.Home));
+        var items = Chests(world).SelectMany(c => c.Contents!.Items).ToList();
+        Assert.DoesNotContain(items, i => i.Record == "junk-t");
+        Assert.Equal(3, items.Where(i => i.Record == "book-t" && i.Unique).Sum(i => i.Quantity));
+    }
+
+    /// <summary>
+    /// Catches a home's fill (a squadless home's here) passing the filters by.
+    /// </summary>
+    [Fact]
+    public void A_stock_fill_filter_is_asked_for_a_homes_fill()
+    {
+        var filter = new NoJunk();
+        using var world = World(Data(squadless: true), StandardParts.Trade, filter);
+        Visit(world, 2);
+
+        var fill = Assert.Single(filter.Fills);
+        Assert.Equal((-1, "vault-t", true), (fill.Squad, fill.Template, fill.Home));
+        Assert.DoesNotContain(Chests(world).SelectMany(c => c.Contents!.Items), i => i.Record == "junk-t");
     }
 }

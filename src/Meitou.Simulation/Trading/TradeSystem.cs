@@ -943,7 +943,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         squad.NextHomeFillTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
         StockHome(world, home, template, new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            (ulong)squad.Id, first);
+            (ulong)squad.Id, first, squad.Id);
     }
 
     /// <summary>
@@ -957,7 +957,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!HoldsStock(template, FactionRecord(faction))) return;
 
         StockHome(world, home, template, new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            Rng.StableHash(home.Key), true);
+            Rng.StableHash(home.Key), true, -1);
     }
 
     /// <summary>
@@ -972,7 +972,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <c>+0x88</c> not null (set only from a parent), its parent <c>+0x238</c> set (a turret mounted on a building) or its door flag <c>+0x1a0</c>
     /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is.
     /// </summary>
-    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool first)
+    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool first, int squad)
     {
         if (home.Turret is not null) return;
 
@@ -985,17 +985,18 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         merged.Fills = (int)world.Tick;
         var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: first);
-        ReportFill(world, fill, -1);
+        ReportFill(world, fill, -1, new StockFill(world.Tick, squad, terms.Site, terms.Faction, template.Id, Home: true));
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         LockFilled(usable);
     }
 
     /// <summary>
-    /// Tells the code mods' item-created observers of a fill's units and special items (<see cref="ItemCreatedKind.ShopStock"/>), before they are
-    /// placed.
+    /// Passes a fill's units through the code mods' stock fill filters (<see cref="IStockFillFilter"/>), then tells the item-created observers of its
+    /// units and special items (<see cref="ItemCreatedKind.ShopStock"/>), before they are placed.
     /// </summary>
-    static void ReportFill(World world, ShopFill fill, int squad)
+    static void ReportFill(World world, ShopFill fill, int squad, in StockFill context)
     {
+        world.StockFillFilters.Pass(world, context, fill.Units);
         ItemCreatedObservers.ReportAll(world, ItemCreatedKind.ShopStock, fill.Units, CharacterId.None, squad);
         ItemCreatedObservers.ReportAll(world, ItemCreatedKind.ShopStock, fill.Specials, CharacterId.None, squad);
     }
@@ -1101,7 +1102,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (shop.View.Live && world.Player.Held?.From.Holder == ItemHolder.Stock) return false;
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
-        ReportFill(world, fill, squad.Id);
+        ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
         var purse = ShopFiller.StockSquad(shop, fill, Market(world));
 
         // A faction shop's purse holds only what trades and its mod put in (Meitou: no fill makes money for the player's faction), and the money
@@ -1138,7 +1139,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
-        ReportFill(world, fill, squad.Id);
+        ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
         if (PlaceFill(world, usable, fill, shop.Terms, (ulong)squad.Id, shop.Fills) is { } value) squad.Money = ShopFiller.Purse(fill, value);
 
         LockFilled(usable);
