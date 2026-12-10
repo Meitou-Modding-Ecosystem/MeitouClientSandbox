@@ -1389,10 +1389,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             if (!down && c.IsTrader && Independent(id))
                 return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
             if (!down) return null;
-            // The pick up of a down mate, unless a mod's lift filter refuses it.
-            if (!carried)
-                return lead.Id == id || !world.LiftOffered(lead.Id, id, true) ? null
-                    : ("lift", id, One(() => Say(new Simulation.Carrying.PickUpOrder([], id) { Tick = tick })));
+            if (!carried) return lead.Id == id ? null : ("lift", id, One(() => Say(new Simulation.Carrying.PickUpOrder([], id) { Tick = tick })));
             return lead.Carrying == id ? ("lift", id, One(() => Say(new Simulation.Carrying.PutDownOrder([doer]) { Tick = tick }))) : null;
         }
         bool sneaking = c.CanStealthKo;
