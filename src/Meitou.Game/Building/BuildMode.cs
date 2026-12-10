@@ -34,6 +34,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     const float MaxLift = 1000;
     /// <summary>
+    /// Mouse adjustment per pixel: height in world units and the terrain tilt factor (engine choices).
+    /// </summary>
+    const float MouseLiftPerPixel = 0.25f, MouseTiltPerPixel = 0.005f;
+    /// <summary>
     /// How far below the ceiling a <c>ceiling placement</c> ghost's origin hangs (docs/game/buildings-production.md "Placement": 1 below the upward
     /// ray's hit).
     /// </summary>
@@ -215,7 +219,7 @@ sealed class BuildMode(PlayerInterface player)
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
-        string? Refusal)? Ghost;
+        string? Refusal, int Floor)? Ghost;
     /// <summary>
     /// The build map's keys held down (the ghost's controls run while held).
     /// </summary>
@@ -412,26 +416,68 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// Cache key for the filtered build menu categories and per-category groups so repeated per-frame queries do not re-filter the whole catalog
+    /// while the menu, unlocked set, search filter, and shown-text revision are unchanged (#2268).
+    /// </summary>
+    readonly record struct MenuCacheKey(BuildMenu Menu, IReadOnlySet<string> Unlocked, int UnlockedCount, BuildMenuSearch Filter, bool LevelBuild,
+        int TextRevision);
+
+    MenuCacheKey? _menuCacheKey;
+    IReadOnlyList<string>? _cachedCategories;
+    readonly Dictionary<string, IReadOnlyList<BuildGroup>> _cachedShownGroups = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Ensures the build menu cache matches the current menu, unlocked set, search filter, and shown-text revision, clearing stale entries when any
+    /// change.
+    /// </summary>
+    bool EnsureMenuCache(out BuildMenu menu, out IReadOnlySet<string> unlocked)
+    {
+        if (Services is not { } host)
+        {
+            menu = null!;
+            unlocked = null!;
+            return false;
+        }
+
+        menu = host.Menu;
+        unlocked = Unlocked();
+        var key = new MenuCacheKey(menu, unlocked, unlocked.Count, Search.Filter, player.LevelEditorPanel.LevelBuild, ShownText.Revision);
+        if (_menuCacheKey != key)
+        {
+            _menuCacheKey = key;
+            _cachedCategories = null;
+            _cachedShownGroups.Clear();
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The menu's categories with something unlocked (sorted by name while the level editor builds) that the search keeps.
     /// </summary>
     internal IReadOnlyList<string> BuildCategories()
     {
-        if (Services?.Menu.Categories(Unlocked()) is not { } categories) return [];
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedCategories is not null) return _cachedCategories;
 
+        var categories = menu.Categories(unlocked);
         if (player.LevelEditorPanel.LevelBuild) categories = [.. categories.Order(StringComparer.Ordinal)];
-        return Search.Filter.Categories(categories, ShownCategory, AllGroups, ShownGroup, ShownMember);
+        return _cachedCategories = Search.Filter.Categories(categories, ShownCategory, c => menu.Groups(c, unlocked), ShownGroup, ShownMember);
     }
-
-    /// <summary>
-    /// Category <paramref name="category"/>'s groups with something unlocked, before the search.
-    /// </summary>
-    IReadOnlyList<BuildGroup> AllGroups(string category) => Services is { } host ? host.Menu.Groups(category, Unlocked()) : [];
 
     /// <summary>
     /// Category <paramref name="category"/>'s groups that the search keeps, matching members first (<see cref="BuildMenuSearch.Groups"/>).
     /// </summary>
-    IReadOnlyList<BuildGroup> ShownGroups(string category) =>
-        Search.Filter.Groups(AllGroups(category), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup, ShownMember);
+    IReadOnlyList<BuildGroup> ShownGroups(string category)
+    {
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedShownGroups.TryGetValue(category, out var cached)) return cached;
+
+        var groups = Search.Filter.Groups(menu.Groups(category, unlocked), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup,
+            ShownMember);
+        _cachedShownGroups[category] = groups;
+        return groups;
+    }
 
     /// <summary>
     /// The chosen category, or none until one is chosen or when it is no longer unlocked.
@@ -799,29 +845,7 @@ sealed class BuildMode(PlayerInterface player)
             return;
         }
 
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
-        _buildClock = now;
-        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
-        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
-        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
-        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
-
-        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
-            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
-
-        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
-        // margin.
-        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
-        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) _ghostLift += MathF.Min(lift, _ghostMargins.Up);
-        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) _ghostLift -= MathF.Min(lift, _ghostMargins.Down);
-        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
-
-        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
-        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
-
-        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
-            CurrentBuilding() is null ? rotateKeys : 0f);
+        bool precision = UpdateControls();
 
         Ghost = null;
         _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
@@ -864,6 +888,47 @@ sealed class BuildMode(PlayerInterface player)
             : WallPieces.FirstOrDefault(p => p.Failure != PlacementFailure.None) is { Piece.Data: not null } bad
                 ? PlacementCheck.Message(bad.Failure, bad.Refusal) : null;
         ShowGhosts();
+    }
+
+    /// <summary>
+    /// The held build keys turn, raise and tilt the ghost at their documented speeds, then update the gizmo; returns whether precision is active.
+    /// </summary>
+    bool UpdateControls()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
+        _buildClock = now;
+        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
+        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
+        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
+
+        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
+            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
+
+        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
+        // margin.
+        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
+        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) MoveGhost(lift);
+        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) MoveGhost(-lift);
+        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
+
+        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
+        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
+
+        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
+            CurrentBuilding() is null ? rotateKeys : 0f);
+        return precision;
+    }
+
+    /// <summary>
+    /// Moves the ghost within its remaining vertical margins, consuming them so several mouse events before a frame cannot pass the limit.
+    /// </summary>
+    void MoveGhost(float lift)
+    {
+        float step = Math.Clamp(lift, -MathF.Max(0, _ghostMargins.Down), MathF.Max(0, _ghostMargins.Up));
+        _ghostLift += step;
+        _ghostMargins = new(_ghostMargins.Down + step, _ghostMargins.Up - step);
     }
 
     /// <summary>
@@ -919,7 +984,7 @@ sealed class BuildMode(PlayerInterface player)
             : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
-        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal);
+        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor);
     }
 
     /// <summary>
@@ -1040,7 +1105,7 @@ sealed class BuildMode(PlayerInterface player)
         if (GhostSnap.Find(building, cursor, candidates, ray) is not { } target)
             return needsSnap ? q with { NeedsSnap = true } : null;
 
-        if (target.Host is { } hostBuilding) return SnapToNode(q, target, hostBuilding, needsSnap);
+        if (target.Host is { } hostBuilding) return SnapToNode(host, q, target, hostBuilding, needsSnap);
 
         bool onWall = IsWall(target.Record);
         return q with
@@ -1060,10 +1125,10 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
-    /// so the next wall piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up, and its floor on <paramref name="hostBuilding"/> (<see cref="SnapNodeFloor"/>).
+    /// Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall piece's footprint reaches it).
     /// </summary>
-    PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
+    PlacementQuery SnapToNode(BuildServices host, PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
         var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
@@ -1072,7 +1137,7 @@ sealed class BuildMode(PlayerInterface player)
             Position = target.Position,
             Rotation = rotation,
             Yaw = PlacementCheck.YawOf(rotation),
-            Floor = 0,
+            Floor = SnapNodeFloor(host, target, hostBuilding),
             On = null,
             Surface = null,
             StoodOn = null,
@@ -1082,6 +1147,16 @@ sealed class BuildMode(PlayerInterface player)
             NeedsSnap = needsSnap,
         };
     }
+
+    /// <summary>
+    /// The floor a building snapped to <paramref name="target"/> on <paramref name="hostBuilding"/> stores as its <c>floornum</c> (engine choice,
+    /// independent of the viewed floor and cursor): the host building's interior floor under the node when non-zero, else the node's holder part
+    /// <c>building floor</c>.
+    /// </summary>
+    static int SnapNodeFloor(BuildServices host, SnapTarget target, SnapHost hostBuilding) =>
+        host.Placement.SnapNodeFloorAt(hostBuilding.Id, target.Position) is { } floor && floor != 0
+            ? floor
+            : target.Floor;
 
     /// <summary>
     /// The <c>node type</c> of the snap nodes <paramref name="building"/> snaps to; null when it snaps to buildings (or not at all) (<b>Verified</b>,
@@ -1181,7 +1256,7 @@ sealed class BuildMode(PlayerInterface player)
 
                 var worldPos = hostPos + Vector3.Transform(n.Position, rot);
                 var worldRot = NormalizeQuaternion(rot * n.Rotation);
-                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost));
+                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost) { Floor = n.Floor });
             }
         }
 
@@ -1576,6 +1651,30 @@ sealed class BuildMode(PlayerInterface player)
     #region Mouse
 
     /// <summary>
+    /// A held ghost over the world may take mouse movement for height or slope; windows, text fields and pointer captures keep their input.
+    /// </summary>
+    internal bool MouseAdjustmentAvailable => Active && Ghost is not null && !PlaceDragging && !Gizmo.Dragging
+        && player.UiVisible && !player.TitleOpen && !player.UiEditing
+        && !player.ModalOpen && !player.UiCapturesPointer && !player.OverHud(player.Mouse);
+
+    /// <summary>
+    /// Vertical mouse movement raises or lowers the ghost with Alt, or changes its terrain tilt factor with Ctrl. Up increases either value;
+    /// Shift slows both by the height keys' slow factor; Meitou's precision toggle also slows them. Alt takes precedence when both modifiers are held.
+    /// </summary>
+    internal void MoveWithMouse(float dy, bool height, bool slow)
+    {
+        if (!MouseAdjustmentAvailable) return;
+
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(slow);
+        float speedScale = slow ? SlowMove / MoveUnitsPerSecond
+            : precision ? BuildGizmo.PrecisionScale
+            : 1;
+        float movement = -dy * speedScale;
+        if (height) MoveGhost(movement * MouseLiftPerPixel);
+        else _ghostTilt = Math.Clamp(_ghostTilt + movement * MouseTiltPerPixel, 0, 1);
+    }
+
+    /// <summary>
     /// A left press in the world during build mode: starts a click-and-drag placement (quick release places at the current yaw; dragging rotates the
     /// building smoothly around its locked anchor before placing on release). In Meitou mode when no building is actively held, clicking a queued
     /// ghost or already-placed player furniture selects it for the translation gizmo.
@@ -1702,7 +1801,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Wraps an angle difference in radians to <c>(-pi, pi]</c>.
     /// </summary>
-    static float WrapAngle(float radians)
+    internal static float WrapAngle(float radians)
     {
         while (radians > MathF.PI) radians -= MathF.Tau;
         while (radians <= -MathF.PI) radians += MathF.Tau;
@@ -1726,7 +1825,7 @@ sealed class BuildMode(PlayerInterface player)
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
-        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes };
+        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
         RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
@@ -1983,7 +2082,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The Commands box (<c>FUN_1404d7d90</c>, <b>Verified</b>, the key strings read from the exe's data): per line a label in the dark tag, a space
     /// and the value in the light tag, the lines joined by line breaks; the last reads "Press [Confirm] when finished". The texts are the original's,
-    /// not Meitou's bindings (Space also places, Escape leaves build mode).
+    /// not Meitou's bindings (Space also places, Escape leaves build mode); the height and slope values also list Meitou's mouse controls.
     /// </summary>
     static string BuildCommandsText()
     {
@@ -1991,8 +2090,9 @@ sealed class BuildMode(PlayerInterface player)
         static string Row(string label, string value) => labelColour + Loc.Tr(label) + valueColour + " " + value;
         return string.Join('\n',
             Row("Place Building:", Loc.Tr("Left-Click")), Row("Clear Building:", Loc.Tr("Right-Click")),
-            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+", "-")),
-            Row("Change Slope:", Loc.Tr("{1} and {2}", "[", "]")), Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
+            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+ / Alt+↑", "- / Alt+↓")),
+            Row("Change Slope:", Loc.Tr("{1} and {2}", "[ / Ctrl+↓", "] / Ctrl+↑")),
+            Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
             labelColour + Loc.Tr("Press") + " " + valueColour + "[" + Loc.Tr("Confirm") + "]" + labelColour + " " + Loc.Tr("when finished"));
     }
 
@@ -2123,10 +2223,10 @@ sealed class BuildMode(PlayerInterface player)
     (BuildingSnapshot Site, Vector2 At, long Since)? _sitePending;
 
     /// <summary>
-    /// A storage (or a town building's machine) the selection was sent to open (a quick right click or Loot): its site id, where it stands, the
-    /// selection it opens as, and when; it opens when one of them is near enough, or is dropped when they stop short.
+    /// A machine (a storage, a rock, a town building's machine) the selection was sent to open (a quick right click, Inventory or Loot): its site
+    /// id and the selection it opens as; it shows once the world opens it (<see cref="UpdateStorageOpening"/>), however long the walk takes.
     /// </summary>
-    (string Id, Vector3 Position, BuildingSelection.SelectedBuilding Selection, long Since)? _storageOpening;
+    (string Id, BuildingSelection.SelectedBuilding Selection)? _storageOpening;
 
     /// <summary>
     /// The storage whose window shows the character's inventory beside it (opened by an order, not by selecting it).
@@ -2134,9 +2234,11 @@ sealed class BuildMode(PlayerInterface player)
     internal string? StorageWithInventory;
 
     /// <summary>
-    /// How near (X/Z) a selected character must be to open the storage it was sent to; a character takes from a machine within 200.
+    /// The machine whose window the host closed and told the world to close (<see cref="CloseInWorld"/>), and the world's count of openings then
+    /// (<see cref="Simulation.WorldSnapshot.ContainerOpenings"/>): that opening is not shown again until the world shows it closed, while one
+    /// opened again after it is.
     /// </summary>
-    const float StorageArrive = 120;
+    (string Id, int Opening)? _closingStorage;
 
     /// <summary>
     /// The pick-cache of the ghost's collision box per building record (null: no readable box).
@@ -2626,52 +2728,70 @@ sealed class BuildMode(PlayerInterface player)
     /// A finished storage or furnace of the player's: the selection walks to it, and on arrival its window opens with the character's inventory
     /// beside it (the original's order 26, LOOT_TARGET, pointer search). A left click on a storage shows its window alone.
     /// </summary>
-    void OpenStorage(BuildingSnapshot site) => OpenMachineWindow(site.Id, site.Position, player.BuildingSelection.SiteBuilding(site));
+    void OpenStorage(BuildingSnapshot site) => OpenMachineWindow(site.Id, player.BuildingSelection.SiteBuilding(site));
 
     /// <summary>
-    /// The selection walks to the machine of site <paramref name="id"/> at <paramref name="position"/>; on arrival its window opens with the
-    /// character's inventory beside it and <paramref name="selection"/> becomes the selected building.
+    /// The nearest selected character who may walks to the machine of site <paramref name="id"/> on the loot order (26,
+    /// <see cref="Simulation.Items.OpenContainerOrder"/>) and stands there while its window is open, as at a container; once the world opens it, its
+    /// window shows with the character's inventory beside it and <paramref name="selection"/> becomes the selected building.
     /// </summary>
-    internal void OpenMachineWindow(string id, Vector3 position, BuildingSelection.SelectedBuilding selection)
+    internal void OpenMachineWindow(string id, BuildingSelection.SelectedBuilding selection)
     {
-        player.Move(position, false);
-        _storageOpening = (id, position, selection, System.Diagnostics.Stopwatch.GetTimestamp());
+        player.Say(new Simulation.Items.OpenContainerOrder([], id) { Tick = player.Session.World.Tick });
+        _storageOpening = (id, selection);
     }
 
     /// <summary>
-    /// Once a frame: the storage a right click sent the selection to opens on arrival.
+    /// The machine <paramref name="site"/> the world opened by the loot order (26) closes in the world too
+    /// (<see cref="Simulation.Items.CloseContainer"/>), which ends its opener's stand; the host does not show that opening again.
+    /// </summary>
+    internal void CloseInWorld(string site)
+    {
+        player.Say(new Simulation.Items.CloseContainer { Tick = player.Session.World.Tick });
+        _closingStorage = (site, player.Session.CurrentSnapshot.ContainerOpenings);
+    }
+
+    /// <summary>
+    /// Once a frame: the machine the world has opened (<see cref="Simulation.WorldSnapshot.OpenContainer"/>) shows its window beside its opener's
+    /// inventory. A pending order is dropped once its machine is gone or another opens.
     /// </summary>
     void UpdateStorageOpening()
     {
-        if (_storageOpening is not { } pending) return;
-        var selected = player.Selected();
-        double waited = System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds;
-        bool gone = player.Session.CurrentSnapshot.Buildings.All(b => b.Id != pending.Id) && player.Production.Machine(pending.Id) is null;
-        if (selected.Count == 0 || waited > 120 || gone)
+        var snapshot = player.Session.CurrentSnapshot;
+        if (_closingStorage is { } closing && (snapshot.OpenContainer != closing.Id || snapshot.ContainerOpenings != closing.Opening))
+            _closingStorage = null;
+
+        if (_storageOpening is { } pending && player.Production.Machine(pending.Id) is null) _storageOpening = null;
+
+        if (snapshot.OpenContainer is not { } open || snapshot.ContainerOpener.IsNone) return;
+        if (open == StorageWithInventory || open == _closingStorage?.Id || player.Production.Machine(open) is not { IsContainer: false }) return;
+
+        ShowOpenedMachine(snapshot, open);
+    }
+
+    /// <summary>
+    /// The machine <paramref name="open"/> the world opened shows its window with the inventory beside it, selected as the building its order named
+    /// (else as the building itself). One with no building to select (a mod's order on a rock or a town machine) is closed again, so its opener is
+    /// not held by a window nobody sees.
+    /// </summary>
+    void ShowOpenedMachine(Simulation.WorldSnapshot snapshot, string open)
+    {
+        BuildingSelection.SelectedBuilding? selection = _storageOpening is { } pending && pending.Id == open
+            ? pending.Selection
+            : snapshot.Buildings.FirstOrDefault(b => b.Id == open) is { } site ? player.BuildingSelection.SiteBuilding(site) : null;
+        _storageOpening = null;
+        if (selection is null)
         {
-            _storageOpening = null;
+            CloseInWorld(open);
             return;
         }
 
-        // A storage a carrier carries is where the carrier has it now (docs/modding.md "Carriers").
-        var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(b => b.Id == pending.Id);
-        var now = site?.Position ?? pending.Position;
-        var at = new Vector2(now.X, now.Z);
-        if (selected.FirstOrDefault(c => Vector2.Distance(new(c.Position.X, c.Position.Z), at) <= StorageArrive) is { } arrived)
-        {
-            _storageOpening = null;
-            // The original opens a storage by the loot order (26), whose start posts Character_Inspect on the looter (FUN_140354dc0).
-            player.Session.World.Sounds?.Enqueue(new SoundEvent(SoundKind.Inspected, arrived.Id, CharacterId.None, arrived.Position));
-            // A window shown alone (a left click) or closed by the player opens again through SyncMachineScreens, with the inventory beside it,
-            // as when the order opens both.
-            bool docked = StorageWithInventory == pending.Id && player.FaithfulScreens?.IsOpen("inventory") == true;
-            if (!docked && player.Production.ShownMachine == pending.Id) player.Production.ShownMachine = null;
-            if (player.Production.ClosedMachine == pending.Id) player.Production.ClosedMachine = null;
-            StorageWithInventory = pending.Id;
-            player.BuildingSelection.SetBuilding(pending.Selection);
-        }
-        // they stopped short: another order was given (one on a carrier's floor walks without a GoTo task: it has the time limit only)
-        else if (waited > 2 && site?.Carrier is null && selected.All(c => c.Task != Simulation.Movement.CharacterTask.GoTo)) _storageOpening = null;
+        // A window shown alone (a left click) or closed by the player opens again through SyncMachineScreens, with the inventory beside it, as when
+        // the order opens both.
+        if (player.Production.ShownMachine == open) player.Production.ShownMachine = null;
+        if (player.Production.ClosedMachine == open) player.Production.ClosedMachine = null;
+        StorageWithInventory = open;
+        player.BuildingSelection.SetBuilding(selection);
     }
 
     /// <summary>

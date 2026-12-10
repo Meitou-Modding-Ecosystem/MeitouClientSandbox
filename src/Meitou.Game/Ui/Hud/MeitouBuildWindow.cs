@@ -97,6 +97,21 @@ internal sealed class MeitouBuildWindow
     Vector2 _gizmoOrigin;
 
     /// <summary>
+    /// Number of segments the projected <see cref="GizmoAxis.Yaw"/> rotation ring is drawn and hit-tested with.
+    /// </summary>
+    const int RingSegments = 48;
+
+    /// <summary>
+    /// Projected screen-space points of the <see cref="GizmoAxis.Yaw"/> rotation ring recorded during the last draw (closed loop).
+    /// </summary>
+    readonly Vector2[] _gizmoRing = new Vector2[RingSegments];
+
+    /// <summary>
+    /// Whether <see cref="_gizmoRing"/> holds a fully projected ring this frame.
+    /// </summary>
+    bool _gizmoRingVisible;
+
+    /// <summary>
     /// Camera-facing axis signs (+1 or -1) so gizmo arrows perform a 180° flip to stay reachable from any orbit angle.
     /// </summary>
     float _gizmoSignX = 1f, _gizmoSignY = 1f, _gizmoSignZ = 1f;
@@ -115,6 +130,13 @@ internal sealed class MeitouBuildWindow
     /// Screen-space hit radius for clicking the center white dot to move along X and Z only.
     /// </summary>
     float _gizmoCenterHitRadius = 12f;
+
+    /// <summary>
+    /// Live screen-space bounds of the three Build Mode plates (consumed by <see cref="HudEditOverlay"/> in Build layout edit mode).
+    /// </summary>
+    public UiRect LastSelectorBounds { get; private set; }
+    public UiRect LastDetailsBounds { get; private set; }
+    public UiRect LastActionsBounds { get; private set; }
 
     /// <summary>
     /// Active player interface reference retained for gizmo pointer callbacks.
@@ -201,8 +223,8 @@ internal sealed class MeitouBuildWindow
     /// Draws the native Meitou Build Mode UI and world gizmo with slide/fade progress <paramref name="visibility"/> (<c>0..1</c>); returns true
     /// when drawn.
     /// </summary>
-    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale,
-        float visibility = 1f, float slidePx = 56f)
+    public bool Draw(KitCanvas canvas, PlayerInterface player, HudLayoutConfig layout, float viewportW, float viewportH, float baseScale,
+        float visibility = 1f, float slidePx = 56f, bool editPreview = false)
     {
         _player = player;
         _gizmoVisible = false;
@@ -212,7 +234,7 @@ internal sealed class MeitouBuildWindow
             || player.CharacterEditor.EditorOpen
             || player.DialogueWindow.ConversationShown
             || player.HideHudForSettings;
-        if (hardHidden || visibility <= 0.001f)
+        if (hardHidden || (!editPreview && visibility <= 0.001f))
         {
             if (_wasEditingSearch && canvas.Input.EditingId == IdSearchBox) canvas.Input.CancelEdit();
             _wasEditingSearch = false;
@@ -222,7 +244,8 @@ internal sealed class MeitouBuildWindow
             return false;
         }
 
-        bool interactive = player.Build.Active;
+        bool interactive = player.Build.Active && !editPreview;
+        if (editPreview) visibility = 1f;
         if (!interactive && _wasEditingSearch && canvas.Input.EditingId == IdSearchBox)
         {
             canvas.Input.CancelEdit();
@@ -246,35 +269,39 @@ internal sealed class MeitouBuildWindow
         // Track selected building and smooth reveal of the Building Details plate.
         var activeBuilding = interactive ? player.Build.CurrentBuilding() : null;
         if (activeBuilding is not null) _lastBuilding = activeBuilding;
+        var previewBuilding = editPreview
+            ? activeBuilding ?? _lastBuilding ?? player.Build.BuildGroups().FirstOrDefault()?.Members.FirstOrDefault()
+            : null;
         float dt = canvas.Motion.DeltaTime;
-        bool wantsDetails = interactive ? activeBuilding is not null : _lastBuilding is not null;
-        _detailsProgress = Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
+        bool wantsDetails = editPreview ? previewBuilding is not null : (interactive ? activeBuilding is not null : _lastBuilding is not null);
+        _detailsProgress = editPreview
+            ? 1f
+            : Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
         if (!wantsDetails && _detailsProgress <= 0.001f) _lastBuilding = null;
 
-        // Compute bottom-bar plate rectangles (scaled cleanly to fit narrow viewports too).
+        // Resolve plate rectangles from HudLayoutConfig so HUD Edit Mode can reposition & scale each Build Mode plate.
         float totalNeeded = (SelectorWidth + DetailsWidth + ActionsWidth + PlateGap * 2f + Margin * 2f) * s;
         float fit = totalNeeded > viewportW ? MathF.Max(0.65f, viewportW / totalNeeded) : 1f;
         float ps = s * fit;
-        canvas.Scale = ps;
 
-        float margin = Margin * ps;
-        float gap = PlateGap * ps;
-        float selW = SelectorWidth * ps;
-        float selH = SelectorHeight * ps;
-        float detW = DetailsWidth * ps;
-        float actW = ActionsWidth * ps;
-        float actH = ActionsHeight * ps;
+        var selPlace = layout.GetOrCreate(HudLayoutConfig.BuildSelectorId);
+        var detPlace = layout.GetOrCreate(HudLayoutConfig.BuildDetailsId);
+        var actPlace = layout.GetOrCreate(HudLayoutConfig.BuildActionsId);
 
-        var selectorR = new UiRect(margin, viewportH - margin - selH, selW, selH);
-        var detailsR = new UiRect(selectorR.X + selectorR.Width + gap, viewportH - margin - selH, detW, selH);
-        var actionsR = new UiRect(viewportW - margin - actW, viewportH - margin - actH, actW, actH);
+        var selectorR = selPlace.ResolveRect(viewportW, viewportH, SelectorWidth, SelectorHeight, ps);
+        var detailsR = detPlace.ResolveRect(viewportW, viewportH, DetailsWidth, SelectorHeight, ps);
+        var actionsR = actPlace.ResolveRect(viewportW, viewportH, ActionsWidth, ActionsHeight, ps);
+        LastSelectorBounds = selectorR;
+        LastDetailsBounds = detailsR;
+        LastActionsBounds = actionsR;
 
         // World-space 1 mm grid overlay, floating delete X buttons, gizmo, and placement drag-rotate cue draw first.
         if (interactive)
         {
-            bool pointerOverPlates = selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)
-                || (activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-                || actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            canvas.Scale = ps;
+            bool pointerOverPlates = (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+                || (detPlace.Visible && activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+                || (actPlace.Visible && actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y));
             canvas.Renderer.PushOpacity(visibility);
             if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps);
             DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
@@ -284,32 +311,43 @@ internal sealed class MeitouBuildWindow
         }
 
         // Slide the bottom build plates smoothly up from below the bottom edge (and back down on exit).
-        float slideY = (1f - visibility) * slidePx * ps;
+        float slideY = editPreview ? 0f : (1f - visibility) * slidePx * ps;
         canvas.Renderer.PushOffset(new Vector2(0f, slideY));
         canvas.Renderer.PushOpacity(visibility);
 
         // Soft bottom vignette behind the corner plates.
+        canvas.Scale = ps;
         canvas.Vignette(viewportW, viewportH, SelectorWidth + DetailsWidth, ActionsWidth);
 
-        // Bottom-left Building Selector (search + categories + 4-col icon grid).
-        DrawSelectorPlate(canvas, player, selectorR, ps, interactive);
+        // Bottom-left Building Selector (search + categories + 5-col icon grid).
+        if (selPlace.Visible || editPreview)
+        {
+            canvas.Scale = ps * selPlace.Scale;
+            DrawSelectorPlate(canvas, player, selectorR, ps * selPlace.Scale, interactive);
+        }
 
-        // Building Details plate immediately right of selector (with soft horizontal glide on first selection).
-        if (_lastBuilding is { } shownBuilding && _detailsProgress > 0.001f)
+        // Building Details plate (with soft horizontal glide on first selection).
+        var shownBuilding = editPreview ? previewBuilding : _lastBuilding;
+        if ((detPlace.Visible || editPreview) && shownBuilding is not null && _detailsProgress > 0.001f)
         {
             float dEase = 1f - MathF.Pow(1f - _detailsProgress, 3f);
-            float dSlideX = -(1f - dEase) * DetailsSlidePx * ps;
+            float dSlideX = editPreview ? 0f : -(1f - dEase) * DetailsSlidePx * ps;
+            canvas.Scale = ps * detPlace.Scale;
             canvas.Renderer.PushOffset(new Vector2(dSlideX, 0f));
             canvas.Renderer.PushOpacity(dEase);
-            DrawDetailsPlate(canvas, player, shownBuilding, detailsR, ps, interactive);
+            DrawDetailsPlate(canvas, player, shownBuilding, detailsR, ps * detPlace.Scale, interactive);
             canvas.Renderer.PopOpacity();
             canvas.Renderer.PopOffset();
         }
 
         // Bottom-right compact Actions plate + floating error banner when placement is blocked.
-        DrawActionsPlate(canvas, player, actionsR, ps, interactive);
-        if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
-            DrawErrorBanner(canvas, msg, actionsR, ps);
+        if (actPlace.Visible || editPreview)
+        {
+            canvas.Scale = ps * actPlace.Scale;
+            DrawActionsPlate(canvas, player, actionsR, ps * actPlace.Scale, interactive);
+            if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
+                DrawErrorBanner(canvas, msg, actionsR, ps * actPlace.Scale);
+        }
 
         canvas.Renderer.PopOpacity();
         canvas.Renderer.PopOffset();
@@ -1404,8 +1442,7 @@ internal sealed class MeitouBuildWindow
             return;
         }
 
-        // Lift gizmo origin slightly into the visual center of the item.
-        var origin3 = info.Position + new Vector3(0f, MathF.Max(3f, info.BoundsSize.Y * 0.35f), 0f);
+        var origin3 = BuildGizmo.HandleOrigin(info.Position, info.BoundsSize);
         if (player.Project(origin3) is not { } origin2) return;
         if (origin2.X < -140f || origin2.X > viewportW + 140f || origin2.Y < -140f || origin2.Y > viewportH + 140f) return;
 
@@ -1439,10 +1476,12 @@ internal sealed class MeitouBuildWindow
 
         _gizmoOrigin = origin2;
         _gizmoVisible = true;
+        _gizmoRingVisible = ProjectRing(player, origin3, worldLen * 0.8f);
         gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
+        DrawRotationRing(canvas, gizmo, origin2, s);
 
         // Subtle guide lines along the actively dragged axis (or X and Z axes during center-dot plane drag).
-        if (gizmo.Dragging)
+        if (gizmo.Dragging && gizmo.ActiveAxis != GizmoAxis.Yaw)
         {
             if (gizmo.ActiveAxis == GizmoAxis.XZ)
             {
@@ -1520,7 +1559,12 @@ internal sealed class MeitouBuildWindow
         if (gizmo.Dragging)
         {
             string deltaStr;
-            if (gizmo.ActiveAxis == GizmoAxis.XZ)
+            if (gizmo.ActiveAxis == GizmoAxis.Yaw)
+            {
+                int deg = (int)MathF.Round(gizmo.DragYawRadians * 180f / MathF.PI);
+                deltaStr = string.Format(CultureInfo.InvariantCulture, "{0}{1}°", deg >= 0 ? "+" : "-", Math.Abs(deg));
+            }
+            else if (gizmo.ActiveAxis == GizmoAxis.XZ)
             {
                 float dx = gizmo.DragDeltaVector.X * 0.1f;
                 float dz = gizmo.DragDeltaVector.Z * 0.1f;
@@ -1554,6 +1598,53 @@ internal sealed class MeitouBuildWindow
         {
             DrawCursorHintPill(canvas, Loc.Tr("Drag to move (X/Z)"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
         }
+        else if (gizmo.HoveredAxis == GizmoAxis.Yaw && !pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
+        {
+            DrawCursorHintPill(canvas, Loc.Tr("Drag to rotate"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
+        }
+    }
+
+    /// <summary>
+    /// Projects the <see cref="GizmoAxis.Yaw"/> ring of world radius <paramref name="radius"/> round <paramref name="origin3"/> on its horizontal
+    /// plane into <see cref="_gizmoRing"/>; false when any point falls behind the camera.
+    /// </summary>
+    bool ProjectRing(PlayerInterface player, Vector3 origin3, float radius)
+    {
+        for (int k = 0; k < RingSegments; k++)
+        {
+            float a = k * MathF.Tau / RingSegments;
+            if (player.Project(origin3 + new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)) * radius) is not { } p) return false;
+            _gizmoRing[k] = p;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Draws the brass <see cref="GizmoAxis.Yaw"/> rotation ring (brighter when hovered or dragged, faint while another handle drags), and while
+    /// it drags a spoke from the pivot to the cursor.
+    /// </summary>
+    void DrawRotationRing(KitCanvas canvas, BuildGizmo gizmo, Vector2 origin2, float s)
+    {
+        if (!_gizmoRingVisible) return;
+
+        bool hot = gizmo.ActiveAxis == GizmoAxis.Yaw || (!gizmo.Dragging && gizmo.HoveredAxis == GizmoAxis.Yaw);
+        bool dimmed = gizmo.Dragging && !hot;
+        var col = canvas.Tokens.BrassLight with { W = dimmed ? 0.22f : hot ? 0.95f : 0.60f };
+        var shCol = GizmoShadow with { W = dimmed ? 0.10f : 0.30f };
+        float width = (hot ? 3.4f : 2.2f) * s;
+        var shadowOff = new Vector2(1.0f * s, 1.4f * s);
+
+        for (int k = 0; k < RingSegments; k++)
+        {
+            var a = _gizmoRing[k];
+            var b = _gizmoRing[(k + 1) % RingSegments];
+            canvas.Renderer.Line(a + shadowOff, b + shadowOff, width, shCol);
+            canvas.Renderer.Line(a, b, width, col);
+        }
+
+        if (gizmo.ActiveAxis == GizmoAxis.Yaw)
+            canvas.Renderer.Line(origin2, canvas.Input.Pointer, 1.6f * s, canvas.Tokens.BrassLight with { W = 0.60f });
     }
 
     /// <summary>
@@ -1639,7 +1730,12 @@ internal sealed class MeitouBuildWindow
             }
         }
 
-        return best;
+        if (best != GizmoAxis.None || !_gizmoRingVisible) return best;
+
+        for (int k = 0; k < RingSegments; k++)
+            if (DistanceToSegment(mouse, _gizmoRing[k], _gizmoRing[(k + 1) % RingSegments]) < _gizmoHitRadius) return GizmoAxis.Yaw;
+
+        return GizmoAxis.None;
     }
 
     #endregion

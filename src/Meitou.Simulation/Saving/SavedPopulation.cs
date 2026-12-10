@@ -75,6 +75,10 @@ public sealed class SavedMember
     /// </summary>
     public CharacterAppearance? Look { get; set; }
     /// <summary>
+    /// Its race when its platoon left the world (null: use <see cref="Look"/> or the save's).
+    /// </summary>
+    public RaceData? Race { get; set; }
+    /// <summary>
     /// Its bounties when its platoon left the world (null: the save's).
     /// </summary>
     public Crime.BountyLedger? Bounties { get; set; }
@@ -516,7 +520,7 @@ internal static class SavedCharacters
         var sc = m.Source;
         if (data.Db.Find(sc.RecordId) is not { } record) return null;
 
-        return new SavedParts(sc, record, RaceOf(sc, record, data.Db, races), m.Stats, m.Medical, [], m.Inventory, m.Look);
+        return new SavedParts(sc, record, RaceOf(m, record, data.Db, races), m.Stats, m.Medical, [], m.Inventory, m.Look);
     }
 
     /// <summary>
@@ -702,9 +706,18 @@ internal static class SavedCharacters
     }
 
     /// <summary>
-    /// The race of a saved character: its appearance's race, else its record's (cached by id); null when it has none.
+    /// The race of a stored <see cref="SavedMember"/>: its live base race when stored (<see cref="SavedMember.Race"/>), else the save's
+    /// (<see cref="RaceOf(SaveCharacter, GameRecord, GameDatabase, Dictionary{string, RaceData?})"/>). The one place unloaded-member remaking and
+    /// off-screen healing read a stored member's race.
     /// </summary>
-    static RaceData? RaceOf(SaveCharacter sc, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache)
+    internal static RaceData? RaceOf(SavedMember m, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache) =>
+        m.Race ?? RaceOf(m.Source, record, db, cache);
+
+    /// <summary>
+    /// The race of a saved character: its appearance's race, else its record's (cached by id); null when it has none. The one place a saved
+    /// character's race is chosen: never read the record's race list for one directly.
+    /// </summary>
+    internal static RaceData? RaceOf(SaveCharacter sc, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache)
     {
         string? id = sc.Appearance is { } a && a.References.TryGetValue("race", out var list) && list.Count > 0 ? list[0].TargetStringId : null;
         id ??= CharacterAssembly.RaceId(record);
@@ -1020,6 +1033,7 @@ internal static class SavedCharacters
             m.Medical = cold.Medical;
             m.Inventory = cold.Inventory;
             m.Look = cold.Appearance;
+            m.Race = cold.BaseRace;
             m.Bounties = cold.Bounties;
             if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) m.Dead = true;
 

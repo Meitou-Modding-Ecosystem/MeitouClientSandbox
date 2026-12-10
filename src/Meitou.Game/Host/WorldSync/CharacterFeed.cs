@@ -241,7 +241,7 @@ sealed class CharacterFeed(GameHost host)
         var current = host.Session.CurrentSnapshot;
         IndexPrevious();
         float alpha = host.Session.SimulationAlpha;
-        GatherPortraitKeys(host.Gpu.Characters);
+        GatherPortraitKeys(host.ActiveCharacters);
         HatLooks.Begin();
         foreach (var c in current.Characters)
         {
@@ -293,7 +293,7 @@ sealed class CharacterFeed(GameHost host)
         foreach (var c in current.Characters)
         {
             // No look, or one the renderer could not build.
-            if (c.Appearance is not null && host.Gpu.Characters?.AssetState(c.Appearance) != "FAILED") continue;
+            if (c.Appearance is not null && host.ActiveCharacters?.AssetState(c.Appearance) != "FAILED") continue;
 
             var clip = Vector4.Transform(new Vector4(c.Position + new Vector3(0, 10, 0), 1), view);
             if (clip.W <= 0.1f) continue;
@@ -339,7 +339,7 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     void FillPortraits()
     {
-        if (host.Gpu.Characters is not { } characters) return;
+        if (host.ActiveCharacters is not { } characters) return;
         characters.PortraitRequests.Clear();
         if (host.Player.TitleOpen) return;
 
@@ -355,6 +355,11 @@ sealed class CharacterFeed(GameHost host)
             foreach (var (id, cell) in host.Player.RecordPortraits.Live)
                 characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
             RecordLooks.AddRequests(characters);
+            if (host.Player.CharacterEditor.EditorOpen)
+            {
+                foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
+                    characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial));
+            }
         }
         if (host.Player.PortraitBar.DialoguePortraitCharacters() is var (npc, talker))
         {
@@ -398,7 +403,7 @@ sealed class CharacterFeed(GameHost host)
         host.Player.PortraitBar.FullRateCharacters(_fullRate);
         // Beyond the renderer's reach a character needs its look and place only (to load it), not its poses or ragdoll; those go in the distant list,
         // made again only when the snapshot changes (CharacterDrawList.Distant). The editor's scene is listed whole every frame.
-        var reachOf = editing is null && !host.Player.CharacterEditor.EditorOpen ? host.Gpu.Characters : null;
+        var reachOf = editing is null && !host.Player.CharacterEditor.EditorOpen ? host.ActiveCharacters : null;
         var eye = host.Camera.Eye;
         bool distant = BeginDistant(list, current, reachOf);
         HatLooks.Begin();
@@ -419,6 +424,11 @@ sealed class CharacterFeed(GameHost host)
         {
             host.Decapitation.AddHeads(list);
             if (host.Player.UiVisible && !host.Player.TitleOpen) RecordLooks.AddInstances(list, eye);
+        }
+        else if (host.Player.UiVisible && !host.Player.TitleOpen)
+        {
+            foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
+                list.Add(new CharacterInstance(slot.Key, slot.Look, eye, 0, []) { Hidden = true });
         }
         else
         {

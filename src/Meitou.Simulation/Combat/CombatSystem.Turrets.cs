@@ -374,7 +374,7 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether <paramref name="senses"/> (null: no look yet) did not see <paramref name="who"/> at the last look.
     /// </summary>
-    internal static bool Unseen(SenseBlock? senses, CharacterId who) => senses is null || !senses.TryGet(who, out var e) || !e.Seen;
+    internal static bool Unseen(SenseBlock? senses, CharacterId who) => senses?.Sees(who) != true;
 
     /// <summary>
     /// The target choice (<c>FUN_140437f40</c>, <c>FUN_1404374d0</c>, the score <c>FUN_140435d70</c>): the characters within 1.5 x range of the
@@ -556,7 +556,7 @@ public sealed partial class CombatSystem
         /// </summary>
         bool FactionEnemy(FactionRelations? relations, int o, CharacterCold oc) =>
             read[o].TargetSlot == g && read[o].TargetGeneration == generation
-            || (relations is not null ? AggroSystem.IsEnemy(relations, gc.Faction, oc.Faction) : oc.Faction != gc.Faction);
+            || CharacterFacts.RegardsEnemy(relations, gc.Faction, oc.Faction);
 
         /// <summary>
         /// Shoot first (the squad AI option): with no enemy in its sights a player gunner also takes dangerous neutrals (entries tagged NEUTRAL),
