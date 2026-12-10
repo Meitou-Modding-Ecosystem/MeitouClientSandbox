@@ -1,14 +1,70 @@
 using System.Numerics;
+using Meitou.Data.Save;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Saving;
 using EngineButton = Meitou.Game.Host.Input.MouseButton;
 
 namespace Meitou.Game.Host.Input;
 
 /// <summary>
-/// Input helpers shared by the Vulkan (<see cref="GameLoop"/>) and Metal (<see cref="MetalGameLoop"/>) loops: camera input, orbit/highlight holds,
-/// remapped interface mouse buttons and pointer pinning.
+/// Input helpers shared by the Vulkan (<see cref="GameLoop"/>), Metal (<see cref="MetalGameLoop"/>) and <c>--no-gpu</c>
+/// (<see cref="HeadlessGameLoop"/>) loops: camera input, orbit/highlight holds, remapped interface mouse buttons, pointer pinning, and the screens'
+/// and the control tick's game actions.
 /// </summary>
 sealed class HostInput(GameHost host)
 {
+    /// <summary>
+    /// What a game screen's action leaves to the loop (<see cref="TakeScreenAction"/>).
+    /// </summary>
+    internal enum ScreenActionRest
+    {
+        /// <summary>
+        /// Nothing: the host took it, or it is not a host action.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// The options button: the loop's settings panel opens.
+        /// </summary>
+        Options,
+
+        /// <summary>
+        /// The exit button: the run ends.
+        /// </summary>
+        Exit,
+    }
+
+    /// <summary>
+    /// An action of the game's screens, the host's part: save, load, import and new game requests, the feedback form and the main menu; the
+    /// options and exit buttons are left to the loop.
+    /// </summary>
+    internal ScreenActionRest TakeScreenAction(MyGuiEvent e)
+    {
+        if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
+        else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
+        else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
+        else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
+        else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
+        else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
+        else if (e.Widget == "OptionsButton") return ScreenActionRest.Options;
+        else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
+        return ScreenActionRest.None;
+    }
+
+    /// <summary>
+    /// After a control tick, its game actions every loop takes: quicksave and quickload, the viewed floor's keys and the code mods' key actions.
+    /// </summary>
+    internal void TakeGameActions(ActionState actions)
+    {
+        if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        if (actions.Pressed(InputAction.EditHud) && host.Player?.NativeMeitouHud == true) host.Player.HudComposer?.ToggleEditMode();
+        // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
+        if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
+        if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
+        host.Modding.PressKeyActions(actions);
+    }
+
     /// <summary>
     /// The player moved, turned, zoomed or switched the camera this tick (what hands a camera the cinema left back to the rig).
     /// </summary>
@@ -27,16 +83,36 @@ sealed class HostInput(GameHost host)
         : host.Session.Bindings.Get(InputAction.Orbit).Any(host.Session.Input.IsHeld);
 
     /// <summary>
-    /// The mouse turns the camera and the pointer is pinned: Orbit is held, or the free camera flies outside photo mode (it looks around with the
-    /// mouse alone, engine choice) with no modal window open.
+    /// The pointer is pinned while adjusting a building, orbiting, or flying the free camera outside photo mode (mouse look alone, engine choice)
+    /// with no modal window open.
     /// </summary>
-    internal bool MouseLook() => OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
+    internal bool MouseLook() => BuildMouseHeld() || OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
+
+    /// <summary>
+    /// A building ghost takes Ctrl or Alt mouse movement before the camera; both physical keys of each modifier work.
+    /// </summary>
+    internal bool BuildMouseHeld() => !host.Transitions.Covered && !host.PhotoLook && host.Player.Build.MouseAdjustmentAvailable
+        && (Held(Key.LeftControl, Key.RightControl) || Held(Key.LeftAlt, Key.RightAlt));
+
+    /// <summary>
+    /// Whether either physical key of a modifier is held.
+    /// </summary>
+    bool Held(Key left, Key right) => host.Session.Input.IsHeld(Binding.Of(left)) || host.Session.Input.IsHeld(Binding.Of(right));
+
+    /// <summary>
+    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and Linux's locked pointer.
+    /// </summary>
+    internal void AddMouseDelta(float dx, float dy)
+    {
+        if (BuildMouseHeld()) host.Player.Build.MoveWithMouse(dy, Held(Key.LeftAlt, Key.RightAlt), Held(Key.LeftShift, Key.RightShift));
+        else host.Session.Input.AddMouseDelta(dx, dy);
+    }
 
     /// <summary>
     /// A key or button bound to Highlight (either Alt by default) is down: the original's steal, pick-lock and loot modifier is that action's held
-    /// flag (docs/game/ui-input.md "Building picking and selection").
+    /// flag (docs/game/ui-input.md "Building picking and selection"). A held building takes the modifier for mouse adjustment first.
     /// </summary>
-    internal bool HighlightHeld() => host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
+    internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
 
     /// <summary>
     /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own

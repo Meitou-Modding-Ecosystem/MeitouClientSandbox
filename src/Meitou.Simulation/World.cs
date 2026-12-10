@@ -646,6 +646,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool HungerFloorFix { get; set; } = true;
     /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (<see cref="Trading.TradeSystem"/>; Fixes settings, Meitou, #2262); off, containers the lists never fill keep whatever the player sold into
+    /// them, as the game does (docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool ShopRestockClearFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
@@ -1062,6 +1068,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float PhysicsSpeed { get; set; } = 1;
     /// <summary>
+    /// Whether the host's loading screen covers this tick (a new world's first tick, before the screen lifts): towns loaded now keep their TOWN, as
+    /// the original checks no override while its ZoneManager +8 byte is set (docs/game/factions-squads-towns.md "Town overrides"). False for a
+    /// world without a host. An input like <see cref="GameHours"/>: not hashed, not saved.
+    /// </summary>
+    public bool LoadingScreen { get; set; }
+    /// <summary>
     /// Meitou (<b>engine choice</b>, docs/simulation.md "Speed steps"): how many ticks make one tick of real time at the host's speed: 1 at 1x (and
     /// headless), 2 at 2x, 5 at 5x. The periodic looks (<see cref="Every"/>) and the body step stretch by it, so they cost per real second what they
     /// do at 1x.
@@ -1093,6 +1105,11 @@ public sealed partial class World : IDisposable
     /// <see cref="ViewPosition"/>.
     /// </summary>
     public float NearRadius { get; set; } = 8000;
+    /// <summary>
+    /// <see cref="NearRadius"/> for a character of a gigantic race (<see cref="Meitou.Data.Gameplay.Bodies.RaceData.Gigantic"/>), which is drawn
+    /// <see cref="Meitou.Data.Gameplay.Bodies.RaceData.GiganticDrawScale"/> times further. The host sets it with <see cref="NearRadius"/>.
+    /// </summary>
+    public float GiganticNearRadius { get; set; } = 8000;
     /// <summary>
     /// Within this distance of a player character everyone is near for the far cadence (engine choice: what the player's people fight, trade and talk
     /// with).
@@ -1730,7 +1747,7 @@ public sealed partial class World : IDisposable
         for (int i = 0; i < n; i++)
             if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } led && Led(led)) _playerSpots.Add(prev[i].Position);
 
-        float near2 = NearRadius * NearRadius;
+        float near2 = NearRadius * NearRadius, giant2 = GiganticNearRadius * GiganticNearRadius;
         int skipped = 0;
 
         for (int i = 0; i < n; i++)
@@ -1747,7 +1764,8 @@ public sealed partial class World : IDisposable
             var cold = table.Cold(i);
             bool farTick = (Tick + i) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
             bool led = cold is { IsPlayer: true } && Led(cold);
-            bool near = farTick || System.Numerics.Vector3.DistanceSquared(at, eye) <= near2 || led || NearPlayer(at);
+            bool near = farTick || System.Numerics.Vector3.DistanceSquared(at, eye) <= (cold?.Race is { Gigantic: true } ? giant2 : near2) || led
+                || NearPlayer(at);
 
             if (!near)
             {

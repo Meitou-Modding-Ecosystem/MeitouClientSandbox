@@ -94,8 +94,9 @@ rendering is camera-relative.
 
 **Engine choice** (`WorldSettings.FarTickPeriod`, the game 4; 1 in tests, goldens and headless worlds without a `World.ViewPosition`, where nothing changes).
 Each tick, after the grid (serial, from the last tick's positions), every character is near or far: near when within `World.NearRadius` of the camera eye (8000 without a host; the game's host sets
-the character renderer's draw distance when the session is made plus its reach margin of 2000, so every drawn character steps every tick: the NPC View
-Range of the install's `settings.cfg`, 3250 without one. `WorldSession.ReplaceWorld` carries it to the world swapped in, a loaded save or a new game), a player character the player leads, or
+the character renderer's draw distance plus its reach margin of 2000 at each tick's start (`WorldSession.NearReach`), so every drawn character steps every
+tick: the NPC View Range of the install's `settings.cfg`, 3250 without one, then wherever its slider is moved; in a `--no-gpu` run, without a renderer, the reach it would have at that View Range. A
+gigantic race, drawn 7 times further, has its own radius, `World.GiganticNearRadius`, the draw distance times 7 plus the margin), a player character the player leads, or
 within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
 counts as NPCs do; a sleeping one also gets no far step, so away from the camera and the led characters it stands still, and it asks for no zones round it. A far character steps once in `FarTickPeriod` ticks, on its slot's turn (`(Tick + slot) % period`), and its step covers the
 ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. `World.Steps(slot)` is honoured by the parallel
@@ -585,7 +586,7 @@ budgets. The tier follows it, with Meitou choices marked.
 **Engine choice (s18-f24).** The original examines one platoon per faction per frame (`FUN_1406b9970`: its loop bound is one; a per-faction cursor at +0x23c, wrapped past the end of the list, picks it; if that platoon has an unloaded half it runs its update and, when that returns false, activates it and returns, else the cursor advances), so each platoon is examined once per (platoon count of its faction) frames (**Verified**, decompile). Meitou steps and may activate every unloaded platoon on each `CheckEveryTicks` look (`PopulationRoaming.StepRoaming`); rates do not depend on it because each step measures its own elapsed time, only the activation latency differs.
 
 **Town overrides** ([rule](game/factions-squads-towns.md#town-overrides)): `PopulationSystem.Replace` runs at each town load but those behind the loading
-screen (`PrepareLoading`) and those a code mod holds; the winner (`TownOverrides.Choose`; never the replacement in place, so an unreplaced town may take its own TOWN, which then is the
+screen (`PrepareLoading`, and the new world's first tick, `World.LoadingScreen`, where a town whose navigation is ready already loads) and those a code mod holds; the winner (`TownOverrides.Choose`; never the replacement in place, so an unreplaced town may take its own TOWN, which then is the
 replacement) goes into `TownSite.Replacement` (`ApplyVersion`; a code mod's choice of the town's own record is stored as none), and `TownSite.Town` (what every reader uses) becomes it with the placement's id and names
 kept (engine choice) and the old faction when it names none; `SiteFactions` follows. The town then makes the replacement's residents even if it was made before.
 Its unloaded own platoons whose TOWN is not the new one (a save's by `basetown`, one stored this session by `Platoon.BaseTown`, the TOWN it was stored from) are
@@ -822,8 +823,14 @@ loading, before publishing the initial snapshot; the save reader itself retains 
 ### Inventory pause
 
 **Engine choice** (Meitou only, `Player.InventoryPause`): a character holding an inventory window it was told to open, the loot window
-(`OpenLootOrder`: a body, an own character, a pickpocket target) or a container's (`OpenContainerOrder`), stands still on that order while the window
-is open.
+(`OpenLootOrder`: a body, an own character, a pickpocket target) or a container's or machine's (`OpenContainerOrder`), stands still on that order while
+the window is open.
+- A machine's Inventory or Loot (a storage, a rock's output, a bench, a town's machine) is the same order 26 as a container's, as the original's
+  (**Observed** in the original 1.0.68: a player character with only the Engineer job who opened a copper storage of his outpost and took a copper
+  kept the goal Looting beside it for 1.5 game hours while its window was open, and put the copper away once it was closed). Its walk goes where
+  its operators walk and arrives by their test (`ProductionSystem.MachineGoal`, `AtInventory`; a storage stowed in a carrier within its items'
+  trading reach); the host shows its window once the world opens it, and that window closing, or the inventory beside it, closes it in the
+  world (`ProductionWindows.CloseOpenedMachine`).
 - The window opening selects its opener alone and shows its squad, as a click on it (`InventoryPause.Focus`, the player's characters only).
 - The order keeps running while the window is open (the loot's held task; a container's work in place is not `Done` while its opener holds it,
   `ContainerAccess.Holds`, a walk's arrival turning the walk's provenance into the work in place), so `DecisionSystem.Ordered` keeps every job
@@ -1248,7 +1255,7 @@ Trespassing (`CrimeSystem.Trespasses`, [economy 11.2](game/economy.md#112-how-a-
 event 17 and the MY_INTRUDER tag); without one, a player character inside (`SightMap.BuildingOf`, not on the roof) a town building that a squad
 lives in is a suspect each sweep and a witness that sees it and does not regard it as an enemy runs the same test (engine fallback). The test:
 resident (`LockSystem.IsHouseLocked`, the lock-up round's flag; the original also sets it when a resident closes a lockable door) when locked up
-and the building is not open (a shop by its record's designation, or `HomePublic`: the player's toggle, else template `public day`; open
+and the building is not open (a shop by its record's designation, or `FixtureRegistry.IsPublic`: the player's toggle, else the building's setup `public day`, else its saved/level `is public day`; open
 7:00-22:59); police-like in another's
 building when the residents' faction and leader do not regard the culprit as an ally and the residents have locked up, or the building is not
 public and the culprit has a slave state. The witness rules above then fire event 17 and a police-like witness books 100. DA 33 CRIME_ALARM (`CrimeSystem.Alarm`): the speaker attacks the target, the target's crime timer is 30 and it is recently
@@ -1659,7 +1666,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     patient, issue 751), not of its faction or an ally.
   - **223** (finder `FUN_14099c110`): a knocked-out, carriable character inside the squad's home building (`SightMap.BuildingOf`), not carried, caged or in a bed, not friendly,
     sensed and within its sight.
-  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight.
+  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight. Engine choice (#2265): standalone 138 has desire 0 while the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274), so it does not lift a corpse only to put it down again in a loop.
   - An intruder is taken only once a lift clip starts or it is carried: every member whose finder gives it walks to it and the first in reach lifts it; the others' starts are
     refused. **Observed** for 223 (original 1.0.65, the #1024 save, thralls of `ash dome mob` in their home): three thralls on the body's level converged on it and one lifted it
     1.8 s after the load. A lift with no path to the body, or whose walk is given up blocked past the limit (`CarrySystem.LiftWalkFails`), is a lost walk on the body (ignored 20 s); the walk to it has
@@ -1711,9 +1718,8 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   Engine choice: only the stolen items go in, and the stolen mark stays on them.
 - **212 Confiscating goods** (plan `[1, 3, 212]`; `AI::findPrisonerWithContraband`): in its own town, the first occupied cage (list order) whose prisoner's inventory holds an item
   stolen for it; at the cage it waits 0.8 s and confiscates as a police looter does ([NPC looting](#carrying-rescue-and-looting)).
-- **158 / 283 Shooing** (plan `[161, goal]`, list A `!108`; `AI::findStrangersInMyBuilding`; 283's desire, slot 71, is 1.0 only while the home is private): the first character in
-  the squad's home building that is neither allied nor an enemy, not down, caged, its faction's slave or law enforcement, or (an NPC squad) a player character there not sneaking
-  or spotted; the member walks at it and sends event 9 (17 to an enemy) every tick, as the task update fires it every character update (`FUN_14034c7c0`, **Verified**; the dialogue refuses it while the member talks, the data escalates); after 25 game minutes, once the stranger is
+- **158 / 283 Shooing** (plan `[161, goal]`, list A `!108`; `AI::findStrangersInMyBuilding`; 283's desire, slot 71, is 1.0 only while the home is private): the stranger the finder of
+  states 108 / 141 gives ([Stranger states](game/ai-tasks.md#stranger-states), `AiSystem.Stranger`), passing over one a shoo errand already holds; the member walks at it and sends event 9 every tick (17 to one it regards as an enemy, a disguise counted, or, with its house locked up, to one it does not regard as friendly: `FUN_140335e00`, **Verified**; `TownDutySystem.ShooEventFor`), as the task update fires it every character update (`FUN_14034c7c0`, **Verified**; the dialogue refuses it while the member talks, the data escalates); after 25 game minutes, once the stranger is
   getting away, event 60 and done; over once it is out.
 - **216 Ransacking town** (plan `[156, 216]`, `[6, 156, 216]` with no weapon drawn: list B 5; `AI::findRandomBuildingInTown`): one look draws a random standing house (function key 19:
   an interior, no wall, gate or functionality of its own) in the squad's town as the blackboard gives it (the override's mission town, else the running package's; a raid's is its target, a player outpost included),
@@ -1982,8 +1988,8 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   engineering stat times its injury multiplier (engine choice), dt = `TickSeconds`, k the builders that already worked
   the site this tick (capped at 15, above
   100 it restarts), engineering XP (`XpService.Engineering`); a rate of 0 or less completes at once; at
-  `progress >= target` the site completes (`Complete`, message "Building '<name>' construction complete." for the player's
-  faction); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
+  `progress >= target` the site completes (`Complete`, for the player's faction posting "Building '<name>' construction complete
+  at '<town>'." when its town belongs to the player's faction, else "Building '<name>' construction complete."); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
   0.2 per second (`CharacterCold.BuildBar`); full, it hands over one unit of each missing type (inventory first, then
   backpack) and the task returns to *Build*.
   *FetchMaterials* (`CharacterCold.FetchSite` / `FetchItem` / `FetchRecord`, hashed with the site): `Source` follows the

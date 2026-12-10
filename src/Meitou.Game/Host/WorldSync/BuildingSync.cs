@@ -111,7 +111,7 @@ sealed class BuildingSync(GameHost host)
         UpdateTurretPoses(snapshot);
         UpdateRotors(snapshot);
         host.FarmCrops.UpdateFarms(snapshot);
-        if (host.ActiveObjects is not { } objects) return;
+        if (host.ObjectSpace is not { } objects) return;
         _constructionLook.Clear();
         foreach (var site in snapshot.Buildings)
             if (!site.Complete && !site.Destroyed) _constructionLook[site.Id] = ConstructionLook(site);
@@ -239,10 +239,10 @@ sealed class BuildingSync(GameHost host)
         foreach (var site in snapshot.NestBuildings) current[site.Id] = site;   // the loaded nests' buildings, complete
         foreach (string id in ShownBuildings.Keys.Where(id => !current.ContainsKey(id)).ToArray())
         {
-            host.ActiveObjects?.RemoveRuntime(id);
+            host.ObjectSpace?.RemoveRuntime(id);
             if (_navBuildings.Remove(id)) navRemoves.Add(id);
             if (_litBuildings.Remove(id)) host.ActiveLamps?.RemoveRuntime(id);
-            if (_effectBuildings.Remove(id)) host.Gpu?.Particles?.RemoveBuildingEffects(id);
+            if (_effectBuildings.Remove(id)) host.ActiveEffects?.RemoveBuildingEffects(id);
             ShownBuildings.Remove(id);
         }
         foreach (var site in current.Values)
@@ -260,8 +260,8 @@ sealed class BuildingSync(GameHost host)
             }
             if (shown is not null && _navBuildings.Remove(site.Id)) navRemoves.Add(site.Id);   // moved or changed: out, then in again
             if (shown is not null && _litBuildings.Remove(site.Id)) host.ActiveLamps?.RemoveRuntime(site.Id);
-            if (shown is not null && _effectBuildings.Remove(site.Id)) host.Gpu?.Particles?.RemoveBuildingEffects(site.Id);
-            host.ActiveObjects?.AddRuntime(placement);
+            if (shown is not null && _effectBuildings.Remove(site.Id)) host.ActiveEffects?.RemoveBuildingEffects(site.Id);
+            host.ObjectSpace?.AddRuntime(placement);
             AddToNavmesh(site, placement, navAdds);
             UpdateLamps(site);
             UpdateEffects(site);
@@ -281,14 +281,14 @@ sealed class BuildingSync(GameHost host)
         foreach (var m in snapshot.NestMeshes) current.TryAdd(NestMeshId(m), m);
         foreach (string id in _shownNestMeshes.Where(id => !current.ContainsKey(id)).ToArray())
         {
-            host.ActiveObjects?.RemoveRuntime(id);
+            host.ObjectSpace?.RemoveRuntime(id);
             _shownNestMeshes.Remove(id);
         }
         foreach (var (id, m) in current)
         {
             if (!_shownNestMeshes.Add(id)) continue;
             var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, m.Yaw);
-            host.ActiveObjects?.AddRuntime(new BuildingPlacement(WorldLayout.ZoneOf(m.Position.X, m.Position.Z), id, m.Record, m.Position, rotation,
+            host.ObjectSpace?.AddRuntime(new BuildingPlacement(WorldLayout.ZoneOf(m.Position.X, m.Position.Z), id, m.Record, m.Position, rotation,
                 null, m.Position.Y)
             {
                 Key = id, ItemMesh = m.Mesh, ItemScale = m.Scale,
@@ -347,7 +347,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     void UpdateEffects(BuildingSnapshot site)
     {
-        if (host.Gpu.Particles is not { } particles) return;
+        if (host.ActiveEffects is not { } particles) return;
         if (!site.Complete)
         {
             if (_effectBuildings.Remove(site.Id)) particles.RemoveBuildingEffects(site.Id);
@@ -403,9 +403,9 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     internal void ForgetBuildings(bool keepNav = false)
     {
-        host.ActiveObjects?.ClearRuntime();
+        host.ObjectSpace?.ClearRuntime();
         host.ActiveLamps?.ClearRuntime();
-        foreach (string id in _effectBuildings) host.Gpu?.Particles?.RemoveBuildingEffects(id);   // the world's own building effects stay
+        foreach (string id in _effectBuildings) host.ActiveEffects?.RemoveBuildingEffects(id);   // the world's own building effects stay
         _effectBuildings.Clear();
         _litBuildings.Clear();
         _levelOwners = null;
@@ -421,7 +421,7 @@ sealed class BuildingSync(GameHost host)
         _buildingsRevision = -1;
         _nestBuildingsRevision = -1;
         _shownNestMeshes.Clear();
-        if (host.ActiveObjects is { } objects) objects.Construction = null;
+        if (host.ObjectSpace is { } objects) objects.Construction = null;
     }
 
     #endregion
@@ -455,7 +455,7 @@ sealed class BuildingSync(GameHost host)
             host.Sandbox.IsSandbox || host.Duel.IsDuel || host.Battle.IsBattle ? null : host.Scene.Objects?.Levels);
 
         // The walls and posts standing in the water stop the shore waves and the wakes (docs/render-water.md "Shore waves").
-        if (host.Gpu.Water is { } water)
+        if (host.Gpu?.Water is { } water)
             water.Walls = (centre, radius) => footprints.PlaneCut(centre, radius, Data.World.WorldWater.Height);
 
         var parts = new Dictionary<string, IReadOnlyList<PlacedMesh>>(StringComparer.Ordinal);
@@ -611,6 +611,7 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
+            SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building)?.FloorAt(at),
             Readout = Readout,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,
@@ -634,7 +635,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     (Vector3 Position, Building.GhostFloor Floor)? GhostFloorAlong(Vector3 origin, Vector3 direction, float length)
     {
-        if (host.Gpu.Objects?.FloorHit(origin, direction, host.Interiors.ViewedFloorValue, length) is not { } hit) return null;
+        if (host.ObjectSpace?.FloorHit(origin, direction, host.Interiors.ViewedFloorValue, length) is not { } hit) return null;
 
         int floorIndex = hit.Room.FloorAt(hit.Position);
         var floor = GhostFloorOf(hit.Room, floorIndex) with
@@ -778,12 +779,16 @@ sealed class BuildingSync(GameHost host)
         string StateText(string key) => building?.Naming is { } naming && key is ResidentRuins.NameKey or ResidentRuins.SquadTemplateKey
             ? key == ResidentRuins.NameKey ? naming.Name : naming.SquadTemplate
             : saved is not null && saved.Strings.TryGetValue(key, out var text) ? text : state?.GetString(key) ?? "";
-        string recordName = db.Find(placement.BuildingId)?.Name ?? placement.BuildingId;
+        var record = db.Find(placement.BuildingId);
+        string recordName = record?.Name ?? placement.BuildingId;
 
-        // The squad template that runs it names a special building ("The Dancing Skeleton").
+        // The squad template that runs it names a special building ("The Dancing Skeleton"). A name that is its record's untranslated one (a save
+        // written in English, or one holding the level file's names) names it by its record, in the player's language
+        // (docs/game/ui-screens.md, name bar).
         var squad = StateText(ResidentRuins.SquadTemplateKey) is { Length: > 0 } squadId ? db.Find(squadId) : null;
         string name = squad?.GetString("building name") is { Length: > 0 } squadName ? squadName
-            : StateText(ResidentRuins.NameKey) is { Length: > 0 } own ? own : recordName;
+            : StateText(ResidentRuins.NameKey) is { Length: > 0 } own && own != record?.BaseName ? own
+            : recordName;
         string? type = name != recordName ? recordName : null;
         if (!ShownText.Any) return (name, type);
 
@@ -901,7 +906,7 @@ sealed class BuildingSync(GameHost host)
             if (!site.Complete) _unbuiltSites.Add(site.Id);
         objects.Rotors.Output ??= RotorOutputOf;
         objects.Rotors.Unbuilt ??= placed => _unbuiltSites.Contains(placed.PlacementId);
-        objects.Rotors.Wind ??= (x, z) => host.Gpu.Weather?.World is { } weather ? weather.WindAt(x, z) : (0, Vector2.Zero);
+        objects.Rotors.Wind ??= (x, z) => host.ActiveWeather?.World is { } weather ? weather.WindAt(x, z) : (0, Vector2.Zero);
         float real = _rotorClock.IsRunning ? (float)Math.Min(_rotorClock.Elapsed.TotalSeconds, 0.25) : 0;
         _rotorClock.Restart();
         var sim = host.Session.Simulation;

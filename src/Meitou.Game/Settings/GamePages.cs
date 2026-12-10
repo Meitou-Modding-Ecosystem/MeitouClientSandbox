@@ -980,6 +980,11 @@ sealed class GamePages(SettingsMenu menu)
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
             Toggle: new("Steady slave hunger", () => menu.Config.FixHungerFloor,
                 v => menu.SetWorldSwitch(WorldSwitch.HungerFloor, v), Remaster: true, OnOff: true)));
+        result.Add(new("Shop restock clears all containers",
+            "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other "
+            + "containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever.",
+            Toggle: new("Shop restock clears all containers", () => menu.Config.FixShopRestockClear,
+                v => menu.SetWorldSwitch(WorldSwitch.ShopRestockClear, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -1054,6 +1059,18 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     internal void AdvancedRows(List<SettingsMenu.Entry> result)
     {
+        result.Add(new("Big head mode",
+            "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
+            + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
+            Toggle: new("Big head mode", () => menu.Config.BigHeadMode,
+                v => Rendering.Characters.BigHeadMode.Enabled = menu.Config.BigHeadMode = v)));
+        if (menu.Config.BigHeadMode)
+            result.Add(new("Bobblehead wobble",
+                "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time "
+                + "and paused cleanly with the game (drawing only; off by default)",
+                Toggle: new("Bobblehead wobble", () => menu.Config.BobbleheadWobble,
+                    v => Rendering.Characters.BigHeadMode.Wobble = menu.Config.BobbleheadWobble = v)));
+
         // A graphics switch that changes play: the stealth sight counts the lamps it lights, so no look preset or Faithful sets it.
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Interior lamps") is { } lamps)
             result.Add(new("Interior lamps", SettingHints.ToggleHint(lamps.Label), Toggle: lamps));

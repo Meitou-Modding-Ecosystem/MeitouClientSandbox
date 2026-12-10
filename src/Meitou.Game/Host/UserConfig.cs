@@ -927,6 +927,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixHungerFloor { get; set; } = true;
     /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (Fixes settings, <see cref="Simulation.World.ShopRestockClearFix"/>; off: containers the lists never fill keep items sold into them, as in
+    /// the game; docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool FixShopRestockClear { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -1128,6 +1134,15 @@ sealed class UserConfig
     /// by default, not part of the all Faithful / all Meitou switches; docs/game/luckyren.md).
     /// </summary>
     public bool LuckyrenMode { get; set; }
+    /// <summary>
+    /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
+    /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).
+    /// </summary>
+    public bool BigHeadMode { get; set; }
+    /// <summary>
+    /// Optional spring-damper wobble for <see cref="BigHeadMode"/> (Advanced settings; off by default).
+    /// </summary>
+    public bool BobbleheadWobble { get; set; }
     /// <summary>
     /// With "Blood on weapons and gear" on, worn items keep their blood stains after the wound heals and wash clean (Advanced settings, a Faithful /
     /// Meitou switch; on by default, Meitou; <c>GearBlood.KeptStains</c>, docs/game/blood-decals.md "On weapons and gear").

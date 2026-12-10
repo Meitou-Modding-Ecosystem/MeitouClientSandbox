@@ -107,6 +107,9 @@ building mats" (effect 150, a target finder) <- 247 "Collecting resource". The 1
    any record of the same type.
 The town candidates are the buildings found by a spatial query round the town (`FUN_140a00690`: within the town's radius x 1.1 of its position, filtered by the Ownerships' `canIUseThisBuilding`), not the buildings registered to the town, so a player outpost's storages count by where they stand (**Verified**; Meitou `FixtureRegistry.TownCandidates`, shared with the cage finders). The range is the AI's mode `AI+0x2bc` (**Verified**, constructor `FUN_1406236d0` sets 2): mode 2 squared distance <= 4.246733e7 (about 6517)
 from the character; mode 0 `(18 + 40 + 5)`, mode 1 `(18 + 200 + 5)` (AI+8 = 18, AI+0xc = 5), others 1000.
+A worked rock's output is never a source (**Observed**, 1.0.68: a player outpost's builder owing copper took it from a copper storage
+placed beside a rock its squad was mining and left the rock's own copper, going idle with copper still owed); Meitou's finder reads
+the player's building registry only, never a [rock](#resources) (`ConstructionSystem.OwnSource`, #2236).
 Task 247 is `Task_EmptyMachine_BuildMats` (+0x78 clear) for a building target, `Task_Pickup` for an item. At the building
 the update lists its records (a storage: every record it holds; a production building: its output), takes the first
 record whose count (slot 5, `FUN_1403411c0`: always 2) is above 0, i.e. the first listed record, and moves up to 2 units
@@ -480,6 +483,10 @@ shows the first failing message in this order (**Verified** unless marked):
   +-60 units/s (6 with the slow modifier; offset reset above 1000), tilt factor +-1/s in 0..1, default 0.2. Each step is capped
   by the margins (**Verified**, `FUN_1404d5420`): the up key moves by min(step, up margin) while the up margin is above 0 and
   otherwise the down key tests the same against the down margin; the margins are those of the previous frame, after the nudge.
+  Meitou's mouse controls reuse these limits: Ctrl + vertical movement changes the terrain tilt factor (0.005 per pixel), Alt changes height
+  (0.25 units per pixel), upward increases, and Shift gives one-tenth speed. Alt wins when both are held. Both modifier keys work; the pointer
+  stays anchored over the held ghost, and camera orbit and highlighting give way there. Placement-rotation and gizmo drags keep their input;
+  Meitou's precision toggle also slows mouse adjustment ([input](ui-input.md)).
 - **Commit** (`FUN_1404d5130`, `FUN_1404db5a0`, `FUN_1404d72a0`): a click queues the ghost (position relative to the
   parent building, or height above terrain, and floor) and spawns a new ghost; Confirm assigns towns, then the factory
   `FUN_14057cc70` creates each building with its town, the player faction, rotation, parent building and floor. No
@@ -526,7 +533,9 @@ shows the first failing message in this order (**Verified** unless marked):
   **Observed** (original 1.0.65 through KenshiHarness, a Meitou-made save with a player Watchtower, viewed floor 2): a Mounted Crossbow snaps
   green to such a node, and the original saves it leaning 45 degrees. The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
-  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
+  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)). `PreviewBuilding_Snapping` slot 30 (`0x1404d2b00`, **Verified** by
+  disassembly) forwards the floor to `PreviewBuilding` slot 30 (`+0x98`, stored as `floornum`) and, when snapped above floor 0, sets the ghost's
+  parent (`+0xd8`) to the snapped host building so upper-floor turrets hide with their host's floor view.
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
   `0x1404fe160`, `0x14038cdf0`, `0x140388e10`):
   - A building's `is node` child instances (such as `Node Light Mount`, `node type` 5, or `Node Turret`, `node type` 3) are placed at
