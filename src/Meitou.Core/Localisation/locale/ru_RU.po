@@ -1665,8 +1665,29 @@ msgstr "Установить {1}"
 msgid "Installed"
 msgstr "Установлено"
 
-msgid "Installed · Play"
-msgstr "Установлено · Играть"
+msgid "Installed - Play"
+msgstr "Установлено - Играть"
+
+msgid "Nightly"
+msgstr "Ночные"
+
+msgid "Stable"
+msgstr "Стабильные"
+
+msgid "Latest nightly"
+msgstr "Последняя ночная"
+
+msgid "Latest stable"
+msgstr "Последняя стабильная"
+
+msgid "No stable release yet."
+msgstr "Стабильных выпусков пока нет."
+
+msgid "No nightly build yet."
+msgstr "Ночных сборок пока нет."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Отметьте «Ночные сборки» рядом с «Играть», чтобы увидеть ночные сборки."
 
 msgid "Installing"
 msgstr "Установка"
@@ -5371,6 +5392,7 @@ msgstr "Бенчмарк остановлен."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "Отряды, которым незагруженный мод задал собственные настройки ИИ отряда, снова следуют вашим: {1}."
+
 msgid "Unavailable menu rows"
 msgstr "Недоступные пункты меню"
 
@@ -5784,6 +5806,7 @@ msgstr "Монитор {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "Монитор, на котором игра запускается и переходит в полный экран. Автоматически: тот, на котором находится её окно (в Wayland — первый монитор)."
+
 msgid "Put priority:"
 msgstr "Приоритет закладки:"
 
@@ -7407,3 +7430,180 @@ msgstr "Рамки качества предметов"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "Окрашивает рамки предметов с мягким внутренним свечением в зависимости от качества оружия и брони."
+
+msgid "Custom start"
+msgstr "Свой старт"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Свой отряд, деньги, город и снаряжение"
+
+msgid "Start setup"
+msgstr "Настройка старта"
+
+msgid "World settings"
+msgstr "Настройки мира"
+
+msgid "Start town"
+msgstr "Стартовый город"
+
+msgid "Random friendly town"
+msgstr "Случайный дружественный город"
+
+msgid "As rolled"
+msgstr "Как выпало"
+
+msgid "Search..."
+msgstr "Поиск..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Каждый персонаж носит выбранное снаряжение вместо выпавшего для этого слота."
+
+msgid "Move selected:"
+msgstr "Переместить выбранные:"
+
+msgid "Move up 10 positions"
+msgstr "Переместить на 10 позиций вверх"
+
+msgid "Move up 1 position"
+msgstr "Переместить на 1 позицию вверх"
+
+msgid "Move down 1 position"
+msgstr "Переместить на 1 позицию вниз"
+
+msgid "Move down 10 positions"
+msgstr "Переместить на 10 позиций вниз"
+
+msgid "Meitou version"
+msgstr "Версия Meitou"
+
+msgid "Squad size"
+msgstr "Размер отряда"
+
+msgid "Cats"
+msgstr "Кэты"
+
+msgid "Play time"
+msgstr "Время в игре"
+
+msgid "{1} h {2} m"
+msgstr "{1} ч {2} мин"
+
+msgid "{1}x"
+msgstr "{1}x"
+
+msgid "Bar colours: Paper"
+msgstr "Цвета полос: бумага"
+
+msgid "Bar colours: Colour"
+msgstr "Цвета полос: цвет"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "Полосы здоровья левого инспектора: бумажные полосы игры или сплошные цвета (плоть зелёная, роботизированные конечности синие, голод янтарный)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Без сознания ниже {1}, смерть при {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Жизненно важная часть. Удар ниже 0 оглушает, ниже {1} уже не встать, смерть при {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "При повреждении или потере может мешать некоторым действиям."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "При повреждении может замедлять бег или не давать стоять."
+
+msgid "Robot limb."
+msgstr "Роботизированная конечность."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "Не смертельно. Может быть отрублена ниже {1}."
+
+msgid "Not fatal."
+msgstr "Не смертельно."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Штраф к характеристикам ниже {1}, обморок ниже {2}, смерть от голода при 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Штраф к характеристикам ниже {1}, смерть от голода при 0."
+
+msgid "Remove mod"
+msgstr "Удалить мод"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "Удалить этот мод?"
+
+msgid "Remove {1} mods?"
+msgstr "Удалить моды ({1})?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou попросит Steam отменить подписку на моды из мастерской, после чего Steam удалит их файлы."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Локальные моды удаляются из папки модов Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Запрос отмены подписки у Steam..."
+
+msgid "Removed {1}."
+msgstr "Удалено: {1}."
+
+msgid "Removed {1} mods."
+msgstr "Удалено модов: {1}."
+
+msgid "Could not remove"
+msgstr "Не удалось удалить"
+
+msgid "Wait for Steam to answer first."
+msgstr "Сначала дождитесь ответа Steam."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Здесь Meitou не может попросить Steam отменить подписку: отмените её на странице мода в мастерской."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Этот мод не находится в папке модов Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "Не удалось начать отмену подписки."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "Не удалось начать отмену подписки: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "Отмена подписки неожиданно завершилась (код выхода {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Невозможно выполнить действие: {1}"
+
+msgid "The building is not finished."
+msgstr "Здание не достроено."
+
+msgid "It is too far away."
+msgstr "Это слишком далеко."
+
+msgid "No working arm."
+msgstr "Нет рабочей руки."
+
+msgid "It is broken."
+msgstr "Сломано."
+
+msgid "Out of {1}."
+msgstr "Закончилось: {1}."
+
+msgid "No room to carry {1}."
+msgstr "Нет места, чтобы нести: {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "Негде хранить: {1}."
+
+msgid "{1} storage is full."
+msgstr "Хранилище для «{1}» заполнено."
+
+msgid "Leftovers block an input."
+msgstr "Остатки блокируют вход."
+
+msgid "There is no one to follow."
+msgstr "Не за кем следовать."

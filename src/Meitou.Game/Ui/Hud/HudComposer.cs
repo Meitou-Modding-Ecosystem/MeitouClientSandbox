@@ -203,6 +203,12 @@ internal sealed class HudComposer : IDisposable
     public UserConfig? Config { get; set; }
 
     /// <summary>
+    /// The player's theme with their rust and plate opacity (<see cref="UiThemeCatalog.Resolve"/>, cached until any of them changes).
+    /// </summary>
+    public UiTokens ThemeTokens =>
+        Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+
+    /// <summary>
     /// Active HUD layout configuration (bound to <see cref="Config"/> or default).
     /// </summary>
     public HudLayoutConfig Layout => Config?.HudLayout ?? _defaultLayout;
@@ -301,6 +307,7 @@ internal sealed class HudComposer : IDisposable
 
         var cfg = Config;
         string? prevBarStyle = cfg?.HudBarStyle;
+        string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
@@ -325,6 +332,7 @@ internal sealed class HudComposer : IDisposable
                 if (cfg is not null)
                 {
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
+                    if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
                     cfg.HudStatHairlines = prevStatHairlines;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
@@ -424,11 +432,9 @@ internal sealed class HudComposer : IDisposable
         if (hudVis <= 0.001f) return;
 
         var cfg = Config;
-        float rustOp = cfg?.HudRustOpacity ?? 0.65f;
-        float plateOp = cfg?.HudPlateOpacity ?? 1.00f;
-        string? themeId = cfg?.UiTheme;
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
+        bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
@@ -438,7 +444,7 @@ internal sealed class HudComposer : IDisposable
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
-        _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
 
@@ -474,7 +480,7 @@ internal sealed class HudComposer : IDisposable
         Action<UiRect>? modPills = ModHost.HasUtilityPills ? r => ModHost.DrawUtilityPills(_modCanvas, ctx, r) : null;
 
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash);
+            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars);
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
@@ -521,12 +527,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
         bool editBuildPreview = EditOverlay.Active && EditOverlay.EditBuildMode;
         float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
-        if (buildVis > 0.001f || editBuildPreview)
-        {
-            var cfg = Config;
-            _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-                _renderer.Atlas.PaperInkColour);
-        }
+        if (buildVis > 0.001f || editBuildPreview) _canvas.Tokens = ThemeTokens;
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
@@ -608,9 +609,7 @@ internal sealed class HudComposer : IDisposable
                 || player.FaithfulScreens.IsOpen("file") || messageOpen);
         _frontendDialogActive = hasDialog;
 
-        var cfg = Config;
-        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-            _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
 
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
@@ -650,9 +649,7 @@ internal sealed class HudComposer : IDisposable
             player.UiTextures?.PumpDecodedIcons();
             _renderer.BeginFrame(width, height);
         }
-        var cfg = Config;
-        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-            _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         _canvas.Scale = ComputeBaseScale(width, height, player.InterfaceScale);
 
@@ -957,6 +954,15 @@ internal sealed class HudComposer : IDisposable
                 rib => cfg.HudBarStyle = rib ? "cage" : "clean",
                 onLabel: Loc.Tr("Rib cage"),
                 offLabel: Loc.Tr("Clean bars")));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "bar-colours",
+                Loc.Tr("Bar colours: Paper"),
+                Loc.Tr("The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."),
+                () => string.Equals(cfg.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase),
+                colour => cfg.HudBarColours = colour ? "colour" : "paper",
+                onLabel: Loc.Tr("Bar colours: Colour"),
+                offLabel: Loc.Tr("Bar colours: Paper")));
 
             _inspectorOptions.Add(MeitouDockOption.Toggle(
                 "katana-decor",

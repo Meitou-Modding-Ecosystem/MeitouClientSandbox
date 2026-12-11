@@ -299,8 +299,29 @@ msgstr "每日构建"
 msgid "Installed"
 msgstr "已安装"
 
-msgid "Installed · Play"
-msgstr "已安装 · 游玩"
+msgid "Installed - Play"
+msgstr "已安装 - 游玩"
+
+msgid "Nightly"
+msgstr "每日构建"
+
+msgid "Stable"
+msgstr "稳定版"
+
+msgid "Latest nightly"
+msgstr "最新每日构建"
+
+msgid "Latest stable"
+msgstr "最新稳定版"
+
+msgid "No stable release yet."
+msgstr "还没有稳定版。"
+
+msgid "No nightly build yet."
+msgstr "还没有每日构建。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "在开始游戏旁勾选每日构建即可列出每日构建。"
 
 msgid "Cancel"
 msgstr "取消"
@@ -6200,6 +6221,7 @@ msgstr "基准测试已停止。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} 个由未加载的模组设置了独立小队 AI 选项的小队重新遵循你的选项。"
+
 msgid "Unavailable menu rows"
 msgstr "不可用的菜单项"
 
@@ -6611,6 +6633,7 @@ msgstr "显示器 {1}：{2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "游戏启动并进入全屏的显示器。自动：窗口所在的显示器（在 Wayland 上为第一个显示器）。"
+
 msgid "Put priority:"
 msgstr "存放优先级："
 
@@ -8222,3 +8245,180 @@ msgstr "物品品质边框"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "根据武器和护甲的品质为物品边框着色并带有柔和内发光。"
+
+msgid "Custom start"
+msgstr "自定义开局"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "自选小队、资金、城镇和装备"
+
+msgid "Start setup"
+msgstr "开局设置"
+
+msgid "World settings"
+msgstr "世界设置"
+
+msgid "Start town"
+msgstr "起始城镇"
+
+msgid "Random friendly town"
+msgstr "随机友好城镇"
+
+msgid "As rolled"
+msgstr "保持随机"
+
+msgid "Search..."
+msgstr "搜索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "每个角色都会穿戴所选装备，替换该栏位随机生成的物品。"
+
+msgid "Move selected:"
+msgstr "移动所选："
+
+msgid "Move up 10 positions"
+msgstr "上移 10 位"
+
+msgid "Move up 1 position"
+msgstr "上移 1 位"
+
+msgid "Move down 1 position"
+msgstr "下移 1 位"
+
+msgid "Move down 10 positions"
+msgstr "下移 10 位"
+
+msgid "Meitou version"
+msgstr "Meitou 版本"
+
+msgid "Squad size"
+msgstr "小队人数"
+
+msgid "Cats"
+msgstr "猫币"
+
+msgid "Play time"
+msgstr "游玩时长"
+
+msgid "{1} h {2} m"
+msgstr "{1} 小时 {2} 分"
+
+msgid "{1}x"
+msgstr "{1}倍速"
+
+msgid "Bar colours: Paper"
+msgstr "血条颜色：纸质"
+
+msgid "Bar colours: Colour"
+msgstr "血条颜色：彩色"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "左侧检视面板的生命条：游戏原有的纸质条，或纯色（肉体为绿色，机械肢体为蓝色，饥饿为琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "低于 {1} 时昏迷，{2} 时死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "要害部位。低于 0 时被击中会昏迷，低于 {1} 时将无法起身，{2} 时死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "受损或失去时，可能无法进行某些动作。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "受损时，可能减慢奔跑或无法站立。"
+
+msgid "Robot limb."
+msgstr "机械肢体。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "不致命。低于 {1} 时可能被斩断。"
+
+msgid "Not fatal."
+msgstr "不致命。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "低于 {1} 时属性受罚，低于 {2} 时昏倒，0 时饿死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "低于 {1} 时属性受罚，0 时饿死。"
+
+msgid "Remove mod"
+msgstr "移除模组"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "移除这个模组？"
+
+msgid "Remove {1} mods?"
+msgstr "移除 {1} 个模组？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou 会请求 Steam 取消订阅创意工坊模组，随后 Steam 会删除它们的文件。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "本地模组会从 Kenshi 的 mods 文件夹中删除。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "正在请求 Steam 取消订阅..."
+
+msgid "Removed {1}."
+msgstr "已移除 {1}。"
+
+msgid "Removed {1} mods."
+msgstr "已移除 {1} 个模组。"
+
+msgid "Could not remove"
+msgstr "无法移除"
+
+msgid "Wait for Steam to answer first."
+msgstr "请先等待 Steam 回应。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou 无法在此请求 Steam 取消订阅：请在该模组的创意工坊页面取消订阅。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "这个模组不在 Kenshi 的 mods 文件夹中。"
+
+msgid "Unsubscribing could not be started."
+msgstr "无法开始取消订阅。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "无法开始取消订阅：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "取消订阅意外结束（退出代码 {1}）。"
+
+msgid "Unable to complete action: {1}"
+msgstr "无法完成行动：{1}"
+
+msgid "The building is not finished."
+msgstr "建筑尚未完工。"
+
+msgid "It is too far away."
+msgstr "距离太远。"
+
+msgid "No working arm."
+msgstr "没有能用的手臂。"
+
+msgid "It is broken."
+msgstr "已损坏。"
+
+msgid "Out of {1}."
+msgstr "缺少{1}。"
+
+msgid "No room to carry {1}."
+msgstr "没有空间搬运{1}。"
+
+msgid "Nowhere to store {1}."
+msgstr "没有地方存放{1}。"
+
+msgid "{1} storage is full."
+msgstr "{1}仓库已满。"
+
+msgid "Leftovers block an input."
+msgstr "残留物堵住了投料口。"
+
+msgid "There is no one to follow."
+msgstr "没有可跟随的人。"
