@@ -294,8 +294,29 @@ msgstr "diária"
 msgid "Installed"
 msgstr "Instalada"
 
-msgid "Installed · Play"
-msgstr "Instalada · Em uso"
+msgid "Installed - Play"
+msgstr "Instalada - Em uso"
+
+msgid "Nightly"
+msgstr "Diárias"
+
+msgid "Stable"
+msgstr "Estáveis"
+
+msgid "Latest nightly"
+msgstr "Diária mais recente"
+
+msgid "Latest stable"
+msgstr "Estável mais recente"
+
+msgid "No stable release yet."
+msgstr "Ainda não há versão estável."
+
+msgid "No nightly build yet."
+msgstr "Ainda não há versão diária."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Marque Versões diárias ao lado de Jogar para listar as versões diárias."
 
 msgid "Cancel"
 msgstr "Cancelar"
@@ -5796,6 +5817,7 @@ msgstr "O benchmark parou."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} esquadrão(ões) que receberam opções de IA de esquadrão próprias de um mod não carregado voltam a seguir as suas."
+
 msgid "Unavailable menu rows"
 msgstr "Linhas de menu indisponíveis"
 
@@ -6208,6 +6230,7 @@ msgstr "Monitor {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "O monitor em que o jogo inicia e entra em tela cheia. Automático: aquele em que a janela está (no Wayland, o primeiro monitor)."
+
 msgid "Put priority:"
 msgstr "Prioridade de guardar:"
 
@@ -7828,3 +7851,180 @@ msgstr "Bordas de qualidade dos itens"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "Colore as bordas dos itens com um brilho interno sutil conforme a qualidade da arma ou armadura."
+
+msgid "Custom start"
+msgstr "Início personalizado"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Seu próprio esquadrão, dinheiro, cidade e equipamento"
+
+msgid "Start setup"
+msgstr "Configurar início"
+
+msgid "World settings"
+msgstr "Configurações do mundo"
+
+msgid "Start town"
+msgstr "Cidade inicial"
+
+msgid "Random friendly town"
+msgstr "Cidade amigável aleatória"
+
+msgid "As rolled"
+msgstr "Como sorteado"
+
+msgid "Search..."
+msgstr "Pesquisar..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Cada personagem usa o equipamento escolhido no lugar do sorteado para esse espaço."
+
+msgid "Move selected:"
+msgstr "Mover selecionados:"
+
+msgid "Move up 10 positions"
+msgstr "Mover 10 posições para cima"
+
+msgid "Move up 1 position"
+msgstr "Mover 1 posição para cima"
+
+msgid "Move down 1 position"
+msgstr "Mover 1 posição para baixo"
+
+msgid "Move down 10 positions"
+msgstr "Mover 10 posições para baixo"
+
+msgid "Meitou version"
+msgstr "Versão do Meitou"
+
+msgid "Squad size"
+msgstr "Tamanho do esquadrão"
+
+msgid "Cats"
+msgstr "Cats"
+
+msgid "Play time"
+msgstr "Tempo jogado"
+
+msgid "{1} h {2} m"
+msgstr "{1} h {2} min"
+
+msgid "{1}x"
+msgstr "{1}x"
+
+msgid "Bar colours: Paper"
+msgstr "Cores das barras: Papel"
+
+msgid "Bar colours: Colour"
+msgstr "Cores das barras: Cor"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "As barras de saúde do inspetor esquerdo: as barras de papel do jogo ou cores chapadas (carne verde, membros robóticos azuis, fome âmbar)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Inconsciente abaixo de {1}, morto em {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Parte vital. Desmaia se atingido abaixo de 0, fica caído de vez abaixo de {1}, morto em {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "Se danificado ou perdido, pode impedir certas ações."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "Se danificada, pode deixar a corrida mais lenta ou impedir de ficar de pé."
+
+msgid "Robot limb."
+msgstr "Membro robótico."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "Não é fatal. Pode ser decepado abaixo de {1}."
+
+msgid "Not fatal."
+msgstr "Não é fatal."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Penalidade nos atributos abaixo de {1}, desmaia abaixo de {2}, morre de fome em 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Penalidade nos atributos abaixo de {1}, morre de fome em 0."
+
+msgid "Remove mod"
+msgstr "Remover mod"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "Remover este mod?"
+
+msgid "Remove {1} mods?"
+msgstr "Remover {1} mods?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "O Meitou pede à Steam para cancelar a assinatura dos mods da oficina; depois a Steam apaga os arquivos deles."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Mods locais são apagados da pasta de mods do Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Pedindo à Steam para cancelar a assinatura..."
+
+msgid "Removed {1}."
+msgstr "{1} removido."
+
+msgid "Removed {1} mods."
+msgstr "{1} mods removidos."
+
+msgid "Could not remove"
+msgstr "Não foi possível remover"
+
+msgid "Wait for Steam to answer first."
+msgstr "Espere a Steam responder primeiro."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "O Meitou não pode pedir à Steam aqui para cancelar a assinatura: cancele-a na página do mod na oficina."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Este mod não está na pasta de mods do Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "Não foi possível iniciar o cancelamento da assinatura."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "Não foi possível iniciar o cancelamento da assinatura: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "O cancelamento da assinatura terminou inesperadamente (código de saída {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Não é possível concluir a ação: {1}"
+
+msgid "The building is not finished."
+msgstr "O edifício não está pronto."
+
+msgid "It is too far away."
+msgstr "Está longe demais."
+
+msgid "No working arm."
+msgstr "Nenhum braço funciona."
+
+msgid "It is broken."
+msgstr "Está quebrado."
+
+msgid "Out of {1}."
+msgstr "Sem {1}."
+
+msgid "No room to carry {1}."
+msgstr "Sem espaço para carregar {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "Nenhum lugar para guardar {1}."
+
+msgid "{1} storage is full."
+msgstr "O depósito de {1} está cheio."
+
+msgid "Leftovers block an input."
+msgstr "Sobras bloqueiam uma entrada."
+
+msgid "There is no one to follow."
+msgstr "Não há ninguém para seguir."

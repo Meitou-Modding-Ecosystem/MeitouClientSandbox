@@ -30,7 +30,7 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
   outside `news/`, `site/`, `launcher/`, `docs/` and `.github/workflows/` changed since the newest game tag (nightly or full). Only the newest 14
   nightlies are kept, so the releases page and the launcher's Versions list stay short. Each nightly's commit list, and each full or launcher release's changelog section, is posted to Discord
   as the Tinfist bot (secret `DISCORD_BOT_TOKEN`, repository variable `DISCORD_NIGHTLY_CHANNEL`), else through the `DISCORD_WEBHOOK_URL`
-  channel webhook, when set. The launcher shows them with the Nightly builds checkbox beside Play ticked ("Play latest nightly"; ticking it asks first, with Yes under the pointer, warning of crashes and corrupted saves) (GitHub pre-releases; `IncludePrereleases` in `launcher.json`). Installed versions stay listed either way; an update is offered only for a release newer than the newest installed. An installed version GitHub does not list (a build made from source and copied into `versions/`, e.g. `99.0.0-dev`; `Releases.LocalReleases`) is a row at the top of the Versions list, selectable, uninstallable and openable like the others, and is the arrow menu's "Latest" while it is the newest. Double-clicking a row of the Versions list installs it (not while a download runs), or selects it to play when installed.
+  channel webhook, when set. The launcher shows them with the Nightly builds checkbox beside Play ticked ("Play latest nightly"; ticking it asks first, with Yes under the pointer, warning of crashes and corrupted saves) (GitHub pre-releases; `IncludePrereleases` in `launcher.json`). Installed versions stay listed either way; an update is offered only for a release newer than the newest installed. An installed version GitHub does not list (a build made from source and copied into `versions/`, e.g. `99.0.0-dev`; `Releases.LocalReleases`) is a row at the top of the Versions list's All tab, selectable, uninstallable and openable like the others, and is the arrow menu's "Latest" while it is the newest. The Versions page's tabs All, Nightly (pre-releases) and Stable (full releases) filter the list (`VersionsTab` in `launcher.json`); the Nightly builds checkbox still decides whether nightlies not installed are listed. On All, the newest nightly and the newest full release with a build for this platform carry "Latest nightly" / "Latest stable" in the row's state, before "Installed" or "Installed - Play". Double-clicking a row of the Versions list installs it (not while a download runs), or selects it to play when installed.
 - Game assets: `Meitou-<version>-<rid>.zip`, `<rid>` as .NET's `RuntimeInformation.RuntimeIdentifier` (`win-x64`, `linux-x64`,
   `osx-x64`, `osx-arm64`). Legacy Mac assets append `-legacy` to the RID. The legacy launcher selects only those assets and uses
   matching Velopack channels (`osx-x64-legacy`, `osx-arm64-legacy`), so self-updates stay on .NET 10. Its pack ID and app title are
@@ -142,7 +142,7 @@ Native dependencies off Windows:
 
 The launcher's home folder (its program, once installed, is Velopack's, e.g. `%LocalAppData%/MeitouLauncher`) is `%LocalAppData%/Meitou`,
 `~/.local/share/Meitou` or `~/Library/Application Support/Meitou`. It always holds `launcher.json` (Kenshi folder, install folder, channel, chosen
-version, launch arguments, renderer, Metal memory budget, presets, language, `ModDetailsShown`, the window's normal size and whether it was
+version, launch arguments, renderer, Metal memory budget, presets, language, `ModDetailsShown`, `VersionsTab`, the window's normal size and whether it was
 maximised or full screen, restored within the primary screen) and the launcher's `native/` and `vulkan/` libraries.
 
 ### Data folder
@@ -359,8 +359,10 @@ interpolated string, which no translation could match.
 
 - Shown as the original launcher shows it: enabled mods in `mods.cfg` order first, then the rest after their header dependencies.
   Mods in a dependency cycle are kept at the end, where the original drops them. Mods not in `__mods.list` are new and start enabled.
-- Ctrl+click and Shift+click select several mods; dragging a selected row's handle or Alt+Up / Alt+Down moves them all together,
-  keeping their gaps, and stops at the list's ends.
+- Ctrl+click and Shift+click select several mods; dragging a selected row's handle, Alt+Up / Alt+Down or the **Move selected** buttons
+  (up 10, up 1, down 1, down 10) move them all together, keeping their gaps, and stop at the list's ends. Alt+arrows and the buttons
+  count shown rows: under a search or filter the leading mod lands just past the shown row it reaches. The list scrolls to keep the
+  moved mods in view. The buttons work in **Load order** with a mod selected (`ModListDrag`).
 - Search matches names and authors, ignoring case. **Hide incompatible RE_Kenshi plugins** hides DLL plugins without Meitou code,
   a built-in equivalent or their author's word that the mod is compatible with Meitou. An endorsed port is a separate mod. Hidden rows
   retain their enabled state and load order. Select all / Select none act on visible rows.
@@ -433,7 +435,8 @@ interpolated string, which no translation could match.
 
 Kenshi has no Mac build, so the macOS Steam client never installs it, but it still downloads the Kenshi Workshop items of an account that owns
 the game. The mods page's **Sync workshop** button (`WorkshopSync`, `SteamUgc`, `MacSteam` in `Meitou.Core/Steam`) asks that client to download
-or update the subscribed items and waits until they are installed; unsubscribing stays in Steam (client or web).
+or update the subscribed items and waits until they are installed; unsubscribing stays in Steam (client or web) or **Remove mod**
+([Removing mods](#removing-mods)).
 
 - The button is shown only on macOS and only when the client's own `libsteam_api.dylib` exists
   (`~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/`, hardcoded). Without it
@@ -456,7 +459,7 @@ or update the subscribed items and waits until they are installed; unsubscribing
 - An item unsubscribed keeps its folder while a process runs as Kenshi: **Observed** (one item unsubscribed on the Workshop): its folder was
   still there after a sync had run 60 s, and gone right after the next sync started. So the child also prints the item folders that are not
   subscribed (`unsubscribed <id>...`); the launcher keeps them in `launcher.json` (`WorkshopUnsubscribed`, replaced by each finished sync, an
-  item dropped when the Subscribe button subscribes to it) and the Mods page leaves them out (`ModList.Discover`), as the original game, which
+  item dropped when the Subscribe button subscribes to it or once its folder is gone, one added by Remove mod) and the Mods page leaves them out (`ModList.Discover`), as the original game, which
   asks Steam for the subscribed items, does.
 - While it runs, Steam shows the account as playing Kenshi. The button reads **Stop syncing** meanwhile; stopping (or closing the launcher) kills
   the child, Steam keeps downloading by itself.
@@ -500,6 +503,25 @@ answers "Steam could not be reached" and Steam is not started. **Verified** (sam
 child subscribed to item 3841575072, which was not subscribed, and answered `item 3841575072 1` after 11 s with the item's folder in
 `steamapps/workshop/content/233860/`. **Unknown:** whether that success came from the call result or from the item's state, and every
 refusal reason (none was provoked).
+
+## Removing mods
+
+A right click on a mod row opens a menu with **Remove mod** (key hint Del, `ModRemoval`); Delete on the list does the same. It acts on the
+selected rows when the clicked one is among them, else selects and removes that row alone. A question (Remove this mod? / Remove N mods?,
+the names, what happens to workshop and local mods; Cancel / Remove) comes first.
+
+- A workshop mod is unsubscribed through Steam: the [Workshop subscribe](#workshop-subscribe) child started with `--workshop-unsubscribe`
+  calls `UnsubscribeItem` for each item still subscribed, waits up to 20 s for the answer and exits at once, so Steam can delete the folder
+  (it does not while a process runs as Kenshi, [Workshop sync](#workshop-sync-macos)). The item counts as unsubscribed when the result is
+  OK or its state lost Subscribed. Its id goes into `WorkshopUnsubscribed`, so the row is gone at once; the list forgets the id when it is
+  read again and the folder is gone, so subscribing again later shows the mod. **Verified**: Kenshi's `steam_api64.dll` (Steam install)
+  exports `SteamAPI_ISteamUGC_UnsubscribeItem`.
+- A local mod (the install's `mods` folder) has its folder deleted.
+- The removed mods leave the list and `mods.cfg`, then the list is read again (a workshop mod a removed local one of the same name
+  replaced shows again). The status names what was removed; a question lists each mod not removed with the reason.
+- Disabled, with the reason as its tooltip (Del puts it in the status): while the game runs, while Steam is asked to subscribe or another
+  removal runs, while the list loads, and for a workshop mod where Steam cannot be asked (`SteamLibrary.Locate`: Linux, a Kenshi without
+  Steam), since Steam downloads again an item whose folder alone is deleted.
 
 ## Continue
 

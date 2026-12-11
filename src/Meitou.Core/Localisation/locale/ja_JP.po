@@ -1665,8 +1665,29 @@ msgstr "{1} をインストール"
 msgid "Installed"
 msgstr "インストール済み"
 
-msgid "Installed · Play"
-msgstr "インストール済み · プレイ"
+msgid "Installed - Play"
+msgstr "インストール済み - プレイ"
+
+msgid "Nightly"
+msgstr "ナイトリー"
+
+msgid "Stable"
+msgstr "安定版"
+
+msgid "Latest nightly"
+msgstr "最新のナイトリー"
+
+msgid "Latest stable"
+msgstr "最新の安定版"
+
+msgid "No stable release yet."
+msgstr "安定版のリリースはまだありません。"
+
+msgid "No nightly build yet."
+msgstr "ナイトリービルドはまだありません。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "「プレイ」の横の「ナイトリービルド」にチェックすると、ナイトリービルドが一覧に表示されます。"
 
 msgid "Installing"
 msgstr "インストール中"
@@ -5367,6 +5388,7 @@ msgstr "ベンチマークが停止しました。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "読み込まれていないModが独自の分隊AIオプションを与えていた{1}個の分隊が、再びあなたのオプションに従います。"
+
 msgid "Unavailable menu rows"
 msgstr "使用できないメニュー項目"
 
@@ -5778,6 +5800,7 @@ msgstr "モニター {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "ゲームが起動し、フルスクリーンになるモニター。自動：ウィンドウがあるモニター（Wayland では最初のモニター）。"
+
 msgid "Put priority:"
 msgstr "搬入優先度:"
 
@@ -7401,3 +7424,180 @@ msgstr "アイテム品質の枠線"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "武器や防具の品質に応じて、アイテムの枠線と内側にほのかな色付けを行います。"
+
+msgid "Custom start"
+msgstr "カスタム開始シナリオ"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "部隊、所持金、町、装備を自分で決める"
+
+msgid "Start setup"
+msgstr "開始設定"
+
+msgid "World settings"
+msgstr "ワールド設定"
+
+msgid "Start town"
+msgstr "開始地点の町"
+
+msgid "Random friendly town"
+msgstr "ランダムな友好的な町"
+
+msgid "As rolled"
+msgstr "ランダムのまま"
+
+msgid "Search..."
+msgstr "検索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "全キャラクターが、その部位でランダムに決まった装備の代わりに選んだ装備を身に着けます。"
+
+msgid "Move selected:"
+msgstr "選択した MOD を移動："
+
+msgid "Move up 10 positions"
+msgstr "10 個上へ移動"
+
+msgid "Move up 1 position"
+msgstr "1 個上へ移動"
+
+msgid "Move down 1 position"
+msgstr "1 個下へ移動"
+
+msgid "Move down 10 positions"
+msgstr "10 個下へ移動"
+
+msgid "Meitou version"
+msgstr "Meitouバージョン"
+
+msgid "Squad size"
+msgstr "部隊の人数"
+
+msgid "Cats"
+msgstr "キャット"
+
+msgid "Play time"
+msgstr "プレイ時間"
+
+msgid "{1} h {2} m"
+msgstr "{1}時間{2}分"
+
+msgid "{1}x"
+msgstr "{1}倍速"
+
+msgid "Bar colours: Paper"
+msgstr "バーの色: 紙"
+
+msgid "Bar colours: Colour"
+msgstr "バーの色: カラー"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "左インスペクターの体力バー: ゲームの紙のバー、または単色（生身は緑、ロボット義肢は青、空腹は琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "{1} 未満で気絶、{2} で死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "急所。0 未満で攻撃を受けると気絶、{1} 未満で起き上がれなくなり、{2} で死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "損傷または欠損すると、一部の行動ができなくなることがあります。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "損傷すると、走る速度が落ちたり立てなくなったりすることがあります。"
+
+msgid "Robot limb."
+msgstr "ロボット肢。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "致命的ではありません。{1} 未満で切断されることがあります。"
+
+msgid "Not fatal."
+msgstr "致命的ではありません。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "{1} 未満で能力低下、{2} 未満で気絶、0 で餓死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "{1} 未満で能力低下、0 で餓死。"
+
+msgid "Remove mod"
+msgstr "MOD を削除"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "この MOD を削除しますか？"
+
+msgid "Remove {1} mods?"
+msgstr "{1} 個の MOD を削除しますか？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou が Steam にワークショップ MOD のサブスクライブ解除を依頼し、その後 Steam がファイルを削除します。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "ローカル MOD は Kenshi の MOD フォルダーから削除されます。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Steam にサブスクライブ解除を依頼中..."
+
+msgid "Removed {1}."
+msgstr "{1} を削除しました。"
+
+msgid "Removed {1} mods."
+msgstr "{1} 個の MOD を削除しました。"
+
+msgid "Could not remove"
+msgstr "削除できませんでした"
+
+msgid "Wait for Steam to answer first."
+msgstr "先に Steam の応答を待ってください。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "ここでは Meitou から Steam にサブスクライブ解除を依頼できません。MOD のワークショップページで解除してください。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "この MOD は Kenshi の MOD フォルダーにありません。"
+
+msgid "Unsubscribing could not be started."
+msgstr "サブスクライブ解除を開始できませんでした。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "サブスクライブ解除を開始できませんでした：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "サブスクライブ解除が予期せず終了しました（終了コード {1}）。"
+
+msgid "Unable to complete action: {1}"
+msgstr "行動を完了できません：{1}"
+
+msgid "The building is not finished."
+msgstr "建物が完成していません。"
+
+msgid "It is too far away."
+msgstr "遠すぎます。"
+
+msgid "No working arm."
+msgstr "動く腕がありません。"
+
+msgid "It is broken."
+msgstr "壊れています。"
+
+msgid "Out of {1}."
+msgstr "{1}が足りません。"
+
+msgid "No room to carry {1}."
+msgstr "{1}を運ぶ空きがありません。"
+
+msgid "Nowhere to store {1}."
+msgstr "{1}をしまう場所がありません。"
+
+msgid "{1} storage is full."
+msgstr "{1}の倉庫がいっぱいです。"
+
+msgid "Leftovers block an input."
+msgstr "残り物が投入口をふさいでいます。"
+
+msgid "There is no one to follow."
+msgstr "ついて行く相手がいません。"

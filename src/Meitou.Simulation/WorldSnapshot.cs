@@ -121,6 +121,11 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// The part's wear damage (a skeleton's, taken off <see cref="Maximum"/>): the tooltip's wear line.
     /// </summary>
     public float Wear { get; init; }
+    /// <summary>
+    /// A blow can cut this non-vital part off once its health is below -<see cref="Maximum"/> (<c>MedicalState.BlowSevers</c>): the Meitou UI's
+    /// cut-off line.
+    /// </summary>
+    public bool Severable { get; init; }
 }
 
 /// <summary>
@@ -191,6 +196,16 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// Null without game constants.
     /// </summary>
     public float? KoPoint { get; init; }
+    /// <summary>
+    /// The blood under which the character is out now (<c>MedicalState.BloodDownBelow</c>: 0, or -25 with the blood-loss trauma flag while conscious
+    /// or a fresh stump while out): the Meitou UI's Blood line.
+    /// </summary>
+    public float BloodDownBelow { get; init; }
+    /// <summary>
+    /// The hunger under which starvation knocks the character out (<c>MedicalState.StarvationKoThreshold</c> with its toughness and stomach); null
+    /// without game constants. At or below 0 it never does.
+    /// </summary>
+    public float? StarvationKoPoint { get; init; }
     /// <summary>
     /// The stats window's "Stats Affected" numbers by stat (<see cref="HudTips.StatsWindow"/>); stats without numbers are absent.
     /// </summary>
@@ -551,6 +566,10 @@ public sealed class CharacterSnapshot
     /// The job list (<see cref="CharacterCold.Jobs"/>), first = highest priority.
     /// </summary>
     public IReadOnlyList<Production.PermaJob> Jobs { get; internal set; } = [];
+    /// <summary>
+    /// Each job's stuck cause, aligned with <see cref="Jobs"/> (<see cref="CharacterCold.StuckJobs"/>); empty when none is shown.
+    /// </summary>
+    public IReadOnlyList<Production.JobStuck> JobsStuck { get; internal set; } = [];
     /// <summary>
     /// The path being followed from the next waypoint, for selected and inspected characters only (the host's F11 path view draws it).
     /// </summary>
