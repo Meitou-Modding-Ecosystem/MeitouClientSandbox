@@ -442,6 +442,39 @@ public class ModHookTests
     }
 
     /// <summary>
+    /// A platoon observer hears each platoon's loading and unloading once, on the tick it happens, also of one added loaded. Catches a change the
+    /// observers' walk skips because nothing told it to look.
+    /// </summary>
+    [Fact]
+    public void Platoon_observers_hear_each_loading_and_unloading_once()
+    {
+        var log = new PlatoonLog();
+        using var w = new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false },
+            new OpenGroundWalkability(SyntheticTown.Ground), [log]);
+        w.RunTicks(2);
+        var p = new Platoon { Id = w.Platoons.NextId(), Origin = -1, TemplateId = "12-t", Key = 1 };
+        w.Platoons.Add(p);
+        w.RunTicks(2);
+        p.State = PlatoonState.Activating;
+        w.RunTicks(2);
+
+        Assert.DoesNotContain(log.Heard, n => n.Kind is PlatoonEvent.Loaded or PlatoonEvent.Unloaded);
+
+        p.State = PlatoonState.Loaded;
+        w.RunTicks(3);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Loaded && n.Platoon == p);
+
+        p.State = PlatoonState.Unloaded;
+        w.RunTicks(3);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Unloaded && n.Platoon == p);
+
+        var loaded = new Platoon { Id = w.Platoons.NextId(), Origin = -1, TemplateId = "12-t", Key = 2, State = PlatoonState.Loaded };
+        w.Platoons.Add(loaded);
+        w.RunTicks(2);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Loaded && n.Platoon == loaded);
+    }
+
+    /// <summary>
     /// Two hostile stand-ins met off screen: a rule's skip keeps both, a rule naming the winner decides the fight either way round whatever the draw,
     /// and the loser's removal names the winner. Catches a rule the fights never ask, a skip that still fights, a named winner overridden by the
     /// draw, or a lost fight told without who won.
