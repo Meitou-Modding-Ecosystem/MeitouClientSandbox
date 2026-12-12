@@ -181,6 +181,8 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `seat-move` | `seat-move <seat> <x> <z> <id...>` |
 | `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
 | `seats` | `seats` |
+| `join` | `join [<address> [--name <player id>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only; `state` shows the world once seated; `--cancel` gives the attempt up; without an address: connecting, the server played on (and whether as its host), the last failure) |
+| `leave` | `leave` (the game menu's Main menu: leaves the server or the game for the title) |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |
 | `spawn` | `spawn "<character record>"` |
 | `spawn-at` | `spawn-at <x> <z> [record] [--ko \| --dead] [--aggro [weapon]] [--faction <player\|hostile\|id\|name>] [--race <race name\|id>]` (`--race` draws it as that RACE, e.g. a stub race with no meshes; faction: by default the one the record lists, a record without one the first faction hostile to the player; `player` puts it in the player's active squad, or a new blank one when full, so it has a portrait, can be selected and ordered and fights nobody of the squad; `hostile` the first faction hostile to the player's whatever the record lists; an id or a name forces that faction) |

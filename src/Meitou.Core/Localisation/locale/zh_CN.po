@@ -8285,6 +8285,9 @@ msgstr "连接"
 msgid "Could not join the game: {1}"
 msgstr "无法加入游戏：{1}"
 
+msgid "Connecting to {1}..."
+msgstr "正在连接 {1}……"
+
 msgid "The connection to the server ended: {1}"
 msgstr "与服务器的连接已结束：{1}"
 

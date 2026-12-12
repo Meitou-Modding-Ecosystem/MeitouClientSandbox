@@ -7467,6 +7467,9 @@ msgstr "Verbindung"
 msgid "Could not join the game: {1}"
 msgstr "Dem Spiel konnte nicht beigetreten werden: {1}"
 
+msgid "Connecting to {1}..."
+msgstr "Verbindung zu {1} wird hergestellt..."
+
 msgid "The connection to the server ended: {1}"
 msgstr "Die Verbindung zum Server wurde beendet: {1}"
 

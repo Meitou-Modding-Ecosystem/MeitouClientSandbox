@@ -120,6 +120,16 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// </summary>
     public abstract void Dispose();
 
+    /// <summary>
+    /// Hands the control tick's handlers (<see cref="Ticked"/>) to <paramref name="next"/>, the session that replaces this one in the same window (a server
+    /// joined or left in this process); the bindings go with its constructor.
+    /// </summary>
+    internal void HandTo(ClientSession next)
+    {
+        next.Ticked = Ticked;
+        Ticked = null;
+    }
+
     #endregion
 
     #region Frame advance

@@ -7464,6 +7464,9 @@ msgstr "연결"
 msgid "Could not join the game: {1}"
 msgstr "게임에 참가할 수 없습니다: {1}"
 
+msgid "Connecting to {1}..."
+msgstr "{1}에 연결하는 중..."
+
 msgid "The connection to the server ended: {1}"
 msgstr "서버와의 연결이 끊어졌습니다: {1}"
 

@@ -35,7 +35,7 @@ sealed class NewGameLaunch(GameHost host)
         MainMenuRequested = false;
         if (host.Replica is not null)
         {
-            LeaveServerForTitle();
+            host.Servers.Leave(notice: null);
             return;
         }
 
@@ -49,51 +49,60 @@ sealed class NewGameLaunch(GameHost host)
     }
 
     /// <summary>
-    /// The main menu on a server's client, which has no world of its own to swap: the game starts again at its title and this run ends, closing the
-    /// connection (the host's closing ends its server, <c>--stop-with-host</c>).
-    /// </summary>
-    void LeaveServerForTitle()
-    {
-        if (!Multiplayer.GameRelaunch.StartTitle([]))
-        {
-            host.Player.Notice(Loc.Tr("The game could not be started again."), true);
-            return;
-        }
-
-        host.Player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
-    }
-
-    /// <summary>
     /// The main menu's load: the new world of <see cref="HandleMainMenu"/>, the title or game menu shown. Also where a load whose world was already
     /// swapped in fails (SceneTransitions.StepSceneLoad, #1198): that world is left half-ticked and must not run.
     /// </summary>
-    internal void LeaveForMainMenu()
+    internal void LeaveForMainMenu() => LoadTitleWorld(built => host.LocalSession.ReplaceWorld(built.Systems), notice: null, then: () => null);
+
+    /// <summary>
+    /// Loads the world behind the title under the loading screen: the systems built, the navmesh's runtime state cleared, then
+    /// <paramref name="installWorld"/> puts a world of them in the session (the session's own world replaced, or a new session in place of a
+    /// server's), and the title or game menu opens with <paramref name="notice"/> in a message box when given. The screen stays until the task
+    /// <paramref name="then"/> gives has ended (a hosted server stopping).
+    /// </summary>
+    internal void LoadTitleWorld(Action<StandardSystemSet> installWorld, string? notice, Func<Task?> then)
     {
         host.Transitions.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, SceneTransitions.Stage("build", () =>
         {
             var built = host.Saves.BuildSystems(interactive: true);
             // Unload any loaded zones that held the old world's base before clearing Nav.Runtime so their on-disk cache files stay intact.
             host.Saves.PrepareEmptyNavmesh(null, out _);
-            host.LocalSession.ReplaceWorld(built.Systems);
-            host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
-            host.Population = built.Population;
-            host.PlayerSquad = null;
-            if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
-
-            host.Saves.SnapshotPlayerTowns();
-            host.Saves.LoadedSave = null;
-            host.Saves.PreparedBase = null;
-            host.Saves.SaveInUse = null;
-            host.Saves.WorldEpoch++;
-            host.Transitions.SettleNewWorld();
-
-            // re-read the latest Continue save after the campaign or its character appearances changed
-            host.TitleScreen.DisposeTitleScene();
-            host.Player.Frontend.ShowMainMenu();
-            host.Sound.AudioMainMenu();
+            installWorld(built);
+            AdoptTitleWorld(built);
+            ShowTitleMenus(notice);
             return null;
-        }));
+        }), SceneTransitions.Stage("finishing", then));
         host.Transitions.ActiveSceneLoad!.ToMainMenu = true;
+    }
+
+    /// <summary>
+    /// The host's side of the title's new world: its population, no player squad, no save in use, the world settled.
+    /// </summary>
+    void AdoptTitleWorld(StandardSystemSet built)
+    {
+        host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
+        host.Population = built.Population;
+        host.PlayerSquad = null;
+        if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
+
+        host.Saves.SnapshotPlayerTowns();
+        host.Saves.LoadedSave = null;
+        host.Saves.PreparedBase = null;
+        host.Saves.SaveInUse = null;
+        host.Saves.WorldEpoch++;
+        host.Transitions.SettleNewWorld();
+    }
+
+    /// <summary>
+    /// The title or game menu over the new world, with its music, and <paramref name="notice"/> in a message box when given.
+    /// </summary>
+    void ShowTitleMenus(string? notice)
+    {
+        // re-read the latest Continue save after the campaign or its character appearances changed
+        host.TitleScreen.DisposeTitleScene();
+        host.Player.Frontend.ShowMainMenu();
+        host.Sound.AudioMainMenu();
+        if (notice is not null) host.Player.MessageBox("MULTIPLAYER", notice);
     }
 
     /// <summary>

@@ -70,9 +70,10 @@ sealed partial class GameHost(
     public Data.Save.SaveGame? StartSave { get; init; }
 
     /// <summary>
-    /// The connection of a <c>--connect</c> run, made and seated before the scene loaded; null for a game with a world of its own.
+    /// The connection of the server the game plays on: a <c>--connect</c> run's, made and seated before the scene loaded, or one joined from the title
+    /// (<see cref="Multiplayer.ServerSessions"/>, which also clears it on leaving); null while the game shows a world of its own.
     /// </summary>
-    internal Host.Replica.ReplicaConnection? Replica { get; init; }
+    internal Host.Replica.ReplicaConnection? Replica { get; set; }
 
     /// <summary>
     /// Why the replica's link ended during the run, which ends the run (<see cref="RunStopping"/>); null while it holds and in a game with no replica.
@@ -155,6 +156,10 @@ sealed partial class GameHost(
     /// The code mods.
     /// </summary>
     internal GameMods Modding = null!;
+    /// <summary>
+    /// Joining a server from the title, and leaving it, in this process.
+    /// </summary>
+    internal Multiplayer.ServerSessions Servers = null!;
     /// <summary>
     /// The battle scenario (<c>--battle</c>).
     /// </summary>
@@ -347,6 +352,7 @@ sealed partial class GameHost(
         NewGame = new(this);
         Saves = new(this);
         Modding = new(this);
+        Servers = new(this);
         Battle = new(this);
         Duel = new(this);
         Sandbox = new(this);
@@ -675,12 +681,13 @@ sealed partial class GameHost(
     /// </summary>
     /// <summary>
     /// Whether the loop ends this frame: the control channel's quit, or the replica's link gone (a kick, the server stopped, the network lost), whose
-    /// reason is logged and kept in <see cref="ReplicaEndReason"/> once.
+    /// reason is logged and kept in <see cref="ReplicaEndReason"/> once; a game that goes back to its title instead (<see cref="Servers"/>) runs on.
     /// </summary>
     internal bool RunStopping()
     {
         if (DevConsoleHost.ControlQuit) return true;
         if (Replica is not { Ended: true } replica) return false;
+        if (Servers.TakeEndedLink(replica)) return false;
 
         if (ReplicaEndReason is null)
         {

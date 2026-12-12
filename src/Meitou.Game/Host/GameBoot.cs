@@ -208,18 +208,36 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         server?.ThreadsFor(Environment.ProcessorCount) ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
 
     /// <summary>
-    /// Makes the world session on the ground <paramref name="heightAt"/> (both loops): its clock from the game constants (read from the data
-    /// when the population did not), its simulation settings and systems.
+    /// The ground and the walkability the boot made the first session on, which the sessions that replace it take too (a server joined or left,
+    /// <see cref="Multiplayer.ServerSessions"/>).
+    /// </summary>
+    internal (Func<float, float, float> Ground, IWalkability Walkability) SessionBase { get; private set; }
+
+    /// <summary>
+    /// Makes the world session on the ground <paramref name="heightAt"/> (both loops), or the replica session of a <c>--connect</c> run.
     /// </summary>
     internal void CreateSession(Func<float, float, float> heightAt, IWalkability walkability, IReadOnlyList<ITickSystem> systems,
         GameConstants? constants)
     {
-        if (host.Replica is not null)
+        SessionBase = (heightAt, walkability);
+        if (host.Replica is { } replica)
         {
-            CreateReplicaSession(heightAt, walkability);
+            host.Session = MakeReplicaSession(replica, heightAt, walkability, bindings: null);
+            ConfigureSession();
             return;
         }
 
+        host.Session = MakeWorldSession(heightAt, walkability, systems, constants, bindings: null);
+        ConfigureWorldSession();
+    }
+
+    /// <summary>
+    /// A world session on the ground <paramref name="heightAt"/>: its clock from the game constants (read from the data when the population did not),
+    /// its simulation settings and systems; <paramref name="bindings"/> are the session's it replaces (null: new ones).
+    /// </summary>
+    internal WorldSession MakeWorldSession(Func<float, float, float> heightAt, IWalkability walkability, IReadOnlyList<ITickSystem> systems,
+        GameConstants? constants, InputBindings? bindings)
+    {
         constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
         var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
 
@@ -236,32 +254,48 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Duel.WorldSettings = settings;
 
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
-        host.Session = new WorldSession(host.Scene.Focus, bounds, heightAt, host.WorldOptions.Hour, host.Config.TickRate,
+        return new WorldSession(host.Scene.Focus, bounds, heightAt, host.WorldOptions.Hour, host.Config.TickRate, bindings,
             clock: clock, simulation: settings, systems: systems, walkability: walkability);
+    }
+
+    /// <summary>
+    /// What the host's world session takes from the host once it is made: the ragdolls' cut rooms, the world switches, the action log, the ground of
+    /// terrain patches, the fast speeds and the near reach.
+    /// </summary>
+    internal void ConfigureWorldSession()
+    {
         if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.LocalSession.World.Sight.InsideCutRoom(p);
 
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
-        // Every drawn character steps every tick (docs/simulation.md "Far cadence"); the renderer is made later, and its draw distance can change.
-        float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
-        host.Session.NearReach = () => NearReach(rendererlessRange);
+        ConfigureSession();
     }
 
     /// <summary>
-    /// Makes the replica session (<c>--connect</c>) over the connection that was seated before the scene loaded: the server's clocks and snapshots, the
-    /// client's camera on the ground <paramref name="heightAt"/> and its picks on <paramref name="walkability"/>.
+    /// The replica session over <paramref name="connection"/>, which is seated and has its first frame: the server's clocks and snapshots, the client's
+    /// camera on the ground <paramref name="heightAt"/>, its picks on <paramref name="walkability"/> and the effects it derives itself;
+    /// <paramref name="bindings"/> are the session's it replaces (null: new ones).
     /// </summary>
-    void CreateReplicaSession(Func<float, float, float> heightAt, IWalkability walkability)
+    internal Replica.ReplicaSession MakeReplicaSession(Replica.ReplicaConnection connection, Func<float, float, float> heightAt,
+        IWalkability walkability, InputBindings? bindings)
     {
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
-        var session = new Replica.ReplicaSession(host.Replica!, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability);
+        var session = new Replica.ReplicaSession(connection, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability, bindings);
         session.Derive(() => host.Scene.Database, () => host.AnimationLibrary);
         if (host.CharacterRigs is { } rigs && host.PopData is { } data)
             session.Ragdolls = new ReplicaRagdolls(rigs, host.RagdollGeometry, data.BodyOptions, walkability);
 
-        host.Session = session;
+        return session;
+    }
+
+    /// <summary>
+    /// What any session of the host takes from it: the far cadence's near reach (every drawn character steps every tick, docs/simulation.md "Far
+    /// cadence"; the renderer is made later, and its draw distance can change).
+    /// </summary>
+    internal void ConfigureSession()
+    {
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
     }

@@ -37,7 +37,7 @@ public enum HostLaunchState
     Starting,
 
     /// <summary>
-    /// The server listens: this game is to leave for one that plays on it.
+    /// The server listens: this game is to join it (<see cref="HostLauncher.HandOver"/>).
     /// </summary>
     Ready,
 
@@ -51,7 +51,8 @@ public enum HostLaunchState
 /// Hosting from the title (docs/replication.md "Host and join"): starts the game's own executable as a server (<c>--server --no-gpu --listen</c>, a
 /// host token in its environment and <c>--stop-with-host</c>, which ends it when the host's connection is gone), waits until it accepts connections
 /// (a background watch of its log, so the window stays alive and the transport does not matter; it also notices the server stopping, for a port that
-/// is taken or a save that does not load), and then starts this game again as the host's client (<see cref="GameRelaunch"/>) with the same token.
+/// is taken or a save that does not load), and then hands the server over to this game, which joins it with the same token
+/// (<see cref="ServerSessions"/>).
 /// </summary>
 sealed class HostLauncher
 {
@@ -271,7 +272,7 @@ sealed class HostLauncher
     /// <summary>
     /// Ends the server process and what it started.
     /// </summary>
-    static void Kill(Process server)
+    internal static void Kill(Process server)
     {
         try
         {
@@ -287,24 +288,17 @@ sealed class HostLauncher
     #region Leave
 
     /// <summary>
-    /// The server listens: starts this game again as the host's client (the token in its environment) and returns true; the caller ends this run.
-    /// False (and the state failed) when the game could not start.
+    /// The server listens: hands it over with its token and request to this game, which joins it and ends it with the hosted game; the launcher goes
+    /// back to idle without ending it.
     /// </summary>
-    public bool EnterGame()
+    public (Process Server, string Token, HostGameRequest Request) HandOver()
     {
-        var request = _request!;
-        var environment = GameRelaunch.FromTitle();
-        environment[ServerHubHost.HostTokenVariable] = _token;
-        string[] connect = ["--connect", HostTransports.LocalAddress(request.Transport, request.Port), "--player-id", request.PlayerId];
-        if (GameRelaunch.Start(connect, environment) is { } game)
-        {
-            game.Dispose();
-            return true;
-        }
-
-        Fail(Loc.Tr("The game could not be started again."));
-        Kill(_server!);
-        return false;
+        var handed = (_server!, _token, _request!);
+        _cancel?.Cancel();
+        _cancel = null;
+        _server = null;
+        Volatile.Write(ref _state, (int)HostLaunchState.Idle);
+        return handed;
     }
 
     #endregion

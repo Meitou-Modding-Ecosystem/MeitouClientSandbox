@@ -32,82 +32,125 @@ static class ReplicaStart
     public static string? Failure { get; private set; }
 
     /// <summary>
-    /// Connects as <c>--player-id</c> (else the user's name) and puts the scene at the seat's characters (<paramref name="world"/>'s place). Returns the
-    /// exit code when the run cannot go on (2: a bad address, 3: refused or no answer), else null with the game data in <paramref name="db"/> and the
-    /// connection in <paramref name="connection"/>.
+    /// What a <c>--connect</c> that is not an address says.
+    /// </summary>
+    const string AddressProblem = "--connect needs host:port, udp://host:port or tcp://host:port";
+
+    /// <summary>
+    /// Connects as <c>--player-id</c> (else the user's name), with the host token of this process's environment, and puts the scene at the seat's
+    /// characters (<paramref name="world"/>'s place). Returns the exit code when the run cannot go on (2: a bad address, 3: refused or no answer),
+    /// else null with the game data in <paramref name="db"/> and the connection in <paramref name="connection"/>.
     /// </summary>
     public static int? Connect(GameInstall install, GameOptions game, ModDataPhase dataPhase, WorldOptions world, out GameDatabase? db, out ReplicaConnection? connection)
     {
         (db, connection) = (null, null);
-        TransportAddress address = default;
-        if (!SteamTransports.Wanted(game) && !TransportAddress.TryParse(game.Connect!, game.EffectiveTransport, out address))
-            return Fail("--connect needs host:port, udp://host:port or tcp://host:port", 2);
-
-        db = dataPhase.LoadData();
-        string playerId = game.PlayerId ?? DefaultPlayerId();
-        var records = new WorldRecords(db, WorldLevelData.Load(install));
-        var mods = ModParityLocal.Of(install, db);
-        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectSocket(game, address, playerId, records);
-        if (connection is null) return Fail(Failure ?? "cannot connect", 3);
-
-        if (AwaitSeat(connection) is { } exit)
+        if (!TryAddress(game, out _))
         {
-            if (connection.ServerManifest is null) return exit;
-
-            var refusal = ModParityRefusal.TryCreate(connection.ServerManifest, mods, game.Connect!, playerId, install);
-            connection.Dispose();
-            connection = null;
-            return refusal is null ? exit : RefusedForMods(refusal, game, world);
+            Failure = AddressProblem;
+            Console.Error.WriteLine(Failure);
+            return 2;
         }
 
+        db = dataPhase.LoadData();
+        var records = new WorldRecords(db, WorldLevelData.Load(install));
+        string? hostToken = Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable);
+        var attempt = Open(install, db, records, game, hostToken, CancellationToken.None);
+        if (attempt.Connection is null)
+        {
+            Failure = attempt.Failure;
+            return attempt.Refusal is { } refusal ? RefusedForMods(refusal, game, world) : attempt.ExitCode;
+        }
+
+        connection = attempt.Connection;
         PlaceScene(connection, world);
-        Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
-        ShareJoin(game, address);
         return null;
     }
 
     /// <summary>
-    /// Records and prints why the connection failed; the exit code to end with.
+    /// Connects to the server <paramref name="game"/> names (<c>--connect</c>, <c>--transport</c>, <c>--player-id</c>) and waits for the seat and the
+    /// first frame; blocks, so a game that keeps running calls it on a worker. <paramref name="hostToken"/> goes only to this server: the token of the
+    /// server this process hosts, else null. <paramref name="cancel"/> ends the wait. The game data and the manifest of the local mods must be
+    /// loaded (<paramref name="db"/>).
     /// </summary>
-    static int Fail(string reason, int exitCode)
+    internal static ReplicaAttempt Open(GameInstall install, GameDatabase db, IWireRecords records, GameOptions game, string? hostToken,
+        CancellationToken cancel)
     {
-        Failure = reason;
-        Console.Error.WriteLine(reason);
-        return exitCode;
+        if (!TryAddress(game, out var address)) return Failed(AddressProblem, 2);
+
+        bool steam = SteamTransports.Wanted(game);
+        string playerId = game.PlayerId ?? DefaultPlayerId();
+        var mods = ModParityLocal.Of(install, db);
+        var (connection, problem) = steam
+            ? ConnectSteam(game, playerId, records, hostToken)
+            : ConnectSocket(game, address, playerId, records, hostToken, cancel);
+        if (connection is null) return Failed(problem ?? "cannot connect", 3);
+
+        if (AwaitSeat(connection, cancel) is { } failure) return Unseated(connection, failure, mods, game, playerId, install);
+
+        Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
+        ShareJoin(game, address);
+        return new(connection, null, 0, null);
     }
 
     /// <summary>
-    /// Connects over UDP or TCP; null, with the reason printed, when the server cannot be reached.
+    /// Whether <c>--connect</c> is an address over the transport <paramref name="game"/> names (a Steam id is taken as it is, with a default address).
     /// </summary>
-    static ReplicaConnection? ConnectSocket(GameOptions game, TransportAddress address, string playerId, IWireRecords records)
+    static bool TryAddress(GameOptions game, out TransportAddress address)
+    {
+        address = default;
+        return SteamTransports.Wanted(game) || TransportAddress.TryParse(game.Connect!, game.EffectiveTransport, out address);
+    }
+
+    /// <summary>
+    /// A failed attempt with <paramref name="reason"/>, printed.
+    /// </summary>
+    static ReplicaAttempt Failed(string reason, int exitCode)
+    {
+        Console.Error.WriteLine(reason);
+        return new(null, reason, exitCode, null);
+    }
+
+    /// <summary>
+    /// The attempt the server did not seat (printed): the connection closed, and, when the server sent its manifest, what differs from the local mods
+    /// (logged).
+    /// </summary>
+    static ReplicaAttempt Unseated(ReplicaConnection connection, string failure, ModParityManifest mods, GameOptions game, string playerId,
+        GameInstall install)
+    {
+        Console.Error.WriteLine(failure);
+        var serverMods = connection.ServerManifest;
+        connection.Dispose();
+        var refusal = serverMods is null ? null : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, playerId, install);
+        refusal?.Log();
+        return new(null, failure, 3, refusal);
+    }
+
+    /// <summary>
+    /// Connects over UDP or TCP; null, with the reason, when the server cannot be reached or <paramref name="cancel"/> ends the attempt.
+    /// </summary>
+    static (ReplicaConnection?, string?) ConnectSocket(GameOptions game, TransportAddress address, string playerId, IWireRecords records,
+        string? hostToken, CancellationToken cancel)
     {
         try
         {
-            var link = Impaired(Transports.ConnectAsync(address).GetAwaiter().GetResult(), game);
-            return new ReplicaConnection(link, address.ToString(), playerId, records, null, Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable));
+            var link = Impaired(Transports.ConnectAsync(address, cancel).GetAwaiter().GetResult(), game);
+            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken), null);
         }
-        catch (Exception e) when (Transports.IsConnectFailure(e))
+        catch (Exception e) when (Transports.IsConnectFailure(e) || e is OperationCanceledException)
         {
-            Failure = $"cannot connect to {address}: {e.Message}";
-            Console.Error.WriteLine(Failure);
-            return null;
+            return (null, $"cannot connect to {address}: {e.Message}");
         }
     }
 
     /// <summary>
-    /// Connects to the Steam user <c>--connect</c> names (<c>--transport steam</c>); null, with the reason printed, when it cannot.
+    /// Connects to the Steam user <c>--connect</c> names (<c>--transport steam</c>); null, with the reason, when it cannot.
     /// </summary>
-    static ReplicaConnection? ConnectSteam(GameOptions game, string playerId, IWireRecords records)
+    static (ReplicaConnection?, string?) ConnectSteam(GameOptions game, string playerId, IWireRecords records, string? hostToken)
     {
         if (SteamTransports.Connect(game.Connect!, out string? problem) is not { } link)
-        {
-            Failure = $"cannot connect over Steam to {game.Connect}: {problem}";
-            Console.Error.WriteLine(Failure);
-            return null;
-        }
+            return (null, $"cannot connect over Steam to {game.Connect}: {problem}");
 
-        return new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records, null,
-            Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable));
+        return (new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records, null, hostToken), null);
     }
 
     /// <summary>
@@ -139,7 +182,6 @@ static class ReplicaStart
     /// </summary>
     static int? RefusedForMods(ModParityRefusal refusal, GameOptions game, WorldOptions world)
     {
-        refusal.Log();
         if (world.NoGpu) return 3;
 
         ModParityPrompt.Set(refusal);
@@ -159,15 +201,16 @@ static class ReplicaStart
     }
 
     /// <summary>
-    /// Waits for the seat and the first frame; the exit code when the server refuses or does not answer.
+    /// Waits for the seat and the first frame; why not when the server refuses or does not answer, or <paramref name="cancel"/> ends the wait.
     /// </summary>
-    static int? AwaitSeat(ReplicaConnection connection)
+    static string? AwaitSeat(ReplicaConnection connection, CancellationToken cancel)
     {
         var watch = Stopwatch.StartNew();
         while (connection.Latest is null)
         {
-            if (connection.Ended) return Fail(connection.EndReason, 3);
-            if (watch.Elapsed > Wait) return Fail("the server sent nothing", 3);
+            if (connection.Ended) return connection.EndReason;
+            if (cancel.IsCancellationRequested) return "cancelled";
+            if (watch.Elapsed > Wait) return "the server sent nothing";
 
             Thread.Sleep(10);
         }
@@ -198,3 +241,12 @@ static class ReplicaStart
             ?? snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
     }
 }
+
+/// <summary>
+/// How an attempt to join a server ended (<see cref="ReplicaStart.Open"/>).
+/// </summary>
+/// <param name="Connection">The seated connection with its first frame; null when the attempt failed.</param>
+/// <param name="Failure">Why it failed; null when it did not.</param>
+/// <param name="ExitCode">What a <c>--connect</c> run ends with when it failed: 2 for a bad address, 3 refused or no answer.</param>
+/// <param name="Refusal">What differs from the server's mods when the server refused the client's; null otherwise.</param>
+sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int ExitCode, ModParityRefusal? Refusal);

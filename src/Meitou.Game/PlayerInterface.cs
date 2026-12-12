@@ -33,9 +33,20 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     #region Features
 
     /// <summary>
-    /// The session whose snapshots the interface reads and whose world takes its commands.
+    /// The session whose snapshots the interface reads and whose world takes its commands; replaced when a server is joined or left in this process
+    /// (<see cref="UseSession"/>).
     /// </summary>
-    internal readonly ClientSession Session = session;
+    internal ClientSession Session { get; private set; } = session;
+
+    /// <summary>
+    /// Reads and commands <paramref name="next"/> from now on, giving it the formation settings the old session had.
+    /// </summary>
+    internal void UseSession(ClientSession next)
+    {
+        Session = next;
+        next.FormationDrag = FormationDrag;
+        next.SquadFormations = SquadFormations;
+    }
 
     /// <summary>
     /// The session as a world's, for the developer windows that act on the world itself; throws on a replica, which has no world and offers none of them.

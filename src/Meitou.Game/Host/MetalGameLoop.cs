@@ -2913,6 +2913,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Saves.HandleSaves(dt);
             host.NewGame.HandleNewGame();
             host.NewGame.HandleMainMenu();
+            host.Servers.Step();
         }
         host.Transitions.StepSceneLoad();
         host.Transitions.AdvanceSkyArrival(dt);

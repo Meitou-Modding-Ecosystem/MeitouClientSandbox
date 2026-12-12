@@ -63,11 +63,6 @@ public sealed class ReplicaConnection : IDisposable
     const double PingEvery = 0.5;
 
     /// <summary>
-    /// The epochs handed out in the process: another per world a session shows, so a cache keyed on one never meets a repeat.
-    /// </summary>
-    static long s_epochs;
-
-    /// <summary>
     /// The link; its receiving side is the receive thread's.
     /// </summary>
     readonly ReplicaLink _link;
@@ -317,7 +312,7 @@ public sealed class ReplicaConnection : IDisposable
 
         _lastArrival = now;
         bool newWorld = _latest is null || (epoch != _epoch.Server && tick != _tick);
-        _epoch = newWorld ? (epoch, Interlocked.Increment(ref s_epochs)) : (epoch, _epoch.Local);
+        _epoch = newWorld ? (epoch, SessionEpochs.Next()) : (epoch, _epoch.Local);
         _tick = tick;
 
         var previous = newWorld ? snapshot : _latest!.Current;

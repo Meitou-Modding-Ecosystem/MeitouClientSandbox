@@ -568,7 +568,7 @@ data load as for any game, but there is no `World`: no systems, population, save
   snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
 - **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor. The
   debug menu (F10) is an admin's ("Host and join"). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
-  The Esc menu's Main menu starts the game again at its title and ends this run (`GameRelaunch.StartTitle`), so the host's leaving ends its server. Picking,
+  The Esc menu's Main menu leaves the server for the title in the same process ("Host and join", "Same process"). Picking,
   box selection, the portraits, name tags and task bars take the viewer's characters (`PlayerInterface.IsViewers`): another clan's are a target, as an NPC.
 
 **Verified** (`--server --no-gpu --listen`, fixture mid-game save in SharedCoop; replica `--connect --no-gpu` and once `--headless`, both driven through
@@ -1125,8 +1125,8 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   `#`, `/`, `;` or `.` or holds a control character is refused, since names end up in a `mods.cfg` line. `ModParityDiff.Compare` names what differs: **missing** (the server
   loads it, the client does not), **extra**, **changed** (with which parts: mod file, level data, collision files, `script <path>`, `code <path>`), **load order**, the game's
   build, a setting, the code mods' data edits; a code mod, either side's, is flagged. The log gets one `mods` line each and the Workshop items to fetch; under `--no-gpu` the run
-  exits with 3; otherwise the game starts on the title (no server world is shown) and `ModParityPrompt` opens a box listing at most 10 differences, code mods marked as running
-  programs on the computer, and what cannot be fetched.
+  exits with 3; otherwise the game starts on the title (no server world is shown; a join from the title stays on it, its window closed) and `ModParityPrompt` opens a box
+  listing at most 10 differences, code mods marked as running programs on the computer, and what cannot be fetched.
 - **Sync** (`ModSyncPlan`): the plan holds Workshop item ids and mod names, never a URL, path or bytes: **Downloads** (a missing or changed mod that has a Workshop item; a missing
   mod already on the disk with the server's files needs none), **Unobtainable** (a mod without a Workshop item, a core file) and whether the load order changes. It can make the
   manifests equal when nothing is unobtainable and neither the build nor a setting differs; then the box has one button, **Sync from Steam Workshop and join** (downloads) or
@@ -1228,20 +1228,22 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Window** (`MultiplayerDialog`, title → Multiplayer (experimental); the Meitou UI draws it as `MeitouMultiplayerWindow`): until its Ok is pressed once
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
   transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
-  player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). A game plays one world, so both pages end this
-  run and start the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so
-  the new run can open it on Windows, reopening it if starting fails, while `StartServer` keeps it, the server writing `server.log`). A game started from the window that cannot
-  connect starts the title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
+  player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
+  the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A Steam lobby still ends this run and
+  starts the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so the new run can
+  open it on Windows, reopening it if starting fails, while `StartServer` keeps it, the server writing `server.log`); a game so started that cannot connect starts the
+  title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). A lobby starts the game with `+connect lobby:<id>`, anything
-  else with `--connect`.
+  else connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
   for TCP, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
   executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
-  starts this game again with `--connect 127.0.0.1:<port>` (`tcp://` for TCP), the name and the same token. Steam's transport is not offered: the host's game cannot
-  connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
-- **Host token**: a client whose environment has `MEITOU_HOST_TOKEN` sends `HostAuth` (the token) right after its hello; the hub marks the connection as the host's when it
+  hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP) with the name and the same token, and the server is this game's ("Same
+  process"). Cancel while it starts ends it. Steam's transport is not offered: the host's game cannot connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
+- **Host token**: a client sends `HostAuth` (the token) right after its hello when it has one: a `--connect` run the token in its environment (`MEITOU_HOST_TOKEN`), a
+  join in the same process only the token of the server it started for that join (any other join sends none); the hub marks the connection as the host's when it
   equals the server's own `MEITOU_HOST_TOKEN` (compared in constant time) and answers `HostGrant`. A server without a token has no host. The flag is the connection's, not the
   seat's. A dedicated server gets a host by setting the same token on the server and on one client.
 - **Admin** (`HubAdmins`, `DebugAdminLogin`): a server started with `MEITOU_ADMIN_PASSWORD` set (the Host page's admin password) has an admin password. On a server's
@@ -1278,13 +1280,46 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held posts "<name> joined the game." to every human faction and
   writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
   A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither.
-- **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` and ends the run (`GameHost.RunStopping`,
-  every loop); a game the Multiplayer window started opens the title with "The connection to the server ended: <reason>", any other exits with 3.
+- **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
+  server joined from the title, or a game the Multiplayer window started (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to
+  the server ended: <reason>" in a message box; any other run ends with exit code 3.
 
 **Verified** (2026-12-11, `--no-gpu --low-end --texture-quality 4` as systemd user units on a separate data folder holding a copy of the fixture mid-game save, vanilla, over
 loopback; driven through the control channel): Host on the title's Multiplayer window with the save started the server (`hub       listening on udp:27015, host token set`), the
-game restarted as a client and took seat 1, server and client with the same mod hash; the game menu showed **Host menu**; its list showed the host (`(host)`, about 30 ms) and a second
+game joined as a client and took seat 1, server and client with the same mod hash; the game menu showed **Host menu**; its list showed the host (`(host)`, about 30 ms) and a second
 `--connect` client; Clans set the server's mode to `FreeClans` (the server's `seats`); Quick save wrote the server's `quicksave`, which the list then showed; Kick made the second client
 log `the server refused: kicked by the host` and exit with 3, and the same id was refused again; quitting the host stopped the server (`--stop-with-host`). A dedicated server with
 `MEITOU_HOST_TOKEN` set by hand and a client with the same token: the client got the host menu; a kicked client started with `MEITOU_RETURN_TO_TITLE=1` opened the title with the
 notice.
+
+### Same process
+
+**Engine.** Code: `Multiplayer/ServerSessions.cs` (`GameHost.Servers`), `Host/Replica/ReplicaStart.cs`, `Title/NewGameLaunch.LoadTitleWorld`.
+
+- **One attempt at a time** (`ServerSessions`, the window's `IServerJoin`): only while the title is shown, no attempt runs and no load runs. `ReplicaStart.Open` connects
+  and waits for the seat on a worker (as a `--connect` run does: the same address rules, mod manifest, 60 s seat wait); Cancel ends the wait, and a connection made after
+  it is closed (the server announces the seat joining and leaving at once). A failure goes to the window's status line; a mod refusal closes the window and opens
+  `ModParityPrompt` on the title ("Mod parity"; its fixes still start the game again).
+- **Entering** (a scene load, `SceneTransitions`): `navmesh` clears the title world's navmesh runtime state and ground patches round the seat's leader
+  (`GameSaves.PrepareEmptyNavmesh`; a failure before the swap restores them and closes the connection), then `build` makes the `ReplicaSession` on the boot's ground and
+  walkability (`GameBoot.SessionBase`) with the old session's bindings, swaps it in and disposes the world session, whose world stops publishing its ground patches. The
+  interface (`PlayerInterface.UseSession`), the control tick's handlers (`ClientSession.HandTo`) and the camera's settings follow; the population, squad and save in use
+  are dropped; the camera goes to the seat's leader with the old heading, pitch and distance. From the Meitou title the sky flight climbs at once, as a new game's.
+- **Leaving** (the Main menu, a lost link): the main menu's title load (`LoadTitleWorld`) with a new `WorldSession` of freshly built systems in place of the replica's,
+  whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has stopped (its `--stop-with-host` watch, 8 s),
+  ending it after 15 s, so its port is free on the title. A `--connect` run's Main menu leaves the same way.
+- **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
+  over at each swap.
+- **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a Steam lobby join or a live
+  Steam invite (`JoinRelaunch`, "Steam"), and a mod switch or sync (`Relaunch`).
+
+**Verified** (2026-12-12, two `--server --no-gpu --new-game --listen` servers and one client from the title, `--no-gpu --low-end --texture-quality 4`, systemd user units,
+loopback UDP, driven through the control channel's `join` and `leave`): the window's Join seated the client in about 2 s; ten rounds of server A, title, server B, title
+kept one process (same id and start time in `/proc`), 60 threads, no `Meitou.Replica` thread at the title, 191 open files, resident memory between 1.83 and 1.98 GB; each
+server logged every join and leave; a single player's new game then started. A join to a port with no server failed in about 6 s ("no answer from the server") into the
+window's status line; the window's Cancel while connecting and a `join --cancel` right after a join started both left the title shown, the late connection closed. Stopping
+the played server brought the title with the message box; a join after it worked. A `--connect` run's Main menu brought its title, and it joined again. A client with a mod
+the server lacks was refused on the title with the mod prompt. Host from the window: the server listened and the game played on it as its host in about 10 s; leaving
+showed the title once the server had stopped; hosting again on the same port worked, and a join to another server afterwards had no host rights; Cancel while the server
+started ended it. `--connect` runs still exit with 2 for a bad address and 3 for no server. With `--headless`, the Faithful and (without `--low-end`) the Meitou UI each
+drew the server's world with the HUD and the title after leaving. Not tried: a windowed client, Windows and macOS (the Metal build compiles), Steam joins.

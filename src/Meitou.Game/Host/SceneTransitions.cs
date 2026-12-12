@@ -239,9 +239,18 @@ sealed class SceneTransitions(GameHost host)
 
             // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it.
             // Otherwise restore any navmesh/terrain state pre-seeded for the failed load so the running world stays intact.
-            if (host.Session.Epoch != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
+            if (host.Session.Epoch != load.From && !load.ToMainMenu) LeaveBrokenWorld();
             else if (host.Session.Epoch == load.From) load.Rollback?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// The title's world in place of one a failed load left half-made: the main menu's load, or leaving the server a failed join swapped in.
+    /// </summary>
+    void LeaveBrokenWorld()
+    {
+        if (host.Replica is not null) host.Servers.Leave(notice: null);
+        else host.NewGame.LeaveForMainMenu();
     }
 
     /// <summary>
@@ -389,14 +398,41 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     internal void SettleNewWorld()
     {
-        host.CameraSync.ResetFocusSent();
-        host.CameraSync.SendFocus();
-        host.CameraSync.SendView();
+        SendCamera();
         host.LocalSession.World.GameHours = host.Session.Clock.TotalHours;
         host.LocalSession.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
         host.LocalSession.World.StorageLevelsApply = host.Session.StorageLevelsApply;
         RunCoveredTick();
+        ForgetShownWorld();
+    }
+
+    /// <summary>
+    /// The host's side of a server's world shown in place of the game's own (<see cref="Multiplayer.ServerSessions"/>): as <see cref="SettleNewWorld"/>,
+    /// without a world to tick (the server's frames carry the clock).
+    /// </summary>
+    internal void SettleServerWorld()
+    {
+        SendCamera();
+        host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
+        ForgetShownWorld();
+    }
+
+    /// <summary>
+    /// The camera's focus and view sent again to a new world.
+    /// </summary>
+    void SendCamera()
+    {
+        host.CameraSync.ResetFocusSent();
+        host.CameraSync.SendFocus();
+        host.CameraSync.SendView();
+    }
+
+    /// <summary>
+    /// What the host drew of the world before drops: the draw list's index and previous places, the mouse state, the menus.
+    /// </summary>
+    void ForgetShownWorld()
+    {
         host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
         host.Player.Reset();

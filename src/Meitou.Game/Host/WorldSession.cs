@@ -50,7 +50,7 @@ public sealed class WorldSession : ClientSession
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
         Events = new WorldSessionEvents(() => World);
-        _epoch = Interlocked.Increment(ref s_epochs);
+        _epoch = SessionEpochs.Next();
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
@@ -116,7 +116,7 @@ public sealed class WorldSession : ClientSession
         }
         var old = World;
         World = next;
-        _epoch = Interlocked.Increment(ref s_epochs);
+        _epoch = SessionEpochs.Next();
         old.Terrain.PublishTo(null);
         old.Maps.PublishTo(null);
         next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
@@ -145,7 +145,8 @@ public sealed class WorldSession : ClientSession
     }
 
     /// <summary>
-    /// Called when the session is disposed, for the systems that own threads.
+    /// Called when the session is disposed, for the systems that own threads; the world stops publishing its ground patches, so a session that
+    /// replaces this one (a server's replica) owns the shared layer.
     /// </summary>
     public override void Dispose()
     {
@@ -162,17 +163,14 @@ public sealed class WorldSession : ClientSession
             }
         }
         _runner?.Dispose();
+        World.Terrain.PublishTo(null);
+        World.Maps.PublishTo(null);
         Discard(World);
     }
 
     #endregion
 
     #region Seam
-
-    /// <summary>
-    /// The epochs handed out in the process: every world of every session takes the next, so none repeats.
-    /// </summary>
-    static long s_epochs;
 
     /// <summary>
     /// The epoch of the world shown (see <see cref="Epoch"/>).

@@ -23,6 +23,11 @@ sealed class AgentSeats(GameHost host)
     AgentClans Clans => field ??= new AgentClans(host, this);
 
     /// <summary>
+    /// The commands that join and leave a server (<c>join</c>, <c>leave</c>).
+    /// </summary>
+    AgentServers Servers => field ??= new AgentServers(host);
+
+    /// <summary>
     /// Registers the seat commands with the control channel's command table.
     /// </summary>
     internal void RegisterControlSeatCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
@@ -43,6 +48,7 @@ sealed class AgentSeats(GameHost host)
             ControlSeatMove);
 
         Clans.Register(add);
+        Servers.Register(add);
 
         add("treaty", "treaty <faction id> <faction id> allied|neutral|war", "the host sets the treaty between two human factions (record ids, "
             + "seats lists them)", ControlTreaty);

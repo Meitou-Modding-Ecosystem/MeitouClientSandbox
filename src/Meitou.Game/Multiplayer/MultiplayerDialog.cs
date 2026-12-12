@@ -10,7 +10,8 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The Multiplayer window of the title (docs/replication.md "Host and join"): a Host page (a save or a new game, the port, how the players share the
 /// world, the transport) and a Join page (an address, an invite or a recent server), and the player's name on both. Host starts a server of this game's
-/// own executable (<see cref="HostLauncher"/>) and, once it listens, leaves for a game that plays on it; Join leaves for a game that connects.
+/// own executable (<see cref="HostLauncher"/>) and, once it listens, joins it in this game as its host; Join connects in this game
+/// (<see cref="Joins"/>), a Steam lobby leaving for a game that connects.
 /// The Faithful UI shows it in the original's own widgets (<see cref="MultiplayerLayouts.Dialog"/>); the Meitou UI draws the same state and actions
 /// itself (<see cref="MeitouMultiplayerWindow"/>), its boxes' texts kept in the same screen.
 /// </summary>
@@ -63,7 +64,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     bool _statusError;
 
     /// <summary>
-    /// Whether this game has left for the game it started (so it asks for it once).
+    /// Whether this game has left for the game it started for a Steam lobby (so it asks for it once).
     /// </summary>
     bool _left;
 
@@ -83,6 +84,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
     public Action? SaveSettings { get; set; }
 
     /// <summary>
+    /// Joins a server in this game (set by the host of the game); null: a join starts the game again.
+    /// </summary>
+    internal IServerJoin? Joins { get; set; }
+
+    /// <summary>
     /// Whether the window is open.
     /// </summary>
     public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.DialogScreen);
@@ -98,9 +104,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal string Selection => _selection;
 
     /// <summary>
-    /// Whether a server is starting (the pages and the action wait for it).
+    /// Whether a server is starting or a join connecting (the pages and the action wait for it).
     /// </summary>
-    internal bool Starting => _launcher.State == HostLaunchState.Starting;
+    internal bool Starting => _launcher.State == HostLaunchState.Starting || Joins?.Connecting == true;
 
     #endregion
 
@@ -161,11 +167,12 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Closes the window, ending a server that is starting.
+    /// Closes the window, ending a server that is starting and giving up a join that is connecting.
     /// </summary>
     internal void Close()
     {
         _launcher.Cancel();
+        Joins?.Cancel();
         player.FaithfulScreens.Close(MultiplayerLayouts.DialogScreen);
         player.UpdateMenuPause();
     }
@@ -448,7 +455,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     internal void Go()
     {
-        if (_launcher.State == HostLaunchState.Starting) return;
+        if (Starting || _left) return;
 
         if (_hostPage) StartHosting();
         else StartJoining();
@@ -484,7 +491,8 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Join: checks the boxes, remembers the server and starts this game again as its client.
+    /// Join: checks the boxes, remembers the server and connects to it in this game (<see cref="Joins"/>), or starts this game again as its client
+    /// (a Steam lobby, which needs a multiplayer run's connection to Steam).
     /// </summary>
     void StartJoining()
     {
@@ -500,6 +508,12 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.Address = typed.Trim();
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
+        if (!request.IsLobby && Joins is { } joins)
+        {
+            if (joins.Start(request, name)) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
+            return;
+        }
+
         if (GameRelaunch.Start([.. request.Arguments, "--player-id", name], GameRelaunch.FromTitle()) is not { } game)
         {
             SetStatus(Loc.Tr("The game could not be started again."), true);
@@ -528,20 +542,31 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// The step of a server that is starting, once a frame while the window is open (whichever UI draws it): a server that failed is shown; one that
-    /// listens makes this game leave for the one that plays on it.
+    /// The step of a join or a server that is starting, once a frame while the window is open (whichever UI draws it): a join or server that failed is
+    /// shown; a server that listens is joined as its host.
     /// </summary>
     internal void Step()
     {
+        if (Joins?.TakeFailure() is { } failure) SetStatus(failure, true);
         if (_launcher.State == HostLaunchState.Failed) SetStatus(_launcher.Failure, true);
-        if (_launcher.State != HostLaunchState.Ready || _left) return;
+        if (_launcher.State != HostLaunchState.Ready || Joins is not { } joins) return;
 
-        if (_launcher.EnterGame()) Leave();
-        else SetStatus(_launcher.Failure, true);
+        EnterHostedGame(joins);
     }
 
     /// <summary>
-    /// The game that connects is starting: this one ends.
+    /// The server listens: this game joins it as its host, with the server's token; the server ends with the hosted game.
+    /// </summary>
+    void EnterHostedGame(IServerJoin joins)
+    {
+        var (server, token, request) = _launcher.HandOver();
+        string address = HostTransports.LocalAddress(request.Transport, request.Port);
+        if (joins.StartHosted(new(["--connect", address], address), request.PlayerId, server, token))
+            SetStatus(Loc.Tr("Starting the game..."), false);
+    }
+
+    /// <summary>
+    /// The game that joins a Steam lobby is starting: this one ends.
     /// </summary>
     void Leave()
     {

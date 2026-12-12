@@ -9,7 +9,14 @@ namespace Meitou.Game.Multiplayer;
 /// </summary>
 /// <param name="Arguments">The options: <c>--connect &lt;address&gt;</c>, or <c>+connect &lt;lobby:id&gt;</c> for a Steam lobby.</param>
 /// <param name="Display">The server as the recent list shows it.</param>
-public sealed record JoinRequest(string[] Arguments, string Display);
+public sealed record JoinRequest(string[] Arguments, string Display)
+{
+    /// <summary>
+    /// Whether the request joins a Steam lobby (<c>+connect lobby:&lt;id&gt;</c>), which needs the game started as a multiplayer run (docs/replication.md
+    /// "Steam").
+    /// </summary>
+    public bool IsLobby => Arguments is [JoinParser.ConnectSwitch, ..];
+}
 
 /// <summary>
 /// Turns what the player typed or pasted into the Join page's address box into a <see cref="JoinRequest"/>.

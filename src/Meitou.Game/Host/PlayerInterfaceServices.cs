@@ -95,12 +95,14 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
-    /// The Multiplayer window's remembered choices (kept in the config), the connection the host menu uses, and a notice the title shows.
+    /// The Multiplayer window's remembered choices (kept in the config) and its joins in this game, the connection the host menu uses, and a notice the
+    /// title shows.
     /// </summary>
     void ConnectMultiplayer(PlayerInterface ui)
     {
         ui.MultiplayerDialog.Settings = host.Config.Multiplayer ??= new();
         ui.MultiplayerDialog.SaveSettings = host.Config.Save;
+        ui.MultiplayerDialog.Joins = host.Servers;
         ui.HostMenu.Connection = host.Replica;
         ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }
