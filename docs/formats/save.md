@@ -260,6 +260,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-mods/<id>.dat       Meitou only: code-mod state       (see Mod data)
   meitou-mods/environment.json  Meitou only: code mods in use  (see Mod data)
   meitou-mods/character-ids.json  Meitou only: characters' lasting ids  (see Character ids)
+  meitou-factions/           Meitou only: clans, squads, mode  (see Clans)
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
   meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
@@ -317,13 +318,70 @@ it has some) an object of the code mods' tags on it, mod id to tag in ordinal or
 tags"; on read a tag that is not a non-empty string, or has an empty mod id, is dropped alone), `prefix` the high half of new ids and `next` the
 counter their low half continues from. The capture writes each character with an id under the handle it just wrote it with (a
 character that changed squads has a new handle), then the loaded file's entries whose characters the save keeps unchanged with the same record (an
-NPC platoon never made, a dead player character kept as read); an entry whose handle the save no longer holds is dropped, an id or handle appears
+NPC platoon never made); an entry whose handle the save no longer holds is dropped, an id or handle appears
 once, and the prefix and counter are always written. On load an entry is taken only when its handle names a character of the save made from its
 record, and the counter goes past every id in the file. A missing file reads as no ids; a file that is not JSON of this format reads as none with a
 load note, and a malformed entry or one repeating a handle or id is dropped alone. **Observed** (2026-11-17, win-x64, a scratch program on
 `Meitou.Data`): a save read, five entries added, written with `SaveGame.Write` and read back gives the same entries, prefix and counter, each handle
 naming a character of the reloaded save; a hand-made file with a non-object entry, a text handle part, a repeated id, a repeated handle and an id of
 0 keeps only its two good entries.
+
+### Clans
+
+**Engine**, Meitou only ([players](../simulation.md#players)): `meitou-factions/` at the save folder's root (`SaveFolder.ClansDirectory`, `SaveClans`,
+`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction or is in the `FreeClans` mode
+(otherwise the save is byte for byte what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
+`zone/`) never name a clan or hold a clan's character. Three parts:
+
+- `factions.json`: UTF-8 JSON `{ "format": 1, "mode", "clans": [...], "treaties": [...], "playerKnown": [...] }`, everything keyed by faction id
+  strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans). Each clan, in the order founded (the order it
+  is numbered in): `id`, `name`, `factionName` (only when renamed), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
+  factions met, clans too), `towns` (`{ instance, flags }` by placed-town instance id, `TownKnowledge` flags) and `factions`: per game data faction
+  `{ id, relation, war, trust, rank }` (that faction's relation towards the clan, the clan's war flag, global trust and rank; coexistence follows from
+  the records). That is what the capture keeps of the player faction (money, name, squad AI, `bl`, towns, factions met), and the optional keys below;
+  its home is found again at every load. A treaty is `{ a, b, treaty }`, ids of two human factions (the player faction's id, or a
+  clan's), `treaty` the `FactionTreaty` number (1 allied, 2 war; neutral ones are not written). `playerKnown` lists the clans
+  the player faction has met (its own `known` list in `quick.save` is the original's and names none).
+  Optional keys (a reader that lacks one finds none; the format stays 1), each left out while empty. At the root: `bindings` (`{ player, faction }`:
+  an opaque player id and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
+  clan's id and the owner character's handle) and `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
+  record with that string id remembers of the clan, the keys of `SquadMemory`). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
+  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
+  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state }`,
+  the buildings the clan built), `properties` (`{ building, state }`, level buildings it owns, by building key) and `rocks`. Every `state` and
+  `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding the keys the original's writer gives the player's record of that kind
+  (`GAMESTATE_TOWN` of an outpost, `GAMESTATE_BUILDING` of a site or house with `owner faction ID` the clan's, `meitou taken over`, the rebuild
+  site's keys and the doors' owners; the `meitou rock<i>` keys of `RockMachineSave`), read back by the same readers: a clan's buildings name their
+  outpost by its instance id (`meitou clan town`, never a number), its rocks the same, and a clan's level building is laid over the saved record of
+  its key, which the original's files keep as the level's. The original's files hold none of them.
+- `squads.save`: an FCS save file of the clans' PLATOON records, numbered from 1, whose `faction stringID` is the clan's id and whose
+  `content file` is `platoon/<name>.platoon` under `meitou-factions/`.
+- `platoon/<name>.platoon`: each squad's characters, written by the writer of the player's platoons (same records and keys). Handles come from the
+  same allocator as the original's files', so no two characters of a save share one; a clan character's handle is also found by the lasting ids
+  (`character-ids.json`), which hold them with the others.
+
+A capture writes a clan's platoons among the others and files them out last (`SaveGame.ShelveClanPlatoons`); a capture of a loaded save gets them
+back first (`SaveGame.AdoptClanPlatoons`), so the loaded records are updated, not remade. A handle in one side's records naming a character of the
+other side (carry partner, slave owner, order and job target, memory, stolen item's owner, uniques) is written as for a character that is not
+saved: the null handle, `carrying` cleared. A clan-owned slave is written with its state in the original's file as every slave (the `meitou slave owner`
+key is left out for it, as for an owner outside the game data); its owner and owner character are the sidecar's `slaveOwners` row, found by the
+slave's handle and applied when the character is made. A squad's memory of a clan (`memory` rows) is read back with the platoon's own keys when its
+squad is made; the rows of NPC squads and slaves whose platoon is not made are kept from save to save.
+Load (`ClanSave`): after the relation table dropped the previous game's clans and before any faction id is resolved, the mode and each clan are
+restored in order through the entry founding uses (`Clans.Add`: the relation table and the roster together), then its options, rows, the
+treaties, the factions met, town knowledge, research, camps and formation; the clans' squads are made as the player's are, of their clan, and
+the saved population gets the slave and memory rows (`ClanSave.ReadExtras`). The clans' outposts, buildings and rocks are made once the player's are
+read (`ClanBuildingSave`), their level buildings laid over the building states the fixtures take when their towns register (`Overlay`), through the
+same readers as the player's. What a clan's building holds (machines, items, interiors) is not kept. A clan whose id a game data faction
+now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
+loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
+Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
+**Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files) and `ClanSaveExtrasTests`
+(bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
+squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless
+load of a started game with a clan founded from half the player squad and 3000 ticks run, saved and loaded twice, gives the clan with its characters
+and one squad again, and the player's own characters in their own squads (16 of 27 characters; before the sidecar the clan's came back as the
+player's, 27 in 3 squads).
 
 ### Save requests (`FUN_14047c310`)
 
@@ -875,7 +933,12 @@ back at load; **Verified**, `FUN_1407ef4b0`, `FUN_140372ef0`, `FUN_1407ed0f0`; s
 squad-intact flag) are written by `FUN_140372ef0` and read by `FUN_1407ed0f0` (**Verified**). Meitou reads and writes both (`Platoon.Dead`, `Platoon.IntactFlag`).
 Meanings: [locks](../game/locks.md#save-keys), [economy 11.5](../game/economy.md#115-bail-and-sentence) (`sentence` = start in game hours, `psts` = length).
 Dialogue locks (**Observed**, `Character::serialise` writer `FUN_140679900`, reader `FUN_14067f780`): character pairs `lok0`, `lok1`, ..., string = DIALOGUE
-string id, bool of the same key = locked ([dialogue](../game/dialogue.md#memory-and-saves)); Meitou reads and writes them (`Saving/DialogueSave`), and reads `personality` when above 0.
+string id, bool of the same key = locked ([dialogue](../game/dialogue.md#memory-and-saves)); Meitou reads and writes them (`Saving/DialogueSave`).
+Personality (**Verified**, decompile: `StateBroadcastData::save` `FUN_140626580` writes the status int `+0xd8` that DC_PERSONALITY_TAG tests, always; its load `FUN_140626830`
+copies it back raw when the key exists, no range check, and nothing on the load path rolls again, so a saved 0 stays PT_NONE): `personality` int. Meitou reads it when above 0
+(0 rolls on first use, `Dialogue.Personality`) and writes it once known, rolling it at the save for a character in the world.
+Corpse clock: `decay` float, the game hour of the death, 0 for the living and a corpse not yet updated
+([corpses in saves](../game/character-stats.md)); Meitou `Saving/CorpseSave`.
 Slave state (**Observed**, `FUN_140626580` writes, `FUN_140626830` reads, in the character's state record with `personality`): `slavestate` int (status `+0`: 0 free, 1 slave, 2 escaped, 3 ex-slave; the reader stores any int unchecked, **Verified** `FUN_140626830`; Meitou keeps 0 to 3; each rule tests the state as the original's function does (`== 0`, `!= 0`, `== 1`, `== 2`, `< 1`: the ex-slave 3 counts as a slave where the original tests non-zero, e.g. `FUN_1405a0f10`, `FUN_140852350`, `FUN_140680560`'s "Free!") and loads anything else as free), `ssct` float (`+0x8`, the game hours of the last change to state 2 or 3, [lie low](../game/carry-loot.md#escaped-slaves-lie-low)),
 `escap` bool (`+0xe8`, the escaped-prisoner flag), `disguiseblown` float (`+0x110`, the [disguise](../game/perception.md#disguise) cooldown and recently-wanted marker; Meitou `CrimeSave`) and two short-keyed bools (`kidn` `+0xe9`; `tn` `+0xea`, the freed flag, names from `DAT_1416fa808` / `DAT_1416fa804`, **Verified**); the owner is the `slaver` handle, on an NPC slave a CHARACTER handle naming its owner (**Observed** on one
 save of the Rebirth start, read with a scratch FCS reader: all 32 state-1 slaves name a saved Holy Sentinel of the owner faction; the two escaped player characters hold the null handle).

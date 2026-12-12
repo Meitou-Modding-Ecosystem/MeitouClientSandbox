@@ -108,7 +108,8 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
 - **Esc menu buttons** (**Verified**, `FUN_1409180e0`; source references `titlescreen.cpp:636..661` in `main.pot`): "New game", "Save game",
   "Load game", "Options", "Exit", "Resume", set over the layout's captions (its "EXIT GAME" never shows). **Observed** (issue #1684 screenshots,
   French): its Exit asks "Are you sure you want to exit?" with Yes / No; Meitou's asks main menu, quit or cancel. Meitou widens the message box
-  when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size.
+  when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size. A large
+  box (`Confirmation.Large`, Meitou's own warnings) is twice the layout's size in the Faithful UI and 720 wide with bigger text in the Meitou UI.
 - **Escape on the title** (**Verified**, key handler `FUN_14082b010`, key code 1, when no message box or edit box takes it): `FUN_140914a90` closes the start, load and import windows
   and the save-progress window; only when it closed none of them is the quit flag set (the same flag the Exit button sets, no confirmation). Hiding the credits panel
   (done last in that function) is not counted, so Escape with only the credits showing hides them and quits. Meitou: `PlayerInterface.EscapeKey`, with the title the only open screen; with a window
@@ -239,7 +240,8 @@ Layer Middle, per-frame update FUN_140728d50 (**Observed**):
 **Verified** (`FUN_14072d3b0`, `FUN_140787d40`, `FUN_1406e9fa0`): `PausedPanel` (`lbPaused`, "PAUSED") shows while the paused byte is set, whether by the
 player, a menu or the [loading pause](game-loop.md#loading-pause). `LoadingPanel` (a TextBox; the exe sets the catalog's "Loading..." over the
 layout's "Loading ...") shows while a load started by the camera's block runs, held or not. Both are hidden at start. Meitou: `PausedPanel` at
-speed 0 and under the loading pause; `LoadingPanel` only with the loading pause switch on.
+speed 0 and under the loading pause; `LoadingPanel` only with the loading pause switch on, or in a shared game paused by its players, naming them
+([replication](../replication.md), "Clock").
 
 ### Squad bar
 
@@ -578,8 +580,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   stamp, [lie low](carry-loot.md#escaped-slaves-lie-low); constants `DAT_1416adc00` 12.0 and `DAT_1416efde0` 96.0 **Verified** by reading the 1.0.68 `kenshi_x64.exe`, sha256 `a596ab4e407c…`);
   then the bounty rows and the text. Meitou: `TooltipRuntime.LieLowRows`, `FixtureRegistry.SlaveHoursLeft`. The free-person text ("You are a free person.", "You are no slave.",
   "The faction that owns you.") belongs to the player's disguise tooltip.
-- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`: its platoon's leader and the campaign's
-  leader) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
+- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`, [game-loop](game-loop.md#the-character-update-budget):
+  its platoon's effective leader and the campaign's, so the stand-in for a downed leader; `MissionFormation.CampaignLedBy`) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
   kidnapped (Character slot 0x350) "Kidnapped" ("This character has been kidnapped, law enforcers will try to help"); `isDiplomaticStatus` `FUN_140796240` "Diplomatic Status" ("This is a special
   person with diplomatic importance. Anyone who attacks this guy will be in serious trouble with his faction."; `isDiplomaticStatus(factorInBiome)`, **Verified** by disassembly: the
   character's NPC type (state broadcast `+0x1a0` -> `+0xdc`, KenshiLib `NPCType`) is 5 OT_DIPLOMAT (the CHARACTER `NPC class`), and with the flag also
@@ -1880,7 +1882,8 @@ below 2; 17 a PC playing dead; 18 a player production building; 19 a PC slave; 2
 building is for sale; 23 a complete production building; 24 and 30 build mode is placing; 25 a complete crafting building; 26 the management
 screen on tab 3 unless a crafting building is complete (then it drops itself); 27 the same with tab 2 and a research bench; 28 a complete research
 bench; 29 a blueprint on a PC (quirk: any backpack wearer passes); 31 a player building at construction 0; 32 the prospecting window; 33 the
-selected character has a stump. Reset Tutorials: nothing active, all pending, the file deleted; pages are kept. ACTIVATE (Tutorials window) puts
+selected character has a stump. In Meitou multiplayer a PC is one of the viewer's own faction's characters, and the facts the world
+finds (town, items, prison) are counted per human faction. Reset Tutorials: nothing active, all pending, the file deleted; pages are kept. ACTIVATE (Tutorials window) puts
 an item back from page 0 (the recruit and prison items only clear their memory).
 
 **Pages** (**Verified**: the item and page constructors; texts matched to `main.pot`): each page is a `kenshi/TutorialsData.cpp` source line, a

@@ -97,10 +97,14 @@ public static class SaveLoader
         // The table is shared by the data: its change count (read by the state hash) starts with this game, not the previous one of the session.
         if (options.ResetRelations) data.Relations.Reset();
         else if (options.ApplyRelations) data.Relations.RestartChanges();
+        else data.Relations.DropClans();
 
+        // Before anything resolves a faction id: the saved game's clans (docs/formats/save.md "Clans").
+        ClanSave.AddClans(world, save, data, options, loaded);
         LoadFactions(save, data, options, loaded);
         TakeBaselines(data, loaded);
         int playerIndex = LoadPlayer(world, save, data, options);
+        ClanSave.LoadState(world, save, data, options);
         var instanceOf = LoadFixtures(world, save, data);
         var handles = save.BuildHandles();
         var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
@@ -122,7 +126,10 @@ public static class SaveLoader
 
         // What the player's squads remembered (of the characters made so far; an NPC not made yet is not named again).
         if (context.Memory is { } memory)
-            foreach (var lp in loaded.PlayerPlatoons) memory.Restore(lp.Squad.Id, MemorySave.Read(lp.Platoon.Record, context.CharacterOf));
+        {
+            foreach (var lp in loaded.PlayerPlatoons.Concat(loaded.ClanPlatoons))
+                memory.Restore(lp.Squad.Id, context.ReadMemory(lp.Platoon.Record));
+        }
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
 
@@ -222,7 +229,7 @@ public static class SaveLoader
 
         // A renamed player faction (the CAMERA's name differs from the data's).
         world.Player.FactionName =
-            camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.Factions[playerIndex].Name
+            camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.FactionRecord(playerIndex).Name
                 ? savedName
                 : null;
         world.Player.SquadAi = SquadAiKeys.Read(camera.Record);
@@ -247,7 +254,7 @@ public static class SaveLoader
     {
         // Building locks and doors are taken from the zones when their town registers; held characters name their bed or cage by building instance.
         var buildingStates = HeldSave.BuildingStates(save);
-        world.Fixtures.Saved = buildingStates;
+        world.Fixtures.Saved = save.Clans is { } clans ? ClanBuildingSave.Overlay(world, data, buildingStates, clans) : buildingStates;
         world.Fixtures.SavedPlayer = save.PlayerFaction?.Id;
         world.Fixtures.SavedSpots = HeldSave.BuildingSpots(save);
         world.Fixtures.SavedPieces = new SavedPieces(save);
@@ -290,10 +297,13 @@ public static class SaveLoader
             RockMachineSave.Read(camera.Record, world, townProduction);
         }
 
+        // The clans' outposts, buildings and rocks, which the original's files cannot hold (docs/formats/save.md "Clans").
+        if (save.Clans is { } clans) ClanBuildingSave.Restore(world, clans, data);
+
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
         if (GroundItemSave.Load(save, world, data.Items,
-            id => data.FactionIndex(id) is var f and >= 0 && !data.Factions[f].NotReal ? f : -1) is > 0 and var lost)
+            id => data.FactionIndex(id) is var f and >= 0 && !data.FactionRecord(f).NotReal ? f : -1) is > 0 and var lost)
             loaded.Notes.Add($"{lost} loose items name records this game does not have; they stay in the zone files.");
     }
 
@@ -371,6 +381,7 @@ public static class SaveLoader
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
         ReadSlaveLists(save, context);
+        ClanSave.ReadExtras(world, save, data, context);
 
         return context;
     }
@@ -439,7 +450,10 @@ public static class SaveLoader
             bool mine = playerFaction is not null && platoon.FactionId == playerFaction.Id;
 
             if (mine && platoon.IsLoaded)
-                LoadPlayerPlatoon(world, platoon, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
+            {
+                LoadPlayerPlatoon(world, platoon, data, options, loaded, playerIndex, races, parts, bySource, assembly, context,
+                    loaded.PlayerPlatoons, loaded.SpawnedSlots);
+            }
             else if (!mine && options.NpcPlatoons)
             {
                 LoadNpcPlatoon(world, platoon, data, loaded, context,
@@ -447,7 +461,34 @@ public static class SaveLoader
             }
         }
 
+        LoadClanPlatoons(world, save, data, options, loaded, races, parts, bySource, assembly, context);
         if (loaded.PlayerPlatoons.Count > 0) world.Player.Squad = loaded.PlayerPlatoons[0].Squad.Id;
+
+        // A save from before the squad of the dead keeps a dead member in its ordinary squad: it goes there now, unannounced, as its death was
+        // posted when it happened.
+        SquadManagement.BuryDead(world, data.Db, announce: false);
+    }
+
+    /// <summary>
+    /// The clans' platoons (<see cref="SaveClans.Platoons"/>) as squads of their clans, with their characters. One whose clan was not restored
+    /// (<see cref="ClanSave.AddClans"/>) is left out, with a note.
+    /// </summary>
+    static void LoadClanPlatoons(World world, SaveGame save, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
+        Dictionary<string, RaceData?> races, Dictionary<string, BodyPartTemplate?> parts, Dictionary<SaveCharacter, CharacterId> bySource,
+        CharacterAssembly assembly, SavedPopulation context)
+    {
+        foreach (var platoon in save.Clans?.Platoons ?? [])
+        {
+            int clan = data.Relations.IndexOf(platoon.FactionId);
+            if (!data.Relations.IsClan(clan) || !platoon.IsLoaded)
+            {
+                loaded.Notes.Add($"{platoon.Name}: its clan {platoon.FactionId} is not in this game; the squad is left out.");
+                continue;
+            }
+
+            LoadPlayerPlatoon(world, platoon, data, options, loaded, clan, races, parts, bySource, assembly, context, loaded.ClanPlatoons,
+                loaded.ClanSpawnedSlots);
+        }
     }
 
     /// <summary>
@@ -463,13 +504,15 @@ public static class SaveLoader
 
         foreach (var h in selected)
         {
-            if (!h.IsNull && handles.Character(h) is { } c && bySource.TryGetValue(c, out var id) && !world.Player.Selection.Contains(id))
-                world.Player.Selection.Add(id);
+            if (h.IsNull || handles.Character(h) is not { } c || !bySource.TryGetValue(c, out var id)) continue;
+            if (!PlayerState.SelectGateAdmits(world.Characters, id)) continue;
+
+            if (!world.Player.Selection.Contains(id)) world.Player.Selection.Add(id);
         }
 
         // The squad bar shows the selected character's squad, else the first in order with members.
         if (world.Player.Selection.Count > 0 && world.Characters.Cold(world.Player.Selection[0].Slot) is { } first
-            && world.Squads.Find(first.SquadId) is { PlatoonId: < 0 } shown
+            && world.Squads.Find(first.SquadId) is { PlatoonId: < 0, Dead: false } shown
             && shown.Faction == playerIndex)
         {
             world.Player.Squad = shown.Id;
@@ -554,14 +597,25 @@ public static class SaveLoader
             // A camp Meitou saved: its wild site and TOWN record; the position comes when the nest loads.
             else if (town.IsNest && town.Instance.StartsWith(SaveCapture.CampInstancePrefix, StringComparison.Ordinal)
                 && town.Instance[SaveCapture.CampInstancePrefix.Length..].Split(':', 2) is [var index, var townId]
-                && int.TryParse(index, System.Globalization.CultureInfo.InvariantCulture, out int wild) && data.Db.Find(townId) is { } record)
+                && int.TryParse(index, System.Globalization.CultureInfo.InvariantCulture, out int wild)
+                && SavedCamp(data, wild, townId, flags) is { } camp)
             {
-                var nest = TownData.From(record);
-                int faction = nest.Faction is { } id ? data.FactionIndex(id) : -1;
-                player.KnowCamp(new CampView(wild, townId, nest.Name, nest.Faction ?? "", faction >= 0
-                    && data.Factions[faction].NotReal, null, flags), flags);
+                player.KnowCamp(camp, flags);
             }
         }
+    }
+
+    /// <summary>
+    /// The camp of wild site <paramref name="wild"/> made from the TOWN record <paramref name="townId"/> as a save knows it, with no place until its
+    /// nest loads; null when the data has no such record.
+    /// </summary>
+    internal static CampView? SavedCamp(PopulationData data, int wild, string townId, TownKnowledge flags)
+    {
+        if (data.Db.Find(townId) is not { } record) return null;
+
+        var nest = TownData.From(record);
+        int faction = nest.Faction is { } id ? data.FactionIndex(id) : -1;
+        return new CampView(wild, townId, nest.Name, nest.Faction ?? "", faction >= 0 && data.FactionRecord(faction).NotReal, null, flags);
     }
 
     /// <summary>
@@ -605,7 +659,7 @@ public static class SaveLoader
     /// </summary>
     static void ReadSlaveLists(SaveGame save, SavedPopulation context)
     {
-        foreach (var platoon in save.Platoons)
+        foreach (var platoon in save.Platoons.Concat(save.Clans?.Platoons ?? []))
         {
             if (platoon.Handle.IsNull) continue;
 
@@ -615,12 +669,13 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// Makes a player platoon of the save a squad in the world with its characters.
+    /// Makes a player platoon of the save (or a clan's, for its clan <paramref name="playerIndex"/>) a squad in the world with its characters, listed in
+    /// <paramref name="platoons"/> with its characters' slots in <paramref name="spawned"/>.
     /// </summary>
     static void LoadPlayerPlatoon(World world, SavePlatoon platoon, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
         int playerIndex, Dictionary<string, RaceData?> races, Dictionary<string, BodyPartTemplate?> parts,
         Dictionary<SaveCharacter, CharacterId> bySource, CharacterAssembly assembly,
-        SavedPopulation context)
+        SavedPopulation context, List<LoadedPlatoon> platoons, HashSet<(string Platoon, int Slot)> spawned)
     {
         var squad = new Squad
         {
@@ -631,7 +686,7 @@ public static class SaveLoader
             Name = platoon.Record.Name is { Length: > 0 } shown ? shown : platoon.Name,
             Index = platoon.Record.Ints.GetValueOrDefault("squad index"),
             SaveName = platoon.Name,
-            // The faction's squad of the dead, found again by its name (FUN_1407f3fb0); its dead are not made, so it stays empty and hidden.
+            // The faction's squad of the dead, found again by its name (FUN_1407f3fb0): hidden, its dead made as corpses with no leader.
             Dead = platoon.Name == SquadManagement.DeadSquadName || platoon.Record.Name == SquadManagement.DeadSquadName,
             Faction = playerIndex,
             Position = platoon.Position,
@@ -646,17 +701,15 @@ public static class SaveLoader
         ModTagSave.Read(platoon.Record, squad.ModTags);
         squad.SavedTown = CurrentTownSave.Read(platoon.Record);
 
+        var firstAlive = CharacterId.None;
         foreach (var sc in platoon.Characters)
         {
             if (SavedCharacters.Read(sc, platoon.Name, data, options.Appearances, races, parts, loaded.Notes.Add) is not { } p)
                 continue;
 
-            if (p.Medical is { Dead: true })
-            {
-                loaded.Notes.Add($"{platoon.Name}: {sc.Name} is dead in the save; not made, and kept as it is when saving.");
-                continue;
-            }
-
+            // A member dead in the save lies where it fell with what it carried, its corpse clock going on (CorpseSave): the original makes every
+            // character of a player platoon, its squad of the dead's too (ActivePlatoon::loadInstance has no dead test).
+            bool corpse = p.Medical is { Dead: true };
             var id = SavedCharacters.Make(world, p, platoon.Name, squad, playerIndex, playerIndex, true, sc.Position, SaveRotation.YawOf(sc.Rotation),
                 CharacterTask.Idle, SpeedMode.Free,
                 data, assembly, context, null, loaded.Notes);
@@ -664,14 +717,21 @@ public static class SaveLoader
             bySource[sc] = id;
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;
             loaded.Characters.Add(id);
-            loaded.SpawnedSlots.Add((platoon.Name, sc.Handle.I));
+            spawned.Add((platoon.Name, sc.Handle.I));
+
+            // One saved before its first corpse update (decay 0) starts its clock now, as the original's does on its first update, so no alive test
+            // takes it for a living player character meanwhile.
+            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.Tick;
+            if (corpse) continue;
+
+            if (firstAlive.IsNone) firstAlive = id;
             if (sc.IsLeader && squad.Leader.IsNone) squad.Leader = id;
         }
 
-        if (squad.Leader.IsNone && squad.Members.Count > 0) squad.Leader = squad.Members[0];
+        if (squad.Leader.IsNone) squad.Leader = firstAlive;
 
         world.Squads.Add(squad);
-        loaded.PlayerPlatoons.Add(new LoadedPlatoon(platoon, squad));
+        platoons.Add(new LoadedPlatoon(platoon, squad));
         if (!platoon.Handle.IsNull) context.PlayerSquads.TryAdd((platoon.Handle.C, platoon.Handle.Cs), squad.Id);
     }
 
@@ -715,7 +775,7 @@ public static class SaveLoader
         // A code mod's spawn roams whatever its template is (ModPlatoonSave).
         bool modSpawn = ModPlatoonSave.Spawned(platoon.Record);
         bool travels = campaign || modSpawn
-            || Travels(platoon, job, data.Sites[origin].Town, siteFaction >= 0 ? data.Factions[siteFaction] : null);
+            || Travels(platoon, job, data.Sites[origin].Town, siteFaction >= 0 ? data.FactionRecord(siteFaction) : null);
         int faction = data.FactionIndex(platoon.FactionId);
 
         // A platoon without characters (no file, or none in it) has nothing to make: a town's stays in the save as it is, a travelling one is a

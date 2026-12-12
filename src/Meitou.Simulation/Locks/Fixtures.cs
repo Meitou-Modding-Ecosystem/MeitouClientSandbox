@@ -279,6 +279,13 @@ public sealed class LockState
 }
 
 /// <summary>
+/// The floor a fixture's object stands on as the building numbering its floors gives it: an interior layout object's layout floor in its house
+/// (<paramref name="Building"/> the house's key), a player's piece placed in or on a building its site's floor there (<paramref name="Building"/>
+/// the site's parent).
+/// </summary>
+public readonly record struct FixtureFloor(string Building, int Floor);
+
+/// <summary>
 /// A door, lockable container, cage or bed of a placed building, in the world's <see cref="FixtureRegistry"/>. <see cref="Id"/>: the building's
 /// instance id for its own lock (a placed cage or safe), <c>&lt;instance&gt;#&lt;i&gt;</c> for its door i, the
 /// <see cref="Meitou.Data.World.TownFixture.Id"/> for an interior cage or container, and <c>&lt;instance&gt;@bed&lt;k&gt;</c> for its k-th bed
@@ -309,6 +316,12 @@ public sealed class Fixture
     /// the save name.
     /// </summary>
     public required string Building { get; init; }
+    /// <summary>
+    /// The floor its object stands on when the object stores one (<see cref="FixtureFloor"/>), the one the interior view hides it by; null when its
+    /// floor is that of the surface under it (a camp's piece, a player's piece outside any building, a building's own lock or bed). A character in
+    /// a bed or cage is on it (docs/formats/collision.md "Floor number"). Derived from the level data or the site, so not saved or hashed.
+    /// </summary>
+    public FixtureFloor? Floor { get; internal set; }
     /// <summary>
     /// What kind of fixture it is.
     /// </summary>
@@ -354,7 +367,16 @@ public sealed class Fixture
     /// The building's position marker (<see cref="Meitou.Data.World.WorldObjectLayout.PositionMarker"/>) where it differs from
     /// <see cref="Position"/>: what <c>getPositionMarker</c> gives when the building has no use node.
     /// </summary>
-    public Vector3? Marker { get; init; }
+    public Vector3? Marker { get => _marker; init => _marker = value; }
+    /// <summary>
+    /// <see cref="Marker"/>'s value: it moves with the building (<see cref="MoveTo"/>).
+    /// </summary>
+    Vector3? _marker;
+    /// <summary>
+    /// How the fixture's own points (its use nodes, its marker) are turned into the world: by its whole rotation where it is known (a bed in a
+    /// tilted building has its nodes tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
+    /// </summary>
+    internal Matrix4x4 Turn => _rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : SimRotation.AroundY(_yaw);
     /// <summary>
     /// Null for beds, and for a container with no <c>has lock</c>.
     /// </summary>
@@ -449,9 +471,14 @@ public sealed class Fixture
     /// </summary>
     internal void MoveTo(Vector3 position, float yaw, Quaternion? rotation)
     {
+        // The marker is a point of the building: it moves and turns with it (left where it was, a moved bed's sleeper lay at the old place).
+        var local = _marker is { } marker && Matrix4x4.Invert(Turn, out var back) ? Vector3.Transform(marker - _position, back) : (Vector3?)null;
+
         _position = position;
         _yaw = yaw;
         _rotation = rotation;
+        if (local is { } point) _marker = position + Vector3.Transform(point, Turn);
+
         Spot = null;
         SpotAsked = false;
         BadNodes = null;

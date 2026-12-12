@@ -196,6 +196,8 @@ folder containing `data/gamedata.base`. DepotDownloader is not bundled or automa
 - On, for Kenshi installs that include `steam_api64.dll` (the Steam copy; on Linux too, as Steam installs the Windows build), Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the Steam API library (`SteamApiLibrary`: the install's `steam_api64.dll` on Windows, [below](#linux-steam-api-library) on Linux) and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit. Other platforms, and a missing library, skip it with a `Steamworks: skipped (...)` log line.
 - **Unknown** (from the [Steamworks API](https://partner.steamgames.com/doc/sdk/api) and [overlay](https://partner.steamgames.com/doc/features/overlay) docs, not yet checked against a Steam run): a direct launch with `steam_appid.txt` counts as Kenshi play time, needs a Kenshi licence and a running Steam client, and gets the overlay on Vulkan, whose FPS counter is under Steam Settings → In Game.
 
+- Multiplayer through the Steam client (lobbies, Rich Presence, Join Game, `meitou://` links) is [replication](replication.md#steam); it needs the same App ID.
+
 ### Linux Steam API library
 
 Kenshi ships only the Windows `steam_api64.dll`, so on Linux the game loads `libsteam_api.so` from the Steamworks SDK
@@ -374,6 +376,8 @@ interpolated string, which no translation could match.
   time, not the download; an item updated later had only its changed files rewritten, its `.mod` keeping the earlier write time.
 - Every change to the list (a tick, a drag, a preset, Arrange, From save) and Play write `mods.cfg` (enabled `<name>.mod`, list
   order, CRLF) and `__mods.list` (every listed name, plus old names not on disk). These are the files the original game reads, so the mod list applies to it too.
+- A folder of `mods` that holds `.mod` files but no `<folder>.mod` gives no mod (the game loads `mods/<name>/<name>.mod`); a warning above
+  the list names each such folder and its `.mod` files and says to rename the folder to the file's name (`ModList.FindMisnamedFolders`).
 - Discovery and the header reads run off the UI thread while the window opens; until they finish (or when they fail) Play and the
   preset buttons refuse, and nothing is saved, so an unloaded list never overwrites `mods.cfg`.
 - The header counts the mods (and, while searching, those shown) and the enabled ones. One button ticks every shown mod, or unticks them
@@ -431,24 +435,25 @@ interpolated string, which no translation could match.
   order meeting the enabled mods' code and `.mod` header dependencies, applied only when accepted and saved only by Save or Play; a
   contradiction moves nothing and is shown ([dependencies](modding-dependencies.md#launcher)).
 
-## Workshop sync (macOS)
+## Workshop sync
 
-Kenshi has no Mac build, so the macOS Steam client never installs it, but it still downloads the Kenshi Workshop items of an account that owns
-the game. The mods page's **Sync workshop** button (`WorkshopSync`, `SteamUgc`, `MacSteam` in `Meitou.Core/Steam`) asks that client to download
-or update the subscribed items and waits until they are installed; unsubscribing stays in Steam (client or web) or **Remove mod**
-([Removing mods](#removing-mods)).
+On Windows, Linux and macOS, **Sync workshop** on the Mods page (`WorkshopSync`, `SteamUgc`, `SteamLibrary`, `MacSteam` in
+`Meitou.Core/Steam`) asks the running Steam client to download or update subscribed Kenshi Workshop items and waits for them to install. The
+launcher reloads the mod list on completion. Unsubscribing stays in Steam (client or web) or **Remove mod** ([Removing mods](#removing-mods)).
 
-- The button is shown only on macOS and only when the client's own `libsteam_api.dylib` exists
-  (`~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/`, hardcoded). Without it
-  nothing is done. Meitou ships no Steam binary.
-- Steam is not started: when its process (`steam_osx`) is absent, the status asks the user to start it and sign in first.
-- The sync runs in a **child process**: the launcher's own executable started with `--macos-workshop-sync` (`WorkshopSyncChild`, no window), which
+- The button requires an available Steamworks library. On Windows it uses `steam_api64.dll` from the selected Steam installation of Kenshi.
+  Linux also needs the selected Steam installation and uses the game's [native library search](#linux-steam-api-library), relative to the
+  launcher. On macOS it uses `libsteam_api.dylib` from
+  `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/`.
+  Kenshi has no native Mac build, but Steam can download its Workshop items for an account that owns the game.
+- If Steam is closed, the status asks the player to start it and sign in.
+- The sync runs in a **child process**: the launcher's own executable started with `--workshop-sync` (`WorkshopSyncChild`, no window), which
   prints `meitou-sync:`-prefixed `progress`, `result` or `problem` lines that `WorkshopSyncRunner` reads. Steam counts the account as playing Kenshi
   until the process that initialised Steamworks exits, not until `SteamAPI_Shutdown`; in the launcher's own process the client then waited on
   "Kenshi" when quitting (**Observed**: `gameprocess_log.txt` tracked the launcher's PID from the sync until Steam itself quit, while the spike's
   short-lived processes were untracked at exit).
-- The child sets `SteamAppId`/`SteamGameId` (233860) in the real process environment (`setenv`; .NET's own copy is not seen by native code),
-  calls `SteamAPI_InitFlat`, then every 0.5 s (`WorkshopSyncWatch`) runs the callbacks, reads `GetSubscribedItems` and each item's
+- The child sets `SteamAppId`/`SteamGameId` (233860) in the process environment, then calls `SteamAPI_InitFlat` or the older Windows
+  `SteamAPI_Init`. Every 0.5 s `WorkshopSyncWatch` runs the callbacks, reads `GetSubscribedItems` and each item's
   `GetItemState` (current = Installed without NeedsUpdate, Downloading or DownloadPending), calls `DownloadItem` for an item that is not current,
   and prints `installed of total` when either changes. It ends once every item is current and neither the subscriptions nor a state has
   changed for 5 s (an engine choice); then `SteamAPI_Shutdown` and it exits. The mod list is read again at the end. A process that has just
@@ -476,10 +481,10 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
 ## Workshop subscribe
 
 **Subscribe** in the endorsed-port question has the running Steam client subscribe the account to the ports and download them
-(`WorkshopSubscribe`, `SteamUgc`, `SteamLibrary` in `Meitou.Core/Steam`), as the button on their workshop pages does.
+(`WorkshopSubscribe`, `SteamUgc`, `SteamLibrary`, `MacSteam` in `Meitou.Core/Steam`), as the button on their workshop pages does.
 
 - The Steam API library is one the user already has (`SteamLibrary.Locate`): the Kenshi install's `steam_api64.dll` on Windows, the Steam
-  client's `libsteam_api.dylib` on macOS ([Workshop sync](#workshop-sync-macos)). Without one (a Kenshi without Steam, no Kenshi folder
+  client's `libsteam_api.dylib` on macOS ([Workshop sync](#workshop-sync)). Without one (a Kenshi without Steam, no Kenshi folder
   set, Linux: the install's library is a Windows DLL) the question has no Subscribe button, only the workshop pages.
 - Kenshi's library is an older generation than the client's: no `SteamAPI_InitFlat` (so `SteamAPI_Init`, which gives no reason) and no
   versioned accessors, so `ISteamUGC` and `ISteamUtils` come from the `SteamClient` export's `ISteamClient` by version string,
@@ -487,8 +492,8 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   DLL exports `SteamAPI_Init`, `SteamClient`, `SteamAPI_GetHSteamUser`/`Pipe`, `SteamAPI_ISteamClient_GetISteamUGC`/`Utils`,
   `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
   A current library's accessors (`SteamAPI_SteamUGC_v0NN`, `SteamAPI_SteamUtils_v0NN`) are found by trying the version numbers.
-- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeChild`,
-  `WorkshopSubscribeRunner`), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
+- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeProcess` in `Meitou.Core/Steam`, shared with
+  the game's mod sync), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
   ends it after 4 minutes. Steam is not started.
 - Per item: one already subscribed is left; else `SubscribeItem`, then up to 20 s for its call result
   (`RemoteStorageSubscribePublishedFileResult_t`, callback 1313: an `EResult`, then the id; 16 bytes on Windows, 12 elsewhere). The item
@@ -512,7 +517,7 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 
 - A workshop mod is unsubscribed through Steam: the [Workshop subscribe](#workshop-subscribe) child started with `--workshop-unsubscribe`
   calls `UnsubscribeItem` for each item still subscribed, waits up to 20 s for the answer and exits at once, so Steam can delete the folder
-  (it does not while a process runs as Kenshi, [Workshop sync](#workshop-sync-macos)). The item counts as unsubscribed when the result is
+  (it does not while a process runs as Kenshi, [Workshop sync](#workshop-sync)). The item counts as unsubscribed when the result is
   OK or its state lost Subscribed. Its id goes into `WorkshopUnsubscribed`, so the row is gone at once; the list forgets the id when it is
   read again and the folder is gone, so subscribing again later shows the mod. **Verified**: Kenshi's `steam_api64.dll` (Steam install)
   exports `SteamAPI_ISteamUGC_UnsubscribeItem`.

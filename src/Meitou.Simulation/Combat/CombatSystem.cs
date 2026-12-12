@@ -480,10 +480,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                 // stance): the runner neither swings at a chaser that comes into reach nor defends; its weapon stays out until it idles
                 // (docs/game/combat.md "Fight lifecycle and orders").
                 case MoveOrder { Queued: false } move:
-                    foreach (var id in move.Characters.Count > 0 ? move.Characters : world.Player.Selection.ToArray()) LeaveFight(world, id);
+                    foreach (var id in world.Ordered(move, move.Characters)) LeaveFight(world, id);
                     break;
                 case FollowOrder { Queued: false } follow:
-                    foreach (var id in follow.Characters.Count > 0 ? follow.Characters : world.Player.Selection.ToArray())
+                    foreach (var id in world.Ordered(follow, follow.Characters))
                         if (id != follow.Target) LeaveFight(world, id);
                     break;
             }
@@ -528,7 +528,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     static void ShootAtInput(World world, CharacterTable table, ShootAtOrder shoot)
     {
-        foreach (var id in shoot.Gunners.Count > 0 ? shoot.Gunners : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(shoot, shoot.Gunners))
         {
             if (!table.TryResolveNext(id, out int g) || table.Cold(g) is not { IsPlayer: true } cold) continue;
             if (shoot.Queued && cold.OrderQueue.Any(e => e.Row == TaskType.ShootAtTarget && e.Target == shoot.Target)) continue;
@@ -736,13 +736,15 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// The hit path of <c>AI::underMeleeAttack</c> (a landed blow, <c>FUN_1404394f0</c>; a bolt, <c>FUN_140999d50</c>): an NPC hit with its fight
-    /// off, not getting up, asks the original's replan (vfunc 3, <see cref="Ai.AiMind.AskReplan"/>): its AI chooses afresh at the next tick, where its
-    /// Self preservation weighs the attacker the hit made a threat (<see cref="AggroSystem.Force"/>). Serial phases.
+    /// The hit path of <c>AI::underMeleeAttack</c> (a landed blow, <c>FUN_1404394f0</c>, testing <c>isInCombatMode(1, 1)</c>) and
+    /// <c>AI::underRangedAttack</c> (a bolt, <c>FUN_140999d50</c>, testing melee <c>+0x130</c> alone so a shooter replans): when
+    /// <paramref name="fightOff"/> holds and the victim is not getting up, an NPC asks the original's replan (vfunc 3,
+    /// <see cref="Ai.AiMind.AskReplan"/>): its AI chooses afresh at the next tick, where its Self preservation weighs the attacker the hit made a
+    /// threat (<see cref="AggroSystem.Force"/>). Serial phases.
     /// </summary>
-    static void HitReplan(CharacterCold dc, long tick)
+    static void HitReplan(CharacterCold dc, long tick, bool fightOff)
     {
-        if (!dc.InCombat && dc.Ai is { } mind && !CharacterFacts.GettingUp(dc, tick)) mind.AskReplan();
+        if (fightOff && dc.Ai is { } mind && !CharacterFacts.GettingUp(dc, tick)) mind.AskReplan();
     }
 
     #endregion

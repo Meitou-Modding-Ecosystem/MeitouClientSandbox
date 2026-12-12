@@ -10,7 +10,8 @@ Resolve race, sex, body/head/hair/beard, body sliders and clothing/weapon/backpa
 references and .bod2 overrides. Keep generated appearance/loadout seed separate from per-frame
 live stats. Record lists' weighted chances, forced equipment, quality/manufacturer rolls and
 race restrictions have distinct semantics; missing references do not imply a universal item.
-Worn records' lanterns (and an animal's backpack lantern) become `CharacterAppearance.Lights` ([lights](formats/lights.md#carried-lanterns)).
+Worn records' lanterns (and an animal's backpack lantern) become `CharacterAppearance.Lights` and parts held by a bone
+([lights](formats/lights.md#carried-lanterns)).
 **Original random sequence** (**Verified** by decompile 2026-10-21 unless marked): every draw is MSVCR100 `rand()` (unit `rand()/32768`,
 `FUN_1409b1c10`; range `a + unit·(b−a)`, `FUN_1409b1c80`; integer `clamp(a + (int)(unit·(b−a+1)), a, b)`, `FUN_1409b3b40`; weighted pick: one draw, first
 cumulative weight ≥ r, `FUN_14006e1a0`), seeded once with `srand(time())` at startup (`FUN_1409b1be0`) and reseeded by world streaming (buildings
@@ -57,7 +58,8 @@ are separate; .phs attachment points are data. Part scales/transforms must follo
 Worn ARMOUR is drawn from the inventory sections `head`, `shirt`, `armour`, `legs`, `boots` and `belt` (`SavedKit.Worn`); the section follows the
 record's `slot` (3 hat, 8 shirt, 5 body, 6 legs, 9 boots, 14 belt). **Observed** (merged data of a modded install): mods put masks, goggles and
 robes in slot 14 (845 ARMOUR records, 632 with a mesh), so a worn belt-slot ARMOUR must be drawn like any other (it was dropped until fixed: no goggles
-or mask showed). A worn ITEM in `belt` (lanterns) shows only its light (`Loadout.Carried`).
+or mask showed). A worn ITEM in `belt` (lanterns) shows its lantern: the light and the meshes of its physics attachment (`Loadout.Carried`,
+[lights](formats/lights.md#carried-lanterns)).
 A code mod's equipment slot ([modding](modding.md#registration-surface)) is drawn the same way: its ARMOUR as clothing, its ITEM as carried.
 
 **Verified** (decompilation, `AppearanceBase::setupItemMaterial` `FUN_140536210`): an attached item without a material record whose type is
@@ -277,6 +279,14 @@ bolts (`CharacterCold.CrossbowShots`); the snapshot's
 (10 x 2); a two-row crossbow fills it, so a rolled back weapon goes to `hip` when free, else is left out, and the inventory never puts two weapons
 on the same cells (taken cells: `hip`, then the pockets).
 
+**Verified** (decompile: `CharacterHuman::setupInventorySections`, `FUN_140955210`, `FUN_14063cea0`; the field name read from the executable): a crossbow
+picked from the CHARACTER's `crossbows` list is made at a grade drawn right after the pick, from the same sequence: the weights of the squad template's
+`crossbow levels` (Platoon `+0x108`), as a shop's crossbows ([economy](game/economy.md)), one float draw in [0, total) against the running sums (no draw for
+grade 5); the grade's 5 / 20 / 40 / 60 / 80 / 95 is the crossbow's `level`. A crossbow from the `inventory` list is made at level 0. Meitou:
+`CharacterGenerator.CrossbowGrade`, the template's value through `CharacterOptions.CrossbowLevels`. The original reads the platoon's template with no
+test for none; **engine choice**: a character Meitou makes with no squad template (the player's start, debug spawns, a mod's addition to the player's
+squad) takes 1, the field's default.
+
 ### LOD of character meshes
 
 Bodies, hair and armour use their meshes' own generated LOD levels (no separate LOD meshes); each entity picks
@@ -351,7 +361,11 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
 - **Races**: RACE_GROUP name on RACE, RACE name on SUBRACE; a race is listed if not an animal, in a group, has its editor limits XML, `playable`
   (mode 0) and, with a `force race` list, in it (none left: "Game start has no valid races", the list is unrestricted). Showing a character in
   mode 0 (`FUN_1405efd60`) whose race isn't listed switches it to the first group's first race (a race missing from its group: that group's
-  first), so The Hive Exile's raceless `Exile` becomes a hive race. Base data: Human
+  first), so The Hive Exile's raceless `Exile` becomes a hive race. The original keeps the arrows' place, a group index and a race index in that
+  group, set when a character is shown; RACE steps the group (wrapping) and takes its first race, SUBRACE steps the race within the group, and
+  a step landing on the race already shown changes nothing but the place (**Verified**, `FUN_1405efb40` / `FUN_1405efbc0` /
+  `FUN_1405efc40` / `FUN_1405efcd0`). The RACE caption is the kept group's name and the SUBRACE arrows hide when it holds one race
+  (`FUN_1405ee0c0`). So a race that several groups list (mods) never traps the arrows. Meitou: `EditorSession.RaceSlot`. Base data: Human
   {Greenlander, Scorchlander}, Shek, Hive {Prince, Soldier Drone, Worker Drone}, Skeleton (**Verified** by probe). Gender "-" when the race's gender list has fewer than two entries (**Verified**, `FUN_1405ee0c0`; Meitou: `single gender`); the
   subrace box always shows the RACE name. Description = RACE `description`. Stats panel (`FUN_1405ee0c0`, **Observed**):
   "Hit Points:" and the character's first medical part's maximum as an integer (Meitou, while the draft shows another race: that race's new medical state's), "No bleeding" below `bleed rate` 0.1, then the stat multipliers

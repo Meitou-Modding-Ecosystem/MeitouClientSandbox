@@ -124,19 +124,19 @@ public sealed class UiTokens
     public Vector4 FocusRing { get; set; } = Rgba(217, 206, 184, 0.55f);
 
     /// <summary>
-    /// Fill of a selected choice (an Off | On side, a list's option, a toggled button): bronze (<c>#5c3f20</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
-    public Vector4 SelectedFill { get; set; } = Hex(0x5c3f20, 0.96f);
+    public Vector4 SelectedFill { get; set; } = Hex(0x494542, 0.96f);
 
     /// <summary>
-    /// Rim of a selected choice: gold (<c>#d4a24c</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
-    public Vector4 SelectedRim { get; set; } = Hex(0xd4a24c, 1f);
+    public Vector4 SelectedRim { get; set; } = Hex(0x918b85, 1f);
 
     /// <summary>
-    /// Text on a selected choice's bronze fill (<c>#f3e4c0</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
-    public Vector4 SelectedInk { get; set; } = Hex(0xf3e4c0, 1f);
+    public Vector4 SelectedInk { get; set; } = Hex(0xf3f1ee, 1f);
 
     /// <summary>
     /// Drop shadow colour (<c>rgba(0, 0, 0, 0.65)</c>).
