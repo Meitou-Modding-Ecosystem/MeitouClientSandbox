@@ -621,6 +621,18 @@ public sealed class CharacterCold
     public Vector3 Knockdown { get; set; }
 
     /// <summary>
+    /// What a replica needs to run its ragdoll (<see cref="Ragdolls.RagdollView"/>): the parts it wants ragdolled, set each tick by
+    /// <see cref="Ragdolls.RagdollSystem"/> and the last knockdown (<c>CombatSystem.Knockdown</c>); null: none. Published, not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollView? RagdollView { get; set; }
+
+    /// <summary>
+    /// A replica's shadow of a character (<see cref="Replication.ReplicaRagdolls"/>): the server's answers the ragdoll system takes in place of this
+    /// character's own state (<see cref="Ragdolls.RagdollRemote"/>); null for a character a world simulates. Not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollRemote? Remote { get; set; }
+
+    /// <summary>
     /// What it carries (null for anything without a race; an animal's grid is its <c>inventory w</c> x <c>inventory h</c>, its luggage on the
     /// backpack slot):<see cref="Meitou.Simulation.Items.FeedSystem"/> eats from it, <see cref="BodySystem"/> weighs it.
     /// </summary>
@@ -628,9 +640,34 @@ public sealed class CharacterCold
 
     /// <summary>
     /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
-    /// it is carried or held).
+    /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
     public long DiedTick { get; set; } = -1;
+
+    /// <summary>
+    /// The ticks it had already lain dead at <see cref="DiedTick"/>: a corpse read from a save's <c>decay</c> (<see cref="Saving.CorpseSave"/>), dead
+    /// before this world's tick 0, which <see cref="DiedTick"/> cannot hold as its sign means alive; 0 otherwise. Hashed while set.
+    /// </summary>
+    public long DiedEarlierTicks { get; set; }
+
+    /// <summary>
+    /// How many ticks it has lain dead at <paramref name="tick"/>, -1 while alive: the one way to read a corpse's age; never subtract
+    /// <see cref="DiedTick"/> from a tick directly.
+    /// </summary>
+    public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
+
+    /// <summary>
+    /// Holds a corpse's age at <paramref name="tick"/> to at most <paramref name="ticks"/> (a carried or held corpse,
+    /// <see cref="BodySystem.SlowWorld"/>); nothing for the living or a younger corpse.
+    /// </summary>
+    public void KeepDeadAtMost(long tick, long ticks)
+    {
+        if (DeadTicks(tick) <= ticks) return;
+
+        long at = tick - ticks;
+        DiedTick = Math.Max(at, 0);
+        DiedEarlierTicks = DiedTick - at;
+    }
 
     /// <summary>
     /// The tick of the body system's last step for it (<see cref="BodySystem"/>, 2x and 5x step in turns); -1 before the first. Derived, not hashed
@@ -1199,6 +1236,10 @@ public sealed class CharacterCold
     /// set for tasks 29 and 40 only): cleared by any other <see cref="MovementSystem.GoTo"/>. Runtime only.
     /// </summary>
     public bool OrderMove { get; set; }
+    /// <summary>
+    /// The client's proposed route until the move's first path request. Runtime only.
+    /// </summary>
+    internal byte[]? MoveRoute { get; set; }
     /// <summary>
     /// The yaw the running order walk turns to at its end (<see cref="MoveOrder.Facings"/>), kept here when the order step pops the move within 12 of
     /// its point while the walk goes on (<see cref="PlayerOrders.Arrived"/>); null: none. Cleared by any other walk. <b>Engine</b>, runtime only.
@@ -2195,6 +2236,7 @@ public sealed class CharacterTable
         BodyHash.Add(ref hasher, k.Stats, k.Medical);
         if (k.Inventory is null) hasher.Add(-1); else k.Inventory.Hash(ref hasher);
         hasher.Add(k.DiedTick);
+        if (k.DiedEarlierTicks != 0) hasher.Add(k.DiedEarlierTicks);
         if (k.HasFlies) hasher.Add(0x466C6965);
         HashCombatMotion(ref hasher, k);
         if (k.Animation is { } anim) anim.Hash(ref hasher); else hasher.Add(-1);
