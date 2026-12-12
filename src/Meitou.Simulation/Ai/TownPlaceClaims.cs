@@ -23,10 +23,18 @@ sealed class TownPlaceClaims(PopulationData data)
     const float StandingPostRadiusSq = 36;
 
     /// <summary>
-    /// The cadence pass's claims start again: the seats and posts the members hold are reserved for every squad first.
+    /// The squads claim one at a time over the cadence's period (<see cref="ServerScaling.PackageSpread"/>), not all in one pass: what they hold
+    /// stays reserved while another claims (<see cref="ReserveTurrets"/>), and a squad gives up its own before it claims again.
     /// </summary>
-    public void Reserve(World world)
+    bool _spread;
+
+    /// <summary>
+    /// The cadence pass's claims start again: the seats and posts the members hold are reserved for every squad first (and the turrets, when the
+    /// squads claim <paramref name="spread"/> over the period).
+    /// </summary>
+    public void Reserve(World world, bool spread = false)
     {
+        _spread = spread;
         _turretTaken.Clear();
         _seatTaken.Clear();
         _postTaken.Clear();
@@ -35,6 +43,7 @@ sealed class TownPlaceClaims(PopulationData data)
         ReserveSeats(world);
         ReservePosts(world);
         ReserveGatePosts(world);
+        if (spread) ReserveTurrets(world);
     }
 
     /// <summary>
@@ -66,6 +75,8 @@ sealed class TownPlaceClaims(PopulationData data)
     public void ClaimTurrets(World world, Blackboard board, Squad squad)
     {
         board.Turrets = data.Turrets(board.Town);
+        if (_spread) ReleaseTurrets(board);
+
         board.TurretClaims.Clear();
         board.TurretFactors.Clear();
         if (board.Turrets.Count == 0) return;
@@ -98,6 +109,30 @@ sealed class TownPlaceClaims(PopulationData data)
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Marks taken the turrets every squad's members hold (<see cref="_spread"/>: the squads claim at their own ticks, so the others' stay held).
+    /// </summary>
+    void ReserveTurrets(World world)
+    {
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Ai is not { TurretClaims.Count: > 0 } board) continue;
+            if (!_turretTaken.TryGetValue(board.Town, out var taken)) _turretTaken[board.Town] = taken = [];
+
+            foreach (int turret in board.TurretClaims.Values) taken.Add(turret);
+        }
+    }
+
+    /// <summary>
+    /// Frees the turrets the squad's members held, before it claims again (<see cref="_spread"/>).
+    /// </summary>
+    void ReleaseTurrets(Blackboard board)
+    {
+        if (!_turretTaken.TryGetValue(board.Town, out var taken)) return;
+
+        foreach (int turret in board.TurretClaims.Values) taken.Remove(turret);
     }
 
     /// <summary>
@@ -427,8 +462,8 @@ sealed class TownPlaceClaims(PopulationData data)
     /// The sitting-around (275) counterpart of <see cref="ClaimSeats"/> (the finder <c>FUN_1408caf00</c>, docs/game/ai-tasks.md "Town goals"): a
     /// member whose role list has 275 open at this hour (or 255 Reigning, only the squad's leader: 255's desire, AI slot 67, is 0 for the others)
     /// takes a piece of furniture of the mask 0x1020080 that no one claimed in this cadence pass, in the town it stands in (<see cref="TownPlaces.Seats"/>; the home need not be a part of it): a chair or throne, and a training dummy unless the
-    /// character is on the player's side (the mask 0x1020000 of <c>FUN_140856bc0</c>: a recruit, or a member of an autonomous player squad). The
-    /// town must be the squad's home town or owned by the squad's faction, a player-side character's a town of the player's faction
+    /// character is with the player (the mask 0x1020000 of <c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithHuman"/>). The
+    /// town must be the squad's home town or owned by the squad's faction, a player-faction character's a town of the player's faction
     /// (<see cref="MaySitIn"/>), and the piece's building owned by the character's faction or the squad's (<see cref="TownPlaces.SeatOwners"/>);
     /// outside every town it finds nothing; in the outpost the squad has as its town (<see cref="SitTown"/>) the pieces are the player's
     /// (<see cref="OutpostSeats"/>), and one a character sits on by an order or job is not taken. The nearest free piece is an engine choice (the
@@ -462,16 +497,17 @@ sealed class TownPlaceClaims(PopulationData data)
                 continue;
             }
 
-            bool playerSide = world.Player.Includes(cold);
+            bool playerOwn = world.Players.OfCharacter(cold) is not null;
+            bool withPlayer = world.Players.WithHuman(world, cold);
             var at = world.Characters.Next[s].Position;
             var town = SitTown(world, board, at);
-            var seats = !town.IsNone && MaySitIn(world, board, squad, town, playerSide) ? places.Of(town) : TownPlaceIndex.None;
+            var seats = !town.IsNone && MaySitIn(world, board, squad, town, playerOwn) ? places.Of(town) : TownPlaceIndex.None;
             bool Mine(TownBuilding b) =>
                 seats.SeatOwners.TryGetValue(b, out int owner) && owner >= 0 && (owner == cold.Faction || owner == squad.Faction);
 
             // Only reigning open: the throne furniture alone (BF_THRONE, mask 0x1000000 of FUN_1408cbd50); sitting around also takes chairs and
             // dummies.
-            bool Takes(HomeSpotKind kind) => around ? Sittable(kind, !playerSide) : kind == HomeSpotKind.ThroneSeat;
+            bool Takes(HomeSpotKind kind) => around ? Sittable(kind, !withPlayer) : kind == HomeSpotKind.ThroneSeat;
             if (had && Mine(old.Building) && Takes(old.Spot.Kind) && !DummyUsed(old.Spot) && !TakenByOrder(world, old))
             {
                 TakenOf(old.Building).Add(old.Index);
@@ -927,7 +963,7 @@ sealed class TownPlaceClaims(PopulationData data)
     bool MaySitIn(World world, Blackboard board, Squad squad, CampaignTown town, bool playerSide)
     {
         int owner = town.Owner(world, data);
-        if (playerSide) return owner >= 0 && owner == (world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction);
+        if (playerSide) return owner >= 0 && data.IsPlayerFaction(world, owner);
         return town == board.HomeTown || owner >= 0 && owner == squad.Faction;
     }
 

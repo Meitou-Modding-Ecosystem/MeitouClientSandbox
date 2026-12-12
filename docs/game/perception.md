@@ -31,7 +31,7 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   town (`+0x138`) and the target's has one; else the ray decides when the target is the player's, the looker is with the player
   (`FUN_140856bc0`), or the target is in a state (`FUN_1405c8aa0` != 0), sneaking (`FUN_1406643d0`), on screen (`+0x1a9`) or has `+0x320`, its
   `+0x1a0` object's `+0x100` > 0 or `+0xe8` set; otherwise seen without it. It has no floor test: floors and walls block only through the ray.
-  Meitou (`SightRay.Applies`) casts it for the player's side, a sneaker and a target on screen (`MedicalClock.OnScreen`), not for the other
+  Meitou (`SightRay.Applies`) casts it for the player's side, a sneaker and a target in view (`MedicalClock.InView`), not for the other
   states: without the on-screen case a guard on a roof (on top) saw an escaped prisoner shut in a house on screen and came for it (#1262's
   save, headless probe with the report's camera: the ray from the roof meets building collision).
   A looker whose turret hand (Character `+0x258`, type `+0x260` not 0xb) names a turret casts it from in front of itself (**Verified**, disassembly
@@ -187,7 +187,7 @@ the forced sense `FUN_140858f40` with its alarm flag: the perceive-and-tag `FUN_
 a melee victim `FUN_140999f00` and a bolt's victim `FUN_140999d50` (also `FUN_14034cd80`, `FUN_14034ffa0`, `FUN_1403552d0` and the case 0x21 of `FUN_140680560`; the dialogue attack effects 6 / 0x37 / 0x39 pass flag 0, **Verified**); counted down in `FUN_1408593d0`, **Verified**). In combat mode in the same place and on
 the same floor any chance > 0 is a sure hearing; else a roll. A heard listener with `+0xb4` 1 drops it on a coin flip and, for a sneaking player target, says event 47
 ALMOST_WOKE_UP. Sneaking or crawling targets get stealth XP ([character-stats](character-stats.md)). Meitou (`AggroSystem.Hears`, one test for the
-attack-on-sight look and the chaser's look): the player pair (player faction only: `FUN_140856bc0`'s owner path for slaves and pets is not modelled), the moving or combat-mode
+attack-on-sight look and the chaser's look): the with-player pair (`PlayerRoster.WithWhom`, `FUN_140856bc0`: a human faction or a squad running an AI contract whose mission employer is of it), the moving or combat-mode
 gate (a fighter standing still makes noise 350 f), the interior, floor, door and sure-hearing rules, the awake halving and the sleeper's coin flip with event 47 (asleep =
 `CarrySystem.Asleep`, in a bed or resting with the sleep behaviour; 1 and 2 are not told apart), the cooldown (2 s of simulated time, game speed not applied; per-listener
 list `AggroSystem.Slot.Heard`) and the alarm doubling (set through `AggroSystem.Alarm` by DA_MASSIVE_ALARM, a landed melee blow or bolt (the victim's forced sense), the stealth KO and the kidnap; the AI perceive-and-tag tasks `FUN_14034ffa0` / `FUN_1403552d0` and a dropped carried body `FUN_1405ce1e0` are not wired); the sneaking base is 0.05 for an awake listener, 0.1 for a sleeper (`Orders.SneakHearChance`).

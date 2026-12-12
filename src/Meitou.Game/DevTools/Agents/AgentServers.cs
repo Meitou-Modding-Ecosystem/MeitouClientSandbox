@@ -1,0 +1,73 @@
+using Meitou.Game.Multiplayer;
+
+namespace Meitou.Game.DevTools.Agents;
+
+/// <summary>
+/// Agent-playtest control channel, joining and leaving a server in this game (docs/agent-playtest.md "Server and bots"): the Multiplayer window's
+/// Join and the game menu's Main menu, without typing into the window.
+/// </summary>
+sealed class AgentServers(GameHost host)
+{
+    /// <summary>
+    /// Registers the commands with the control channel's command table.
+    /// </summary>
+    internal void Register(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
+    {
+        add("join", "join [<address> [--name <player id>] | --cancel]", "joins a server in this game as the Multiplayer window's Join does (an "
+            + "address, an invite link or a +connect text; not a Steam lobby); `state` shows the world once seated. --cancel gives the attempt up "
+            + "as the window's Cancel does. Without an address: whether a join is connecting, the server played on (and whether as its host) and the last failure",
+            ControlJoin);
+
+        add("leave", "leave", "leaves the server or the game for the title, as the game menu's Main menu does", ControlLeave);
+    }
+
+    /// <summary>
+    /// The <c>join</c> command (usage and help at its registration in <see cref="Register"/>).
+    /// </summary>
+    void ControlJoin(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (args.Count == 0)
+        {
+            string server = host.Replica is { } replica ? replica.Remote + (replica.IsHost ? " as host" : "") : "none";
+            con.Print($"connecting {host.Servers.Connecting}, server {server}, last failure {host.Servers.LastFailure ?? "none"}");
+            return;
+        }
+
+        if (args is ["--cancel"])
+        {
+            host.Servers.Cancel();
+            con.Print("cancelled");
+            return;
+        }
+
+        string name = args is [_, "--name", var given] ? given : "player-" + Environment.UserName;
+        if (args.Count is not (1 or 3) || !JoinInput.TryParse(args[0], out var request) || request.IsLobby)
+        {
+            con.Error("usage: join [<address> [--name <player id>] | --cancel] (not a Steam lobby)");
+            return;
+        }
+
+        if (!host.Servers.Start(request, name))
+        {
+            con.Error("cannot join now: the title is not shown, a join is connecting or a load is running");
+            return;
+        }
+
+        con.Print($"connecting to {request.Display} as {name}");
+    }
+
+    /// <summary>
+    /// The <c>leave</c> command (usage and help at its registration in <see cref="Register"/>).
+    /// </summary>
+    void ControlLeave(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (host.Player.TitleOpen)
+        {
+            con.Error("the title is shown already");
+            return;
+        }
+
+        host.NewGame.MainMenuRequested = true;
+        con.Print("leaving");
+    }
+}

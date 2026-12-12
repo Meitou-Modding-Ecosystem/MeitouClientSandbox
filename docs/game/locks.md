@@ -132,7 +132,7 @@ Save sample (one of the owner's games, 51 zone files): `lock lvl` values span 0.
 - **No opening** (**Observed**, decompile): a picked container's window does not open. The order is the one task 76 (another faction's locked UseableStuff answers 76 from
   slot 131 `FUN_140299230`, the order `FUN_1405d20d0` queues nothing after it), and Task_PickLock's update and end (slots 2, 3: `FUN_140359160`, `FUN_140337fe0`) open no window
   (the loot window `FUN_140791830` is Task_Loot_Order's); the player then opens it as an unlocked one. Meitou likewise (`LockSystem` picking).
-- **Success side effects**: the picker's own squad's "house locked" flag is cleared when the door is of its own home (**Observed**, `FUN_140359160`: a stranger's pick leaves the owners' flag set); a freed character gets relation event 0xd from
+- **Success side effects**: the picker's own squad's "house locked" flag is cleared when the door is of its own home (**Observed**, `FUN_140359160`: a stranger's pick leaves the owners' flag set, until a non-player's Task_OpenDoor on its way in clears it, [Doors](#doors) "Residents"); a freed character gets relation event 0xd from
   the picker (0xe on every failed roll, spoken by the captive or the shackle wearer, no player-only test; **Verified**, `FUN_140359160` event code defaults to 0xe, 0xd only on success). Event 13's memory side effect does not run for 14.
 
 ## Cutting and breaking (285 / 185 cut, 286 / 186 break)
@@ -339,6 +339,10 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   "Unlocking" emptying from 1 (`FUN_140352140`; Task_UnlockDoor update `FUN_14033d420` takes 0.3 x dt off and hands the rest to the bar), also on
   the way through its own door and in a pursuit (Meitou: `CharacterCold.LockWork`, `WorldPublish.LockBar`). Task_LockDoor update `FUN_140337670` (**Verified**): work += dt x 0.3; on reaching 1 it starts the door closing (`FUN_140298c50`,
   only from open), sets the lock's locked byte at once (`wants lock` is not touched), plays `Character_Lock` and sets the squad's house flag. The context menu's own-door verbs are these two orders: Lock 77 on an unlocked own door, Unlock 140 (0x8c) on a locked own door (`FUN_1407a6bc0` door branch, **Verified**); an own cage gets Lock 77 / Unlock 78 (cage branch, **Verified**; the update has no door to close there; Meitou runs the cage's unlock as row 140, same conditions); the panel's buttons are the instant toggle below.
+  Either given to a character carrying someone, on an own empty cage, puts the carried one in as Put in 108 does, and the cage ends locked after Unlock too
+  (**Observed**, 1.0.68, a Prisoner Cage: a carried goat and a carried person; Task_PutInSomething `FUN_140358670` sets the lock byte after the entry,
+  **Verified**), so a carried animal, which gets no Put in row, is caged this way. Meitou: `LockSystem.CagesCarried` gives the carrier the put-in order
+  (`ArrestSystem.GiveCaging`) instead of the lock work.
   Row 77 (lock) lists `!DOOR_IS_BROKEN` in list B, so it is never planned on a smashed door (rows 79/162/198 have none; a lock on a broken door is not shown). The close acts only on an open, whole door (a closing, opening or smashed door is left as it is).
   Meitou: `DoorLockOrder` (nearest selected character walks to the door's work spot, `LockSystem.DoorLockJobs`); the job (`CharacterCold.DoorJob`) is hashed while set and not saved. The lock-up act-out ([wardens' goals](#wardens-goals)) does the same: `FixtureRegistry.CloseDoor` then the lock at once; rows 162 / 198 have no `!DOOR_IS_BROKEN`, so a smashed door is worked too: Meitou leaves it open and unlocked (engine choice) and still runs the house-flag test.
 - **Residents** (`allDoorsLocked` 87, **Verified**, `FUN_140596bd0`): true in bed. A character inside its own home reads its squad's
@@ -355,8 +359,10 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
   Dialogue condition 11 `BUILDING_IS_CLOSED_AND_SECURED` reads the flag directly (**Verified**, `FUN_140676950` case 0xb).
   Task_LockDoor sets it after locking a door of the worker's faction, and Task_CloseDoor after closing a door with a working lock, when no door
   of the home is open or opening (**Verified**, `FUN_1407933a0`; one locked door is enough). Unlocking or picking a door of the worker's own home
-  clears the worker's squad's flag (**Verified**, `FUN_14033d420` and `FUN_140359160`; Meitou `LockSystem.UnlockAndOpen`). A non-player opening
-  an unlocked door clears it on each update (**Verified**, `FUN_1403370f0`; Meitou `LockSystem.NoteDoorOpened`).
+  clears the worker's squad's flag (**Verified**, `FUN_14033d420` and `FUN_140359160`; Meitou `LockSystem.UnlockAndOpen`). A non-player's
+  Task_OpenDoor clears the door's home's flag when it starts, whatever the door's state, and on each update at an unlocked door (**Verified**,
+  `FUN_140337000` / `FUN_1403370f0`, the opener's faction tested before `FUN_1407933a0(home, 0)`), so a non-player stranger's pick or cut on its way
+  in, which 72 Opening door follows, ends with the flag cleared. Meitou `LockSystem.OpenBy` (the door way, the rounds) and the door walk (`DoorWalkStep`).
   Base AI_PACKAGE hours (**Verified** data):
 
 | Package | Task | Hours |
@@ -654,7 +660,7 @@ Meitou: `CaptiveSystem.StepRacks` (every tick, `CaptiveSystem.Rack.cs`), `Medica
 
 Interior items with `has inventory` (grid as for a [storage](buildings-production.md), 18 x 18 by default) are container fixtures with their own grid, locked or not (`has lock`).
 A resident squad with `vendors` has its home's stock containers filled by the building filler, trader or not, and those holding something locked (the others unlocked) ([building shops](economy.md#building-shops-observed-decompile));
-re-locking a picked one is that filler's alone (**Observed**, decompile): each restock (`FUN_1404ff5e0`, every `vendors refresh time` hours, waiting while a player character is in or on the
+re-locking a picked one is that filler's alone (**Observed**, decompile): each fill, and each trader's restock (`FUN_1404ff5e0`, every `vendors refresh time` hours, waiting while a player character is in or on the
 home or within 10 game seconds of leaving: [restock](economy.md#building-shops-observed-decompile)) unlocks every stock container (`FUN_14095b210`) and locks
 those the spread left holding something (`FUN_1409565e0`), so one a restock leaves empty stays unlocked. The other functions that lock through the lock getter (vfunc `0x400`) are the town's
 [artifact](economy.md#artifacts) distribution (`FUN_140931a90`, at the town's setup), the initial door state (`FUN_140553210`), Task_LockDoor (`FUN_140337670`, the home's doors for
