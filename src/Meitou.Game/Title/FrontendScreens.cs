@@ -39,6 +39,16 @@ sealed class FrontendScreens(PlayerInterface player)
     internal NewGameStart? PendingCustomStart;
 
     /// <summary>
+    /// Whether this player can start a new clan without replacing the world.
+    /// </summary>
+    internal bool CanRestart => player.Viewer is { SeatId: > 0, Mode: Simulation.Player.PlayerMode.FreeClans } && _starts.Count > 0;
+
+    /// <summary>
+    /// The start picker is choosing a new clan in the current world.
+    /// </summary>
+    internal bool Restarting { get; private set; }
+
+    /// <summary>
     /// Lists the save folders (<see cref="ConfigureFrontend"/>).
     /// </summary>
     Func<IReadOnlyList<SaveSlot>> _saveSlots = () => [];
@@ -83,6 +93,11 @@ sealed class FrontendScreens(PlayerInterface player)
     /// The selected save's info was read.
     /// </summary>
     bool _slotReadable;
+
+    /// <summary>
+    /// Whether the current session allows local saves and loads.
+    /// </summary>
+    internal Func<bool> CanUseLocalSaves { get; set; } = static () => true;
 
     /// <summary>
     /// The Faithful load window's Load button is live only with a readable save selected (Fixes settings); off, it is always live, as in the game.
@@ -434,12 +449,38 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     internal void BeginNewGame(NewGameStart start)
     {
+        if (Restarting)
+        {
+            ConfirmRestart(start);
+            return;
+        }
+
         void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", start.Id));
 
         if (player.Viewer.Exists)
             player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
         else
             Start();
+    }
+
+    /// <summary>
+    /// Confirms against the faction shown now so a later seat change cannot kill the new faction.
+    /// </summary>
+    void ConfirmRestart(NewGameStart start)
+    {
+        if (!CanRestart) return;
+
+        int faction = player.Viewer.Faction;
+        player.Confirm("Restart", "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared.",
+            Restart, "Restart");
+
+        void Restart()
+        {
+            player.Say(new Simulation.RestartClanCommand(faction, start.Id) { Tick = player.Session.CommandTick });
+            player.FaithfulScreens.Close("new-game");
+            player.FaithfulScreens.Close("menu");
+            player.UpdateMenuPause();
+        }
     }
 
     /// <summary>
@@ -491,6 +532,8 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     internal void OpenSlots(string id)
     {
+        if (id is "save" or "load" && !CanUseLocalSaves()) return;
+
         RefreshSlots();
 
         if (id == "save" || id == "load" && player.UiMode == UiMode.Meitou)
@@ -558,7 +601,7 @@ sealed class FrontendScreens(PlayerInterface player)
         {
             "LoadGameButton" => "load",
             "ImportGameButton" => "import",
-            "NewGameButton" => "new-game",
+            "NewGameButton" or "RestartButton" => "new-game",
             _ => "",
         };
         bool wasOpen = player.FaithfulScreens.IsOpen(window);
@@ -567,9 +610,11 @@ sealed class FrontendScreens(PlayerInterface player)
         switch (e.Widget)
         {
             case "ResumeButton": player.FaithfulScreens.Close("menu"); break;
+            case "RestartButton" when !title && CanRestart:
             case "NewGameButton":
                 if (!wasOpen)
                 {
+                    Restarting = e.Widget == "RestartButton";
                     player.AdvancedOptions.AdvancedOpen = false;
                     player.FaithfulScreens.Open("new-game");
                 }
@@ -589,7 +634,7 @@ sealed class FrontendScreens(PlayerInterface player)
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
-                player.HostMenu.Open();
+                player.HostMenu.OpenForRole();
                 break;
             case "CreditsButton":
                 ShowCredits = true;
@@ -603,7 +648,9 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             // In play the Esc menu's Exit offers the main menu as well (engine choice: the original asks only "Are you sure you want to exit?").
             case "ExitGameButton":
-                player.Confirm("EXIT", player.Viewer.Exists
+                player.Confirm("EXIT", player.HostsServer
+                        ? "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+                        : player.Viewer.Exists
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",
@@ -851,14 +898,27 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     void BindTitle(string id, UiBindings b)
     {
-        Enable(b, "NewGameButton", "LoadGameButton", "OptionsButton");
+        Enable(b, "NewGameButton", "OptionsButton");
+        bool local = CanUseLocalSaves();
+        if (local) Enable(b, "LoadGameButton");
+        else b.Disabled.Add("LoadGameButton");
+
         if (_starts.Count == 0) b.Disabled.Add("NewGameButton");
 
         if (id == "menu")
         {
             Enable(b, "ExitGameButton", "ResumeButton");
-            if (player.Viewer.Exists) Enable(b, "SaveGameButton");
+            if (local && player.Viewer.Exists) Enable(b, "SaveGameButton");
+            else b.Disabled.Add("SaveGameButton");
+
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
+
+            if (CanRestart)
+            {
+                Enable(b, "RestartButton");
+                b.Text["RestartButton"] = UpperCaption("Restart");
+            }
+            else b.Hidden.Add("RestartButton");
 
             BindHostMenuButton(b);
             return;
@@ -892,13 +952,13 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server.
+    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server, and as Players for an admin.
     /// </summary>
     void BindHostMenuButton(UiBindings b)
     {
         string button = Multiplayer.MultiplayerLayouts.MenuButton;
-        b.Text[button] = UpperCaption("Host menu");
-        if (player.HostMenu.IsHost) Enable(b, button);
+        b.Text[button] = UpperCaption(player.HostMenu.MenuCaption);
+        if (player.HostMenu.Offered) Enable(b, button);
         else b.Hidden.Add(button);
     }
 
@@ -926,10 +986,12 @@ sealed class FrontendScreens(PlayerInterface player)
     void BindNewGame(UiBindings b)
     {
         player.AdvancedOptions.BindNewGamePanels(b);
-        Enable(b, "CancelButton", "AdvancedButton");
+        Enable(b, "CancelButton");
+        if (Restarting) b.Hidden.Add("AdvancedButton");
+        else Enable(b, "AdvancedButton");
         b.Text["lbChooseBeginning"] = UpperCaption("Choose your beginning");
         b.Text["AdvancedButton"] = UpperCaption("Advanced options");
-        b.Text["BeginButton"] = UpperCaption("Begin");
+        b.Text["BeginButton"] = UpperCaption(Restarting ? "Restart" : "Begin");
         b.Text["CancelButton"] = UpperCaption("Cancel");
         b.Text["DescriptionPanel"] = "";
 

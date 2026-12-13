@@ -158,12 +158,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         cold is { Medical: { Incapacitated: true } or { Crawling: true }, Race.Carriable: true, IsImprisoned: false } && cold.CarriedBy.IsNone;
 
     /// <summary>
-    /// <see cref="CanBeLifted"/>, or the occupant of a cage that is not effectively locked, of a <c>carriable</c> race, awake or not (the lift out of
-    /// a cage, locks.md "Cages and beds"; <b>Observed</b> in the original: Pick Up on an awake caged slave of an unlocked cage), or one of the player's own
-    /// standing characters that carries no one (the original's Pick Up on a squad mate, ui-input.md "Context menu verbs"). The player's lift; the
-    /// rescue and the arrest lift only the downed and free.
+    /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> by a carrier of <paramref name="cold"/>'s own side (kept for built mods).
     /// </summary>
-    public static bool CanBeLifted(World world, CharacterCold cold) => CanBeLifted(cold) || InOpenCage(world, cold) is not null || AwakeMate(cold);
+    public static bool CanBeLifted(World world, CharacterCold cold) => CanBeLifted(world, cold, cold);
+
+    /// <summary>
+    /// <see cref="CanBeLifted(CharacterCold)"/>, or the occupant of a cage that is not effectively locked, of a <c>carriable</c> race, awake or not
+    /// (the lift out of a cage, locks.md "Cages and beds"; <b>Observed</b> in the original: Pick Up on an awake caged slave of an unlocked cage), or
+    /// a standing character of <paramref name="carrier"/>'s own human faction that carries no one (<see cref="AwakeMate"/>, the original's Pick Up on
+    /// a squad mate, ui-input.md "Context menu verbs"). The player's lift; the rescue and the arrest lift only the downed and free.
+    /// </summary>
+    public static bool CanBeLifted(World world, CharacterCold cold, CharacterCold carrier) =>
+        CanBeLifted(cold) || InOpenCage(world, cold) is not null || AwakeMate(world, cold, carrier);
 
     /// <summary>
     /// A body of a <c>carriable</c> race that someone else carries (down or conscious: being carried satisfies state 7 <c>isTargetDown</c>,
@@ -174,7 +180,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
-    /// <see cref="CanBeLifted(World, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
+    /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
     /// carriers, carry-loot.md), or a snatch from another carrier.
     /// </summary>
     static bool Liftable(World world, int carrier, int body)
@@ -183,17 +189,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var b = table.Cold(body)!;
         var c = table.Cold(carrier)!;
         bool liftable = c.IsPlayer
-            ? CanBeLifted(world, b) || AwakeFriend(world, carrier, body)
+            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body)
             : CanBeLifted(b) || InOpenCage(world, b) is not null;
         return liftable || c.Snatching && Snatchable(b) && b.CarriedBy != table.IdOf(carrier);
     }
 
     /// <summary>
-    /// One of the player's own characters, awake, of a <c>carriable</c> race, free, carrying no one and not carried.
+    /// A player character of <paramref name="carrier"/>'s own human faction, awake, of a <c>carriable</c> race, free, carrying no one and not
+    /// carried. Another clan's character is lifted only once down, as an NPC (Meitou: the original has one player faction).
     /// </summary>
-    static bool AwakeMate(CharacterCold cold) =>
+    static bool AwakeMate(World world, CharacterCold cold, CharacterCold carrier) =>
         cold is { IsPlayer: true, Medical.Incapacitated: false, Race.Carriable: true, IsImprisoned: false }
-            && cold.Carrying.IsNone && cold.CarriedBy.IsNone;
+            && cold.Carrying.IsNone && cold.CarriedBy.IsNone && world.Players.OfCharacter(cold) == world.Players.OfCharacter(carrier);
 
     /// <summary>
     /// Another faction's standing character the player's <paramref name="carrier"/> may lift with order 225: awake, of a <c>carriable</c> race,
@@ -597,7 +604,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var bc = world.Characters.Cold(body)!;
         bool kidnap = lift.Row == TaskType.KidnapOrder;
-        if (CanBeLifted(world, bc) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
+        if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
 
         return !kidnap && (Snatchable(bc) || world.Characters.Cold(carrier) is { IsPlayer: true } && AwakeFriend(world, carrier, body));
     }
@@ -1448,7 +1455,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int death = DeathUnits(victim.Inventory!);
         int cashed = world.Players.Played(cold.Faction) is { } faction ? CashMoney(world, faction, victim.Inventory!) : 0;
         var (taken, left) = TakeAll(bag, victim.Inventory!,
-            Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null);
+            Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null,
+            item => Trading.BlueprintReading.Pinned(world, item));
         taken += cashed;
         Butcher(world, i, t, death);
         bool seen = Looted(world, table, i, t, taken, left, crime: true);
@@ -1603,6 +1611,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
 
         bool bagFirst = take.BagFirst || cold.IsPlayer && world.TakeIntoBackpack;
         var arriving = Crime.CrimeSystem.MarksTheft(world, looter, victim) && item.Mark == StolenMark.None
@@ -1823,6 +1832,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
             || item.Quantity != token.Quantity || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section))
             return;
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
         var owner = looter.Inventory.Items.Contains(item) ? looter.Inventory : looter.Inventory.Backpack?.Contents;
         if (owner is null
             || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
@@ -1861,7 +1871,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// items moved and the ones left. With <paramref name="stolenFrom"/> at 0 or above (a theft) what moves is marked stolen from that faction; what
     /// stays keeps its mark.
     /// </summary>
-    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen = null)
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen = null) =>
+        TakeAll(into, from, stolen, _ => false);
+
+    /// <summary>
+    /// <see cref="TakeAll(Inventory, Inventory, StolenMark?)"/> leaving out what <paramref name="stays"/> keeps in place (a blueprint read in place,
+    /// <see cref="Trading.BlueprintReading.Pinned"/>), which counts as left.
+    /// </summary>
+    public static (int Taken, int Left) TakeAll(Inventory into, Inventory from, StolenMark? stolen, Func<ItemInstance, bool> stays)
     {
         var items = new List<ItemInstance>();
         foreach (var item in from.Items)
@@ -1872,6 +1889,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int taken = 0, left = 0;
         foreach (var item in items)
         {
+            if (stays(item))
+            {
+                left++;
+                continue;
+            }
+
             var mark = item.Mark;
             bool death = item.Death;
             if (stolen is { } s && mark == StolenMark.None) item.Mark = s;

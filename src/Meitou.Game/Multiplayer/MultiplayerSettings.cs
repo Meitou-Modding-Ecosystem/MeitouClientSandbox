@@ -14,6 +14,36 @@ public sealed record RecentServer(string Address, DateTime UsedUtc);
 public sealed class MultiplayerSettings
 {
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; set; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; set; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; set; }
+
+    /// <summary>
+    /// A war needs both factions to declare it; factions not at war cannot attack or rob each other (<c>--mutual-war</c>).
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; set; }
+
+    /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; set; }
+
+    /// <summary>
     /// The port a server listens on when none is chosen.
     /// </summary>
     public const int DefaultPort = 27015;
@@ -30,6 +60,24 @@ public sealed class MultiplayerSettings
     public string PlayerName { get; set; } = "";
 
     /// <summary>
+    /// The name every join plays as, the window's, an invite's and a <c>--connect</c> run's without <c>--player-id</c>: <see cref="PlayerName"/>, else
+    /// <see cref="DefaultPlayerName"/>.
+    /// </summary>
+    public string PlayerId => PlayerName.Length > 0 ? PlayerName : DefaultPlayerName;
+
+    /// <summary>
+    /// The name when the player has chosen none: <c>player-</c> and the user's name, or <c>player</c> when that is no player id.
+    /// </summary>
+    public static string DefaultPlayerName
+    {
+        get
+        {
+            string id = "player-" + Environment.UserName;
+            return Meitou.Simulation.Replication.Protocol.HubProtocol.IsPlayerId(id) ? id : "player";
+        }
+    }
+
+    /// <summary>
     /// The port the Host page listens on.
     /// </summary>
     public int Port { get; set; } = DefaultPort;
@@ -43,6 +91,11 @@ public sealed class MultiplayerSettings
     /// The transport the host's server listens on (<see cref="HostTransports"/>).
     /// </summary>
     public string Transport { get; set; } = HostTransports.Udp;
+
+    /// <summary>
+    /// The most players the host's server seats at once, the host among them (the server's <c>--max-players</c>); 0: no limit.
+    /// </summary>
+    public int MaxPlayers { get; set; }
 
     /// <summary>
     /// The save the Host page had selected (its folder name); empty: a new game.

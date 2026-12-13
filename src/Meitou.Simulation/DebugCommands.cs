@@ -345,7 +345,7 @@ public sealed record DebugUnlockResearch : DebugCommand;
 
 /// <summary>
 /// Spawns a character of record <see cref="Record"/> (of the RACE <see cref="Race"/> when given: control channel `spawn-at --race`) at
-/// <see cref="At"/>: into the player's active squad (or a new blank squad when none exists or it is full) as a player character when
+/// <see cref="At"/>: into the player's active squad (else a led squad with room, else a new blank squad) as a player character when
 /// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name), else alone in a squad of
 /// <see cref="Faction"/> (<see cref="HostileFaction"/>: the first faction hostile to the player's; else a faction id or name), else of the
 /// faction its record lists (the first hostile one for a record that lists none). <see cref="PopulationSystem"/> applies it.
@@ -366,11 +366,37 @@ public sealed record DebugSpawn(string Record, Vector2 At, string? Faction = nul
 }
 
 /// <summary>
+/// The debug menu's Spawn window (docs/game/ui-input.md "Spawn window"): <see cref="Count"/> of record <see cref="Record"/> round <see cref="At"/>.
+/// A SQUAD_TEMPLATE makes that many squads of it, each as the template plans it and run by its AI; a CHARACTER or ANIMAL_CHARACTER makes one
+/// squad of that many, standing idle. <see cref="Faction"/> reads as <see cref="DebugSpawn.Faction"/> (null: the template's or record's own); in
+/// the player's faction every member joins the player's squads as <see cref="DebugSpawn"/> does. <see cref="PopulationSystem"/> applies it.
+/// </summary>
+public sealed record DebugSpawnSquad(string Record, Vector2 At, string? Faction, int Count) : DebugCommand
+{
+    /// <summary>
+    /// The most squads or characters one command makes; a larger count is cut to it.
+    /// </summary>
+    public const int MaxCount = 30;
+
+    /// <summary>
+    /// The spawn must aggro, as <see cref="DebugSpawn.Aggro"/>.
+    /// </summary>
+    public bool Aggro { get; init; }
+}
+
+/// <summary>
 /// A building placed in the level editor (docs/game/level-editor.md "Simulation side"): <see cref="Building"/>, made by the host as the boot pass
 /// makes a level building (<see cref="TownBuildingBuilder"/>), joins the building list of the town with placement id <see cref="Town"/> and is
 /// registered as a loaded one (<see cref="TownEdits.Place"/>).
 /// </summary>
-public sealed record DebugPlaceBuilding(string Town, TownBuilding Building) : DebugCommand;
+public sealed record DebugPlaceBuilding(string Town, TownBuilding Building) : DebugCommand
+{
+    /// <summary>
+    /// The key the building had before the level editor moved it (null: a new building): that one is taken out, its containers' contents go into
+    /// the moved building's containers and the goods lying in its item slots go (the slots fill afresh).
+    /// </summary>
+    public string? MovedFrom { get; init; }
+}
 
 /// <summary>
 /// A weapon's maker (WEAPON_MANUFACTURER) and model (MATERIAL_SPECS_WEAPON) by record id or name, and its level; unset parts keep the item's.
@@ -440,7 +466,14 @@ public sealed record DebugPutItem(string Container, string Record, int Quantity)
 /// A building cleared in the level editor, placed or loaded: leaves its town's list and registries (<see cref="TownEdits.Clear"/>). <see cref="Key"/>
 /// is its <see cref="TownBuilding.Key"/>.
 /// </summary>
-public sealed record DebugClearBuilding(string Key) : DebugCommand;
+public sealed record DebugClearBuilding(string Key) : DebugCommand
+{
+    /// <summary>
+    /// The items lying in its item slots go with it (the level editor moved it and lays it out afresh, as a house furnished anew); else they stay on
+    /// the ground.
+    /// </summary>
+    public bool TakeSlotItems { get; init; }
+}
 
 /// <summary>
 /// The debug commands' work: the stat and heal cheats, explosions, kills, damage and the level editor's buildings.
@@ -592,7 +625,7 @@ static class DebugCheats
             victims.Add(table.IdOf(s));
         }
 
-        if (victims.Count > 0) Kill(world, data, victims);
+        if (victims.Count > 0) Deaths.Kill(world, victims);
     }
 
     /// <summary>
@@ -764,22 +797,6 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Kills each of <paramref name="characters"/> with a medical state and race; one that died stops where it is.
-    /// </summary>
-    static void Kill(World world, PopulationData data, IEnumerable<CharacterId> characters)
-    {
-        var table = world.Characters;
-        var deaths = new List<MedicalEvent>();
-        foreach (var id in characters)
-        {
-            if (Body(world, data, id) is not ({ } medical, _) || !table.TryResolveNext(id, out int slot)) continue;
-            deaths.Clear();
-            medical.Kill(deaths);
-            if (deaths.Count > 0) { MovementSystem.Stop(table, slot); table.Next[slot].Velocity = Vector3.Zero; }
-        }
-    }
-
-    /// <summary>
     /// Carries out one debug command; one that needs the population data does nothing without it.
     /// </summary>
     public static void Apply(World world, PopulationData? data, CharacterAssembly? assembly, DebugCommand command)
@@ -788,10 +805,10 @@ static class DebugCheats
         switch (command)
         {
             case DebugPlaceBuilding place when data is not null:
-                TownEdits.Place(world, data, place.Town, place.Building);
+                TownEdits.Place(world, data, place.Town, place.Building, place.MovedFrom);
                 break;
             case DebugClearBuilding clear when data is not null:
-                TownEdits.Clear(world, data, clear.Key);
+                TownEdits.Clear(world, data, clear.Key, clear.TakeSlotItems);
                 break;
             case DebugPlaceItem lay when data is not null:
                 if (data.Items.Create(lay.Record, lay.Quantity) is not { } laid)
@@ -867,7 +884,7 @@ static class DebugCheats
                 world.Post(clear, $"Bounties cleared: {ClearBounties(world, clear)}.");
                 break;
             case DebugKill kill when data is not null:
-                Kill(world, data, kill.Characters);
+                Deaths.Kill(world, kill.Characters);
                 break;
             case DebugKnockOut knock:
                 KnockOut(world, knock);

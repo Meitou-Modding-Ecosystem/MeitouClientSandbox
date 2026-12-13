@@ -39,8 +39,10 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == FeedbackPanel.FeedbackScreen) player.FeedbackPanel.FeedbackFormAction(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.PlayersScreen) player.Players.Action(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
+        else if (e.Screen == DebugSpawnLayout.Screen) player.SpawnWindow.Action(e);
         else if (player.ModWindows.Action(e)) { }
         else if (e.Screen == Modding.LuaHudOverlay.ScreenId) player.LuaHudEvent?.Invoke(e);
         else if (player.Frontend.HandleFrontendAction(e)) player.UpdateMenuPause();
@@ -48,6 +50,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == "stats" && e.Action.StartsWith("stat:", StringComparison.Ordinal)) player.StatsWindow.SelectedStat = e.Action[5..];
         else if (e.Screen == "build") player.Build.BuildAction(e);
         else if (e.Screen == "leveleditor") player.LevelEditorPanel.LevelEditorAction(e);
+        else if (e.Screen == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Action(e);
         else if (e.Screen == "dialogue") player.DialogueWindow.DialogueAction(e);
         else if (e.Screen == TradeWindows.CharacterTradeScreen) player.TradeWindows.CharacterTradeAction(e);
         else if (e.Screen == "prospect") player.Prospecting.ProspectScreenAction(e);
@@ -121,6 +124,12 @@ sealed class ScreenRouter(PlayerInterface player)
             return b;
         }
 
+        if (id == Multiplayer.MultiplayerLayouts.PlayersScreen)
+        {
+            player.Players.Bind(b);
+            return b;
+        }
+
         if (id == DebugCharactersLayout.Screen)
         {
             player.CharactersWindow.Bind(b);
@@ -130,6 +139,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == DebugItemsLayout.Screen)
         {
             player.ItemsWindow.Bind(b);
+            return b;
+        }
+
+        if (id == DebugSpawnLayout.Screen)
+        {
+            player.SpawnWindow.Bind(b);
             return b;
         }
 
@@ -174,6 +189,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (id == TownPanel.TownScreen) player.TownPanel.BindTownScreen(b);
         else if (id == "build") player.Build.BindBuildScreen(b);
         else if (id == "leveleditor") player.LevelEditorPanel.BindLevelEditorScreen(b);
+        else if (id == Editor.LevelTransformWindow.Screen) player.LevelEditorPanel.Transform.Bind(b);
         else if (ProductionWindows.IsMachineScreen(screen)) player.Production.BindMachineScreen(screen, b);
         else if (TradeWindows.IsLootScreen(id)) player.TradeWindows.BindLootScreen(id, b);
         else if (id is "inventory" or "stats" or "bag" or "limbs") BindCharacterWindow(id, b, layout, lead, pinned);
@@ -304,6 +320,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == DebugItemsLayout.Screen)
         {
             player.ItemsWindow.AddContent(controls);
+            return;
+        }
+
+        if (id == DebugSpawnLayout.Screen)
+        {
+            player.SpawnWindow.AddContent(controls);
             return;
         }
 

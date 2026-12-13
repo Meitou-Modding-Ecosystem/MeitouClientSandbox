@@ -9,9 +9,27 @@ namespace Meitou.Simulation.Replication.Hub;
 public sealed record HubSettings
 {
     /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; init; }
+
+    /// <summary>
     /// The most clients connected at once; a connection beyond it is closed at once.
     /// </summary>
     public int MaxClients { get; init; } = 256;
+
+    /// <summary>
+    /// The most players seated at once, the host's own connection among them; 0 or less: no limit. A player beyond it is refused with "the server is
+    /// full" when its join would seat it (<see cref="SeatJoiner"/>); its own seat never counts against it, so a player whose dropped connection still
+    /// holds the seat gets it back. The host is never refused.
+    /// </summary>
+    public int MaxPlayers { get; init; }
+
+    /// <summary>
+    /// The highest <see cref="MaxPlayers"/> a server is given (<c>--max-players</c>, the Host window): room is left under <see cref="MaxClients"/>
+    /// for connections still saying hello.
+    /// </summary>
+    public const int MostPlayers = 200;
 
     /// <summary>
     /// When a client's connection has this many bytes queued (beyond the last whole-view frame's), the hub holds its frames until it drains; the frame
@@ -66,6 +84,12 @@ public sealed record HubSettings
     public PlayerMode? Mode { get; init; }
 
     /// <summary>
+    /// Whether each world the server runs starts with mutual war on (<see cref="PlayerRoster.MutualWar"/>; <c>--mutual-war</c>); the host may
+    /// still turn it off.
+    /// </summary>
+    public bool MutualWar { get; init; }
+
+    /// <summary>
     /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>
@@ -78,8 +102,40 @@ public sealed record HubSettings
     public string? HostToken { get; init; }
 
     /// <summary>
-    /// The admin password: a connection that sends it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
+    /// The admin password: a connection that proves it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
     /// commands (cheats). Null or empty: nobody logs in as an admin (the host's connection still is one).
     /// </summary>
     public string? AdminPassword { get; init; }
+
+    /// <summary>
+    /// The allowlist file (docs/replication.md "Identity"): while it exists, only the identities it lists join (the host's connection always does).
+    /// Null: everyone may join.
+    /// </summary>
+    public string? AllowlistFile { get; init; }
+
+    /// <summary>
+    /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.
+    /// </summary>
+    public string? ModerationFile { get; init; }
+
+    /// <summary>
+    /// How far a Local chat message carries (docs/replication.md "Chat"): a player hears it when a living character of their faction stands within
+    /// this horizontal distance of the speaker, in world units.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = LocalRange;
+
+    /// <summary>
+    /// Horizontal distance for nearby clan tags and the default Local chat audience, in world units.
+    /// </summary>
+    public const float LocalRange = 1000;
+
+    /// <summary>
+    /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).
+    /// </summary>
+    public int ChatBurst { get; init; } = 5;
+
+    /// <summary>
+    /// How long a player waits for each chat message the rate gives back after a burst.
+    /// </summary>
+    public TimeSpan ChatRefill { get; init; } = TimeSpan.FromSeconds(2);
 }

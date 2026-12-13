@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (a seat's in 124 to 127 while those last, then 202 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (212 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -145,6 +145,7 @@ public static class CommandTable
         new(75, typeof(Carrying.TakeLootItem), CommandAccess.Seat),
         new(76, typeof(Carrying.PutLootItem), CommandAccess.Seat),
         new(77, typeof(Trading.BuyItem), CommandAccess.Seat),
+        new(211, typeof(Trading.ReadBlueprint), CommandAccess.Seat),
         new(78, typeof(Trading.SellItem), CommandAccess.Seat),
         new(79, typeof(Trading.ArrangeStock), CommandAccess.Seat),
         new(80, typeof(Trading.CloseTrade), CommandAccess.Seat),
@@ -201,13 +202,29 @@ public static class CommandTable
         new(121, typeof(Factions.ClanAcceptCommand), CommandAccess.Seat),
         new(122, typeof(Factions.ClanDeclineCommand), CommandAccess.Seat),
         new(123, typeof(Factions.ClanLeaveCommand), CommandAccess.Seat),
+        new(208, typeof(RestartClanCommand), CommandAccess.Seat),
+
+        // Giving a property to another human faction
+        new(124, typeof(Construction.PropertyOfferCommand), CommandAccess.Seat),
+        new(125, typeof(Construction.PropertyAcceptCommand), CommandAccess.Seat),
+        new(126, typeof(Construction.PropertyDeclineCommand), CommandAccess.Seat),
+        new(127, typeof(Construction.PropertyCancelCommand), CommandAccess.Seat),
 
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),
         new(129, typeof(PlayerModeCommand), CommandAccess.Host),
+        new(209, typeof(MutualWarCommand), CommandAccess.Host),
         new(130, typeof(TreatyCommand), CommandAccess.Host),
         new(131, typeof(Factions.FoundClanCommand), CommandAccess.Host),
         new(132, typeof(Editing.FinishCreation), CommandAccess.Host),
+        new(203, typeof(SeatFactionCommand), CommandAccess.Host),
+
+        // War and peace between human factions
+        new(204, typeof(Factions.DeclareWarCommand), CommandAccess.Seat),
+        new(205, typeof(Factions.OfferPeaceCommand), CommandAccess.Seat),
+        new(206, typeof(Factions.WithdrawPeaceCommand), CommandAccess.Seat),
+        new(207, typeof(Factions.DeclinePeaceCommand), CommandAccess.Seat),
+        new(210, typeof(Factions.ReleaseCarriedCommand), CommandAccess.Seat),
 
         // World-wide state a server derives from its seats
         new(133, typeof(Bodies.CameraViewCommand), CommandAccess.World),
@@ -287,6 +304,7 @@ public static class CommandTable
         new(199, typeof(DebugTeleport), CommandAccess.Debug),
         new(200, typeof(DebugUnlockResearch), CommandAccess.Debug),
         new(201, typeof(DebugWake), CommandAccess.Debug),
+        new(202, typeof(DebugSpawnSquad), CommandAccess.Debug),
     ];
 
     /// <summary>

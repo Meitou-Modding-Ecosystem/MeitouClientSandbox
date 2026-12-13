@@ -116,6 +116,16 @@ internal sealed class HudComposer : IDisposable
     readonly Multiplayer.MeitouHostMenuWindow _hostMenuWindow = new();
 
     /// <summary>
+    /// The players window of the host and the admins, drawn natively.
+    /// </summary>
+    readonly Multiplayer.MeitouPlayersWindow _playersWindow = new();
+
+    /// <summary>
+    /// The text chat on a server, drawn natively in the dock pass.
+    /// </summary>
+    readonly Multiplayer.MeitouChatPanel _chat = new();
+
+    /// <summary>
     /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
     /// </summary>
     readonly MeitouPauseMenu _pauseMenu = new();
@@ -180,6 +190,7 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _outpostOptions = new(4);
     readonly List<MeitouDockOption> _bannersOptions = new(4);
     readonly List<MeitouDockOption> _pausedBannerOptions = new(4);
+    readonly List<MeitouDockOption> _chatOptions = new(2);
 
     /// <summary>
     /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
@@ -394,6 +405,21 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
+    /// Whether the dock pass draws nothing: the interface hidden, the title, the character editor, a conversation, the settings over the HUD.
+    /// </summary>
+    static bool HardHidden(PlayerInterface player) =>
+        !player.UiVisible
+        || player.TitleOpen
+        || player.CharacterEditor.EditorOpen
+        || player.DialogueWindow.ConversationShown
+        || player.HideHudForSettings;
+
+    /// <summary>
+    /// Whether the HUD's docks (and what is drawn among them, the chat) are hidden: <see cref="HardHidden"/>, or build mode's bar in their place.
+    /// </summary>
+    internal static bool DocksHidden(PlayerInterface player) => HardHidden(player) || player.Build.Active;
+
+    /// <summary>
     /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
     /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
     /// </summary>
@@ -414,13 +440,7 @@ internal sealed class HudComposer : IDisposable
         if (beginFrame) _renderer.BeginFrame(width, height);
         _renderer.FontScale = ComputeFontScale(player.FontSize);
 
-        bool hardHidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings;
-
-        if (hardHidden && !EditOverlay.Active)
+        if (HardHidden(player) && !EditOverlay.Active)
         {
             _squad.ForgetTiles();
             _buildTransition = player.Build.Active ? 1f : 0f;
@@ -504,6 +524,7 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
             pausedDrawn ? _pauseMenu.LastBannerBounds : default);
+        _chat.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.ChatId), width, height, baseScale, editPreview: EditOverlay.Active);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -582,6 +603,15 @@ internal sealed class HudComposer : IDisposable
                     layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
                 _editableDocks.Add(new(HudLayoutConfig.PausedBannerId, Loc.Tr("Paused"), _pauseMenu.LastBannerBounds,
                     layout.GetOrCreate(HudLayoutConfig.PausedBannerId), _pausedBannerOptions));
+                if (player.Chat.OnServer)
+                {
+                    _editableDocks.Add(new(HudLayoutConfig.ChatId, Loc.Tr("Chat"), _chat.LastBounds,
+                        layout.GetOrCreate(HudLayoutConfig.ChatId), _chatOptions,
+                        Resizable: true,
+                        MinWidth: Multiplayer.MeitouChatPanel.MinLogicalWidth, MaxWidth: Multiplayer.MeitouChatPanel.MaxLogicalWidth,
+                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight));
+                }
+
                 for (int i = 0; i < ModHost.Docks.Count; i++)
                 {
                     var md = ModHost.Docks[i];
@@ -616,7 +646,8 @@ internal sealed class HudComposer : IDisposable
             && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
                 || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
                 || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || player.HostMenu.IsOpen || messageOpen);
+                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || player.HostMenu.IsOpen
+                || player.Players.IsOpen || messageOpen);
         _frontendDialogActive = hasDialog;
 
         _canvas.Tokens = ThemeTokens;
@@ -636,6 +667,7 @@ internal sealed class HudComposer : IDisposable
         bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
         bool drewMultiplayer = _multiplayerWindow.Draw(_canvas, player, width, height);
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
+        bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
         bool drewMessage = _messageBox.Draw(_canvas, player, width, height, baseScale);
 
@@ -643,7 +675,7 @@ internal sealed class HudComposer : IDisposable
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewHostMenu || drewContext || drewMessage;
+            || drewHostMenu || drewPlayers || drewContext || drewMessage;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -892,6 +924,7 @@ internal sealed class HudComposer : IDisposable
 
             if (player.MultiplayerDialog.IsOpen && _multiplayerWindow.HandleKey(player, _input, key)) return true;
             if (player.HostMenu.IsOpen && _hostMenuWindow.HandleKey(player, _input, key)) return true;
+            if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;
 
             if (key == Key.Escape && player.FaithfulScreens.IsOpen("menu")) return false;
             if (_input.OnKey(key, ctrl, shift)) return true;
@@ -960,6 +993,7 @@ internal sealed class HudComposer : IDisposable
         _outpostOptions.Clear();
         _bannersOptions.Clear();
         _pausedBannerOptions.Clear();
+        _chatOptions.Clear();
 
         if (Config is { } cfg)
         {
@@ -1124,6 +1158,7 @@ internal sealed class HudComposer : IDisposable
         ModHost.AppendExtraDockOptions(HudLayoutConfig.OutpostId, _outpostOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.PausedBannerId, _pausedBannerOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.ChatId, _chatOptions);
     }
 
     #endregion

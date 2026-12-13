@@ -36,6 +36,11 @@ internal static class CommandGuards
     const int MaxName = 64;
 
     /// <summary>
+    /// The longest building key a property command names.
+    /// </summary>
+    const int MaxKey = 256;
+
+    /// <summary>
     /// The most characters a clan command names (a squad's size at most).
     /// </summary>
     const int MaxMovers = 64;
@@ -67,13 +72,17 @@ internal static class CommandGuards
         PutInMachine c => Own(world, seat, c.Character) ? c : null,
         TakeFromMachine c => Own(world, seat, c.Character) ? c : null,
         LiftItem c => Own(world, seat, c.Actor) ? c : null,
+        Trading.ReadBlueprint c => Own(world, seat, c.Reader) ? c : null,
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
+        RestartClanCommand c => c.StartId is { Length: > 0 and <= MaxKey } && c.Faction == seat.Faction.Index ? c : null,
         Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
+        PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
+        PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 

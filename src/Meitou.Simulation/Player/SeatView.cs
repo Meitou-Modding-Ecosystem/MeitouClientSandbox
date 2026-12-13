@@ -44,6 +44,18 @@ public sealed record SeatView
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
 
     /// <summary>
+    /// The pending property offers the seat's faction made or was made (<see cref="Construction.PropertyOffers.Involving"/>), oldest first; made
+    /// again only when they change.
+    /// </summary>
+    public IReadOnlyList<Construction.PropertyOffer> PropertyOffers { get; init; } = [];
+
+    /// <summary>
+    /// The pending peace offers the seat's faction made or was made (<see cref="Factions.PeaceOffers.Involving"/>), oldest first; made again only
+    /// when they change.
+    /// </summary>
+    public IReadOnlyList<Factions.PeaceOffer> PeaceOffers { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -57,6 +69,11 @@ public sealed record SeatView
     /// The faction is in the character editor's creation (<see cref="PlayerFaction.InCreation"/>).
     /// </summary>
     public bool InCreation { get; init; }
+
+    /// <summary>
+    /// The one character this client can customize on first joining a clan, or none.
+    /// </summary>
+    public CharacterId Starter { get; init; } = CharacterId.None;
 
     /// <summary>
     /// The races the creation offers (<see cref="PlayerFaction.CreationRaces"/>).
@@ -123,9 +140,12 @@ public sealed record SeatView
             FactionName = faction.FactionName,
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
+            PropertyOffers = roster.Offers.Involving(faction.Index),
+            PeaceOffers = roster.Peace.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
+            Starter = seat.Starter,
             CreationRaces = faction.CreationRaces,
             InstantMove = faction.InstantMove,
             StatsTo1000 = faction.StatsTo1000,

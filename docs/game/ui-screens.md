@@ -662,7 +662,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
 - Meitou (`TownPanel`): the subtree is registered as a screen panel (drawn under the windows, not raised, skipped by Esc and Tab) so the box takes typing; the
   position is the camera pivot; the towns are the player's outposts (`WorldSnapshot.Outposts`) and, for the +0x3d0 flag a purchase sets, the level towns
   holding a building the player owns (`WorldSnapshot.OwnedTowns`, negative `Number`, name box and tick disabled); Enter or losing the focus renames
-  (`RenameTown`; an empty name is ignored, engine choice); the tick sends `SetTownPublic`; both only for the player's own outposts
+  (`RenameTown`; an empty name is ignored, engine choice; the handler drops control characters and cuts at 2048, what the box's MyGUI default lets
+  through: `OutpostNameEditBox` in `Kenshi_MainPanel.layout` sets no `MaxTextLength`, **Verified** against the layout); the tick sends `SetTownPublic`; both only for the player's own outposts
   (`PlayerTown.Public`, saved as `public`), and a placed town of the player's faction through its twin
   ([player-faction towns](factions-squads-towns.md#player-faction-towns)). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
   Code mods' lines (engine extension, [modding](../modding.md#registration-surface)) go below Battery charge, the panel growing upward by a row each (its lower edge stays; its own rows move up with its top).
@@ -717,7 +718,7 @@ The tab scrolls to the newest line when it shows an updated log. Manual scrollin
 ### Inline colour tags
 
 MyGUI 3.2's TextView (its source; **Observed**, no test): in any text widget `#rrggbb` colours the text after it and `##` prints one `#`. Meitou (`MyGuiTextTags`, drawn by
-`UiPainter`, measured without the tags): the same for every caption but a box being edited; a tag keeps the widget's alpha; a `#` before anything else stays as written (MyGUI
+`UiPainter` and in the Meitou UI by `MeitouControlPainter`, measured without the tags): the same for every caption but a box being edited; a tag keeps the widget's alpha; a `#` before anything else stays as written (MyGUI
 reads any six characters; engine choice).
 
 ### Prospecting
@@ -1279,7 +1280,8 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   when its platoon does. Colour (`14048f320`): a platoon registered with signal 15 or 33 is Ally, then the ally / enemy tests against the
   player, then the faction's relation. **Verified** by reading the decompile. Meitou (`MapSquads`, `WorldSnapshot.MapSquads`): every platoon
   with a campaign, at its leader or its stand-in's place, in its faction's colour, and every squad under a contract whose mission target is a
-  player character, as Ally. Downed or dead get nothing special (**Observed**).
+  player character, as Ally. Downed or dead get nothing special (**Observed**). On a server the host's and the admins' maps also show the other clans' characters
+  (**Engine**, [replication](../replication.md#host-and-join) "Host's map").
 - **Movement marker:** only after a map right click: at the order point, bottom-centre anchored, colour Movement, for 3 s of real time; opening the map
   hides it.
 - **Towns** (`140491700`, `14048e230`): every placed TOWN except type 8 (NestMarker) and 10, only when its state is `discovered`. Group by type: Outpost
@@ -1731,7 +1733,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       Martial arts bonus (`unarmed bonus`), Perception bonus (`perception bonus`); integer bonuses carry a leading `+` when positive (`FUN_14079f650`).
     - Then a blank row and the record's `description`; for an item with a `crafter` (save key, written only when set) a blank row, `[Crafted by X]` and "High quality
       armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". The light, medium and cloth
-      tables were read from the exe but not compared in game. Meitou: armour crafted here gets no crafter name; combat
+      tables were read from the exe but not compared in game. Meitou: combat
       (`CharacterAssembly.MakeFighter`) and trade prices (`Market`) still read armour's `quality`, not its `level`. Weapons, food and tools have no stat lines yet.
   - **Crossbow** (`FUN_1407b0750`, the Crossbow item's first tooltip function; **Verified** rows, labels and number formats in the decompile; units read from the exe's constants: `s`, `m`, `m/s`, `x`):
     grade (shared code), `Buyback`, `Stolen`, then `Crossbow class` (Main) and rows with a hyphen label (Ink) and a Main value: `Damage:` `min-max` (ints, the gun's pierce ends after the

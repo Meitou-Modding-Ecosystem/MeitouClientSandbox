@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 
@@ -560,36 +561,27 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Draws a single line of text with inline MyGUI <c>#RRGGBB</c> colour switches, returning the active colour at end of line.
+    /// Draws a single line of text with inline MyGUI <c>#RRGGBB</c> colour switches (<c>##</c> one <c>#</c>, as <see cref="MyGuiTextTags"/> reads
+    /// them), returning the active colour at end of line.
     /// </summary>
     static Vector4 DrawColouredLine(MeitouUiRenderer renderer, string line, float x, float y, float px, Vector4 colour,
         float alpha, bool shadow, bool tooltipRemap)
     {
+        var (plain, runs) = MyGuiTextTags.Parse(line);
         float cursorX = x;
         int pos = 0;
-
-        while (pos < line.Length)
+        foreach (var run in runs)
         {
-            int hash = line.IndexOf('#', pos);
-            if (hash < 0 || hash + 7 > line.Length || !TryParseHexRgb(line.AsSpan(hash + 1, 6), out var nextRgb))
-            {
-                string tail = line[pos..];
-                DrawSpan(renderer, tail, cursorX, y, px, colour, shadow);
-                break;
-            }
+            string segment = plain[pos..run.Start];
+            DrawSpan(renderer, segment, cursorX, y, px, colour, shadow);
+            cursorX += renderer.MeasureText(segment, px);
 
-            if (hash > pos)
-            {
-                string segment = line[pos..hash];
-                DrawSpan(renderer, segment, cursorX, y, px, colour, shadow);
-                cursorX += renderer.MeasureText(segment, px);
-            }
-
-            if (tooltipRemap) nextRgb = RemapTooltipPlateRgb(nextRgb);
-            colour = new Vector4(nextRgb.X, nextRgb.Y, nextRgb.Z, alpha);
-            pos = hash + 7;
+            var rgb = tooltipRemap ? RemapTooltipPlateRgb(run.Colour) : run.Colour;
+            colour = new Vector4(rgb, alpha);
+            pos = run.Start;
         }
 
+        DrawSpan(renderer, plain[pos..], cursorX, y, px, colour, shadow);
         return colour;
     }
 
@@ -605,40 +597,20 @@ internal sealed class MeitouControlPainter
 
     /// <summary>
     /// Splits <paramref name="caption"/> into visual lines (wrapping by measured width when <paramref name="wrapWidth"/> &gt; 0 while
-    /// preserving inline <c>#RRGGBB</c> tags).
+    /// preserving inline <c>#RRGGBB</c> tags). A paragraph that does not fit breaks as <see cref="DebugOverlay.WrapLines"/> does: at spaces and,
+    /// in scripts written without them (CJK), between characters.
     /// </summary>
     static List<string> BuildLines(MeitouUiRenderer renderer, string caption, float wrapWidth, float px)
     {
         var result = new List<string>();
         string normalized = caption.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal);
         string[] paragraphs = normalized.Split('\n');
+        float Measure(string line) => renderer.MeasureText(StripTags(line), px);
 
-        for (int p = 0; p < paragraphs.Length; p++)
+        foreach (string para in paragraphs)
         {
-            string para = paragraphs[p];
-            if (wrapWidth <= 1f || renderer.MeasureText(StripTags(para), px) <= wrapWidth)
-            {
-                result.Add(para);
-                continue;
-            }
-
-            string[] words = para.Split(' ');
-            string current = "";
-            for (int w = 0; w < words.Length; w++)
-            {
-                string candidate = current.Length == 0 ? words[w] : current + " " + words[w];
-                if (current.Length > 0 && renderer.MeasureText(StripTags(candidate), px) > wrapWidth)
-                {
-                    result.Add(current);
-                    current = words[w];
-                }
-                else
-                {
-                    current = candidate;
-                }
-            }
-
-            result.Add(current);
+            if (wrapWidth <= 1f || Measure(para) <= wrapWidth) result.Add(para);
+            else result.AddRange(DebugOverlay.WrapLines(para, wrapWidth, Measure, static (line, _) => line));
         }
 
         return result;
@@ -814,26 +786,9 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Strips all inline <c>#RRGGBB</c> colour tags from <paramref name="text"/>.
+    /// <paramref name="text"/> without its inline <c>#RRGGBB</c> colour tags, each <c>##</c> one <c>#</c> (<see cref="MyGuiTextTags.Strip"/>).
     /// </summary>
-    internal static string StripTags(string text)
-    {
-        if (!text.Contains('#')) return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-        for (int i = 0; i < text.Length; i++)
-        {
-            if (text[i] == '#' && i + 7 <= text.Length && TryParseHexRgb(text.AsSpan(i + 1, 6), out _))
-            {
-                i += 6;
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
-    }
+    internal static string StripTags(string text) => MyGuiTextTags.Strip(text);
 
     /// <summary>
     /// Remaps very dark tooltip ink colours onto Meitou's readable plate ink when drawn over a dark rust tooltip plate.

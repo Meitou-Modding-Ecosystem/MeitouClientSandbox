@@ -1036,24 +1036,46 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   interface's thread, every frame while the player drags an item over a character's inventory, never per tick; with no full rule every
   place takes the path it had before. Engine API, not in the original.
 - **Character editor rows:** `AddEditorRows(context => rows)` (`ModLooks`, `src/Meitou.Data/Characters`) adds rows to the character editor's
-  tabs, after the game's own, in registration order (mods in load order). The source is asked on the interface's thread for the character shown
-  (`LookRowContext`: its `Race`, `Female`, the `Look` record being edited, read only, and `Creation`, true in a new game's creation, false for a
-  surgeon's, recruit's or bought slave's edit), again whenever the look changes, so it answers per race, sex or head: none leaves that
-  character's editor as it was. A `LookRow` is `LookRow.Slider(tab, key, caption, min, max, default)`, `LookRow.Choice(tab, key, caption,
-  choices, default)` or `LookRow.Colour(tab, key, caption, hue, saturation, brightness)` (each 0..1), drawn as the game's `Kenshi_Slider`,
-  `Kenshi_ListSlider` and `Kenshi_MultiSlider` (three sliders, as the hair colour). A value lives on the look record (CHARACTER_APPEARANCE) under
-  `mod id:key` (`ModLooks.KeyOf`): a slider's value or a choice's index as an int, a colour as a vec3 of hue, saturation and brightness. No other
-  code reads those keys, and the editor's CONFIRM (`EditCharacter`), the save and EXPORT carry every key of the record, so the value is kept with
-  the character with no save data of the mod's own; a row the source stops returning (another race, an unknown head) keeps its value on the
-  record. RESET puts each shown row back at its default. Read a value with `ModLooks.Int(look, modId, key, fallback)`, `ModLooks.Hsb` or
-  `ModLooks.Rgb` (null when the look has none) from a look record, e.g. `cold.Appearance?.Loadout?.Appearance.Record`. A source that throws, or
-  answers a row without a caption, with a key that is empty, repeated or not letters, digits, spaces, `-`, `_` and `.`, a slider whose `min`
-  is above its `max`, a list without choices or a default outside its range, is logged once and asked no more for the session.
+  tabs, after the game's own, in registration order (mods in load order), in both interfaces. The source is asked on the interface's thread for
+  the character shown (`LookRowContext`: its `Race`, `Female`, the `Look` record being edited, read only, and `Creation`, true in a new game's
+  creation, false for a surgeon's, recruit's or bought slave's edit), again whenever the look changes, so it answers per race, sex, head or the
+  mod's own other rows: none leaves that character's editor as it was. A `LookRow` is one of:
+  - `LookRow.Slider(tab, key, caption, min, max, default)`: a whole number (an int).
+  - `LookRow.Choice(tab, key, caption, choices, default)`: a list of captions, its index kept (an int).
+  - `LookRow.Pick(tab, key, caption, choices, defaultId)`: a list of `LookChoice(Id, Caption) { Unavailable, Description }`, the choice's id kept
+    (a string), so a pick stays the same choice when the list changes (a list made from data packs). A choice with an `Unavailable` reason is
+    greyed, the arrows and the wheel step over it and a pick of it is refused; a look that already has it keeps it, shown greyed. The
+    `Description` and the reason are the row's tooltip and the choice's in the list of all choices. An id the list no longer has is kept until
+    the player picks again and is shown by its id.
+  - `LookRow.Toggle(tab, key, caption, default)`: a switch, 1 or 0 (an int).
+  - `LookRow.Colour(tab, key, caption, hue, saturation, brightness)` (each 0..1): three sliders as the hair colour (a vec3 of hue, saturation and
+    brightness).
+  - `LookRow.Header(tab, caption)` and `LookRow.Text(tab, text)`: a heading and a line of text; they keep no value and need no key.
+
+  In the classic interface a slider, a list or pick and a colour are the game's `Kenshi_Slider`, `Kenshi_ListSlider` and `Kenshi_MultiSlider`, a
+  switch a list's name box beside the editor's own `Kenshi_TickButton1` (the CLOTHES switch), a heading a `Kenshi_TextboxPaintedText` line in
+  capitals as the window's RACE caption, a line of text `Kenshi_TextboxStandardText`; the Meitou interface draws them with its own rows and
+  lists a pick's choices, with search, in its grid. A value lives on the look record (CHARACTER_APPEARANCE) under `mod id:key`
+  (`ModLooks.KeyOf`). No other code reads those keys, and the editor's CONFIRM (`EditCharacter`), the save and EXPORT carry every key of the
+  record, so the value is kept with the character with no save data of the mod's own; a row the source stops returning (another race, an
+  unknown head) keeps its value on the record. A row's `Scope` (`with { Scope = LookRowScope.Character }`) says whose the value is:
+  - `Look` (the default), as the game's own rows: each race and gender shown in the editor keeps its own (back to one shown before, the value is
+    the one it had there; one shown for the first time starts at the row's default), RESET puts the row back at its default (a pick whose default
+    cannot be picked at its first choice that can) and IMPORT takes the body file's.
+  - `Character`: a background, a voice, a trait. The value stays as it is through a change of race, subrace or gender, RESET and IMPORT, for
+    every row of that scope shown for the character since the editor opened; a colour of a row not shown since then also stays.
+
+  Read a value with `ModLooks.Int(look, modId, key, fallback)`, `ModLooks.Id` (a pick's id), `ModLooks.Hsb` or `ModLooks.Rgb` (null when the
+  look has none) from a look record, e.g. `cold.Appearance?.Loadout?.Appearance.Record`. Availability is a help in the editor only: a roll, a
+  body file, an older save or another player's edit can still bring a choice the mod's rules refuse, so a mod checks its rules where it reads the
+  value. A source that throws, or answers a row without a caption, with a key that is empty (but on a heading or text line), repeated or not
+  letters, digits, spaces, `-`, `_` and `.`, a slider whose `min` is above its `max`, a list or pick without choices, a pick choice without an
+  id or caption, an id twice or a default outside the row's range or choices, is logged once and asked no more for the session.
   `AddLookRoll(context => ...)` writes a mod's values on a look: every generated character's, after the game's rolls (`LookRollContext`:
   `Look`, `Race`, `Female`, the `Character` record, `Faction`, `FromBodyFile` for a unique character's own body file), and the editor's
-  RANDOMISE (`Tab`, the tab rolled, null for RANDOMISE ALL; `InEditor`). It writes only through `Set(key, value)` and `SetColour(key, hsb)`
-  (its own keys) and draws only from its `Random`, a sequence of its own made from the look's seed and the mod's id, so the game's rolls and
-  every other mod's stay as they are. Generation runs in the tick and on worker threads, so a roll must be quick, read no world state and write
+  RANDOMISE (`Tab`, the tab rolled, null for RANDOMISE ALL; `InEditor`). It writes only through `Set(key, value)`, `SetColour(key, hsb)` and
+  `SetId(key, id)` (its own keys; a null or empty id removes the choice) and draws only from its `Random`, a sequence of its own made from the look's seed and the mod's id, so the
+  game's rolls and every other mod's stay as they are. Generation runs in the tick and on worker threads, so a roll must be quick, read no world state and write
   the same values for the same arguments; a throw keeps what it wrote and is logged once. A character generated before the mod was added has
   no value: read it with a fallback. Without a source or roll the editor and the generator are as before. Engine API, not in the original.
 - **Look extras:** `AddLookExtras(context => extras)` (`ModLooks`, `src/Meitou.Data/Characters`) adds to how people are drawn. The source is
@@ -1238,7 +1260,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   as used. `ItemInstance.ModTag` is a free string a mod sets on an item (the character a note names), one shared by every mod;
   `item.SetTag(context.Id, value)` and `item.TagOf(context.Id)` keep a mark of the mod's own beside it, so two mods marking one item do not
   replace each other's (an empty value removes it). `ItemInstance.Tags` is all of them as stored, read-only to mods (`Meitou.Content.ItemTags`
-  reads it). A click token made without `Tags` checks the shared mark alone. The marks are copied with the item, keep items whose marks differ
+  reads it; the engine's own `#loot` entry is a tracked blueprint's copy id, [loot-recovery](game/loot-recovery.md)). A click token made
+  without `Tags` checks the shared mark alone. The marks are copied with the item, keep items whose marks differ
   out of one stack, are hashed when set, and are saved as `meitou mod tag` (the shared one) and `meitou mod tag <mod id>` (each mod's)
   ([save](formats/save.md#zone-files); a retagged ground item rewrites its zone). Where a mod is handed an item's mark (a text source's `Tag`, a
   tooltip context's `ModTag`) it is the shared one, and `TagOf(modId)` beside it reads a mod's own. A tooltip hint is the item's own
@@ -1440,9 +1463,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   once and dropped.
 - **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
   `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
-  them), tracked squad, player character and the camera each frame the map is shown, on the host's thread, so it must not touch the world,
-  and returns the tint to draw the marker in or null to hide it. The ask gives the `UiMapMarkerKind`, the marker's control name
-  (`map-town-<n>`, `map-camp-<site>`, `map-outpost-<n>`, `map-squad-<key>`, `map-character-<id>`, `map-camera`), the world point (X, Z),
+  them), tracked squad, player character, another clan's character on a server host's or admin's map and the camera each frame the map is
+  shown, on the host's thread, so it must not touch the world, and returns the tint to draw the marker in or null to hide it. The ask gives the `UiMapMarkerKind`, the
+  marker's control name (`map-town-<n>`, `map-camp-<site>`, `map-outpost-<n>`, `map-squad-<key>`, `map-character-<id>`, `map-clan-<faction>-<n>`, `map-camera`), the world point (X, Z),
   its image group, the tint so far, and for a character its id and whether it is selected. Filters run in registration order, each asked
   with the tint the one before left; a hidden marker asks no later filter. So a mod hides the characters it runs in the background (a
   town's settlers in hidden squads), recolours squads by its own rule, or hides places for a fog of war. The mods' own markers
@@ -1671,6 +1694,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves a widget out, so a layout holding a pool of rows, frames or labels shows the ones placed. `bind.TextSize(text, font, textScale)`
   measures a line in a font resource (default the standard text's), in layout pixels. `bind.Line(new UiWindowLine(from, to, colour) { Width,
   Anchor })` draws a straight line over the layout's widgets and under the item slots, from the window's or `Anchor`'s corner.
+  A `TabControl` (skin `Kenshi_TabControl`) with `TabItem` pages works as in the game's windows: a click on a tab opens its page, a hidden page
+  has no tab, and a tab's caption is the page's `Caption` or the bound text `<control>@tab<i>`, cropped where it does not fit (shortened with
+  "..." with the control's property `Ellipsize` `true`). `bind.Tab(control)` is the open tab's index
+  among those shown and `bind.SelectTab(control, index)` opens one; every tab control opens on its first tab with the window. Lines and item
+  slots are not widgets of a page: a binding declares them for the open tab only.
   **Observed** (2026-12-07, macOS Metal, a scratch mod): placed and hidden pooled widgets and lines following a dragged window.
 - <a id="item-slots"></a>**Item slots:** in a window's `bind`, `bind.ItemSlot(new UiItemSlot(key, section, x, y) { Anchor, Cell, Tint, Frame,
   FrameWidth })` shows a [container section](#container-sections) as a slot, declared again at each binding (any number, changing with what

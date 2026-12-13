@@ -9,6 +9,26 @@ namespace Meitou.Simulation;
 public sealed record ServerScaling
 {
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; init; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; init; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; init; }
+
+    /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
     /// The settings a <c>--server</c> run takes.
     /// </summary>
     public static ServerScaling Default { get; } = new();

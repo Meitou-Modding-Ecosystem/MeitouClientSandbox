@@ -1124,24 +1124,32 @@ session's worlds share the table; a load then restores the saved game's clans ([
 factions and the original's files keep only those. **Verified** by `FactionClanTests`.
 Modes and joining (**Engine**): `PlayerRoster.Mode` is how seats share the world, `SharedCoop` (the default: every seat plays the player faction)
 or `FreeClans` (the state hash's `player` part hashes it only when not the default). The host's session commands (`SessionCommands`, applied in the
-population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCommand(a, b, treaty)` by faction record ids, and
+population's inputs; another seat's are refused): `PlayerModeCommand`, `MutualWarCommand` ([mutual war](#mutual-war)), `TreatyCommand(a, b, treaty)` by faction record ids, and
 `SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
-its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
-research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
-constructor leaves it null): the seat keeps it (`PlayerSeat.PlayerId`) and the roster binds it to the faction the seat plays on its first join
+its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the world's research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
+constructor leaves it null; on a server the player's verified identity, docs/replication.md "Identity") and a `PlayerName` (shown as the seat's `Name`,
+not saved): the seat keeps both (`PlayerSeat.PlayerId`, `PlayerName`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
 either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
+**Restart** (**Observed** in `FrontendScreens` and `SessionCommands.Restart`): in FreeClans a connected player can pick a game start from Esc even
+with no survivors. Confirmation sends `RestartClanCommand` (seat key 208) with the old faction and start record id. The server checks both, moves
+the seat and its binding to a fresh clan, and offers first-join creation. The old clan's members die in place with their gear unless it is the main
+faction or another seat or saved binding still plays it. The world continues.
+**First join** (**Observed** in `SessionCommands.JoinClan`, `CharacterEditorPanel` and `CharacterEditing`): a new clan for an identified player offers
+one character, the first member of its starting squad. The player can choose any playable race, name and appearance. The server accepts one creation edit
+for that seat's starter and checks equipment against the chosen race. Changing faction clears the offer. Loading a saved binding grants no new edit.
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
 Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
 clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
 its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
-the research the old faction had finished (`Clans.Settle`). Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's id (numbered when taken). The faction
+the old faction's completed research and known factions at the split (`Clans.Settle`). Later encounters belong to each faction separately.
+Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's name (numbered when taken). The faction
 left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
 to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap
@@ -1151,8 +1159,12 @@ server's): it stays with that player, and the seat's faction is told so (in coop
 `ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
-Faction tab draws the same lines in `OverviewClanSection`. Name tags and the always-shown task bars are the viewer's characters'
-(`PlayerInterface.IsViewers`, the snapshot's `PlayerFaction.Includes`): another clan's characters get no name tag and their task bar only while drawn, as an NPC's.
+Faction tab draws the same lines in `OverviewClanSection`. Its players to invite are those whose player or faction name contains the
+search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
+(one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
+character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction.
+Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
+The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.
 Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
 **Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
@@ -1164,12 +1176,12 @@ their treaties and their squads. A capture writes a clan's squads and characters
 unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
 character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
 written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. The sidecar also keeps a
-clan's research, formation, camps, outposts, buildings, level buildings and claimed rocks, the slaves it owns, what squads remember of it and the
-player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
+clan's research, formation, camps, outposts, buildings (with their machines' keys and items, containers and turrets' shots), level buildings and
+claimed rocks, the slaves it owns, what squads remember of it and the player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
 drops its own (before any faction id is resolved), through `Clans.Add` as founding does, then their state, their squads and the player faction's met
 clans; a clan's loaded faction is in the roster with no seat until a join with its bound id seats it. A clan's home is not saved: `PlayerHome` finds
-it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). Not saved: what a
-clan's building holds (machine stock, items, interior contents). **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
+it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). What a level building a
+clan owns holds stays in the zone files, as any town building's. **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
 Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
 A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does; player characters keep spot
 meters as NPCs do, see [crimes](#crimes-and-bounties)). Attack on sight, turret
@@ -1206,6 +1218,73 @@ faction; `TakeMessages()` is the first faction's, the one the UI shows). The sta
 each other faction's by ordinal only once it changed. Still for seat 0 only: the open trade and the dialogue window (another seat's trade and
 dialogue window commands are refused), the UI's messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests` and `FactionStateTests`
 (research commands, squad memory and messages stay with their faction).
+
+#### War and peace
+
+**Engine** (not in the original). Human factions set their own treaty (`Diplomacy`, `PeaceOffers` in `Factions/`; keys in docs/replication.md
+"Commands"); the host's `TreatyCommand` still sets any. A seat declares war for its faction on another started human faction alone (`DeclareWarCommand`,
+any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. In clans mode, **Attack Unprovoked** also declares war when the attack starts
+against another human faction (not with [mutual war](#mutual-war)) (**Observed** in `CombatSystem.Engage` and `Diplomacy.Provoke`). Queuing or cancelling before it starts has no effect on relations.
+Peace takes both: a seat of a faction at war
+offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offering it back, or declines (`DeclinePeaceCommand`); the offering side may
+withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
+saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the
+other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
+saved with the clans ([save](formats/save.md#clans)). UI, both styles: the clan section's "War and peace" rows (`DiplomacySection`): each other human
+faction with its treaty and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+
+#### Mutual war
+
+**Engine** (not in the original). A host option, off by default: `PlayerRoster.MutualWar`, set by the host's `MutualWarCommand` (the host menu's
+Mutual war, both UI styles) or at each world a server starts by `--mutual-war` ([server rules](replication.md#server-rules)); saved with the clans
+([save](formats/save.md#clans)), hashed only when on, shown in `WorldRules.MutualWar`, and every human faction is told when it changes.
+- **War takes both.** `DeclareWarCommand` offers war (a `PeaceOffer` with `War`; same lifetime, one per direction): the other faction starts it by
+  declaring war back, or declines; the offering side may withdraw (`DeclinePeaceCommand` and `WithdrawPeaceCommand` act on either kind). War
+  offers close at war or once the option is off. Attack Unprovoked no longer declares war. Wars already on stay; the host's `TreatyCommand` still sets any.
+  Turning it on ends the fights between factions not at war (`CombatSystem.EndFightsBetween`).
+- **No harm without war** (`ClanShield`): between two different started human factions not at war, `CombatEngageFilters.Allows` refuses every fight
+  start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
+  {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
+  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site), or feeds its corpse to a machine. Allies are
+  kept apart too. The way into the other's locked building plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
+- **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
+  the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
+
+#### Property transfer
+
+**Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;
+keys in docs/replication.md "Commands"). Two kinds (`PropertyRef`), found by membership and parent links, never by distance:
+- **A bought house** (`FixtureRegistry.IsGivableHouse`: a town property the faction owns and bought or was given with its contents): the house (its owner,
+  its doors', own lock's and interior fixtures', its item slots and what lies in them, its rebuild site) and the sites in or on it, whose `Parent` chain
+  (`BuildingRegistry.TownRoot`) ends at the house, or whose top one is mounted on it. Its neighbours and the town around it stay.
+- **An outpost the faction built** (a `PlayerTown`, not a placed town's twin): every site the faction owns whose own `Town`, else its root building's, is the
+  outpost (buildings, walls, gates, farms, unfinished sites, furniture and fixtures in them), and the worked rocks that joined it (`ProductionSystem.RocksOf`).
+
+A gift keeps the town number and every building id and takes storages with their contents, machines and furniture; never characters, squads, research,
+money or another owner's buildings. A seat of the owning faction offers it (`PropertyOfferCommand`) to another human faction that has started and has a
+seat; else it is refused, so a shared co-op game without clans has nobody to give to. The offer (`PropertyOffer`) holds both factions' indexes and ids,
+the offering seat, the preview (`PropertyPreview`: buildings, unfinished sites, furniture, storages and their items, rocks) and a fingerprint of the
+included ids and records (`PropertyScope.Fingerprint`). One offer per property (a new one replaces it), at most 8 open per offering faction, lapsing
+after 300 game seconds; runtime only, not saved or hashed, so a load (a new `World`) drops them. A seat of the recipient faction accepts
+(`PropertyAcceptCommand`, naming the offer and its property) or declines; a seat of the offering faction withdraws (`PropertyCancelCommand`). Every
+outcome is posted to both factions. Applied in the population's inputs of a tick, not in the paused step (as the clan commands).
+
+Acceptance needs the offer open and made to the seat's faction, both factions the ones named (index and id), and the giver still owning the property
+with the same fingerprint; else the offer is void and nothing changes. `PropertyTransfers.Give` then changes all of it in that one inputs phase: the
+sites' and their fixtures' owner, the rocks', the house's property, rebuild site, fixtures and item slots (`FixtureRegistry.GiveHouse`, without the
+purchase's emptying, door opening or turning private) and the outpost's (`PlayerTown.GiveTo`); the giver's seats' container windows open on them close,
+a faction whose home was among them looks for one again (`PlayerHome`), and `BuildingRegistry.Changed` rebuilds the published buildings. Once the
+registry's revision moves, an open offer whose property no longer has its owner or fingerprint is void (`PropertyTransfers.Step`: a building put up,
+dismantled, upgraded or given away; finishing a site or moving stock is not a change). Doors, locks, beds, cages, containers and theft read the fixtures'
+owner, and jobs, hauling, production, research benches and the outpost panel the site's or town's, each time they ask, so they follow the new owner.
+
+UI, both styles: on a building of such a property the selected building panel has "Give outpost:" or "Give house:" while another human faction plays
+(`PropertyGifts`, from the snapshot's `InspectedProperty`); Give asks with the preview and the recipient (Other faction picks the next) and sends the
+offer, and while it is open the line reads Withdraw. The faction window's clan section (`ClanSection`, with two seats or more, in any mode) lists the
+offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
+docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
+a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
+Only built: no live run and no test covers it.
 
 ### Order toggles
 

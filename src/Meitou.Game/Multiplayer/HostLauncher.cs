@@ -16,9 +16,44 @@ namespace Meitou.Game.Multiplayer;
 public sealed record HostGameRequest(string? SaveFolder, string? StartName, int Port, string Mode, string Transport, string PlayerId)
 {
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; init; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; init; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; init; }
+
+    /// <summary>
+    /// A war needs both factions to declare it; factions not at war cannot attack or rob each other (<c>--mutual-war</c>).
+    /// </summary>
+    public bool MutualWar { get; init; }
+
+    /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; init; }
+
+    /// <summary>
     /// The server's admin password (<see cref="ServerHubHost.AdminPasswordVariable"/>); empty: the one in this game's environment, if any.
     /// </summary>
     public string AdminPassword { get; init; } = "";
+
+    /// <summary>
+    /// The most players the server seats at once, the host among them (<c>--max-players</c>); 0: no limit.
+    /// </summary>
+    public int MaxPlayers { get; init; }
 }
 
 /// <summary>
@@ -185,6 +220,14 @@ sealed class HostLauncher
     {
         List<string> args = ["--server", "--no-gpu", "--listen", request.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--player-mode", request.Mode, "--stop-with-host", .. HostTransports.ServerArguments(request.Transport)];
+        if (request.MaxPlayers > 0) args.AddRange(["--max-players", request.MaxPlayers.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (request.FreezeOffline) args.Add("--freeze-offline");
+        if (request.NoOfflineRaids) args.Add("--no-offline-raids");
+        if (request.ForceCameraLeash) args.Add("--force-camera-leash");
+        if (request.MutualWar) args.Add("--mutual-war");
+        if (request.LearnInPlace) args.Add("--learn-in-place");
+        if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
+
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);
         else args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
 

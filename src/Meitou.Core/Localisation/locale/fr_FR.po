@@ -7392,6 +7392,21 @@ msgstr "---Invitations---"
 msgid "---Invite a player---"
 msgstr "---Inviter un joueur---"
 
+msgid "No player matches the search."
+msgstr "Aucun joueur ne correspond à la recherche."
+
+msgid "{1} more: search to find them."
+msgstr "{1} de plus : cherchez pour les trouver."
+
+msgid "Invite to Faction"
+msgstr "Inviter dans la faction"
+
+msgid "Invite {1} to Faction"
+msgstr "Inviter {1} dans la faction"
+
+msgid "Search player or faction..."
+msgstr "Rechercher un joueur ou une faction..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "Fonder un clan avec les personnages sélectionnés et le jouer."
 
@@ -7469,6 +7484,36 @@ msgstr "Impossible de rejoindre la partie : {1}"
 
 msgid "Connecting to {1}..."
 msgstr "Connexion à {1}…"
+
+msgid "Another join or a load is still running."
+msgstr "Une autre connexion ou un chargement est encore en cours."
+
+msgid "Join a friend's game"
+msgstr "Rejoindre la partie d'un ami"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "Quitter la partie en cours pour rejoindre {1} ? La progression non sauvegardée sera perdue."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "Quitter la partie en cours pour rejoindre {1} ? Le serveur sauvegarde la partie et s'arrête, et les autres joueurs sont déconnectés."
+
+msgid "Connection lost"
+msgstr "Connexion perdue"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "La connexion au serveur a été perdue : {1}. Nouvelle tentative de connexion, essai {2} sur {3}…"
+
+msgid "Hosted game {1}"
+msgstr "Partie hébergée {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "Le serveur sauvegarde la partie et s'arrête, et les autres joueurs sont déconnectés."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "Voulez-vous vraiment quitter ? Le serveur sauvegarde la partie et s'arrête, et les autres joueurs sont déconnectés."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "Revenir au menu principal ou quitter le jeu ? Le serveur sauvegarde la partie et s'arrête, et les autres joueurs sont déconnectés."
 
 msgid "The connection to the server ended: {1}"
 msgstr "La connexion au serveur a pris fin : {1}"
@@ -7571,6 +7616,9 @@ msgstr "Charger cette sauvegarde pour tous les joueurs ? La progression non sauv
 
 msgid "Debug: admin login"
 msgstr "Débogage : connexion administrateur"
+
+msgid "Admin"
+msgstr "Admin"
 
 msgid "Admin password"
 msgstr "Mot de passe administrateur"
@@ -8016,6 +8064,246 @@ msgstr "Tout le monde joue la même faction ; la partie tourne à la vitesse la 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Expulser {1} ? Impossible de revenir pendant 10 minutes."
 
+msgid "Allow"
+msgstr "Autoriser"
+
+msgid "The player is on the allowlist."
+msgstr "Le joueur est sur la liste d'autorisation."
+
+msgid "The server's allowlist could not be written."
+msgstr "La liste d'autorisation du serveur n'a pas pu être écrite."
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "Ajouter {1} à la liste d'autorisation ? Tant que le serveur en a une, seuls les joueurs qui y figurent peuvent rejoindre."
+
+msgid "Give a faction"
+msgstr "Donner une faction"
+
+msgid "Give"
+msgstr "Donner"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Donner {1} à {2} ? Cette faction sera la sienne désormais ; celle qu'il joue maintenant garde ses personnages."
+
+msgid "The faction was given."
+msgstr "La faction a été donnée."
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "Expulser, bannir et rendre muets des joueurs, les ajouter à la liste autorisée ou donner une faction à l'un d'eux."
+
+msgid "{1} · muted"
+msgstr "{1} · muet"
+
+msgid "Select a player"
+msgstr "Choisissez un joueur"
+
+msgid "Ban"
+msgstr "Bannir"
+
+msgid "Kick (10 min)"
+msgstr "Expulser (10 min)"
+
+msgid "Unmute"
+msgstr "Rétablir la parole"
+
+msgid "Mute"
+msgstr "Rendre muet"
+
+msgid "Reason"
+msgstr "Motif"
+
+msgid "Give a faction: {1}"
+msgstr "Donner une faction : {1}"
+
+msgid "Bans"
+msgstr "Bannissements"
+
+msgid "Unban"
+msgstr "Lever le bannissement"
+
+msgid "No bans."
+msgstr "Aucun bannissement."
+
+msgid "no reason given"
+msgstr "aucun motif donné"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · par {3}"
+
+msgid "1 hour"
+msgstr "1 heure"
+
+msgid "1 day"
+msgstr "1 jour"
+
+msgid "1 week"
+msgstr "1 semaine"
+
+msgid "30 days"
+msgstr "30 jours"
+
+msgid "For good"
+msgstr "Définitivement"
+
+msgid "Chat"
+msgstr "Discussion"
+
+msgid "muted"
+msgstr "muet"
+
+msgid "Ban for"
+msgstr "Bannir pour"
+
+msgid "Until"
+msgstr "Jusqu'au"
+
+msgid "Banned by"
+msgstr "Banni par"
+
+msgid "for good"
+msgstr "définitivement"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "Le joueur a été expulsé pour 10 minutes."
+
+msgid "The player was banned."
+msgstr "Le joueur a été banni."
+
+msgid "The ban was lifted."
+msgstr "Le bannissement a été levé."
+
+msgid "The player was muted."
+msgstr "Le joueur a été rendu muet."
+
+msgid "The player can chat again."
+msgstr "Le joueur peut de nouveau discuter."
+
+msgid "Global"
+msgstr "Global"
+
+msgid "Local"
+msgstr "Local"
+
+msgid "You are muted on this server."
+msgstr "Vous êtes rendu muet sur ce serveur."
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "Sélectionnez l'un de vos personnages pour parler dans la discussion locale."
+
+msgid "You are sending messages too fast."
+msgstr "Vous envoyez des messages trop vite."
+
+msgid "The message could not be sent."
+msgstr "Le message n'a pas pu être envoyé."
+
+msgid "No one named {1} has written in the chat."
+msgstr "Personne du nom de {1} n'a écrit dans la discussion."
+
+msgid "You ignore {1}."
+msgstr "Vous ignorez {1}."
+
+msgid "You no longer ignore {1}."
+msgstr "Vous n'ignorez plus {1}."
+
+msgid "You do not ignore {1}."
+msgstr "Vous n'ignorez pas {1}."
+
+msgid "Ignored: {1}"
+msgstr "Ignorés : {1}"
+
+msgid "You ignore no one."
+msgstr "Vous n'ignorez personne."
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Entrée envoie, Tab change de canal, Échap annule."
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "Sur un serveur : commencer à écrire un message (Entrée l'envoie, Tab change de canal, Échap annule)."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "Seuls l'hôte du serveur et ses administrateurs peuvent faire cela."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "Ni l'hôte ni vous-même ne pouvez être expulsés, bannis ou rendus muets."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "Le fichier de modération du serveur n'a pas pu être lu ou écrit."
+
+msgid "That player is not banned or muted."
+msgstr "Ce joueur n'est ni banni ni muet."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "Bannir {1} définitivement ? Ce joueur ne pourra revenir qu'une fois le bannissement levé."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "Bannir {1} pour {2} ? Ce joueur ne pourra revenir qu'à la fin ou à la levée du bannissement."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "Lever le bannissement de {1} ? Ce joueur pourra revenir aussitôt."
+
+msgid "There is no other player faction to give it to."
+msgstr "Il n'y a aucune autre faction de joueur à qui le donner."
+
+msgid "Offered {1} to {2}."
+msgstr "{1} a été offert à {2}."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1} vous offre {2}. Acceptez ou refusez dans la fenêtre de faction."
+
+msgid "There is no such offer to withdraw."
+msgstr "Il n'y a aucune offre de ce type à retirer."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "L'offre de {1} a été retirée."
+
+msgid "There is no such offer to decline."
+msgstr "Il n'y a aucune offre de ce type à refuser."
+
+msgid "The offer of {1} was declined."
+msgstr "L'offre de {1} a été refusée."
+
+msgid "The offer is no longer open."
+msgstr "L'offre n'est plus valable."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "L'offre de {1} est annulée : la propriété a changé."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1} appartient désormais à {2}."
+
+msgid "Your faction cannot give that away."
+msgstr "Votre faction ne peut pas donner cela."
+
+msgid "Give outpost:"
+msgstr "Donner l'avant-poste :"
+
+msgid "Give house:"
+msgstr "Donner la maison :"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "Offert à {1}. Cliquez pour retirer l'offre."
+
+msgid "Withdraw"
+msgstr "Retirer"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "Inclus : {1} bâtiments, {2} inachevés, {3} meubles, {4} entrepôts contenant {5} objets, {6} roches exploitées. Les personnages, les escouades, les recherches et l'argent restent à leur faction."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "Donner {1} à {2} ? Un joueur de cette faction doit accepter l'offre."
+
+msgid "Other faction"
+msgstr "Autre faction"
+
+msgid "Offer"
+msgstr "Offrir"
+
+msgid "---Property offers---"
+msgstr "---Offres de propriétés---"
+
+msgid "The host gave this faction to {1}."
+msgstr "L'hôte a donné cette faction à {1}."
+
 msgid "{1} joined the game."
 msgstr "{1} a rejoint la partie."
 
@@ -8033,3 +8321,168 @@ msgstr "Le multijoueur est expérimental"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "Le multijoueur est en cours de développement et comportera de nombreux problèmes.\n\nAttendez-vous à des désynchronisations, des plantages, des fonctions manquantes et de la progression perdue. Sauvegardez chaque partie avant de l'héberger."
+
+msgid "Click a placed building to move or rotate"
+msgstr "Cliquez sur un bâtiment placé pour le déplacer ou le pivoter"
+
+msgid "Rotate"
+msgstr "Pivoter"
+
+msgid "Delete placed building"
+msgstr "Supprimer le bâtiment placé"
+
+msgid "Drag to pitch (X)"
+msgstr "Glisser pour incliner (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "Glisser pour rouler (Z)"
+
+msgid "Max players"
+msgstr "Joueurs max."
+
+msgid "No limit"
+msgstr "Aucune limite"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "La limite de joueurs est un nombre de 0 (aucune limite) à {1}."
+
+msgid "Offered peace to {1}."
+msgstr "Paix proposée à {1}."
+
+msgid "There is no such player faction."
+msgstr "Cette faction de joueur n'existe pas."
+
+msgid "You are already at war with {1}."
+msgstr "Vous êtes déjà en guerre contre {1}."
+
+msgid "You are not at war with {1}."
+msgstr "Vous n'êtes pas en guerre contre {1}."
+
+msgid "{1} and {2} made peace."
+msgstr "{1} et {2} ont fait la paix."
+
+msgid "{1} declared war on {2}."
+msgstr "{1} a déclaré la guerre à {2}."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} a refusé la paix avec {2}."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} propose la paix. Acceptez ou refusez dans la fenêtre de faction."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} a retiré son offre de paix à {2}."
+
+msgid "---War and peace---"
+msgstr "---Guerre et paix---"
+
+msgid "Confirm war"
+msgstr "Confirmer la guerre"
+
+msgid "Declare war"
+msgstr "Déclarer la guerre"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "Déclarer la guerre à cette faction. La paix exige l'accord des deux camps."
+
+msgid "At war"
+msgstr "En guerre"
+
+msgid "Accept peace"
+msgstr "Accepter la paix"
+
+msgid "Withdraw offer"
+msgstr "Retirer l'offre"
+
+msgid "Offer peace"
+msgstr "Proposer la paix"
+
+msgid "Allied"
+msgstr "Alliés"
+
+msgid "Hair style"
+msgstr "Coiffure"
+
+msgid "Hair saturation"
+msgstr "Saturation des cheveux"
+
+msgid "Hair brightness"
+msgstr "Luminosité des cheveux"
+
+msgid "Restart"
+msgstr "Recommencer"
+
+msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
+msgstr "Fonder un nouveau clan ? Tous vos personnages mourront et leurs corps resteront sur place. La faction principale et les clans partagés seront épargnés."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} et {2} sont maintenant en guerre."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "Guerre déclarée à {1}. Elle commence quand ils la déclarent aussi."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans la fenêtre de faction pour la commencer, ou refusez."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} a retiré sa déclaration de guerre à {2}."
+
+msgid "{1} declined war with {2}."
+msgstr "{1} a refusé la guerre avec {2}."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "La guerre mutuelle est activée : une guerre ne commence que si les deux factions la déclarent, et les factions qui ne sont pas en guerre ne peuvent ni s'attaquer ni se voler."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "La guerre mutuelle est désactivée : une faction peut déclarer la guerre seule."
+
+msgid "Mutual war"
+msgstr "Guerre mutuelle"
+
+msgid "Mutual war is set."
+msgstr "Guerre mutuelle réglée."
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "Une guerre doit être déclarée par les deux factions ; les factions qui ne sont pas en guerre ne peuvent ni s'attaquer ni se voler."
+
+msgid "Withdraw war"
+msgstr "Retirer la guerre"
+
+msgid "Declare war back"
+msgstr "Déclarer la guerre à son tour"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "Déclarer la guerre à cette faction. La guerre commence quand ils la déclarent aussi."
+
+msgid "{1} is carried by {2}"
+msgstr "{1} est porté par {2}"
+
+msgid "Get dropped"
+msgstr "Se faire poser"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "Faire poser ce personnage par son porteur. Les factions qui ne sont pas en guerre ne peuvent pas retenir les personnages de l'autre."
+
+msgid "Search chat..."
+msgstr "Rechercher dans la discussion..."
+
+msgid "No chat messages yet"
+msgstr "Aucun message de discussion pour l'instant"
+
+msgid "Lost blueprint recovery"
+msgstr "Récupération des plans perdus"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "Cette sauvegarde seulement. Un plan ordinaire d'un lieu de butin unique, comme une bibliothèque perdue, revient une fois dans le conteneur où il se trouvait, quelques jours après la destruction de sa dernière copie, où qu'elle soit. Le prendre, le cacher ou le vendre n'en fait jamais revenir (le jeu : désactivé)."
+
+msgid "Blueprint recovery delay"
+msgstr "Délai de récupération des plans"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "Jours de jeu entre la destruction de la dernière copie et son remplacement (Meitou : 7)."
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "Les plans restent là où ils sont. Faites un clic droit sur l'un d'eux pour l'apprendre."

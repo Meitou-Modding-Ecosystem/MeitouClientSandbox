@@ -1,5 +1,6 @@
 # Nightly pre-release once a day (17:00 UTC) or by hand, when there are game changes since the last v* tag: the same
 # zips as release.yml (tools/scripts/package-release.ps1), tagged v<X.Y.Z+1>-nightly.<yyyymmdd>[.<n>], never marked Latest (docs/launcher.md).
+# The dedicated server image (server-image.yml) is pushed to GHCR as :<version> and :nightly afterwards.
 name: Nightly
 
 on:
@@ -234,6 +235,17 @@ jobs:
       - name: Warn when the upload was skipped
         if: steps.login.outcome != 'success' || steps.upload.outcome != 'success'
         run: echo "::warning title=Azure debug upload skipped::Azure sign-in or upload failed (login ${{ steps.login.outcome }}, upload ${{ steps.upload.outcome }}). Safe to ignore; the release is unaffected."
+  # The dedicated server image from the nightly's Linux zip (server-image.yml), tagged <version> and nightly.
+  server-image:
+    needs: [version, release]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      channel: nightly
+
   # Redraws the README's contributors panel (.github/scripts/contributors.mjs) after each release, Claude Haiku naming new contributors' areas;
   # committed only when it changed. Upstream only, like bench-target: it commits to master.
   contributors:

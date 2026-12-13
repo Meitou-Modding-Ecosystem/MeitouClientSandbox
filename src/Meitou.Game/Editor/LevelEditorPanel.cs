@@ -39,12 +39,30 @@ public sealed class LevelEditorServices
     /// The name of the mod the edits are saved into, shown on the bar.
     /// </summary>
     public required string ModName { get; init; }
+    /// <summary>
+    /// Where the building of a key stands and where it comes from (the Transform window's lines); null when there is none.
+    /// </summary>
+    public Func<string, LevelTransform?>? Inspect { get; init; }
+    /// <summary>
+    /// Stands the building of a key at a world position (absolute height) and rotation; returns its key afterwards (another one when it moved into
+    /// another zone), null when there is none.
+    /// </summary>
+    public Func<string, Vector3, Quaternion, string?>? Move { get; init; }
+    /// <summary>
+    /// REVERT: the building of a key back where the layers before the editor's mod put it; returns its key, null when there is none.
+    /// </summary>
+    public Func<string, string?>? Revert { get; init; }
+    /// <summary>
+    /// The ground height at a world X and Z (RESET in POSITION mode stands the building on it).
+    /// </summary>
+    public Func<float, float, float>? Ground { get; init; }
 }
 
 /// <summary>
 /// The level editor (docs/game/level-editor.md): the original's top bar (<c>Kenshi_LevelEditor</c>) and its BUILDINGS tool, which is build mode's
 /// window in an editor mode: every BUILDING of the game data under its category (categories in ordinal order), no placement checks, CONFIRM places
-/// level buildings, a right click clears the building under the cursor. The other top-bar tools are not done yet and say so.
+/// level buildings, a right click clears the building under the cursor. With no tool on, a click on a building opens its Transform window
+/// (<see cref="LevelTransformWindow"/>). The other top-bar tools are not done yet and say so.
 /// </summary>
 sealed class LevelEditorPanel(PlayerInterface player)
 {
@@ -60,6 +78,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
     /// Every BUILDING record id of the build menu's catalog, made on first use: the editor offers them all.
     /// </summary>
     HashSet<string>? _levelEveryBuilding;
+    /// <summary>
+    /// The Transform window, made on first use.
+    /// </summary>
+    LevelTransformWindow? _transform;
+
+    /// <summary>
+    /// The Transform window: a click on a building with no tool on opens it, to move or turn the building.
+    /// </summary>
+    internal LevelTransformWindow Transform => _transform ??= new(player, this);
 
     /// <summary>
     /// What the editor needs from the host (the host sets it).
@@ -93,15 +120,17 @@ sealed class LevelEditorPanel(PlayerInterface player)
         if (LevelBuild) player.Build.SetBuildMode(false);
         LevelEditor = false;
         player.FaithfulScreens.Close("leveleditor");
+        Transform.Close();
     }
 
     /// <summary>
-    /// Once a frame, before build mode's update: Esc may have closed the bar.
+    /// Once a frame, before build mode's update: Esc may have closed the bar; a building clicked opens the Transform window.
     /// </summary>
     internal void UpdateLevelEditor()
     {
         if (LevelEditor && !player.FaithfulScreens.IsOpen("leveleditor")) CloseLevelEditor();
         if (LevelBuild && !player.Build.Active) LevelBuild = false;
+        if (LevelEditor) Transform.Update();
     }
 
     /// <summary>
@@ -216,13 +245,62 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click with the editor's BUILDINGS tool open: drops the queued ghost under the cursor, else clears the nearest building the ray meets
-    /// before the ground (one placed in this session or a level-data one), and a right click on nothing drops the placement choice. True: the click
-    /// is the editor's.
+    /// Picks the nearest session-placed level-editor building hit by <paramref name="ray"/> closer than <paramref name="maxT"/>, handling tilted
+    /// meshes, footprints, plots, and collisionless items alike. The one shared picker for both right-click clearing and gizmo selection.
+    /// </summary>
+    internal (Data.World.BuildingPlacement Placement, float T)? PickAddedLevelBuilding((Vector3 Origin, Vector3 Direction) ray, float maxT,
+        float? terrain = null)
+    {
+        if (Services is not { } host || player.Build.Services is not { } buildHost) return null;
+
+        float bestT = maxT;
+        Data.World.BuildingPlacement? best = null;
+        foreach (var b in host.Added())
+        {
+            if (AddedRayT(ray, b, buildHost.Placement, terrain) is { } t && t < bestT) (bestT, best) = (t, b);
+        }
+
+        return best is null ? null : (best, bestT);
+    }
+
+    /// <summary>
+    /// Where <paramref name="ray"/> meets a session-placed building (null: it misses): its tilted mesh, else its footprint, else its plot, else a
+    /// short upright segment for an item with neither.
+    /// </summary>
+    float? AddedRayT((Vector3 Origin, Vector3 Direction) ray, Data.World.BuildingPlacement b, Building.PlacementServices placement, float? terrain)
+    {
+        var worldPos = player.Build.Gizmo.WorldPositionOf(b);
+        var bounds = placement.Footprint(b.BuildingId);
+        if (bounds is not null && Ui.WorldPicking.Tilted(b.Rotation)
+                && player.Picking.TiltedBuildingRayT(ray, b.BuildingId, worldPos, b.Rotation) is { } tiltedT)
+            return tiltedT;
+
+        var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Building.PlacementCheck.YawOf(b.Rotation));
+        if (bounds is { } footprint)
+        {
+            return player.Picking.BuildingRayT(ray, footprint.Place(worldPos, yaw), footprint.YMin, footprint.YMax, b.BuildingId, worldPos,
+                worldPos.Y, yaw);
+        }
+
+        if (placement.Plot(b.BuildingId) is { } plot) return Ui.WorldPicking.PlotT(ray, plot.Place(worldPos, yaw), terrain);
+        return Ui.WorldPicking.RaySegment(ray.Origin, ray.Direction, worldPos, worldPos + new Vector3(0f, 16f, 0f), 12f);
+    }
+
+    /// <summary>
+    /// A right click with the editor's BUILDINGS tool open: cancels an active gizmo drag, else drops the queued ghost under the cursor, else clears
+    /// the nearest building the ray meets before the ground (one placed in this session or a level-data one), and a right click on nothing drops the
+    /// placement choice. True: the click is the editor's.
     /// </summary>
     internal bool LevelClearAt(Vector2 p)
     {
         if (!LevelBuild || Services is not { } host || player.Ray(p) is not { } ray) return false;
+        if (player.Build.Gizmo.Dragging)
+        {
+            player.Build.Gizmo.EndDrag(player.Build, cancel: true);
+            return true;
+        }
+
+        var (ground, terrain) = player.Picking.PickReach(ray.Origin, ray.Direction, 6000);
         var groundPoint = player.Picking.GroundHit(ray.Origin, ray.Direction);
         if (groundPoint is { } g
                 && player.Build.BuildQueue.FindLastIndex(q => q.Hull is { } hull && Inside(hull, new Vector2(g.X, g.Z))) is >= 0 and var queued)
@@ -231,13 +309,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
             player.Build.BuildQueue.RemoveAt(queued);
             return true;
         }
-        float bestT = groundPoint is { } hit ? Vector3.Distance(ray.Origin, hit) : 6000;
-        string? best = null;
-        foreach (var b in host.Added())
-            if (player.Build.Services?.Placement.Footprint(b.BuildingId) is { } footprint && b.WorldY is { } y
-                && player.Picking.BuildingRayT(ray, footprint.Place(b.Position, b.Rotation), footprint.YMin, footprint.YMax, b.BuildingId, b.Position,
-                    y, b.Rotation) is { } t && t < bestT)
-                (bestT, best) = (t, b.Key);
+        string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
         // Furniture selects itself; the editor clears the house it stands in (or a player-built site directly).
         if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
         {

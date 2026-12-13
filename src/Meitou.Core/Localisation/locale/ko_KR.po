@@ -7389,6 +7389,21 @@ msgstr "---초대---"
 msgid "---Invite a player---"
 msgstr "---플레이어 초대---"
 
+msgid "No player matches the search."
+msgstr "검색과 일치하는 플레이어가 없습니다."
+
+msgid "{1} more: search to find them."
+msgstr "{1}명 더: 검색해서 찾으세요."
+
+msgid "Invite to Faction"
+msgstr "세력에 초대"
+
+msgid "Invite {1} to Faction"
+msgstr "{1}님을 세력에 초대"
+
+msgid "Search player or faction..."
+msgstr "플레이어 또는 세력 검색..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "선택한 캐릭터로 클랜을 세우고 그 클랜으로 플레이합니다."
 
@@ -7466,6 +7481,36 @@ msgstr "게임에 참가할 수 없습니다: {1}"
 
 msgid "Connecting to {1}..."
 msgstr "{1}에 연결하는 중..."
+
+msgid "Another join or a load is still running."
+msgstr "다른 참가 또는 불러오기가 아직 진행 중입니다."
+
+msgid "Join a friend's game"
+msgstr "친구의 게임에 참가"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "진행 중인 게임을 떠나 {1}에 참가하시겠습니까? 저장하지 않은 진행 상황은 사라집니다."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "진행 중인 게임을 떠나 {1}에 참가하시겠습니까? 서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
+msgid "Connection lost"
+msgstr "연결 끊김"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "서버와의 연결이 끊겼습니다: {1}. 다시 참가하는 중, {3}회 중 {2}번째 시도..."
+
+msgid "Hosted game {1}"
+msgstr "호스트한 게임 {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "정말 종료하시겠습니까? 서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "메인 메뉴로 돌아가거나 게임을 종료하시겠습니까? 서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
 
 msgid "The connection to the server ended: {1}"
 msgstr "서버와의 연결이 끊어졌습니다: {1}"
@@ -7568,6 +7613,9 @@ msgstr "이 저장 파일을 모든 플레이어에게 불러올까요? 저장�
 
 msgid "Debug: admin login"
 msgstr "디버그: 관리자 로그인"
+
+msgid "Admin"
+msgstr "관리자"
 
 msgid "Admin password"
 msgstr "관리자 비밀번호"
@@ -8013,6 +8061,246 @@ msgstr "모두가 한 세력을 함께 플레이합니다. 게임은 누군가 �
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "{1}을(를) 추방할까요? 10분 동안 다시 참가할 수 없습니다."
 
+msgid "Allow"
+msgstr "허용"
+
+msgid "The player is on the allowlist."
+msgstr "플레이어가 허용 목록에 있습니다."
+
+msgid "The server's allowlist could not be written."
+msgstr "서버의 허용 목록을 기록할 수 없습니다."
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "{1}을(를) 허용 목록에 추가할까요? 서버에 허용 목록이 있는 동안에는 목록에 있는 플레이어만 참가할 수 있습니다."
+
+msgid "Give a faction"
+msgstr "세력 넘겨주기"
+
+msgid "Give"
+msgstr "넘겨주기"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "{1}을(를) {2}에게 넘겨줄까요? 이제부터 그 세력으로 플레이하며, 지금 플레이하는 세력은 캐릭터를 그대로 유지합니다."
+
+msgid "The faction was given."
+msgstr "세력을 넘겨주었습니다."
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "플레이어를 추방, 차단, 음소거하거나 허용 목록에 추가하거나 세력을 넘겨줍니다."
+
+msgid "{1} · muted"
+msgstr "{1} · 음소거됨"
+
+msgid "Select a player"
+msgstr "플레이어를 선택하세요"
+
+msgid "Ban"
+msgstr "차단"
+
+msgid "Kick (10 min)"
+msgstr "추방 (10분)"
+
+msgid "Unmute"
+msgstr "음소거 해제"
+
+msgid "Mute"
+msgstr "음소거"
+
+msgid "Reason"
+msgstr "사유"
+
+msgid "Give a faction: {1}"
+msgstr "세력 넘겨주기: {1}"
+
+msgid "Bans"
+msgstr "차단 목록"
+
+msgid "Unban"
+msgstr "차단 해제"
+
+msgid "No bans."
+msgstr "차단된 플레이어가 없습니다."
+
+msgid "no reason given"
+msgstr "사유 없음"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · {3} 처리"
+
+msgid "1 hour"
+msgstr "1시간"
+
+msgid "1 day"
+msgstr "1일"
+
+msgid "1 week"
+msgstr "1주"
+
+msgid "30 days"
+msgstr "30일"
+
+msgid "For good"
+msgstr "영구"
+
+msgid "Chat"
+msgstr "채팅"
+
+msgid "muted"
+msgstr "음소거됨"
+
+msgid "Ban for"
+msgstr "차단 기간"
+
+msgid "Until"
+msgstr "기한"
+
+msgid "Banned by"
+msgstr "처리자"
+
+msgid "for good"
+msgstr "영구"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "플레이어를 10분 동안 추방했습니다."
+
+msgid "The player was banned."
+msgstr "플레이어를 차단했습니다."
+
+msgid "The ban was lifted."
+msgstr "차단을 해제했습니다."
+
+msgid "The player was muted."
+msgstr "플레이어를 음소거했습니다."
+
+msgid "The player can chat again."
+msgstr "플레이어가 다시 채팅할 수 있습니다."
+
+msgid "Global"
+msgstr "전체"
+
+msgid "Local"
+msgstr "근처"
+
+msgid "You are muted on this server."
+msgstr "이 서버에서 음소거되었습니다."
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "근처 채팅으로 말하려면 내 캐릭터 하나를 선택하세요."
+
+msgid "You are sending messages too fast."
+msgstr "메시지를 너무 빨리 보내고 있습니다."
+
+msgid "The message could not be sent."
+msgstr "메시지를 보낼 수 없습니다."
+
+msgid "No one named {1} has written in the chat."
+msgstr "{1}(이)라는 이름으로 채팅에 글을 쓴 사람이 없습니다."
+
+msgid "You ignore {1}."
+msgstr "{1}을(를) 무시합니다."
+
+msgid "You no longer ignore {1}."
+msgstr "더 이상 {1}을(를) 무시하지 않습니다."
+
+msgid "You do not ignore {1}."
+msgstr "{1}을(를) 무시하고 있지 않습니다."
+
+msgid "Ignored: {1}"
+msgstr "무시 중: {1}"
+
+msgid "You ignore no one."
+msgstr "아무도 무시하고 있지 않습니다."
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enter로 보내기, Tab으로 채널 변경, Esc로 취소."
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "서버에서: 채팅 메시지 입력 시작 (Enter로 보내기, Tab으로 채널 변경, Esc로 취소)."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "서버 호스트와 관리자만 할 수 있습니다."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "호스트와 자기 자신은 추방, 차단, 음소거할 수 없습니다."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "서버의 관리 파일을 읽거나 쓸 수 없습니다."
+
+msgid "That player is not banned or muted."
+msgstr "그 플레이어는 차단되거나 음소거되지 않았습니다."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "{1}을(를) 영구 차단할까요? 차단이 해제될 때까지 다시 접속할 수 없습니다."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "{1}을(를) {2} 동안 차단할까요? 차단이 끝나거나 해제될 때까지 다시 접속할 수 없습니다."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "{1}의 차단을 해제할까요? 바로 다시 접속할 수 있습니다."
+
+msgid "There is no other player faction to give it to."
+msgstr "넘겨줄 다른 플레이어 세력이 없습니다."
+
+msgid "Offered {1} to {2}."
+msgstr "{1}을(를) {2}에게 넘겨주겠다고 제안했습니다."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 세력 창에서 수락하거나 거절하세요."
+
+msgid "There is no such offer to withdraw."
+msgstr "철회할 수 있는 제안이 없습니다."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "{1}에 대한 제안이 철회되었습니다."
+
+msgid "There is no such offer to decline."
+msgstr "거절할 수 있는 제안이 없습니다."
+
+msgid "The offer of {1} was declined."
+msgstr "{1}에 대한 제안이 거절되었습니다."
+
+msgid "The offer is no longer open."
+msgstr "이 제안은 더 이상 유효하지 않습니다."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "{1}에 대한 제안이 무효가 되었습니다. 재산이 바뀌었습니다."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1}은(는) 이제 {2}의 소유입니다."
+
+msgid "Your faction cannot give that away."
+msgstr "당신의 세력은 그것을 넘겨줄 수 없습니다."
+
+msgid "Give outpost:"
+msgstr "전초기지 넘겨주기:"
+
+msgid "Give house:"
+msgstr "집 넘겨주기:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "{1}에게 제안했습니다. 클릭하면 제안을 철회합니다."
+
+msgid "Withdraw"
+msgstr "철회"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "포함: 건물 {1}개, 미완성 {2}개, 가구 {3}개, 물품 {5}개가 든 저장고 {4}개, 채굴 중인 바위 {6}개. 캐릭터, 분대, 연구, 돈은 원래 세력에 남습니다."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "{1}을(를) {2}에게 넘겨주시겠습니까? 그 세력의 플레이어가 제안을 수락해야 합니다."
+
+msgid "Other faction"
+msgstr "다른 세력"
+
+msgid "Offer"
+msgstr "제안"
+
+msgid "---Property offers---"
+msgstr "---재산 제안---"
+
+msgid "The host gave this faction to {1}."
+msgstr "호스트가 이 세력을 {1}에게 넘겨주었습니다."
+
 msgid "{1} joined the game."
 msgstr "{1}이(가) 게임에 참가했습니다."
 
@@ -8030,3 +8318,168 @@ msgstr "멀티플레이어는 실험적 기능입니다"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "멀티플레이어는 현재 개발 중이며 많은 문제가 있습니다.\n\n동기화 오류, 충돌, 빠진 기능, 진행 상황 손실이 생길 수 있습니다. 호스트하기 전에 모든 저장 파일을 백업하세요."
+
+msgid "Click a placed building to move or rotate"
+msgstr "배치된 건물을 클릭하여 이동 또는 회전"
+
+msgid "Rotate"
+msgstr "회전"
+
+msgid "Delete placed building"
+msgstr "배치된 건물 삭제"
+
+msgid "Drag to pitch (X)"
+msgstr "드래그하여 피치 회전 (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "드래그하여 롤 회전 (Z)"
+
+msgid "Max players"
+msgstr "최대 플레이어 수"
+
+msgid "No limit"
+msgstr "제한 없음"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "플레이어 수 제한은 0(제한 없음)부터 {1}까지의 숫자입니다."
+
+msgid "Offered peace to {1}."
+msgstr "{1}에 평화를 제안했습니다."
+
+msgid "There is no such player faction."
+msgstr "그런 플레이어 세력은 없습니다."
+
+msgid "You are already at war with {1}."
+msgstr "이미 {1}와(과) 전쟁 중입니다."
+
+msgid "You are not at war with {1}."
+msgstr "{1}와(과) 전쟁 중이 아닙니다."
+
+msgid "{1} and {2} made peace."
+msgstr "{1}와(과) {2}가 평화를 맺었습니다."
+
+msgid "{1} declared war on {2}."
+msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1}이(가) 평화를 제안합니다. 세력 창에서 수락하거나 거절하세요."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
+
+msgid "---War and peace---"
+msgstr "---전쟁과 평화---"
+
+msgid "Confirm war"
+msgstr "전쟁 확인"
+
+msgid "Declare war"
+msgstr "전쟁 선포"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "이 세력에 전쟁을 선포합니다. 평화는 양측의 동의가 필요합니다."
+
+msgid "At war"
+msgstr "전쟁 중"
+
+msgid "Accept peace"
+msgstr "평화 수락"
+
+msgid "Withdraw offer"
+msgstr "제안 철회"
+
+msgid "Offer peace"
+msgstr "평화 제안"
+
+msgid "Allied"
+msgstr "동맹"
+
+msgid "Hair style"
+msgstr "머리 모양"
+
+msgid "Hair saturation"
+msgstr "머리 채도"
+
+msgid "Hair brightness"
+msgstr "머리 명도"
+
+msgid "Restart"
+msgstr "다시 시작"
+
+msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
+msgstr "새 클랜으로 시작하시겠습니까? 내 캐릭터가 모두 죽고 그 자리에 시체가 남습니다. 주 세력과 다른 플레이어와 함께하는 클랜에는 영향이 없습니다."
+
+msgid "{1} and {2} are now at war."
+msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 창에서 맞선포하고, 원하지 않으면 거절하세요."
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."
+
+msgid "{1} declined war with {2}."
+msgstr "{1}이(가) {2}와(과)의 전쟁을 거절했습니다."
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "상호 전쟁 켬: 두 세력이 모두 선포해야 전쟁이 시작되며, 전쟁 중이 아닌 세력끼리는 서로 공격하거나 훔칠 수 없습니다."
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "상호 전쟁 끔: 한 세력이 단독으로 전쟁을 선포할 수 있습니다."
+
+msgid "Mutual war"
+msgstr "상호 전쟁"
+
+msgid "Mutual war is set."
+msgstr "상호 전쟁이 설정되었습니다."
+
+msgid "Off"
+msgstr "끔"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "전쟁은 두 세력이 모두 선포해야 합니다. 전쟁 중이 아닌 세력끼리는 서로 공격하거나 훔칠 수 없습니다."
+
+msgid "Withdraw war"
+msgstr "전쟁 선포 철회"
+
+msgid "Declare war back"
+msgstr "맞선포"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "이 세력에 전쟁을 선포합니다. 상대도 선포하면 전쟁이 시작됩니다."
+
+msgid "{1} is carried by {2}"
+msgstr "{1}을(를) {2}이(가) 옮기는 중"
+
+msgid "Get dropped"
+msgstr "내려놓게 하기"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "운반자가 이 캐릭터를 내려놓게 합니다. 전쟁 중이 아닌 세력은 서로의 캐릭터를 붙잡아 둘 수 없습니다."
+
+msgid "Search chat..."
+msgstr "채팅 검색..."
+
+msgid "No chat messages yet"
+msgstr "아직 채팅 메시지가 없습니다"
+
+msgid "Lost blueprint recovery"
+msgstr "잃어버린 설계도 복구"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "이 저장 파일에만 적용됩니다. 잃어버린 도서관 같은 일회성 전리품 장소의 일반 설계도는 어디에 있든 마지막 사본이 파괴되고 며칠 뒤 놓여 있던 보관함에 한 번 돌아옵니다. 가져가거나 숨기거나 팔아서는 절대 돌아오지 않습니다(게임: 끔)."
+
+msgid "Blueprint recovery delay"
+msgstr "설계도 복구 지연"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "마지막 사본이 파괴된 뒤 대체품이 나올 때까지의 게임 일수(Meitou: 7)."
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "설계도는 놓인 자리에 남습니다. 오른쪽 클릭으로 습득하세요."
