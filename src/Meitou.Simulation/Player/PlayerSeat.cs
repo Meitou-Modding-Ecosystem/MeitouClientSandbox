@@ -94,11 +94,29 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
-    /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's (seat 0 is not asked:
-    /// <see cref="PlayerRoster.Ordered"/>).
+    /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's, in a squad its player may control
+    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>).
     /// </summary>
     internal bool MayOrder(CharacterTable table, CharacterId id) =>
-        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot)?.Faction == Faction.Index;
+        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c && c.Faction == Faction.Index
+        && MayControl(c.SquadId);
+
+    /// <summary>
+    /// Whether the seat's player may control the faction's squad <paramref name="squad"/> (<see cref="FactionRoles.MayControl"/>); seat 0, the host's
+    /// and the world's own, always.
+    /// </summary>
+    internal bool MayControl(int squad) => Id == 0 || Faction.Roles.MayControl(squad, MemberKey);
+
+    /// <summary>
+    /// The prefix of the member key of a seat whose player has no id (<see cref="MemberKey"/>).
+    /// </summary>
+    internal const string SeatKeyPrefix = "#";
+
+    /// <summary>
+    /// What names the seat's player in its faction's roles (<see cref="FactionRoles"/>): its player id, else "#" and the seat's number (the host's
+    /// seat 0 is "#0" in every game).
+    /// </summary>
+    public string MemberKey => PlayerId ?? SeatKeyPrefix + Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     #endregion
 
@@ -110,9 +128,20 @@ public sealed class PlayerSeat
     long _pointed = (long)CharacterId.None.Generation << 32 | (uint)CharacterId.None.Slot;
 
     /// <summary>
-    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters.
+    /// The held Highlight key's outline radius before it became a setting; kept for built mods.
     /// </summary>
+    [Obsolete("The radius is the player's setting now: read HighlightReach.")]
     public const float HighlightRadius = 500;
+
+    /// <summary>
+    /// The range and default of <see cref="HighlightReach"/> (Advanced settings; Meitou's default is twice the first 500).
+    /// </summary>
+    public const float MinHighlightReach = 250, MaxHighlightReach = 4000, DefaultHighlightReach = 1000;
+
+    /// <summary>
+    /// <see cref="HighlightReach"/>, read and written atomically.
+    /// </summary>
+    float _highlightReach = DefaultHighlightReach;
 
     /// <summary>
     /// <see cref="HighlightCentre"/>, boxed so it is replaced whole (null: none), read and written atomically.
@@ -195,7 +224,7 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
-    /// The camera's focus while the Highlight key is held, null otherwise: the publish gives every NPC within <see cref="HighlightRadius"/> of it the
+    /// The camera's focus while the Highlight key is held, null otherwise: the publish gives every NPC within <see cref="HighlightReach"/> of it the
     /// talk facts the pointer's colour reads, as it does for the pointed one. Set by the host each frame, not by a command (any thread); a change
     /// while paused publishes again. Display only: not hashed and not saved.
     /// </summary>
@@ -204,6 +233,22 @@ public sealed class PlayerSeat
         get => Volatile.Read(ref _highlightCentre) is System.Numerics.Vector3 centre ? centre : null;
         set => Volatile.Write(ref _highlightCentre, value is { } centre ? centre : null);
     }
+
+    /// <summary>
+    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters (the player's setting, clamped by
+    /// <see cref="ClampHighlightReach"/>). Set by the host, not by a command (any thread). Display only: not hashed and not saved.
+    /// </summary>
+    public float HighlightReach
+    {
+        get => Volatile.Read(ref _highlightReach);
+        set => Volatile.Write(ref _highlightReach, ClampHighlightReach(value));
+    }
+
+    /// <summary>
+    /// A highlight reach inside <see cref="MinHighlightReach"/> … <see cref="MaxHighlightReach"/>; one that is not finite is the default.
+    /// </summary>
+    public static float ClampHighlightReach(float reach) =>
+        float.IsFinite(reach) ? Math.Clamp(reach, MinHighlightReach, MaxHighlightReach) : DefaultHighlightReach;
 
     /// <summary>
     /// The sites of the machines whose windows the host shows: only their snapshots carry <see cref="Production.MachineSnapshot.Storage"/>'s items
@@ -335,10 +380,10 @@ public sealed class PlayerSeat
     internal void Prune(CharacterTable table, SquadRegistry squads)
     {
         bool hadSelection = Selection.Count > 0;
-        Selection.RemoveAll(c => !table.TryResolveNext(c, out int slot) || table.Cold(slot) is { } cold && squads.IsIndependent(cold.SquadId));
+        Selection.RemoveAll(c => !table.TryResolveKept(c, out int slot) || table.Cold(slot) is { } cold && squads.IsIndependent(cold.SquadId));
         // Somebody stays selected (the original keeps one of the player's characters selected): when every selected one is gone or dead, the first
         // living one is.
-        if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveNext(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
+        if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveKept(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
             for (int i = 0; i < table.HighWater; i++)
                 if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && Faction.Includes(c) && !squads.IsIndependent(c.SquadId))
                 {
@@ -346,8 +391,8 @@ public sealed class PlayerSeat
                     Selection.Add(new CharacterId(i, table.Next[i].Generation));
                     break;
                 }
-        if (!Inspected.IsNone && !table.TryResolveNext(Inspected, out _)) Inspected = CharacterId.None;
-        InventoryShown.RemoveAll(c => !table.TryResolveNext(c, out _));
+        if (!Inspected.IsNone && !table.TryResolveKept(Inspected, out _)) Inspected = CharacterId.None;
+        InventoryShown.RemoveAll(c => !table.TryResolveKept(c, out _));
     }
 
     #endregion

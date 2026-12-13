@@ -113,8 +113,8 @@ public sealed class CharacterCold
     /// </summary>
     public string Name { get; set; } = "";
     /// <summary>
-    /// The character's lasting id (<see cref="LastingIds"/>); none until a code mod asks for one. Given only by <see cref="LastingIds"/>, so two
-    /// characters never share one.
+    /// The character's lasting id (<see cref="LastingIds"/>); none until a code mod asks for one, or the server's vendor respawn notes a vanished
+    /// vendor by it (<see cref="Population.ShopVendorRespawn"/>). Given only by <see cref="LastingIds"/>, so two characters never share one.
     /// </summary>
     public LastingId LastingId { get; internal set; }
     /// <summary>
@@ -331,6 +331,13 @@ public sealed class CharacterCold
     /// Belongs to the player's faction: can be selected and ordered.
     /// </summary>
     public bool IsPlayer { get; set; }
+
+    /// <summary>
+    /// Out of a server's world while no player who commands its squad is there (<see cref="Population.OfflineDepartures"/>, <b>engine</b>): kept in
+    /// the table, suspended every tick (<see cref="OfflineProtection"/>) and left out of what is published. Not saved and not hashed: a load starts
+    /// with everyone in the world.
+    /// </summary>
+    public bool Departed { get; internal set; }
 
     /// <summary>
     /// The order queue (<see cref="Meitou.Simulation.Player.OrderQueue"/>, <see cref="PlayerOrders"/>): the order in hand first, then the queued ones
@@ -1424,6 +1431,18 @@ public sealed class CharacterCold
     public bool Kidnapped { get; set; }
 
     /// <summary>
+    /// A shop's vendor that was replaced by the server's vendor respawn (<see cref="Population.ShopVendorRespawn"/>): it trades no more and does not
+    /// go back to its shop squad. Meitou's own state, saved as <c>meitou former vendor</c>. Hashed only while set.
+    /// </summary>
+    public bool FormerVendor { get; set; }
+
+    /// <summary>
+    /// A unique character's old body after the server's boss respawn made the unique again (<see cref="Population.BossRespawn"/>): the unique table
+    /// no longer follows it, wherever it is, dead or alive. Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
+    /// </summary>
+    public bool FormerUnique { get; set; }
+
+    /// <summary>
     /// The original's kidnap victim flag (status <c>+0xe9</c>, docs/game/carry-loot.md "The kidnap victim flag"): set when a kidnap's roll takes
     /// this character, cleared in a bed in its own town or when someone it regards as friendly carries it. Saved as <c>kidn</c>. Hashed only
     /// while set.
@@ -1904,6 +1923,10 @@ public sealed class CharacterTable
     /// The characters in the table that have a lasting id, by that id (<see cref="LastingIds"/>); null until one has.
     /// </summary>
     Dictionary<LastingId, CharacterId>? _lasting;
+    /// <summary>
+    /// The slots suspended for the tick (<see cref="Suspend"/>), until <see cref="Resume"/>.
+    /// </summary>
+    readonly HashSet<int> _suspended = [];
 
     /// <summary>
     /// Limbs cut off in the tick (the character's slot, the limb slot 0 to 3, whether the limb's item drops): the population system rebuilds the
@@ -2035,7 +2058,11 @@ public sealed class CharacterTable
     /// <summary>
     /// Excludes an occupied slot from scheduling, spatial queries and handle resolution without freeing it. BeginTick copies the mask into Next.
     /// </summary>
-    internal void Suspend(int slot) => _previous[slot].Alive = false;
+    internal void Suspend(int slot)
+    {
+        _previous[slot].Alive = false;
+        _suspended.Add(slot);
+    }
 
     /// <summary>
     /// Returns the original state before observers, squad maintenance, saves and snapshots see the table.
@@ -2044,7 +2071,20 @@ public sealed class CharacterTable
     {
         _previous[slot].Alive = true;
         _next[slot] = _previous[slot];
+        _suspended.Remove(slot);
     }
+
+    /// <summary>
+    /// <see cref="TryResolveNext"/>, a character suspended for the tick (<see cref="Suspend"/>) included: out of the world, yet still in the table,
+    /// so its squad and the seats' selections keep it.
+    /// </summary>
+    internal bool TryResolveKept(CharacterId id, out int slot) =>
+        TryResolveNext(id, out slot) || _suspended.Contains(slot) && _next[slot].Generation == id.Generation;
+
+    /// <summary>
+    /// Whether <paramref name="slot"/> holds a character in the world now or one suspended for the tick (<see cref="Suspend"/>).
+    /// </summary>
+    internal bool IsKept(int slot) => _next[slot].Alive || _suspended.Contains(slot);
 
     /// <summary>
     /// Starts a tick: the state being computed becomes a copy of the last one.
@@ -2560,6 +2600,8 @@ public sealed class CharacterTable
 
         if (k.Escaped) hasher.Add(0x45736361);
         if (k.Kidnapped) hasher.Add(0x4B64706E);
+        if (k.FormerVendor) hasher.Add(0x46566E64);
+        if (k.FormerUnique) hasher.Add(0x46556E71);
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
         if (k.Ordered) hasher.Add(0x4F72646E);

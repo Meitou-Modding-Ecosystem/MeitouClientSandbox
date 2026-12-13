@@ -96,6 +96,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _squadXpSlider, _othersXpSlider;
 
     /// <summary>
+    /// The healing rate slider, made on first use.
+    /// </summary>
+    Slider? _healingRateSlider;
+
+    /// <summary>
     /// The skills' own Squad XP sliders, in <see cref="SkillXp.Skills"/>' order, made on first use.
     /// </summary>
     Slider[]? _skillXpSliders;
@@ -109,6 +114,11 @@ sealed class GamePages(SettingsMenu menu)
     /// The dropped items kept slider, made on first use.
     /// </summary>
     Slider? _groundItemsSlider;
+
+    /// <summary>
+    /// The highlight range slider, made on first use.
+    /// </summary>
+    Slider? _highlightReachSlider;
 
     /// <summary>
     /// The follow camera offset's height and side sliders, made on first use.
@@ -318,6 +328,22 @@ sealed class GamePages(SettingsMenu menu)
     Slider OthersXpSlider => _othersXpSlider ??= XpRate("Others' XP", () => menu.Config.OthersXp, v => menu.Config.OthersXp = v);
 
     /// <summary>
+    /// The healing rate slider, marked at the game's rate; a change reaches the running world at once.
+    /// </summary>
+    Slider HealingRateSlider => _healingRateSlider ??=
+        new("Healing rate", UserConfig.MinHealingRate, UserConfig.MaxHealingRate, () => menu.Config.HealingRate, SetHealingRate,
+            "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
+
+    /// <summary>
+    /// Sets the healing rate in hundredths within its range and applies it to the running world.
+    /// </summary>
+    void SetHealingRate(float value)
+    {
+        menu.Config.HealingRate = Math.Clamp(MathF.Round(value * 100) / 100, UserConfig.MinHealingRate, UserConfig.MaxHealingRate);
+        menu.GameplayChanged?.Invoke();
+    }
+
+    /// <summary>
     /// The skills' own Squad XP sliders, folded under Squad XP (<see cref="FeatureGrouping.FeatureGroups"/>).
     /// </summary>
     Slider[] SkillXpSliders => _skillXpSliders ??= [.. SkillXp.Skills.Select(s => SkillXpRate(s.Label, SkillXp.Key(s.Stat)))];
@@ -427,6 +453,14 @@ sealed class GamePages(SettingsMenu menu)
         Meitou: Simulation.Items.GroundItems.DefaultLimit);
 
     /// <summary>
+    /// The highlight range slider in steps of 250, marked at Meitou's default.
+    /// </summary>
+    Slider HighlightReachSlider => _highlightReachSlider ??= new("Highlight range", Simulation.Player.PlayerSeat.MinHighlightReach,
+        Simulation.Player.PlayerSeat.MaxHighlightReach, () => menu.Config.HighlightReach,
+        v => menu.Config.HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(MathF.Round(v / 250) * 250), "0",
+        Meitou: Simulation.Player.PlayerSeat.DefaultHighlightReach, Step: 250);
+
+    /// <summary>
     /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
@@ -436,6 +470,13 @@ sealed class GamePages(SettingsMenu menu)
         if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
+        if (menu.Player.MeitouMainMenu)
+        {
+            result.Add(new("Main menu scene", "The world scene behind the Meitou main menu: the default view, or where your squad was in the "
+                + "save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start.",
+                Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
+                    i => menu.Config.MainMenuSceneFromSave = i == 1)));
+        }
         result.Add(new("Speed units", "The unit of the run speed in the character's information panel, and with it of weapon ranges and "
             + "bolt speeds: yards and ft/s with mph, metres and m/s with km/h (the game: mph, the weapons metric).",
             Choice: new(() => ["mph", "km/h"], () => (int)menu.Config.SpeedUnit, i => menu.Player.SpeedUnit = menu.Config.SpeedUnit = (SpeedUnit)i)));
@@ -776,56 +817,11 @@ sealed class GamePages(SettingsMenu menu)
             + "uses more memory).",
             Toggle: new("Fast zone hopping", () => (menu.Config.Gameplay ??= new()).FastZoneHopping,
                 v => SetGameplay((menu.Config.Gameplay ?? new()) with { FastZoneHopping = v }), OnOff: true)));
-        AddRecoveryRows(result);
         result.Add(new("Tutorials", "Shows the tutorial hints as you play (the game: on).",
             Toggle: new("Tutorials", () => menu.Config.Tutorials != false, v => { menu.Config.Tutorials = v; menu.TutorialsChanged?.Invoke(v); },
                 OnOff: true)));
         result.Add(new("Reset Tutorials", "Every tutorial can show again, the ones already seen included.", Run: () => menu.ResetTutorials?.Invoke(),
             RunLabel: "Reset"));
-    }
-
-    /// <summary>
-    /// The lost blueprint recovery of the world this machine runs (null: none, or a replica's, whose server decides).
-    /// </summary>
-    Simulation.Trading.LootRecovery? Recovery => menu.Player.Session is WorldSession session ? session.World.LootRecovery : null;
-
-    /// <summary>
-    /// The lost blueprint recovery rows (docs/game/loot-recovery.md): a per-save option, so shown only while a world of this machine runs, and kept
-    /// in its save.
-    /// </summary>
-    void AddRecoveryRows(List<SettingsMenu.Entry> result)
-    {
-        if (Recovery is null) return;
-
-        result.Add(new("Lost blueprint recovery",
-            "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, "
-            + "some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off).",
-            Toggle: new("Lost blueprint recovery", () => Recovery?.Enabled == true, SetRecovery, OnOff: true)));
-        result.Add(new("Blueprint recovery delay", "Game days between the last copy's destruction and its replacement (Meitou: 7).",
-            Slider: RecoveryDelaySlider));
-    }
-
-    /// <summary>
-    /// The recovery delay slider, whole game days, marked at Meitou's 7.
-    /// </summary>
-    Slider RecoveryDelaySlider => new("Blueprint recovery delay", Simulation.Trading.LootRecovery.MinDelayDays,
-        Simulation.Trading.LootRecovery.MaxDelayDays, () => Recovery?.DelayDays ?? Simulation.Trading.LootRecovery.DefaultDelayDays,
-        SetRecoveryDelay, "0", Meitou: Simulation.Trading.LootRecovery.DefaultDelayDays);
-
-    /// <summary>
-    /// Turns the running world's recovery on or off.
-    /// </summary>
-    void SetRecovery(bool on)
-    {
-        if (Recovery is { } recovery) recovery.Enabled = on;
-    }
-
-    /// <summary>
-    /// Sets the running world's recovery delay, in whole game days.
-    /// </summary>
-    void SetRecoveryDelay(float days)
-    {
-        if (Recovery is { } recovery) recovery.DelayDays = MathF.Round(days);
     }
 
     /// <summary>
@@ -1260,6 +1256,10 @@ sealed class GamePages(SettingsMenu menu)
 
         result.Add(new(OthersXpSlider.Label,
             "The same for everyone outside your faction: other factions, enemies and wild animals (the game: 1x).", Slider: OthersXpSlider));
+        result.Add(new(HealingRateSlider.Label,
+            "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). "
+            + "Bleeding, untreated wounds and repair beds are unchanged.",
+            Slider: HealingRateSlider));
         result.Add(new(MaxFactionSizeSlider.Label,
             "The faction's recruitment limit: how many characters and animals your faction may hold (the game: 30). Existing members stay if you lower "
             + "it. Click the number to type an exact value.",
@@ -1329,6 +1329,13 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.SetWorldSwitch(WorldSwitch.DropFromLoot, v), Remaster: true, OnOff: true)));
         result.Add(new("Hover outline", "Outline and tint the character under the cursor, in the colour of what a right click would do.",
             Toggle: new("Hover outline", () => menu.Config.HoverOutline, v => menu.Config.HoverOutline = v, Remaster: true, OnOff: true)));
+        if (menu.Config.HoverOutline)
+        {
+            result.Add(new(HighlightReachSlider.Label,
+                "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. "
+                + "A longer range outlines more characters at once and can lower the frame rate, most in crowded towns.",
+                Slider: HighlightReachSlider, Depth: 1));
+        }
         result.Add(new("Building outline",
             "Outline and tint the selected building, and the building under the cursor in the colour of what a right click would do, "
             + "like a character under the cursor, except while its interior is shown.",

@@ -307,11 +307,7 @@ internal sealed class InspectorDock
 
         DrawXpCell(canvas, KitMotion.Id(0x110u, 2), new UiRect(r.X + padX, y, colW, cellH),
             Loc.Tr("Toughness XP"), $"{(int)MathF.Round(ext.ToughnessXp)}x", Math.Clamp(ext.ToughnessXp / 4f, 0f, 1f), s, ExtTip(2));
-        float skillXp = lead.Hud?.Skill is { } curSkill ? Math.Clamp(curSkill.Value - MathF.Floor(curSkill.Value), 0f, 1f) : 0f;
-        string skillName = lead.Hud?.Skill is { } sk ? HudPanels.WithoutColon(HudPanels.SkillLabel(sk)) : Loc.Tr("Combat XP");
-        string skillVal = lead.Hud?.Skill is { } sk2 ? $"{(int)sk2.Value}" : "-";
-        DrawXpCell(canvas, KitMotion.Id(0x110u, 3), new UiRect(r.X + padX + colW + colGap, y, colW, cellH),
-            skillName, skillVal, skillXp, s);
+        DrawSkillXpCell(canvas, player, lead, new UiRect(r.X + padX + colW + colGap, y, colW, cellH), s);
         y += cellH + 7f * s;
 
         // 3-column vitals strip
@@ -326,6 +322,25 @@ internal sealed class InspectorDock
             Loc.Tr("Hunger"), $"{(int)(ext.HungerRate * 100)}%", fontSize: 12f, tooltip: ExtTip(5));
         canvas.KeyValueRow(new UiRect(r.X + padX + (vColW + 10f * s) * 2f, y, vColW, vH),
             Loc.Tr("Speed"), $"{(int)MathF.Round(runDisplay)} {unitLbl}", fontSize: 12f, tooltip: ExtTip(4));
+    }
+
+    /// <summary>
+    /// Draws the current skill's cell: its level, the bar filled by the trained level's progress (as the stat rows' hairlines) and the left column's
+    /// Skill line tooltip.
+    /// </summary>
+    static void DrawSkillXpCell(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s)
+    {
+        ulong id = KitMotion.Id(0x110u, 3);
+        if (lead.Hud?.Skill is not { } skill)
+        {
+            DrawXpCell(canvas, id, r, Loc.Tr("Combat XP"), "-", 0f, s);
+            return;
+        }
+
+        var line = HudPanels.SkillLine(skill, player.SpeedUnit);
+        float progress = MeitouStatsWindow.ReadStat(lead, skill.Stat).XpFrac;
+        string value = ((int)skill.Value).ToString(CultureInfo.InvariantCulture);
+        DrawXpCell(canvas, id, r, HudPanels.WithoutColon(line.Label), value, progress, s, FormatTooltip(line.Tooltip, line.TooltipRows));
     }
 
     /// <summary>
@@ -551,6 +566,7 @@ internal sealed class InspectorDock
 
         if (useRibCage)
         {
+            var ribHoles = canvas.Renderer.Atlas.RibHoles ?? RibHoles;
             float ribPadLeft = 6f * s, ribPadRight = 14f * s, ribPadY = 5f * s;
             float ribValW = 34f * s;
             var ribR = new UiRect(r.X + ribPadLeft, r.Y + ribPadY, r.Width - ribPadLeft - ribPadRight - ribValW - 4f * s, r.Height - ribPadY * 2f);
@@ -558,10 +574,10 @@ internal sealed class InspectorDock
             float ribTrackW = ribR.Width * (258f / 285f);
             float ribValX = ribR.X + ribR.Width + 4f * s;
 
-            for (int i = 0; i < _medicalRows.Count && i < RibHoles.Length; i++)
+            for (int i = 0; i < _medicalRows.Count && i < ribHoles.Length; i++)
             {
                 var row = _medicalRows[i];
-                var (topF, hF) = RibHoles[i];
+                var (topF, hF) = ribHoles[i];
                 float ry = ribR.Y + topF * ribR.Height - 1f;
                 float rh = hF * ribR.Height + 2f;
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);
@@ -573,10 +589,10 @@ internal sealed class InspectorDock
             if (canvas.Renderer.Atlas.RibCage is { } ribTex)
                 canvas.Renderer.Texture(ribTex, ribR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
 
-            for (int i = 0; i < _medicalRows.Count && i < RibHoles.Length; i++)
+            for (int i = 0; i < _medicalRows.Count && i < ribHoles.Length; i++)
             {
                 var row = _medicalRows[i];
-                var (topF, hF) = RibHoles[i];
+                var (topF, hF) = ribHoles[i];
                 float ry = ribR.Y + topF * ribR.Height;
                 float rh = hF * ribR.Height;
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);

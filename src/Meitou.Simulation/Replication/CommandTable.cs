@@ -130,6 +130,7 @@ public static class CommandTable
         new(62, typeof(Player.SquadAiCommand), CommandAccess.Seat),
         new(63, typeof(Player.SquadFormationCommand), CommandAccess.Seat),
         new(64, typeof(Player.RenameFactionCommand), CommandAccess.Seat),
+        new(216, typeof(Player.SetFactionColourCommand), CommandAccess.Seat),
 
         // Items, inventories, trade and conversations
         new(65, typeof(Items.DropHeld), CommandAccess.Seat),
@@ -204,11 +205,12 @@ public static class CommandTable
         new(123, typeof(Factions.ClanLeaveCommand), CommandAccess.Seat),
         new(208, typeof(RestartClanCommand), CommandAccess.Seat),
 
-        // Giving a property to another human faction
+        // Giving a property to another human faction, and claiming an abandoned one
         new(124, typeof(Construction.PropertyOfferCommand), CommandAccess.Seat),
         new(125, typeof(Construction.PropertyAcceptCommand), CommandAccess.Seat),
         new(126, typeof(Construction.PropertyDeclineCommand), CommandAccess.Seat),
         new(127, typeof(Construction.PropertyCancelCommand), CommandAccess.Seat),
+        new(214, typeof(Construction.PropertyClaimCommand), CommandAccess.Seat),
 
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),
@@ -225,6 +227,11 @@ public static class CommandTable
         new(206, typeof(Factions.WithdrawPeaceCommand), CommandAccess.Seat),
         new(207, typeof(Factions.DeclinePeaceCommand), CommandAccess.Seat),
         new(210, typeof(Factions.ReleaseCarriedCommand), CommandAccess.Seat),
+
+        // Who runs a human faction (its owner's)
+        new(212, typeof(Factions.FactionRoleCommand), CommandAccess.Seat),
+        new(215, typeof(Trading.ExchangeCommand), CommandAccess.Seat),
+        new(213, typeof(Factions.SquadControlCommand), CommandAccess.Seat),
 
         // World-wide state a server derives from its seats
         new(133, typeof(Bodies.CameraViewCommand), CommandAccess.World),

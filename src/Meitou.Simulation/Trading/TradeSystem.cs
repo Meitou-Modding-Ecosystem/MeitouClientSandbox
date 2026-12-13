@@ -250,6 +250,11 @@ public sealed record TradeView(CharacterId Customer, CharacterId Trader, string 
     /// (<see cref="TradeSystem"/>'s hold on the customer, #1760).
     /// </summary>
     public bool HoldsCustomer { get; init; }
+    /// <summary>
+    /// The game hours until the shop restocks (the server's daily restock, <see cref="World.DailyRestock"/>); null: the rule is off and the window
+    /// shows no restock line.
+    /// </summary>
+    public float? RestockHours { get; init; }
 }
 
 /// <summary>
@@ -339,6 +344,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         _assembly = new(data);
         Settings = settings ?? new TradeSettings();
         _wages = new(data);
+        _uniques = new(this, data);
     }
 
     /// <summary>
@@ -448,7 +454,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Every tick the homes a player character shows (<see cref="MarkShownHomes"/>); every <see cref="TradeSettings.CheckEveryTicks"/> the wages and
     /// the shops; then each open trade follows its seat's selection and lasts while its parties are there (<see cref="Parties"/>); last, with the
-    /// tick's moves settled, the lost blueprint recovery (<see cref="LootRecovery"/>).
+    /// tick's moves settled, the lost blueprint recovery (<see cref="LootRecovery"/>). The server's loot respawn fills the due homes again after
+    /// the shops (<see cref="RefillHomes"/>), and its unique respawn looks at a town (<see cref="UniqueRespawn"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -460,6 +467,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             // purse (FUN_14095b210), so a trader with a waged guard starts with the fill's purse, not the guard's wages (#659).
             _wages.Pay(world);
             Stock(world);
+            RefillHomes(world);
+            _uniques.Step(world);
         }
 
         foreach (var w in _windows)
@@ -575,11 +584,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Opens the trade: the customer stops where it stands (not at the trader's spot behind a counter); the trader is not held, as the original
-    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range").
+    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range"). A shop waiting
+    /// for its first trade starts its daily restock countdown (<see cref="DailyRestock.Start"/>).
     /// </summary>
     void Open(World world, TradeWindow w, int c)
     {
         TaskStart.Stand(world.Characters, c);
+        if (Resolve(world, w, out _, out _, out var shop)) DailyRestock.Start(world, shop!);
+
         BuildView(world, w);
         w.Open = true;
         w.HoldsCustomer = true;
@@ -814,7 +826,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (squad.Shop is { } shop)
         {
-            if (world.Tick < shop.NextRestockTick || TemplateOf(squad.TemplateId) is not { } again) return;
+            if (!DailyRestock.Due(world, shop) || TemplateOf(squad.TemplateId) is not { } again) return;
 
             Refill(world, squad, shop, again);
         }
@@ -834,7 +846,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Whether <paramref name="faction"/> is the player's (the world's or the data's).
     /// </summary>
-    bool PlayersFaction(World world, int faction) => faction >= 0 && (world.Players.Of(faction) is not null || faction == _data.PlayerFaction);
+    internal bool PlayersFaction(World world, int faction) => faction >= 0 && (world.Players.Of(faction) is not null || faction == _data.PlayerFaction);
 
     /// <summary>
     /// Tracks the squads whose standing home building a player character is in or on, or left within
@@ -933,6 +945,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         shop.Fills = old.Fills;
         shop.NextRestockTick = old.NextRestockTick;
+        shop.RestockWaits = old.RestockWaits;
         return shop;
     }
 
@@ -1094,10 +1107,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// fill, with the specials. <paramref name="keepFilled"/>: a home holding anything but unique items is left as it is (engine choice for
     /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items
     /// (<see cref="PlaceFill"/>). False, nothing done, while a stock container of the home is not registered yet (the fill is tried again).
-    /// <paramref name="placed"/> is told the containers used and the fill once it is placed.
+    /// <paramref name="placed"/> is told the containers used and the fill once it is placed. <paramref name="specials"/> false leaves the
+    /// template's special items out (a later fill of the server's loot respawn, <see cref="RefillHomes"/>).
     /// </summary>
     bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled,
-        int squad, Action<List<StockBox>, ShopFill>? placed = null)
+        int squad, Action<List<StockBox>, ShopFill>? placed = null, bool specials = true)
     {
         if (home.Turret is not null) return true;
 
@@ -1110,7 +1124,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (usable.Count == 0) return true;
 
         merged.Fills = (int)world.Tick;
-        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: true);
+        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials);
         ReportFill(world, fill, -1, new StockFill(world.Tick, squad, terms.Site, terms.Faction, template.Id, Home: true));
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         placed?.Invoke(usable, fill);
@@ -1144,7 +1158,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The filler locks each container it used that holds something (<c>FUN_1409565e0</c>, #328).
     /// </summary>
-    static void LockFilled(List<StockBox> usable)
+    internal static void LockFilled(List<StockBox> usable)
     {
         foreach (var box in usable)
             if (box.Fixture?.Lock is { } l) l.Locked = box.Grid.Items.Count > 0;
@@ -1154,7 +1168,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules;
     /// <paramref name="all"/> false when some are not registered.
     /// </summary>
-    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
+    internal List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
     {
         var boxes = new List<StockBox>();
         all = true;
@@ -1217,15 +1231,16 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Fills the shop again (the specials on its first fill), sets the squad's purse unless the fill made no unit, fills a building shop's
-    /// containers (<see cref="RefillBuilding"/>), and sets the next restock tick. A building shop none of whose containers is registered waits: the
-    /// original's filler returns while the building or its interior is missing and is called again (docs/game/economy.md "Building shops").
+    /// containers (<see cref="RefillBuilding"/>), and sets the next restock (<see cref="DailyRestock.Schedule"/>). A building shop none of whose
+    /// containers is registered waits: the original's filler returns while the building or its interior is missing and is called again
+    /// (docs/game/economy.md "Building shops").
     /// </summary>
     void Refill(World world, Squad squad, Shop shop, SquadTemplate template)
     {
         bool done = shop.Building is not null ? RefillBuilding(world, squad, shop, template) : RefillSquad(world, squad, shop, template);
         if (!done) return;
 
-        shop.NextRestockTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
+        DailyRestock.Schedule(world, shop, template, PlayersSquad(world, squad), Shows(world, shop));
     }
 
     /// <summary>
@@ -1322,6 +1337,135 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The shop a character trades for: its squad's (null: not a trader).
     /// </summary>
     public static Shop? ShopOf(World world, CharacterCold cold) => cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId)?.Shop : null;
+
+    #endregion
+
+    #region Home refills (Meitou only)
+
+    /// <summary>
+    /// The server's unique respawn (<see cref="World.UniqueRespawnHours"/>): a town's unique items gone from its containers are put back.
+    /// </summary>
+    readonly UniqueRespawn _uniques;
+
+    /// <summary>
+    /// The towns' buildings by key with their town's site, listed again at each <see cref="RefillHomes"/> pass with a clock running (a town's
+    /// override replaces its buildings).
+    /// </summary>
+    readonly Dictionary<string, (Meitou.Data.World.TownBuilding Building, int Site)> _refillHomes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The server's loot respawn for homes (<see cref="World.LootRespawnHours"/>, <see cref="HomeRefill"/>; docs/simulation.md "Loot respawn"):
+    /// each building whose clock runs is looked at (<see cref="StepRefill"/>); one that is filled again, or never will be, ends its clock.
+    /// </summary>
+    void RefillHomes(World world)
+    {
+        if (world.LootRespawnHours <= 0) return;
+
+        var running = world.HomeRefill.Running(world);
+        if (running.Count == 0) return;
+
+        ListRefillHomes();
+        foreach (string key in running)
+        {
+            if (world.HomeRefill.DueAt(world, key) is { } due && StepRefill(world, key, due)) world.HomeRefill.End(key);
+        }
+    }
+
+    /// <summary>
+    /// One building's clock; true when it ends. A building the data no longer has ends once due. One whose containers are all registered and
+    /// that is never filled (<see cref="RefillTemplate"/>) ends at once, so its containers promise no refill. Else its containers are marked with
+    /// the hour its stock comes again (<see cref="MarkRefill"/>, what a player reads off the container) and, once that hour has come, it is
+    /// filled again (<see cref="RefillHome"/>) unless it has to wait.
+    /// </summary>
+    bool StepRefill(World world, string key, double due)
+    {
+        if (!_refillHomes.TryGetValue(key, out var home)) return world.GameHours >= due;
+
+        var boxes = StockBoxes(world, home.Building, out bool all);
+        var template = all ? RefillTemplate(world, home.Building, boxes) : null;
+        bool never = all && template is null;
+        MarkRefill(world, home.Building, never ? 0 : (float)due);
+        if (never) return true;
+        if (template is null || world.GameHours < due || !RefillHome(world, home.Building, home.Site, boxes, template)) return false;
+
+        MarkRefill(world, home.Building, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Lists every town's buildings into <see cref="_refillHomes"/>.
+    /// </summary>
+    void ListRefillHomes()
+    {
+        _refillHomes.Clear();
+        foreach (var site in _data.Sites)
+        {
+            foreach (var b in site.Buildings) _refillHomes[b.Key] = (b, site.Index);
+        }
+    }
+
+    /// <summary>
+    /// Sets the hour the building's stock comes again on each of its registered containers (<see cref="Locks.Fixture.RefillDue"/>; 0: none).
+    /// </summary>
+    static void MarkRefill(World world, Meitou.Data.World.TownBuilding home, float due)
+    {
+        foreach (var f in home.Fixtures)
+        {
+            if (world.Fixtures.Find(f.Id) is { Contents: not null } box) box.RefillDue = due;
+        }
+    }
+
+    /// <summary>
+    /// Fills a due home again; false while it waits: a player character is in or on the building, a player has one of its containers open, or a
+    /// squad trades from its containers. Every stock container is emptied of all but its unique items, whatever a player left there, and the
+    /// template's vendor lists are rolled and spread again as a home's first fill is (<see cref="StockHome"/>), without its special items, for the
+    /// faction owning the containers and with no squad needed: a home whose residents are dead fills too.
+    /// </summary>
+    bool RefillHome(World world, Meitou.Data.World.TownBuilding home, int site, List<StockBox> boxes, SquadTemplate template)
+    {
+        if (PlayerAt(world, home.Key) || world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return false;
+
+        ClearBoxes(world, boxes);
+        int faction = boxes[0].Fixture!.Owner;
+        var terms = new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
+        return StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, squad: -1,
+            specials: false);
+    }
+
+    /// <summary>
+    /// The template a home is filled again from: the one the building carries (<see cref="Locks.FixtureRegistry.ResidentsTemplate"/>) when it
+    /// fills a home (<see cref="HomeTemplateOf"/>, so no trader's shop, which restocks itself) and stocks something for the faction owning its
+    /// stock containers <paramref name="boxes"/>; null for a building with no stock container, a human faction's, a bought or ruined one, and
+    /// one with nothing to stock.
+    /// </summary>
+    SquadTemplate? RefillTemplate(World world, Meitou.Data.World.TownBuilding home, List<StockBox> boxes)
+    {
+        if (boxes.Count == 0 || boxes[0].Fixture is not { } first || PlayersFaction(world, first.Owner)) return null;
+        if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return null;
+
+        return HomeTemplateOf(world.Fixtures.ResidentsTemplate(home)) is { } template && HoldsStock(template, FactionRecord(first.Owner))
+            ? template
+            : null;
+    }
+
+    /// <summary>
+    /// Whether a player is at <paramref name="building"/>: a player character stands in or on it, or a player's window is open on one of its
+    /// containers. Nothing is put into its containers meanwhile (<see cref="RefillHome"/>, <see cref="UniqueRespawn"/>).
+    /// </summary>
+    internal bool PlayerAt(World world, string building) => _playerBuildings.Contains(building) || ContainerOpenIn(world, building);
+
+    /// <summary>
+    /// Whether a player's window is open on a container of <paramref name="building"/>.
+    /// </summary>
+    static bool ContainerOpenIn(World world, string building)
+    {
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpenContainer is { } id && world.Fixtures.Find(id)?.Building == building) return true;
+        }
+
+        return false;
+    }
 
     #endregion
 
@@ -1428,7 +1572,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (squad.Shop is not { } shop) return;
 
         SettleView(world, shop);
-        if (world.Tick < shop.NextRestockTick || squad.ShopTemplate is not { } id || TemplateOf(id) is not { } template || !Living(world, squad))
+        if (!DailyRestock.Due(world, shop) || squad.ShopTemplate is not { } id || TemplateOf(id) is not { } template || !Living(world, squad))
             return;
 
         Refill(world, squad, shop, template);
@@ -1673,13 +1817,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Whether a trade may open: the customer alive and awake; the trader up, not asleep (a sleeper answers no Talk,
-    /// <see cref="Dialogue.DialogueSystem.SleepsThrough"/>), not held in a cage (engine choice, #641), not fighting nor an enemy.
+    /// <see cref="Dialogue.DialogueSystem.SleepsThrough"/>), not held in a cage (engine choice, #641), not fighting nor an enemy, and no vendor the
+    /// server's vendor respawn replaced (<see cref="CharacterCold.FormerVendor"/>).
     /// </summary>
     bool CanOpen(CharacterTable table, CharacterCold cc, int t)
     {
         var tc = table.Cold(t)!;
         if (cc.Medical is { Dead: true } or { Incapacitated: true }) return false;
-        if (tc.Medical is { Incapacitated: true } || tc.InCombat || tc.IsImprisoned || Carrying.CarrySystem.Asleep(table, t)) return false;
+        if (tc.Medical is { Incapacitated: true } || tc.InCombat || tc.IsImprisoned || tc.FormerVendor || Carrying.CarrySystem.Asleep(table, t))
+            return false;
 
         return !AggroSystem.IsEnemy(_data.Relations, cc.Faction, tc.Faction);
     }
@@ -2466,6 +2612,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             Held = held,
             GoodsOf = goodsOf,
             HoldsCustomer = w.HoldsCustomer,
+            RestockHours = DailyRestock.HoursLeft(world, shop, !PlayersSquad(world, squad) && TemplateOf(squad.TemplateId) is not null),
         };
     }
 

@@ -279,6 +279,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         IWalkability walkability, InputBindings? bindings)
     {
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
+        connection.Mods = host.Modding.WorldExtensions;
         var session = new Replica.ReplicaSession(connection, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability, bindings);
         session.Derive(() => host.Scene.Database, () => host.AnimationLibrary);
         if (host.CharacterRigs is { } rigs && host.PopData is { } data)
@@ -346,18 +347,12 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         {
             Levels = levels,
             Layouts = host.Scene.Objects?.Layouts,
-            Bodies = BodyOptions.Default with
+            Bodies = BodyRates.Apply(host.Config, BodyOptions.Default with
             {
                 Dismemberment = host.Saves.Gameplay.Dismemberment,
                 Decapitation = host.Config.Decapitation,
                 AdvancedRagdolls = host.Config.AdvancedRagdolls,
-                SquadXp = host.Config.SquadXp,
-                SquadSkillXp = SkillXp.Rates(host.Config.SquadSkillXp),
-                OthersXp = host.Config.OthersXp,
-                MaxFactionSize = host.Config.MaxFactionSize,
-                MaxSquadSize = host.Config.MaxSquadSize,
-                MaxSquads = host.Config.MaxSquads,
-            },
+            }),
             ZoneReady = ready => host.NavStreamer.NoteZoneReady(ready.Zone),
         };
 

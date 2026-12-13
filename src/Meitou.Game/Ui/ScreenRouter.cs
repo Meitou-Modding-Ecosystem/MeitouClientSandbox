@@ -274,6 +274,7 @@ sealed class ScreenRouter(PlayerInterface player)
         foreach (var tab in layout.Widgets.Where(w => w.Type == "TabItem"))
             b.Properties[tab.Name] = new Dictionary<string, string> { ["Visible"] = "true" };
         player.FactionWindow.BindFactionTab(b);
+        player.FactionWindow.ClanTab.Bind(b);
         if (shown >= 0 && shown < tabs.Length && tabs[shown].Name == "MessagesTab") player.DialogueLog.Bind(b);
         player.SquadWindows.BindSquadsTab(b);
         player.Production.BindResearchTab(b);
@@ -342,6 +343,7 @@ sealed class ScreenRouter(PlayerInterface player)
             player.SquadWindows.Ai.AddAiContent(controls);
             player.SquadWindows.AddSquadsContent(controls);
             player.FactionWindow.AddFactionContent(controls);
+            player.FactionWindow.ClanTab.AddContent(controls);
         }
 
         if (id == "trader")
@@ -496,7 +498,7 @@ sealed class ScreenRouter(PlayerInterface player)
 
             // The name carries the character: the loot window's cells would otherwise take over the same names' tooltips in the player's window.
             string name = $"inventory-item-{lead.Id}-{item.Index}";
-            var tip = TooltipRuntime.ItemTip.Of(item, player.TradeWindows.SellTip(lead.Id, item.Index), player.WorldMap.MapItemCaption(item.Record))
+            var tip = TooltipRuntime.ItemTip.Of(item, player.TradeWindows.SellTip(lead.Id, item.Index))
                 with { Owner = Simulation.Items.ItemOwner.Of(lead.Id), Index = item.Index };
             var clip = slot.Bounds.Intersect(slot.Clip ?? slot.Bounds);
             player.ItemCells.AddItemCell(controls, name, area, item.Record, item.Material, item.Name, item.Quantity, tip, "InventoryItem",

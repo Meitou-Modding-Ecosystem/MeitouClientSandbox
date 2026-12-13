@@ -4,7 +4,8 @@ Every command-line option and environment variable read by the project's executa
 
 ### How Meitou finds settings and your Kenshi install
 
-- User settings are saved in `meitou.user.json`.
+- User settings are saved in `meitou.user.json`; a dedicated server's options can also be kept in `meitou.server.json`
+  ([server config](dedicated-server.md#server-config)).
 - Meitou looks for your Kenshi installation in this order:
   1. The `KENSHI_PATH` environment variable.
   2. `meitou.local.json` in the current working directory, the executable's directory, or any parent directory.
@@ -32,9 +33,20 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
 | `--force-camera-leash` | | off | Keep clients' cameras near their own faction regardless of local settings. |
+| `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
+| `--pvp-zone` | `<names>` | `Bast` | With `--listen`: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. |
 | `--learn-in-place` | | off | Blueprints are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
-| `--motd <text>` | text | empty | Send the joining player a private greeting in chat on every connection. |
+| `--daily-restock` | | off | With `--server`: a trader restocks 24 game hours after the first trade a player opens with it since its last restock, and the trader window shows the time left ([daily restock](simulation.md#daily-restock-meitou-only)). |
+| `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
+| `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead or imprisoned for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
+| `--nest-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest wiped out for that many game hours stands again as a new nest ([nest respawn](simulation.md#nest-respawn-meitou-only)). |
+| `--loot-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest's or camp's laid items that are gone are laid again that many game hours after one was first missed, and a town building's containers are filled again (what lies in them cleared) that many game hours after a player first opened one ([loot respawn](simulation.md#loot-respawn-meitou-only)). |
+| `--unique-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a town's artifacts and its homes' special items that are gone from its containers are put back that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)). |
+| `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
+| `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
+| `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
+| `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
 | `--send-ticks <n>` | integer | `2` | With `--listen`: ticks between the sends to the clients (2: 15 Hz at the 30 Hz tick; `ServerScaling.SendTicks`). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). |
 | `--connect <address>` | `host:port`, `udp://host:port`, `tcp://host:port` | | Without `--bots`: plays as a client of a server (`--server --listen`): no world of its own, saving, loading and the level editor are the server's, and the debug menu's cheats are an admin's ([replication](replication.md#replica-session), [admin](replication.md#host-and-join)); conflicts with `--server`, `--new-game`, `--load`, `--continue`, `--sandbox`, `--duel` and `--battle`; `--no-gpu` works. The hello carries the hash of this run's mods; when the server refuses them, the differences are logged (`mods` lines) and the run exits with `3` under `--no-gpu`, else starts on the title with a prompt that offers to sync them ([mod parity](replication.md#mod-parity)). With `--bots`: the hub the bots connect to. |
@@ -78,11 +90,7 @@ Used by automated playtesting ([agent playtest](agent-playtest.md)); not intende
 
 | Option | Value | Default | What it does |
 |---|---|---|---|
-| `--control-dir <dir>` | folder | `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
-| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
-| `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |
-| `MEITOU_RETURN_TO_TITLE` | `src/Meitou.Game/Multiplayer/GameRelaunch.cs` | `1`: a `--connect` game that cannot connect starts the title with the reason instead of ending, and one whose link ends while it plays goes back to its title (set for the restart of a mod switch from the title). |
-| `MEITOU_CONTROL_DIR` | Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
+| `--control-dir <dir>` | folder | `MEITOU_CONTROL_DIR` | Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
 | `--exec "<cmd; cmd>"` | console commands | none | Runs console commands in order once the world loads and settles. If a command fails, prints `setup failed: ...`, skips the rest, and exits with code `3`. Alias: `--setup`. |
 | `--screenshot-after <s>` | seconds | none | Waits `s` seconds after setup, saves a screenshot, and exits (`0` ok, `3` setup failed, `4` screenshot failed). |
 | `--screenshot-out <png>` | file path | `<control-dir>/shot.png` or `./meitou-shot.png` | Output file for `--screenshot-after`. |
@@ -392,6 +400,10 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
+| `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
+| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
+| `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |
+| `MEITOU_RETURN_TO_TITLE` | `src/Meitou.Game/Multiplayer/GameRelaunch.cs` | `1`: a `--connect` game that cannot connect starts the title with the reason instead of ending, and one whose link ends while it plays goes back to its title (set for the restart of a mod switch from the title). |
 | `DYLD_LIBRARY_PATH` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs`, `launcher/Meitou.Launcher/MacSupport.cs` | macOS Vulkan loader search path (set by the launcher). |
 | `SteamAppId` | `src/Meitou.Game/Host/SteamSession.cs` | Steam app ID (set by the launcher on Windows and Linux). |
 | `MEITOU_STEAM_API_PATH` | `src/Meitou.Game/Host/SteamApiLibrary.cs` | Linux: the Steamworks SDK's `libsteam_api.so` or its folder, tried after a copy beside the executable ([launcher](launcher.md#linux-steam-api-library)). |

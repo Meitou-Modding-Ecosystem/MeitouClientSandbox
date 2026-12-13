@@ -34,12 +34,77 @@ sealed class GameOptions
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// The PvP zone's biome groups, comma-separated names or ids (<c>--pvp-zone</c>, with --listen; <see cref="Simulation.ServerScaling.PvpZone"/>,
+    /// docs/simulation.md "PvP zone"); null: the default, Bast.
+    /// </summary>
+    public string? PvpZone { get; set; }
+
+    /// <summary>
+    /// Disable player transactions at shop counters.
+    /// </summary>
+    public bool NoPlayerShops { get; set; }
+
+    /// <summary>
     /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
 
     /// <summary>
-    /// The private server greeting sent on each successful join.
+    /// A town shop without its vendor for a game day gets a new one (<c>--vendor-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorRespawn"/>).
+    /// </summary>
+    public bool VendorRespawn { get; set; }
+
+    /// <summary>
+    /// Traders restock a game day after the first trade with them since their last fill, and the trader window shows when (<c>--daily-restock</c>,
+    /// with <c>--server</c>; <see cref="Simulation.ServerScaling.DailyRestock"/>).
+    /// </summary>
+    public bool DailyRestock { get; set; }
+
+    /// <summary>
+    /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
+    /// </summary>
+    public float BossRespawn { get; set; }
+
+    /// <summary>
+    /// A nest wiped out for this many game hours stands again (<c>--nest-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NestRespawnHours"/>); 0: never.
+    /// </summary>
+    public float NestRespawn { get; set; }
+
+    /// <summary>
+    /// Camp loot and home container stock come back after this many game hours (<c>--loot-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.LootRespawnHours"/>); 0: never.
+    /// </summary>
+    public float LootRespawn { get; set; }
+
+    /// <summary>
+    /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
+    /// (<c>--unique-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.UniqueRespawnHours"/>); 0: never.
+    /// </summary>
+    public float UniqueRespawn { get; set; }
+
+    /// <summary>
+    /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
+    /// </summary>
+    public float BlueprintRecovery { get; set; }
+
+    /// <summary>
+    /// No town changes to one of its <c>override town</c> versions (<c>--no-takeovers</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NoTakeovers"/>).
+    /// </summary>
+    public bool NoTakeovers { get; set; }
+
+    /// <summary>
+    /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.InteractionTime"/>).
+    /// </summary>
+    public float InteractionTime { get; set; } = 1;
+
+    /// <summary>
+    /// The server greeting shown to each joining player in a message box.
     /// </summary>
     public string? Motd { get; set; }
 
@@ -407,9 +472,20 @@ sealed class GameOptions
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --force-camera-leash       Keep each client camera near its own squads.
+          --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
-          --motd <text>              The private server greeting sent on each successful join.
+          --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
+          --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
+          --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
+          --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
+          --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
+          --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
+          --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
+          --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
+          --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
+          --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
@@ -580,6 +656,7 @@ sealed class GameOptions
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
             throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
@@ -650,11 +727,44 @@ sealed class GameOptions
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
                 break;
+            case "--no-player-shops":
+                g.NoPlayerShops = true;
+                break;
             case "--mutual-war":
                 g.MutualWar = true;
                 break;
             case "--learn-in-place":
                 g.LearnInPlace = true;
+                break;
+            case "--vendor-respawn":
+                g.VendorRespawn = true;
+                break;
+            case "--daily-restock":
+                g.DailyRestock = true;
+                break;
+            case "--boss-respawn":
+                g.BossRespawn = ParseBossRespawn(Next());
+                break;
+            case "--nest-respawn":
+                g.NestRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--loot-respawn":
+                g.LootRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--unique-respawn":
+                g.UniqueRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--blueprint-recovery":
+                g.BlueprintRecovery = ParseBlueprintRecovery(Next());
+                break;
+            case "--no-takeovers":
+                g.NoTakeovers = true;
+                break;
+            case "--pvp-zone":
+                g.PvpZone = Next();
+                break;
+            case "--interaction-time":
+                g.InteractionTime = ParseInteractionTime(Next());
                 break;
             case "--motd":
                 g.Motd = Next();
@@ -725,6 +835,54 @@ sealed class GameOptions
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
 
     /// <summary>
+    /// The multiple of <c>--interaction-time</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinInteractionTime"/> to
+    /// <see cref="Simulation.ServerScaling.MaxInteractionTime"/>.
+    /// </summary>
+    static float ParseInteractionTime(string value)
+    {
+        float time = float.Parse(value, CultureInfo.InvariantCulture);
+        if (time is >= Simulation.ServerScaling.MinInteractionTime and <= Simulation.ServerScaling.MaxInteractionTime) return time;
+
+        throw new ArgumentException("--interaction-time must be from 0.01 to 100");
+    }
+
+    /// <summary>
+    /// The game hours of <c>--boss-respawn</c> <paramref name="value"/>, from 0 (never) to
+    /// <see cref="Simulation.ServerScaling.MaxBossRespawnHours"/>.
+    /// </summary>
+    static float ParseBossRespawn(string value)
+    {
+        float hours = float.Parse(value, CultureInfo.InvariantCulture);
+        if (hours is >= 0 and <= Simulation.ServerScaling.MaxBossRespawnHours) return hours;
+
+        throw new ArgumentException("--boss-respawn must be from 0 to 2400");
+    }
+
+    /// <summary>
+    /// The game hours of the respawn <paramref name="option"/>'s <paramref name="value"/>, from 0 (never) to
+    /// <see cref="Simulation.ServerScaling.MaxRespawnHours"/>.
+    /// </summary>
+    static float ParseRespawnHours(string value, string option)
+    {
+        float hours = float.Parse(value, CultureInfo.InvariantCulture);
+        if (hours is >= 0 and <= Simulation.ServerScaling.MaxRespawnHours) return hours;
+
+        throw new ArgumentException(option + " must be from 0 to 2400");
+    }
+
+    /// <summary>
+    /// The game days of <c>--blueprint-recovery</c> <paramref name="value"/>: 0 (never) or from
+    /// <see cref="Simulation.Trading.LootRecovery.MinDelayDays"/> to <see cref="Simulation.Trading.LootRecovery.MaxDelayDays"/>.
+    /// </summary>
+    static float ParseBlueprintRecovery(string value)
+    {
+        float days = float.Parse(value, CultureInfo.InvariantCulture);
+        if (days is 0 or (>= Simulation.Trading.LootRecovery.MinDelayDays and <= Simulation.Trading.LootRecovery.MaxDelayDays)) return days;
+
+        throw new ArgumentException("--blueprint-recovery must be 0 or from 1 to 60");
+    }
+
+    /// <summary>
     /// The mode of <c>--player-mode</c> <paramref name="value"/>.
     /// </summary>
     static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
@@ -748,6 +906,16 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
+            VendorRespawn = VendorRespawn,
+            DailyRestock = DailyRestock,
+            BossRespawnHours = BossRespawn,
+            NestRespawnHours = NestRespawn,
+            LootRespawnHours = LootRespawn,
+            UniqueRespawnHours = UniqueRespawn,
+            BlueprintRecoveryDays = BlueprintRecovery,
+            NoTakeovers = NoTakeovers,
+            PvpZone = PvpZone,
+            InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,

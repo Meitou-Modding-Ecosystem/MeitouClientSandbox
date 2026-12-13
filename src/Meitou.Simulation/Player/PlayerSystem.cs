@@ -16,6 +16,12 @@ namespace Meitou.Simulation.Player;
 public sealed record RenameFactionCommand(string Name) : SimCommand;
 
 /// <summary>
+/// Sets or clears the player faction's custom uniform dye colour (Meitou UI faction colour picker): <paramref name="ColourId"/> is a
+/// <c>COLOR_DATA</c> id (including synthetic <see cref="Meitou.Data.Gameplay.ItemColours.CustomPrefix"/> ids), or null/empty to clear.
+/// </summary>
+public sealed record SetFactionColourCommand(string? ColourId) : SimCommand;
+
+/// <summary>
 /// Applies the player's selection and stop commands (step 1 of the tick). Move orders are the movement system's. The item on the mouse is
 /// <see cref="HeldItems"/>, a right click in an own window <see cref="ItemUses"/> (a mod's item) or <see cref="QuickMoves"/>.
 /// </summary>
@@ -102,8 +108,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         string name = text;   // FUN_1404923d0 keeps the text as typed (no trim)
         if (name.Length > FactionNameLength) name = name[..FactionNameLength];
         if (!faction.Exists || name == PlayerFactionName(faction)) return;
-        // FUN_1402e7950: any other faction already named so. (The data's names; the faction's own old name is free again.)
-        if (NameTaken(world, faction, name))
+        // FUN_1402e7950: any other faction already named so. (The faction's own old name is free again.)
+        if (ClanMembership.NameTaken(world, data?.Relations, name, faction))
         {
             world.Post(seat.Faction, "This faction name already exists");
             return;
@@ -112,12 +118,58 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Whether a faction other than <paramref name="faction"/> already goes by <paramref name="name"/>: one of the data's, or another human
-    /// faction's rename.
+    /// Sets or clears <paramref name="seat"/>'s faction custom uniform dye (<see cref="SetFactionColourCommand"/>), updating every faction
+    /// member's undyed or previously faction-dyed worn items and refreshing their looks.
     /// </summary>
-    bool NameTaken(World world, PlayerFaction faction, string name) =>
-        data is not null && data.Factions.Where((f, i) => i != faction.Index).Any(f => f.Name == name)
-        || world.Players.Factions.Any(other => other != faction && other.FactionName == name);
+    void SetFactionColour(World world, PlayerSeat seat, string? colourId)
+    {
+        var faction = seat.Faction;
+        if (!faction.Exists || data is null) return;
+
+        data.FactionColourOf ??= index => world.Players.Of(index)?.FactionColour;
+        string? next = string.IsNullOrWhiteSpace(colourId) ? null : colourId;
+        if (next is not null && Meitou.Data.Gameplay.ItemColours.Find(data.Db, next) is null) return;
+
+        string? oldCustom = faction.FactionColour;
+        if (string.Equals(oldCustom, next, StringComparison.Ordinal)) return;
+
+        var factionRecord = (uint)faction.Index < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(faction.Index).Id) : null;
+        string fallback = Meitou.Data.Gameplay.ItemColours.Of(data.Db, factionRecord)?.StringId ?? "";
+        string oldEffective = oldCustom ?? fallback;
+        string newEffective = next ?? fallback;
+        faction.FactionColour = next;
+
+        RedyeFactionMembers(world, faction, oldEffective, newEffective);
+    }
+
+    /// <summary>
+    /// Re-dyes worn items of every non-animal member of <paramref name="faction"/> whose colour is empty or matches <paramref name="oldColour"/>,
+    /// then refreshes each changed character's look.
+    /// </summary>
+    void RedyeFactionMembers(World world, PlayerFaction faction, string oldColour, string newColour)
+    {
+        if (_assembly is null) return;
+
+        var table = world.Characters;
+        for (int slot = 0; slot < table.Count; slot++)
+        {
+            if (table.Cold(slot) is not { Animal: null, Inventory: { } inv } cold || !faction.Includes(cold)) continue;
+
+            bool changed = false;
+            foreach (var item in inv.Items)
+            {
+                if (item.Section == "main") continue;
+                if (item.ColourId.Length != 0 && (oldColour.Length == 0 || !string.Equals(item.ColourId, oldColour, StringComparison.Ordinal)))
+                    continue;
+                if (string.Equals(item.ColourId, newColour, StringComparison.Ordinal)) continue;
+
+                item.ColourId = newColour;
+                changed = true;
+            }
+
+            if (changed) _assembly.RefreshLook(cold);
+        }
+    }
 
     #endregion
 
@@ -272,6 +324,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case RenameFactionCommand rename:
                 RenameFaction(world, seat, rename.Name);
                 break;
+            case SetFactionColourCommand colour:
+                SetFactionColour(world, seat, colour.ColourId);
+                break;
             case SquadAiCommand option:
                 faction.SquadAi = option.On ? faction.SquadAi | option.Option : faction.SquadAi & ~option.Option;
                 break;
@@ -313,9 +368,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Keeps a seat's clock request (<see cref="SetTimeScale"/>) for the server's host to apply, or forgets it when the seat withdraws it: refused in
-    /// <see cref="PlayerMode.FreeClans"/>, where the clock is fixed at 1x, and for a speed that is not a number; the speed is held within the clock's
-    /// range.
+    /// Keeps a seat's clock request (<see cref="SetTimeScale"/>) for the server's host to apply, or forgets it when the seat withdraws it: refused for
+    /// a speed that is not a number; the speed is held within the clock's range.
     /// </summary>
     static void AskForTime(World world, PlayerSeat seat, SetTimeScale time)
     {
@@ -325,7 +379,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             return;
         }
 
-        if (world.Players.Mode == PlayerMode.FreeClans || !double.IsFinite(time.Speed)) return;
+        if (!double.IsFinite(time.Speed)) return;
 
         double speed = Math.Clamp(time.Speed, MinRequestedSpeed, Session.SimulationClock.MaxFastestSpeed);
         seat.TimeRequest = new PlayerSeat.ClockRequest(time.Paused, speed);

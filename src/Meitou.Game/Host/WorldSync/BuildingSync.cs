@@ -439,19 +439,20 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     int _levelOwnersRevision = -1;
     /// <summary>
-    /// The <see cref="WorldSnapshot.LevelBuildingsRevision"/> a replica's <see cref="_levelOwners"/> was made for.
+    /// The <see cref="WorldSnapshot.LevelBuildings"/> list a replica's <see cref="_levelOwners"/> was made from. A replica's list is put together
+    /// from the zones it holds, so it grows as zones stream in while the host's revision stays: the list, not the revision, says it changed.
     /// </summary>
-    long _replicaOwnersRevision = -1;
+    IReadOnlyList<LevelBuildingState>? _replicaOwnersList;
     /// <summary>
     /// The snapshot's level building states by key (<see cref="SavedLevelDestroyed"/>), with the list they were made from.
     /// </summary>
     (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
-    /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost list they were made from.
+    /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost and town lists they were made from.
     /// </summary>
-    (PopulationData? Data, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<PlacementTown> Towns) _placementTowns =
-        (null, null, []);
+    (PopulationData? Data, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
+        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, null, null, []);
 
     /// <summary>
     /// What the player's build mode needs (docs/simulation.md "Buildings", BuildMode): the catalog of BUILDINGs, their texts and parts, the placement
@@ -539,22 +540,45 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// The towns a ghost is tested against (<see cref="PlacementRules.TownBlock"/>): the latest snapshot's outposts, one of the player's faction
-    /// counting as the player's, then the level's towns; remade when either changes.
+    /// counting as the player's, then the level's towns (a replica's from the snapshot's town list, as the server tests the plans against them on
+    /// Confirm); remade when any of them changes.
     /// </summary>
     IReadOnlyList<PlacementTown> PlacementTowns()
     {
         var data = host.PopData;
-        var outposts = host.Session.CurrentSnapshot.Outposts;
-        if (ReferenceEquals(data, _placementTowns.Data) && ReferenceEquals(outposts, _placementTowns.Outposts)) return _placementTowns.Towns;
+        var snapshot = host.Session.CurrentSnapshot;
+        var outposts = snapshot.Outposts;
+        var sites = data is null ? snapshot.Sites : null;
+        bool same = ReferenceEquals(data, _placementTowns.Data)
+            && ReferenceEquals(outposts, _placementTowns.Outposts)
+            && ReferenceEquals(sites, _placementTowns.Sites);
+        if (same) return _placementTowns.Towns;
 
-        int player = host.Session.CurrentSnapshot.Viewer.Faction;
+        int player = snapshot.Viewer.Faction;
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
+        if (sites is not null) AddReplicaTowns(towns, sites);
 
-        _placementTowns = (data, outposts, towns);
+        _placementTowns = (data, outposts, sites, towns);
         return towns;
+    }
+
+    /// <summary>
+    /// A replica's (no population data) level towns for <see cref="PlacementTowns"/>: each of the snapshot's towns with its TOWN record read from
+    /// the game data; a town whose record is not there is left out.
+    /// </summary>
+    void AddReplicaTowns(List<PlacementTown> towns, IReadOnlyList<SiteView> sites)
+    {
+        if (host.Scene.Database is not { } db) return;
+
+        foreach (var site in sites)
+        {
+            if (db.Find(site.Id) is not { Type: Data.Fcs.FcsRecordType.Town } record) continue;
+
+            towns.Add(new PlacementTown(Data.Gameplay.TownData.From(record), new Vector2(site.Position.X, site.Position.Z)));
+        }
     }
 
     /// <summary>
@@ -663,8 +687,9 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
-            SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building)?.FloorAt(at),
+            SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building, ruins: true)?.FloorAt(at),
             Readout = Readout,
+            Foreign = OtherPlayersBuilding,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,
         };
@@ -922,6 +947,21 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
+    /// Whether another player's faction owns <paramref name="id"/>, the building a ghost stands in (<see cref="Building.PlacementServices.Foreign"/>):
+    /// a town house it holds (a level building's key, <see cref="WorldSnapshot.PlayedTownBuildings"/>), or a site of another human faction's.
+    /// </summary>
+    bool OtherPlayersBuilding(string id)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (snapshot.OwnedTownBuildings.Contains(id)) return false;
+        if (snapshot.PlayedTownBuildings.Contains(id)) return true;
+        if (!ShownBuildings.TryGetValue(id, out var shown) || shown.LevelPlacement is not null) return false;
+
+        int owner = shown.Owner;
+        return owner != snapshot.Viewer.Faction && snapshot.HumanFactions.Any(h => h.Index == owner);
+    }
+
+    /// <summary>
     /// The level buildings' instances, owners and town buildings (<see cref="_levelOwners"/>), made again when the population's buildings revision
     /// changes; null without population data.
     /// </summary>
@@ -943,14 +983,14 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// <see cref="LevelOwners"/> of a replica (no population data): from the snapshot's level building states and faction directory, made again when
-    /// <see cref="WorldSnapshot.LevelBuildingsRevision"/> changes.
+    /// the snapshot holds another <see cref="WorldSnapshot.LevelBuildings"/> list.
     /// </summary>
     Dictionary<string, (string Instance, string? Owner, bool Destroyed)>? ReplicaLevelOwners()
     {
         var snapshot = host.Session.CurrentSnapshot;
-        if (_levelOwners is not null && _replicaOwnersRevision == snapshot.LevelBuildingsRevision) return _levelOwners;
+        if (_levelOwners is not null && ReferenceEquals(_replicaOwnersList, snapshot.LevelBuildings)) return _levelOwners;
 
-        _replicaOwnersRevision = snapshot.LevelBuildingsRevision;
+        _replicaOwnersList = snapshot.LevelBuildings;
         var directory = snapshot.FactionDirectory;
         _levelOwners = new(StringComparer.Ordinal);
         foreach (var state in snapshot.LevelBuildings)
@@ -990,10 +1030,16 @@ sealed class BuildingSync(GameHost host)
     #region Doors
 
     /// <summary>
-    /// The doors' open amounts from the snapshot to the object renderer (docs/simulation.md "Cages, beds and locks"), made again only when the
-    /// snapshot's door table is a new one: the table last handed over.
+    /// The doors' open amounts from the snapshot to the object renderer (docs/simulation.md "Cages, beds and locks"), interpolated between
+    /// <c>PreviousSnapshot.Doors</c> and <c>CurrentSnapshot.Doors</c> by <c>SimulationAlpha</c> while any door is moving so doors animate at
+    /// render frame rate instead of the 30 Hz simulation tick rate.
     /// </summary>
     IReadOnlyDictionary<(string Building, int Door), DoorView>? _shownDoors;
+    IReadOnlyDictionary<(string Building, int Door), DoorView>? _shownPrevDoors;
+    bool _doorsMoving;
+    readonly Dictionary<(string Placement, int Door), float> _doorOpenA = [];
+    readonly Dictionary<(string Placement, int Door), float> _doorOpenB = [];
+    bool _doorOpenFlip;
 
     /// <summary>
     /// Once a frame, with the buildings.
@@ -1002,11 +1048,48 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.ActiveObjects is not { } objects) return;
         var doors = host.Session.CurrentSnapshot.Doors;
-        if (ReferenceEquals(doors, _shownDoors)) return;
+        var prev = host.Session.PreviousSnapshot.Doors;
+        if (ReferenceEquals(doors, _shownDoors) && ReferenceEquals(prev, _shownPrevDoors) && !_doorsMoving) return;
+
         _shownDoors = doors;
-        var open = new Dictionary<(string Placement, int Door), float>(doors.Count);
-        foreach (var (key, view) in doors)
-            if (view.Open > 0) open[key] = view.Open;
+        _shownPrevDoors = prev;
+        var open = (_doorOpenFlip = !_doorOpenFlip) ? _doorOpenA : _doorOpenB;
+        open.Clear();
+
+        if (ReferenceEquals(doors, prev))
+        {
+            _doorsMoving = false;
+            foreach (var (key, view) in doors)
+                if (view.Open > 0) open[key] = view.Open;
+        }
+        else
+        {
+            float alpha = Math.Clamp(host.Session.SimulationAlpha, 0f, 1f);
+            bool moving = false;
+            foreach (var (key, view) in doors)
+            {
+                float before = prev.TryGetValue(key, out var prevView) ? prevView.Open : 0f;
+                float shown;
+                if (before != view.Open)
+                {
+                    moving = true;
+                    shown = before + (view.Open - before) * alpha;
+                }
+                else
+                {
+                    shown = view.Open;
+                }
+                if (shown > 0f) open[key] = shown;
+            }
+            foreach (var (key, prevView) in prev)
+            {
+                if (prevView.Open <= 0f || doors.ContainsKey(key)) continue;
+                moving = true;
+                float shown = prevView.Open * (1f - alpha);
+                if (shown > 0f) open[key] = shown;
+            }
+            _doorsMoving = moving;
+        }
         objects.Doors.Open = open.Count == 0 ? null : open;
     }
 

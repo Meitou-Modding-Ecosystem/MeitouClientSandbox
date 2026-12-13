@@ -173,6 +173,9 @@ Rig is held under 50 - (h - s); s falls 0.05 dt `stun recovery rate` `heal rate 
 In practice (**Observed**, original 1.0.65 via the harness, #904: a Re_Dev `vagrant bandits` squad beaten down by a `Slaver caravan`, untreated,
 camera on the caravan): the worst part's stun fell about 1.5 a game hour (90 to 77 in 8.6 h), so captives woke one by one over hours; Meitou's
 probe of the same fight gives 1.4 a game hour.
+Meitou ("Healing rate", Advanced settings, 1x; not the original's, `meitou.user.json` `healingRate`, 0.25-10): the race's `heal rate` is
+multiplied by it wherever the medical step reads it (`MedicalState.HealRate`): the organic and robotic rates above, so self healing, healing and
+stun recovery, and blood recovery, on screen and in the off-screen catch-up. Degeneration, bleeding and repair beds keep their rates.
 
 ### Beds (`FUN_140652000`, **Verified** decompile)
 
@@ -773,9 +776,12 @@ byte key = table[`body part type`] (`0x1416fc42c`: torso 10, leg 30, arm 20, hea
 (`FUN_14065d8e0`) into the part array. That array is the medical panel's row order, `parts[0]` the editor's "Hit Points", and the order saves write: head, torso,
 left then right arm (forelegs too), left then right leg. Parts with one key (chest, stomach) keep the map's order, which is keyed by pointer, so it differs per character: **Verified** by the `sid1` of every
 character in an original-written save (many towns): chest 1221, stomach 1067, both orders within one squad file. Meitou: `MedicalState.Create` and
-`ReadSave` sort the parts by `BodyPartTemplate.MedicalOrder`, ties in `combat anatomy` (or saved) order, so the stomach comes first; splinting's "first
-part", the hit table and saves use that list. The medical panel (`WorldPublish.HealthPartsOf`) shows ties with no `affects move speed` first: chest
-above stomach (#2080).
+`ReadSave` put the parts in `BodyPartTemplate.PartOrder` (the `MedicalState` constructor sorts them): this key, then, among the torso's parts, those
+with no `affects move speed` first, so the chest always comes before the stomach (engine choice: one of the original's two orders, kept for every
+character); other ties keep `combat anatomy` (or saved) order, so each limb slot's first part stays the one the race lists first. Everything that
+walks the parts uses that list (bandaging, splinting's "first part", the hit table, the medical tick, being eaten from the last part, the blood on the
+body, saves), and the medical panel (`WorldPublish.HealthPartsOf`) shows it as it is, so its rows read in the order bandaging treats them (#2080,
+#2401).
 
 #### Bodies of other shapes (Meitou)
 

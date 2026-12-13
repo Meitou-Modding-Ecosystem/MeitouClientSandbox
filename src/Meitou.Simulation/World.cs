@@ -263,6 +263,7 @@ public sealed partial class World : IDisposable
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
+        PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
@@ -686,9 +687,66 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
     /// <summary>
-    /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
+    /// The server's vendor respawn (<c>--vendor-respawn</c>, Meitou, off by default; docs/simulation.md "Vendor respawn"): a town shop without its
+    /// vendor for a game day gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in the game.
+    /// </summary>
+    public bool VendorRespawn => Settings.Server?.VendorRespawn == true;
+    /// <summary>
+    /// The server's daily restock (<c>--daily-restock</c>, Meitou, off by default; docs/simulation.md "Daily restock"): a trader's shop restocks a
+    /// game day after the first trade opened with it since its last fill (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.
+    /// </summary>
+    public bool DailyRestock => Settings.Server?.DailyRestock == true;
+    /// <summary>
+    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
+    /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
+    /// <summary>
+    /// The server's nest respawn (<c>--nest-respawn</c>, Meitou, off by default; docs/simulation.md "Nest respawn"): a nest wiped out for this
+    /// many game hours stands again (<see cref="Population.NestRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float NestRespawnHours => Settings.Server?.NestRespawnHours ?? 0;
+    /// <summary>
+    /// The server's loot respawn (<c>--loot-respawn</c>, Meitou, off by default; docs/simulation.md "Loot respawn"): a camp's laid items that are
+    /// gone are laid again this many game hours after one was first missed (<see cref="Population.CampLootRespawn"/>), and a home's containers are
+    /// filled again this many game hours after a player first opened one (<see cref="Trading.HomeRefill"/>); 0: never, as in the game.
+    /// </summary>
+    public float LootRespawnHours => Settings.Server?.LootRespawnHours ?? 0;
+    /// <summary>
+    /// The server's unique respawn (<c>--unique-respawn</c>, Meitou, off by default; docs/simulation.md "Unique respawn"): a town's artifacts
+    /// and its homes' special items that are gone from its containers are put back this many game hours after one was first missed
+    /// (<see cref="Trading.UniqueRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
+    /// <summary>
+    /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
+    /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
+    /// </summary>
+    public float BlueprintRecoveryDays => Settings.Server?.BlueprintRecoveryDays ?? 0;
+    /// <summary>
+    /// The server's no takeovers (<c>--no-takeovers</c>, Meitou, off by default; docs/simulation.md "No takeovers"): no town changes to one of its
+    /// <c>override town</c> versions, whatever the world states say (<see cref="Population.PopulationSystem"/>); a town a save already replaced
+    /// stays replaced.
+    /// </summary>
+    public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
+    /// <summary>
+    /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
+    /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
+    /// </summary>
+    public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+    /// <summary>
+    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
+    /// </summary>
+    public Factions.PvpZone? PvpZone { get; }
+    /// <summary>
+    /// Meitou's lost blueprint recovery: the copies and sites it tracks, restored under the server's <see cref="BlueprintRecoveryDays"/>
+    /// (docs/game/loot-recovery.md).
     /// </summary>
     public Trading.LootRecovery LootRecovery { get; } = new();
+    /// <summary>
+    /// The clocks of the server's loot respawn for homes (<see cref="LootRespawnHours"/>; docs/simulation.md "Loot respawn").
+    /// </summary>
+    public Trading.HomeRefill HomeRefill { get; } = new();
     /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
@@ -1459,6 +1517,11 @@ public sealed partial class World : IDisposable
     internal OfflineProtection Offline { get; } = new();
 
     /// <summary>
+    /// The characters out of a server's world with their players, and who leaves and comes back (<see cref="Population.OfflineDepartures"/>).
+    /// </summary>
+    internal Population.OfflineDepartures Departures { get; } = new();
+
+    /// <summary>
     /// Called after each serial step of a tick with its name (inputs, schedule, think move and act, commit, slow world), so
     /// <c>meitou-tools mod-check</c> can hash the world part way through the tick that two runs first differ in; null in play.
     /// </summary>
@@ -1475,6 +1538,7 @@ public sealed partial class World : IDisposable
         var prof = Profile.Enabled ? Profile : null;
         prof?.Begin(_systems.Count);
 
+        ApplyHeldCommands();
         try
         {
             Offline.Begin(this);

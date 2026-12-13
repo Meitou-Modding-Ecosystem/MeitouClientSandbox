@@ -334,28 +334,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// <see cref="FollowOrder"/>: each awake, free character (not the target) drops what it does and follows the target
-    /// (<see cref="CharacterCold.FollowOrder"/>); a sleeper gets up first. The order is row 45 Bodyguard or 31 Staying close; a job's follow
-    /// (<paramref name="source"/> <see cref="TaskSource.Job"/>) runs the job's <paramref name="row"/>.
+    /// Starts a follow job's follow for <paramref name="slot"/> on <paramref name="target"/> (<see cref="CharacterCold.FollowOrder"/>): an awake,
+    /// free character (not the target itself) drops what it does and follows the target; a sleeper gets up first. Called directly by the job
+    /// runner (never through <see cref="World.Ordered"/>, which would filter another player's character out as seat 0 in multiplayer).
     /// </summary>
-    internal static void Follow(World world, FollowOrder order, TaskSource source = TaskSource.Order, int job = -1, TaskType? row = null)
+    internal static void Follow(World world, int slot, CharacterId target, TaskSource source, int job, TaskType row)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(order.Target, out int led)) return;
-
-        foreach (var id in world.Ordered(order, order.Characters))
+        if (!table.TryResolveNext(target, out int led) || slot == led
+            || table.Cold(slot) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
         {
-            if (!table.TryResolveNext(id, out int s) || s == led
-                || table.Cold(s) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
-            {
-                continue;
-            }
-
-            if (cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, id);
-
-            var followRow = row ?? (order.Guard ? TaskType.Bodyguard : TaskType.StayCloseToTarget);
-            TaskStart.Start(world, s, new TaskRequest(CharacterTask.Follow, followRow, source) { Job = job, Target = order.Target });
+            return;
         }
+
+        if (cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+
+        TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Follow, row, source) { Job = job, Target = target });
     }
 
     /// <summary>
@@ -2369,7 +2363,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             bool occupied = last && dist <= ArriveRadius && GoalOccupied(world, i, waypoint);
             var next = last ? waypoint : cold.Path[n.PathCursor + 1];
             bool climbs = MathF.Abs(next.Y - p.Position.Y) > CorridorSlack;
-            float cornerPass = climbs ? MathF.Min(pass, ArriveRadius * 0.5f) : pass;
+            // Fast runners keep the tighter stair-foot pass (#1671); slow or crowded walkers test Cuts out to ArriveRadius so push-out
+            // cannot trap them (#2386).
+            bool fast = p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z > StairTurnSpeed * StairTurnSpeed;
+            float cornerPass = !climbs ? pass
+                : fast ? MathF.Min(pass, ArriveRadius * 0.5f)
+                : ArriveRadius;
             bool near = dist <= (last ? cold.ArriveWithin > 0 ? cold.ArriveWithin : FinalArrive : cornerPass);
             if (last)
             {
@@ -3142,13 +3141,27 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         float y = from.Y;
         float most = MathF.Min(length, MathF.Max(probe, ArriveRadius));
-        if (CrossesWall(walk, from, leg * (most / length))) return false;
+        // On a climbing leg, test walls at each step's carried surface height so walls underneath an elevated platform or stair do not
+        // reject the cut (#2386).
+        bool flat = MathF.Abs(to.Y - from.Y) <= CorridorSlack;
+        if (flat && CrossesWall(walk, from, leg * (most / length))) return false;
 
+        float px = from.X, pz = from.Z;
         for (float d = 1; d <= most; d += 1)
         {
             float t = d / length;
             float x = from.X + leg.X * t, z = from.Z + leg.Y * t;
+            if (!flat && CrossesWall(walk, new(px, y, pz), new(x - px, z - pz))) return false;
             if (!walk.TryStand(x, z, y, out y) || LeavesLeg(walk, x, z, y, float.Lerp(from.Y, to.Y, t))) return false;
+            (px, pz) = (x, z);
+        }
+
+        if (!flat)
+        {
+            float t = most / length;
+            float ex = from.X + leg.X * t, ez = from.Z + leg.Y * t;
+            if ((ex - px) * (ex - px) + (ez - pz) * (ez - pz) > 1e-6f
+                && CrossesWall(walk, new(px, y, pz), new(ex - px, ez - pz))) return false;
         }
 
         return true;
@@ -3173,9 +3186,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its
     /// <paramref name="pass"/> on a level leg, along the whole leg on one that <paramref name="climbs"/> or drops more than <see cref="CorridorSlack"/>
     /// (engine choice, #1671: from beside a stair's foot the first 17 units toward its top run on the ground beside the stair, where no layer lies
-    /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). Such a corner is
-    /// also passed only within half <see cref="ArriveRadius"/>, so a fast walker brakes into a stair's foot (<see cref="CornerBrake"/>) rather
-    /// than rounding it wide and off the stair's side.
+    /// at the leg's rise, and a fast walker passed the stair's first step there and ran on under the stair and the floor above). For a fast walker
+    /// (above <see cref="StairTurnSpeed"/>), such a corner is also passed only within half <see cref="ArriveRadius"/>, so it brakes into a stair's
+    /// foot (<see cref="CornerBrake"/>) rather than rounding it wide and off the stair's side; slower or crowded walkers test it out to
+    /// <see cref="ArriveRadius"/> so push-out cannot trap them (#2386).
     /// </summary>
     static bool Cuts(IWalkability walk, Vector3 from, Vector3 next, bool climbs, float pass) =>
         CanCut(walk, from, next, climbs ? float.PositiveInfinity : 2 * pass);

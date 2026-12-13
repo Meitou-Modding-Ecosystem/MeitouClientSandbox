@@ -32,6 +32,12 @@ public sealed class SaveClans
     public bool MutualWar { get; set; }
 
     /// <summary>
+    /// The record id of the start the game was begun with (<c>PlayerRoster.StartId</c>), which a clan restart takes; null when not kept, and then
+    /// not written.
+    /// </summary>
+    public string? Start { get; set; }
+
+    /// <summary>
     /// The clans in the order they were founded (the order they are numbered in).
     /// </summary>
     public List<SaveClan> Clans { get; } = [];
@@ -68,6 +74,11 @@ public sealed class SaveClans
     /// own record.
     /// </summary>
     public List<SaveClanMemory> Memory { get; } = [];
+
+    /// <summary>
+    /// Who runs each human faction that has more than its first player as owner: its owner and leaders (<c>FactionRoles</c>), by faction id.
+    /// </summary>
+    public List<SaveFactionRoles> Roles { get; } = [];
 
     #endregion
 
@@ -183,6 +194,7 @@ public sealed class SaveClans
             w.WriteNumber("format", Format);
             w.WriteNumber("mode", Mode);
             if (MutualWar) w.WriteBoolean("mutualWar", true);
+            if (Start is { } start) w.WriteString("start", start);
             w.WriteStartArray("clans");
             foreach (var clan in Clans) WriteClan(w, clan);
             w.WriteEndArray();
@@ -206,9 +218,11 @@ public sealed class SaveClans
         w.WriteString("id", clan.Id);
         w.WriteString("name", clan.Name);
         if (clan.FactionName is { } renamed) w.WriteString("factionName", renamed);
+        if (clan.FactionColour is { Length: > 0 } colour) w.WriteString("factionColour", colour);
         w.WriteNumber("money", clan.Money);
         w.WriteNumber("squadAi", clan.SquadAi);
         w.WriteBoolean("banditsLoot", clan.BanditsLoot);
+        if (clan.Dissolved) w.WriteBoolean("dissolved", true);
         WriteIds(w, "known", clan.Known);
         w.WriteStartArray("towns");
         foreach (var town in clan.Towns) WriteTown(w, town);
@@ -284,7 +298,7 @@ public sealed class SaveClans
             if (root.ValueKind != JsonValueKind.Object || Int(root, "format") is not Format) return null;
 
             bool mutualWar = root.TryGetProperty("mutualWar", out var war) && war.ValueKind == JsonValueKind.True;
-            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0, MutualWar = mutualWar };
+            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0, MutualWar = mutualWar, Start = Text(root, "start") };
             foreach (var item in Items(root, "clans"))
                 if (ReadClan(item) is { } clan && clans.Clans.TrueForAll(c => c.Id != clan.Id)) clans.Clans.Add(clan);
 
@@ -313,9 +327,11 @@ public sealed class SaveClans
             Id = id,
             Name = name,
             FactionName = Text(item, "factionName"),
+            FactionColour = Text(item, "factionColour"),
             Money = Long(item, "money"),
             SquadAi = Int(item, "squadAi") ?? 0,
             BanditsLoot = !item.TryGetProperty("banditsLoot", out var loot) || loot.ValueKind != JsonValueKind.False,
+            Dissolved = item.TryGetProperty("dissolved", out var dissolved) && dissolved.ValueKind == JsonValueKind.True,
         };
         clan.Known.AddRange(Strings(item, "known"));
         foreach (var town in Items(item, "towns"))
@@ -417,6 +433,11 @@ public sealed class SaveClan
     public string? FactionName { get; init; }
 
     /// <summary>
+    /// The custom COLOR_DATA id chosen for the clan's faction dye (Meitou UI); null: the faction record's own scheme.
+    /// </summary>
+    public string? FactionColour { get; init; }
+
+    /// <summary>
     /// The clan's money in cats.
     /// </summary>
     public long Money { get; init; }
@@ -430,6 +451,11 @@ public sealed class SaveClan
     /// The "Bandits loot the player" option.
     /// </summary>
     public bool BanditsLoot { get; init; } = true;
+
+    /// <summary>
+    /// Whether the clan was dissolved: nobody is left in it and what it owns is abandoned (written only when true).
+    /// </summary>
+    public bool Dissolved { get; init; }
 
     /// <summary>
     /// The ids of the factions the clan has met (game data factions and clans).

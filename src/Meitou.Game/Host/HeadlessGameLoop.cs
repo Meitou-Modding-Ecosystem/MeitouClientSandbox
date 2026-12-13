@@ -93,7 +93,9 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity, new Multiplayer.ServerHostActions(host));
+        var commands = host.Modding.WorldExtensions?.Commands;
+        var hostActions = new Multiplayer.ServerHostActions(host);
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
         host.ServerHub = _hub;
         if (_hub is not null) _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
@@ -131,9 +133,28 @@ sealed class HeadlessGameLoop(GameHost host)
         var objects = host.Scene.Objects is { } placed ? new HeadlessObjects(placed) : null;
         host.KeepCpuWorld(weather, host.Scene.GroundAt, effects, objects);
         (_effects, _objects) = (effects, objects);
-        host.BootHost.BootWithoutGpu();
+        if (Boot() is { } exit) return exit;
+
         host.Transitions.BeginWarm();
         return null;
+    }
+
+    /// <summary>
+    /// Makes the world; exit code 2 when the server's <c>--pvp-zone</c> names no biome group of it
+    /// (<see cref="Simulation.Factions.PvpZone.SpecException"/>), else null.
+    /// </summary>
+    int? Boot()
+    {
+        try
+        {
+            host.BootHost.BootWithoutGpu();
+            return null;
+        }
+        catch (Simulation.Factions.PvpZone.SpecException e)
+        {
+            Console.Error.WriteLine(e.Message);
+            return 2;
+        }
     }
 
     /// <summary>
@@ -338,7 +359,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _objectPoints.Clear();
         _objectPoints.Add(host.Camera.Target);
         foreach (var c in host.Session.CurrentSnapshot.Characters)
-            if (c.IsPlayer) _objectPoints.Add(host.Characters.DrawnPosition(c));
+            if (host.Player.IsViewers(c)) _objectPoints.Add(host.Characters.DrawnPosition(c));
         _objects.Update(_objectPoints);
     }
 

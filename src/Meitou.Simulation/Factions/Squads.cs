@@ -136,6 +136,12 @@ public sealed class Squad
     /// </summary>
     public bool DebugAggro { get; set; }
     /// <summary>
+    /// A debug spawn window's group of characters or animals, which roams as a wild patrol does: its AI runs the "Patrol map (short range)" package
+    /// (<see cref="Ai.AiSystem.DebugPatrolPackage"/>), the leader patrolling, the rest following it, all attacking enemies, in place of the none its
+    /// synthetic template lists. Not saved or hashed.
+    /// </summary>
+    public bool DebugPatrol { get; set; }
+    /// <summary>
     /// Created as a child <c>slaves</c> squad (<c>FUN_140583a10</c>), whose platoon clears <c>canref</c>. Not saved or hashed.
     /// </summary>
     public bool SlaveCreated { get; set; }
@@ -485,14 +491,14 @@ public sealed class SquadRegistry
     /// <summary>
     /// After deaths and removals: drops removed members, and picks a new leader (<see cref="Successor"/>) when the old one is gone, or, in a squad not
     /// of <paramref name="playerFaction"/>, dead while a member lives (its corpse stays in the table, so its squad would follow it and patrol no more).
-    /// Serial phases only.
+    /// A member suspended for the tick (a frozen or held clan's, <see cref="OfflineProtection"/>) stays, and so does such a leader. Serial phases only.
     /// </summary>
     public void Refresh(CharacterTable table, int playerFaction)
     {
         foreach (var squad in _squads.Values)
         {
-            squad.Members.RemoveAll(m => !table.TryResolveNext(m, out _));
-            if (squad.Leader.IsNone || !table.TryResolveNext(squad.Leader, out int slot)
+            squad.Members.RemoveAll(m => !table.TryResolveKept(m, out _));
+            if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && squad.Members.Exists(m => !IsDead(table, m.Slot)))
                 squad.Leader = Successor(squad.Members, table);
         }
@@ -514,7 +520,7 @@ public sealed class SquadRegistry
     {
         foreach (var id in members)
         {
-            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } c) continue;
+            if (!table.TryResolveKept(id, out int slot) || table.Cold(slot) is not { } c) continue;
             if (living && IsDead(table, slot) || person && IsAnimal(c)) continue;
             return id;
         }

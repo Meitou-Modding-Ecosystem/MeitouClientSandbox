@@ -217,7 +217,7 @@ public sealed partial class World
 
             for (int i = chunk * PublishChunk, end = Math.Min(state.Length, i + PublishChunk); i < end; i++)
             {
-                if (!state[i].Alive) continue;
+                if (!Shown(state, i)) continue;
 
                 if (kept is not null && !Steps(i) && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
                 {
@@ -232,7 +232,7 @@ public sealed partial class World
         var list = buffer.List;
         list.Clear();
         for (int i = 0; i < state.Length; i++)
-            if (state[i].Alive) list.Add(slots[i]!);
+            if (Shown(state, i)) list.Add(slots[i]!);
 
         prof?.Part("publish characters");   // F12, in a tick only (a paused publish has no lap to measure from)
 
@@ -416,6 +416,7 @@ public sealed partial class World
             MapPatchesRevision = GroundViews.MapPatchesRevision,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
+            PlayedTownBuildings = Fixtures.PlayedProperties(this),
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
             NavShapesRevision = GroundViews.NavShapesRevision,
@@ -484,7 +485,8 @@ public sealed partial class World
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
-            PlayerSquads = PublishSquads(census.LedSquads),
+            FactionColour = faction.FactionColour,
+            PlayerSquads = PublishSquads(census.LedSquads, faction),
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,
             CappedHeads = census.Capped,
@@ -561,6 +563,7 @@ public sealed partial class World
                 ?? Fixtures.DetailOf(viewer.InspectedBuilding, viewer.Faction),
             InspectedRichness = _production?.RichnessOf(this, viewer.InspectedBuilding),
             InspectedProperty = Construction.PropertyTransfers.ListingOf(this, viewer.InspectedBuilding, viewer.Faction),
+            ClaimableProperty = Construction.PropertyTransfers.ClaimListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedLevelPower = _production?.LevelPowerOf(this, viewer.InspectedBuilding),
             InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),
             InspectedOwnMachine = _production?.OwnTownMachineOf(this, viewer.InspectedBuilding, viewer.Faction),
@@ -627,15 +630,44 @@ public sealed partial class World
     /// <summary>
     /// The squads the faction leads, for <see cref="WorldSnapshot.PlayerSquads"/>.
     /// </summary>
-    static SquadView[] PublishSquads(IEnumerable<Squad> led) =>
-        [.. led.Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
-            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader })];
+    SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
+        [.. led.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s))
+            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader, Controllers = ControllersOf(s, faction) })];
+
+    /// <summary>
+    /// The seats of <paramref name="faction"/> whose players may control <paramref name="squad"/> besides the owner, or null when every player may
+    /// (<see cref="SquadView.Controllers"/>).
+    /// </summary>
+    int[]? ControllersOf(Squad squad, PlayerFaction faction)
+    {
+        if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
+
+        return [.. Players.Seats.Where(seat => seat.Faction == faction && keys.Contains(seat.MemberKey)).Select(seat => seat.Id)];
+    }
 
     /// <summary>
     /// The squads of a faction it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.
     /// </summary>
-    static SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
-        [.. independent.Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Leader = s.Leader })];
+    SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
+        [.. independent.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s)) { TemplateId = s.TemplateId, Leader = s.Leader })];
+
+    /// <summary>
+    /// Whether the character in slot <paramref name="i"/> of <paramref name="state"/> is published: in the table and not out of the world with its
+    /// player (<see cref="CharacterCold.Departed"/>, which the tick's end puts back in the table like any suspended one).
+    /// </summary>
+    bool Shown(ReadOnlySpan<CharacterHot> state, int i) => state[i].Alive && Characters.Cold(i) is not { Departed: true };
+
+    /// <summary>
+    /// The members of <paramref name="squad"/> a squad view lists: all but the departed (<see cref="CharacterCold.Departed"/>), who are in no
+    /// snapshot.
+    /// </summary>
+    CharacterId[] ShownMembers(Squad squad)
+    {
+        if (!Departures.Any) return [.. squad.Members];
+
+        var table = Characters;
+        return [.. squad.Members.Where(id => (uint)id.Slot >= (uint)table.HighWater || table.Cold(id.Slot) is not { Departed: true })];
+    }
 
     #endregion
 
@@ -754,7 +786,8 @@ public sealed partial class World
         s.RecordId = cold?.RecordId ?? "";
         s.SquadId = cold?.SquadId ?? -1;
         s.IsPlayer = cold?.IsPlayer ?? false;
-        s.IsTrader = talk?.Trades(this, i) ?? (cold is { IsPlayer: false, SquadId: >= 0 } && Squads.Find(cold.SquadId)?.Shop is not null);
+        s.IsTrader = talk?.Trades(this, i)
+            ?? (cold is { IsPlayer: false, FormerVendor: false, SquadId: >= 0 } && Squads.Find(cold.SquadId)?.Shop is not null);
         s.IsDiplomat = cold?.NpcClass == FundamentalType.Diplomat;
         s.WantsToTalk = _dialogues?.HasInterrupt(id) ?? false;
     }
@@ -1482,13 +1515,12 @@ public sealed partial class World
             .. Items.InventoryCommands.MainClosed(cold) ? MainGrid : []];
 
     /// <summary>
-    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical order, parts of
-    /// one place (chest, stomach) the one without a move-speed effect first, so the chest shows above the stomach (the original's order of those is
-    /// per character, docs/game/character-stats.md "Part order"); other ties keep the medical state's order.
+    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical state's order, as
+    /// the original's panel shows its part array (<see cref="BodyPartTemplate.PartOrder"/>: the chest above the stomach, docs/game/character-stats.md
+    /// "Part order"), so the rows read in the order bandaging treats them.
     /// </summary>
     static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
         Array.AsReadOnly(health.Parts
-            .OrderBy(p => p.Template, BodyPartTemplate.PanelOrder)
             .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
             .ToArray());
 

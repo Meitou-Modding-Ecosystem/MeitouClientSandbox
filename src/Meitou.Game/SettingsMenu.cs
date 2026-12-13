@@ -1963,17 +1963,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The modifiers held as the key being handled went down (<see cref="KeyDown(Key, bool, bool, bool)"/>), for a code mod's chord.
+    /// The modifiers held as the key being handled went down (<see cref="KeyDown(Key, bool, bool, bool)"/>), for chord rebinding.
     /// </summary>
     KeyModifiers _heldModifiers;
 
     /// <summary>
-    /// A key while <paramref name="action"/> waits for its binding: Esc cancels, Delete or Backspace unbinds, any other key binds. A code mod's
-    /// action takes the key with the modifiers held as a chord (docs/modding.md "Key actions") and waits on while only a modifier goes down.
+    /// A key while <paramref name="action"/> waits for its binding: Esc cancels, Delete or Backspace unbinds, any other key binds (with held
+    /// Ctrl/Shift/Alt modifiers as a chord, waiting while only a modifier goes down).
     /// </summary>
     void RebindKey(InputAction action, Key key)
     {
-        bool modAction = Bindings.ModAction(action) is not null;
         if (key == Key.Escape) Rebinding = null;
         else if (key == Key.Delete || key == Key.Backspace)
         {
@@ -1981,8 +1980,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Rebinding = null;
             Notice = "Binding cleared.";
         }
-        else if (modAction && IsModifier(key)) return;
-        else SetBinding(action, modAction && _heldModifiers != KeyModifiers.None ? Binding.Of(key).With(_heldModifiers) : key);
+        else if (IsModifier(key)) return;
+        else SetBinding(action, _heldModifiers != KeyModifiers.None ? Binding.Of(key).With(_heldModifiers) : key);
     }
 
     /// <summary>
@@ -2039,7 +2038,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (binding.IsMouse && InputBindings.IsBuildMap(action)) return "Build keys take a key, not a mouse button. Choose a key, or Esc to cancel.";
         if (binding.IsMouse) return null;
 
-        bool reserved = InputBindings.Reserved(binding) || (modAction && InputBindings.HostKey(binding));
+        bool reserved = InputBindings.Reserved(binding)
+            || (binding.IsChord && InputBindings.HostChord(binding))
+            || (modAction && InputBindings.HostKey(binding));
         return reserved ? "That key is reserved. Choose another key, or Esc to cancel." : null;
     }
 
@@ -2146,6 +2147,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.MovementMarker = Config.RotationMarker = true;
         TutorialsChanged?.Invoke(true);
         Config.HoverOutline = true;
+        Config.HighlightReach = Simulation.Player.PlayerSeat.DefaultHighlightReach;
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Config.LuckyrenMode = false;
@@ -2343,7 +2345,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
         bool restart = Player.Frontend.CanRestart;
-        int rows = (local ? 5 : 3) + (host ? 1 : 0) + (restart ? 1 : 0);
+        int rows = (local ? 5 : 2) + (host ? 1 : 0) + (restart ? 1 : 0);
         float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
         float rowH = step - 4;
         float baseY = FooterTop - step * rows - 12;
@@ -2374,11 +2376,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             }, interactive: interactive);
         }
 
-        Canvas.SidebarAction("New game", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+        // A multiplayer game's world is the server's: no new game from it.
+        if (local)
         {
-            Visible = false;
-            Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
-        }, interactive: interactive);
+            Canvas.SidebarAction("New game", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
+            }, interactive: interactive);
+        }
+
         if (restart)
         {
             Canvas.SidebarAction("Restart", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>

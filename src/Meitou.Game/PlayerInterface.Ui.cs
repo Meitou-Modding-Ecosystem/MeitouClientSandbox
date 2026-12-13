@@ -1217,7 +1217,7 @@ sealed partial class PlayerInterface
         PointerPanel.PointerOverMyGui = FaithfulScreens.Contains(Mouse) || top is not null;
         PointerPanel.PointerOverButton = top is { Enabled: true } && (top.Type == "Button" || top.Action.Length > 0);
         _uiHost.Hover(top, Mouse);
-        if (!NativeMeitouHud || !HudComposer!.ContainsOverlay(Mouse)) TooltipRuntime.AddHoverLabel(controls);
+        TooltipRuntime.AddHoverLabel(controls);
         Inspector.AddInspectorPanel(controls);
         return controls;
     }
@@ -1365,6 +1365,7 @@ sealed partial class PlayerInterface
 
         Build.AddBuildReadout(controls);
         PointerPanel.AddPointerChance(controls);
+        PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
         FeedbackPanel.AddFeedbackButton(controls);
         MemoryWarning.AddMemoryWarning(controls);
@@ -1847,7 +1848,8 @@ sealed partial class PlayerInterface
 
         if (_filteredSlice.Count > 0)
         {
-            HudComposer!.DrawControlSlice(this, null, width, height, _filteredSlice, Mouse, SpeedButtonAction, minimumTextPixels,
+            HudComposer!.CoverWith(_filteredSlice);
+            HudComposer.DrawControlSlice(this, null, width, height, _filteredSlice, Mouse, SpeedButtonAction, minimumTextPixels,
                 beginFrame: false, resetEditBoxes: false, flush: false);
         }
     }
@@ -2055,9 +2057,30 @@ sealed partial class PlayerInterface
         if (!FaithfulScreens.HasKeyboardFocus) LuaKeyDown?.Invoke(key);
         if (WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (GameHotkeys.Bound(InputAction.RotateItem, key) && InventoryWindows.RotateAt(Mouse)) return true;
+        if (PlayersKey(key)) return true;
         if (ScreenKey(key, shift) is { } screenTook) return screenTook;
         if (Chat.Open(key)) return true;
         return WindowHotkey(key);
+    }
+
+    /// <summary>
+    /// The players key (<see cref="InputAction.TogglePlayers"/>) on a server: closes the players window when it is the top one, else opens it; false
+    /// when not taken (no server, a text box has the keys, the title or another modal window is open).
+    /// </summary>
+    bool PlayersKey(Key key)
+    {
+        if (!GameHotkeys.Bound(InputAction.TogglePlayers, key) || UiEditing || HostMenu.Connection is null) return false;
+
+        if (FaithfulScreens.OpenScreens is [.., Multiplayer.MultiplayerLayouts.PlayersScreen])
+        {
+            Players.Close();
+            return true;
+        }
+
+        if (TitleOpen || FaithfulScreens.HasModal) return false;
+
+        Players.Open();
+        return true;
     }
 
     /// <summary>

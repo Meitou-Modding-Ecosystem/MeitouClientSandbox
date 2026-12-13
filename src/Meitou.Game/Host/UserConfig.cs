@@ -543,6 +543,11 @@ sealed class UserConfig
     /// </summary>
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
+    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
+    /// (<see cref="Title.TitleSpots"/>). Read at boot. Off by default.
+    /// </summary>
+    public bool MainMenuSceneFromSave { get; set; }
+    /// <summary>
     /// The sky arrival's flight over a load during play (Meitou UI only), on by default.
     /// </summary>
     public bool InGameTransitions { get; set; } = true;
@@ -727,6 +732,15 @@ sealed class UserConfig
     /// The XP sliders' range (<see cref="SquadXp"/>, <see cref="OthersXp"/>): none to a thousand times the game's, as the XP mods allow.
     /// </summary>
     public const float MinXpRate = 0, MaxXpRate = 1000;
+    /// <summary>
+    /// What every character's healing, stun recovery and blood recovery is multiplied by (Advanced settings "Healing rate"; 1, as in the game;
+    /// docs/game/character-stats.md "Part tick").
+    /// </summary>
+    public float HealingRate { get; set; } = 1;
+    /// <summary>
+    /// The Healing rate slider's range (<see cref="HealingRate"/>): a quarter to ten times the game's.
+    /// </summary>
+    public const float MinHealingRate = 0.25f, MaxHealingRate = 10;
     /// <summary>
     /// How many characters and animals the player faction may recruit (Advanced settings "Max faction size", <see cref="MinSquadLimit"/> …
     /// <see cref="MaxSquadLimit"/>; null: the loaded CONSTANTS <c>max faction size</c>, 30 in the base game).
@@ -1139,6 +1153,11 @@ sealed class UserConfig
     /// </summary>
     public bool HoverOutline { get; set; } = true;
     /// <summary>
+    /// How far from the camera's focus the held Highlight key outlines characters (Advanced settings,
+    /// <see cref="Simulation.Player.PlayerSeat.MinHighlightReach"/> … <see cref="Simulation.Player.PlayerSeat.MaxHighlightReach"/>; Meitou only).
+    /// </summary>
+    public float HighlightReach { get; set; } = Simulation.Player.PlayerSeat.DefaultHighlightReach;
+    /// <summary>
     /// Outline and tint the selected building, and the one under the cursor, the same way, except while its interior is shown (Advanced settings;
     /// Meitou only).
     /// </summary>
@@ -1420,15 +1439,16 @@ sealed class UserConfig
     /// <summary>
     /// Reads the config from the working directory, else from next to the executable; without either file, the defaults, for the working directory.
     /// </summary>
-    public static UserConfig Load()
-    {
-        foreach (var dir in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
-        {
-            var file = System.IO.Path.Combine(dir, FileName);
-            if (File.Exists(file)) return Load(file);
-        }
-        return new UserConfig { Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName) };
-    }
+    public static UserConfig Load() =>
+        FindFile(FileName) is { } file ? Load(file) : new UserConfig { Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName) };
+
+    /// <summary>
+    /// The config file <paramref name="name"/> in the working directory, else next to the executable; null without either.
+    /// </summary>
+    internal static string? FindFile(string name) =>
+        new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory }
+            .Select(dir => System.IO.Path.Combine(dir, name))
+            .FirstOrDefault(File.Exists);
 
     /// <summary>
     /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it.
@@ -1721,6 +1741,8 @@ sealed class UserConfig
         AdoptedMods ??= [];
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
+        HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
+        HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

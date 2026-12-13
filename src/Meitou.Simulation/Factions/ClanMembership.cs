@@ -73,17 +73,17 @@ static class ClanMembership
         }
 
         string typed = Typed(name);
-        if (typed.Length > 0 && NameTaken(world, data, typed))
+        if (typed.Length > 0 && NameTaken(world, data.Relations, typed))
         {
             world.Post(command, Loc.Tr("A faction named {1} exists already.", typed));
             return;
         }
 
-        string shown = typed.Length > 0 ? typed : FreeName(world, data, seat.Name);
+        string shown = typed.Length > 0 ? typed : FreeName(world, data, DefaultName(seat.Name));
         if (Clans.Add(world, data, FreeId(data), shown) is not { } clan) return;
 
         var from = seat.Faction;
-        var squad = Clans.Settle(world, data, from, clan, shown, movers);
+        var squad = Clans.Settle(world, data, from, clan, movers);
         Release(world, seat);
         Move(world, seat, clan, movers, squad);
         world.Post(clan, Loc.Tr("{1} founded the clan {2}.", seat.Name, shown));
@@ -91,7 +91,7 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// A seat of a faction shared with other seats founds a clan of its own named after its player; alone in its faction it has nothing to leave.
+    /// A seat of a faction shared with other seats founds a clan of its own named after its player (<see cref="DefaultName"/>); alone in its faction it has nothing to leave.
     /// </summary>
     static void Leave(World world, PopulationData data, PlayerSeat seat, ClanLeaveCommand leave)
     {
@@ -114,12 +114,18 @@ static class ClanMembership
     }
 
     /// <summary>
+    /// The name of a clan founded for the player <paramref name="player"/> without one typed (<b>Engine</b>): "{player}'s Faction", in the
+    /// host's language; <see cref="FreeName"/> numbers it when taken.
+    /// </summary>
+    internal static string DefaultName(string player) => Loc.Tr("{1}'s Faction", player);
+
+    /// <summary>
     /// <paramref name="stem"/>, or the first of "stem 2", "stem 3"... that no faction goes by: the name of a clan whose founder typed none.
     /// </summary>
-    internal static string FreeName(World world, PopulationData data, string stem)
+    internal static string FreeName(World world, PopulationData data, string stem, PlayerFaction? except = null)
     {
         string name = stem;
-        for (int n = 2; NameTaken(world, data, name); n++) name = $"{stem} {n}";
+        for (int n = 2; NameTaken(world, data.Relations, name, except); n++) name = $"{stem} {n}";
 
         return name;
     }
@@ -138,17 +144,20 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// Whether a faction already goes by <paramref name="name"/> (the game data's, a clan's, or a human faction's rename).
+    /// Whether a faction other than <paramref name="except"/> already goes by <paramref name="name"/>: a faction of <paramref name="relations"/> (the
+    /// game data's or a clan's) by its record's name, or a human faction by its rename. A dissolved clan's names are free again (<see cref="ClanDissolution"/>).
+    /// Founding a clan and the faction tab's rename (<c>FUN_1402e7950</c>: any other faction already named so) both ask it.
     /// </summary>
-    static bool NameTaken(World world, PopulationData data, string name)
+    internal static bool NameTaken(World world, Meitou.Data.Gameplay.FactionRelations? relations, string name, PlayerFaction? except = null)
     {
-        var relations = data.Relations;
-        for (int i = 0; i < relations.Total; i++)
+        var players = world.Players;
+        for (int i = 0; relations is not null && i < relations.Total; i++)
         {
+            if (i == except?.Index || players.Of(i) is { Dissolved: true }) continue;
             if (relations.FactionOf(i)?.Name == name) return true;
         }
 
-        return world.Players.Factions.Any(faction => faction.FactionName == name);
+        return players.Factions.Any(faction => faction != except && !faction.Dissolved && faction.FactionName == name);
     }
 
     #endregion
@@ -224,7 +233,7 @@ static class ClanMembership
         var brought = Admitted(world, data, target, movers);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
 
-        var squad = brought.Count > 0 ? Clans.Join(world, data, target, FactionLabel(data, target), brought) : null;
+        var squad = brought.Count > 0 ? Clans.Join(world, data, target, brought) : null;
         seat.Selection.AddRange(brought);
         seat.Squad = squad?.Id ?? -1;
         SquadManagement.KeepActive(world);
@@ -233,7 +242,7 @@ static class ClanMembership
     /// <summary>
     /// The first of <paramref name="movers"/> that <paramref name="target"/> can take: within its character cap, and none while it is at its squad limit.
     /// </summary>
-    static List<CharacterId> Admitted(World world, PopulationData data, PlayerFaction target, List<CharacterId> movers)
+    internal static List<CharacterId> Admitted(World world, PopulationData data, PlayerFaction target, List<CharacterId> movers)
     {
         if (movers.Count == 0 || SquadManagement.LedSquads(world, target).Count >= data.Bodies.MaxSquads) return [];
 
@@ -294,6 +303,26 @@ static class ClanMembership
     /// unless the world is a dedicated server's, where nobody plays it and its selection is the loaded save's.
     /// </summary>
     internal static bool IsPlayed(World world, PlayerSeat seat) => seat.Id > 0 ? !seat.Away : world.Settings.Server is null;
+
+    /// <summary>
+    /// Whether a player who is there (<see cref="IsPlayed"/>) commands the squad of <paramref name="cold"/>, a human faction's character: one of the
+    /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while it has any; else any seat of the faction that may control
+    /// it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not count for a squad delegated to
+    /// others: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction, which nobody leaves alone.
+    /// </summary>
+    internal static bool Attended(World world, CharacterCold cold)
+    {
+        if (world.Players.OfCharacter(cold) is not { } faction) return true;
+
+        var delegates = faction.Roles.ControllersOf(cold.SquadId) is { Count: > 0 } list ? list : null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
+            if (delegates?.Contains(seat.MemberKey) ?? seat.MayControl(cold.SquadId)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Lets go of what the seat has in hand from its old faction: the item on its mouse goes back where it came from, its inventory, loot and trade

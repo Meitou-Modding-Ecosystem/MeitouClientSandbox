@@ -223,6 +223,10 @@ public static partial class SaveCapture
         camera.Version = SaveGame.GameVersion;
         camera.SetMods(options.DataFiles);
         if (data.PlayerFaction >= 0) camera.PlayerFactionName = world.Player.FactionName ?? data.FactionRecord(data.PlayerFaction).Name;
+        if (world.Player.FactionColour is { Length: > 0 } factionColour)
+            camera.Record.Strings[SaveLoader.FactionColourKey] = factionColour;
+        else
+            camera.Record.Strings.Remove(SaveLoader.FactionColourKey);
         SquadAiKeys.Write(camera.Record, world.Player.SquadAi);
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;
@@ -851,9 +855,9 @@ public static partial class SaveCapture
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
         var player = new SidePlatoons(world.Player.Faction, playerFactionId, playerFactionName, playerState,
             false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), ClanSave.ClanIds(data));
-        var (squads, members) = WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
-        game.Camera.Squads = squads;
-        game.Camera.Members = members;
+        WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
+        game.Camera.Squads = SquadManagement.LedSquads(world).Count;
+        game.Camera.Members = SquadManagement.FactionHeads(world);
 
         foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
         {
@@ -875,16 +879,14 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id; returns how
-    /// many squads and characters.
+    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id.
     /// </summary>
-    static (int Squads, int Members) WriteSide(
+    static void WriteSide(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side,
         Dictionary<CharacterId, SaveCharacter> written)
     {
         var table = world.Characters;
-        int squads = 0, members = 0;
         var seen = new HashSet<(string Platoon, int Slot)>();
 
         // The faction's squads in order (their `squad index`), then any other squad holding characters of a loaded platoon (a prisoner or slave kept
@@ -903,12 +905,10 @@ public static partial class SaveCapture
 
             var alive = SideMembers(squad, table, side, data.Relations);
 
-            squads++;
             var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
             var inOrder = new List<SaveCharacter>(alive.Count);
             foreach (var id in alive)
             {
-                members++;
                 var cold = table.Cold(id.Slot)!;
                 SaveCharacter? sc = null;
                 if (cold.Save is { } link && link.PlatoonName == platoon.Name)
@@ -932,7 +932,6 @@ public static partial class SaveCapture
 
         DropGone(builder, side.Spawned, seen);
         DropDeleted(builder, world, side.Loaded, kept);
-        return (squads, members);
     }
 
     /// <summary>
@@ -996,6 +995,7 @@ public static partial class SaveCapture
         AutonomySave.Write(platoon.Record, squad);
         FormationSave.Write(platoon.Record, squad);
         ModSquadSave.Write(platoon.Record, squad);
+        SquadControlSave.Write(platoon.Record, world, squad);
         ShopSave.WritePlayer(platoon.Record, squad, world);
         ModTagSave.Write(platoon.Record, squad.ModTags);
 
@@ -1146,6 +1146,8 @@ public static partial class SaveCapture
         g.Bools["is leader"] = isLeader;
         BountySave.Write(g, cold.Bounties, data.Relations, clock, world.Tick, world.TickSeconds);
         CrimeSave.Write(g, cold);
+        FormerVendorSave.Write(g, cold);
+        FormerUniqueSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
@@ -2368,7 +2370,7 @@ public static partial class SaveCapture
         {
             if (!buildings.TryGetValue(b, out var state))
             {
-                if (levels is null || !world.Fixtures.HasContents(b)) continue;
+                if (levels is null || !world.Fixtures.HasContents(b) && !world.HomeRefill.Runs(b)) continue;
 
                 placements ??= levels.Buildings().GroupBy(p => p.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(),
                     StringComparer.Ordinal);
@@ -2385,6 +2387,7 @@ public static partial class SaveCapture
         }
 
         world.ItemSlots.WriteDue(world, buildings);
+        world.HomeRefill.Write(world, buildings);
     }
 
     /// <summary>
@@ -2464,6 +2467,7 @@ public static partial class SaveCapture
             foreach (var part in new[] { "TYPE", "C", "CS", "I", "S" }) record.Ints.Remove($"usedUniques{k}handle{part}");
         }
 
+        ClearUniqueClocks(record);
         int n = 0;
         foreach (var (id, e) in world.Uniques.All)
         {
@@ -2475,10 +2479,32 @@ public static partial class SaveCapture
             var hand = !e.Handle.IsNone && written.TryGetValue(e.Handle, out var sc) && !sc.Handle.IsNull ? sc.Handle : e.SavedHandle;
             if (InClan(world, e.Handle)) hand = Hand.Null;   // a clan's character is in the clans' files, not the original's
             hand.Write(record, $"usedUniques{n}handle");
+            WriteUniqueClock(record, id, e);
             n++;
         }
 
         record.Ints["num usedUniques"] = n;
+    }
+
+    /// <summary>
+    /// Removes the boss respawn's clocks from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before they are written again.
+    /// </summary>
+    static void ClearUniqueClocks(FcsRecord record)
+    {
+        static bool Away(string key) => key.StartsWith(UniqueCharacters.AwayKey, StringComparison.Ordinal);
+        static bool Own(string key) => key.StartsWith(UniqueCharacters.OwnKey, StringComparison.Ordinal);
+
+        foreach (string key in record.Floats.Keys.Where(Away).ToList()) record.Floats.Remove(key);
+        foreach (string key in record.Bools.Keys.Where(Own).ToList()) record.Bools.Remove(key);
+    }
+
+    /// <summary>
+    /// One written unique's boss respawn clock: the game hour it was found away (while it is) and that it was a human player's (while set).
+    /// </summary>
+    static void WriteUniqueClock(FcsRecord record, string id, UniqueEntry e)
+    {
+        if (e.AwaySince >= 0) record.Floats[UniqueCharacters.AwayKey + id] = (float)e.AwaySince;
+        if (e.PlayersOwn) record.Bools[UniqueCharacters.OwnKey + id] = true;
     }
 
     /// <summary>

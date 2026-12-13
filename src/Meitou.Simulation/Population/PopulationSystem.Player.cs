@@ -91,6 +91,7 @@ public sealed partial class PopulationSystem
         if (_data.PlayerFaction < 0) throw new InvalidOperationException($"the game data has no player faction (FACTION {FactionData.PlayerId})");
 
         ulong key = Rng.Mix(SeedSalts.PlayerStart ^ Rng.StableHash(start.Id));
+        world.Players.StartId = start.Id;
         ApplyStartRelations(_data.Relations, start);
         _data.ClearReplacements();
         var (centre, town, missing) = StartPlace(_data, world.Seed, start);
@@ -125,6 +126,7 @@ public sealed partial class PopulationSystem
         using var setup = world.BeginCharacterSetup();
         var squads = SpawnStartSquads(world, start, key, at, town, clan.Index);
         NameStartSquads(world, squads, town, clan.Index);
+        Clans.NameAfterLeaders(world, squads);
 
         SetStartFaction(start, clan);
         clan.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));

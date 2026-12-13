@@ -20,10 +20,16 @@ and the world viewer.
   Without `--new-game`, `--load` or `--continue` the entrypoint adds `--continue` when `/data/save` holds a save, else `--new-game`.
 - **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)).
 
+- **Server config**: `/data/meitou.server.json` ([below](#server-config)) instead of, or with, the arguments.
 - **Persistence**: the server autosaves as a single player's game does (`Auto save`, every 10 minutes of unpaused play, `autosave0`-`2`). `docker stop` ends it
   at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. A host script saves before a
   stop through the [control channel](agent-playtest.md#4-the-control-channel) (`-e MEITOU_CONTROL_DIR=/data/control`, the command file readable by uid
   1000): `quicksave <name>` replies once queued; the log's `save      /data/save/<name>: ... written` line says it is on disk, and the next start continues it.
+- **Announcements**: `server-say <text>` on the control channel shows the text to every player, as the server's line in the chat and as a message on
+  screen ([chat](replication.md#chat)). A host script that updates the server warns with it first ("Server restart in 5 minutes", ... "30 seconds"),
+  then saves and stops.
+- **Status**: `server-status` on the control channel replies one JSON for a status page: `version`, `players` (the connected players'
+  names), `maxPlayers` (0: no limit), the game's `day`, `clock` (`HH:MM`) and `daytime`, and `paused` (`pauseWhenEmpty` stops the clock while nobody plays).
 
 **Verified** (2026-12-12, the image built from a linux-x64 publish of master on Docker Desktop, the install mounted read-only, `--player-mode clans`): the
 server started a new game and listened; 3 bots (`--connect --bots 3` in a second container through the published UDP port) were seated, 14-16 KB/s each,
@@ -36,3 +42,27 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   --cpuset-cpus 0-11 --cpus 10 --memory 28g --memory-swap 28g \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
+
+## Server config
+
+**Engine**. Code: `src/Meitou.Game/Host/ServerConfigFile.cs`.
+
+`meitou.server.json`, looked for as `meitou.user.json` is (the working directory, then next to the executable), holds a `--server` run's options:
+each key is a server launch option in camelCase (`--freeze-offline` is `freezeOffline`), a switch `true` or `false`, an option with a value a string
+or a number. Its options are put on the command line ahead of the given ones and checked as they are; a key whose option the command line also
+gives is skipped, so the command line wins. A switch set in the file cannot be turned off from the command line. An unknown key, a wrong value or
+a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
+(`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
+
+Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`,
+`forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
+`vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
+`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops` ([launch options](launch-options.md)).
+
+```json
+{ "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
+```
+
+**Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
+hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
+and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.

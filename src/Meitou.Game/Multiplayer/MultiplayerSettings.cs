@@ -39,6 +39,11 @@ public sealed class MultiplayerSettings
     public bool LearnInPlace { get; set; }
 
     /// <summary>
+    /// How long picking and cutting locks take, as a multiple of the game's time (the server's <c>--interaction-time</c>); 1: the game's.
+    /// </summary>
+    public float InteractionTime { get; set; } = 1;
+
+    /// <summary>
     /// The private server greeting sent on each successful join.
     /// </summary>
     public string? Motd { get; set; }
@@ -64,6 +69,11 @@ public sealed class MultiplayerSettings
     /// <see cref="DefaultPlayerName"/>.
     /// </summary>
     public string PlayerId => PlayerName.Length > 0 ? PlayerName : DefaultPlayerName;
+
+    /// <summary>
+    /// Whether <see cref="PlayerId"/> is still the automatic <c>player-</c> user name (<see cref="DefaultPlayerName"/>).
+    /// </summary>
+    internal bool UsesDefaultName => string.Equals(PlayerId, DefaultPlayerName, StringComparison.Ordinal);
 
     /// <summary>
     /// The name when the player has chosen none: <c>player-</c> and the user's name, or <c>player</c> when that is no player id.
@@ -111,6 +121,11 @@ public sealed class MultiplayerSettings
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
     /// </summary>
     public bool DisclaimerAccepted { get; set; }
+
+    /// <summary>
+    /// Whether the player has been prompted once to replace the automatic <c>player-</c> name after opening the Multiplayer window.
+    /// </summary>
+    public bool NamePrompted { get; set; }
 
     /// <summary>
     /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).

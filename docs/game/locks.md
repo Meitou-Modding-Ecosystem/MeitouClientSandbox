@@ -73,8 +73,8 @@ Save sample (one of the owner's games, 51 zone files): `lock lvl` values span 0.
   `p = 0.9` if `s >= L`, else `p = 0.9 / 2^((L - s) / 10)`. A character imprisoned in a cage (`Character+0x2f8 == 2`) uses
   `s - 10` for the roll and the shown chance; the skill condition does not subtract it (**Verified**).
 - **Allowed** (conditions 166 `iHaveSufficientLockSkill`, 167 `...ForShackles`; `FUN_1408ca230`, `FUN_1408ca120`):
-  `p > minimum lockpick chance x 0.01` (CONSTANTS 5 -> 0.05; strict). Otherwise "I'm not skilled enough..." (**Verified**).
-  At 0.05 the cutoff is `L - s > 41.7`.
+  `p > minimum lockpick chance x 0.01` (CONSTANTS 5 -> 0.05; strict). Otherwise "I'm not skilled enough..." (**Verified**, `AI::_setupGOAPFuncs` `0x140610250`).
+  At 0.05 the cutoff is `L - s > 41.7`. State 38 `hasOneWorkingArm` (`FUN_140998470`, **Verified**) checks conscious, alive and at least one usable arm (otherwise "My arms are messed up..."). Neither rows 76/201/185/285/186/286 nor their tasks test carrying (`!47`), so a character carrying someone can pick or cut a lock (**Verified**).
 - **Rolls** (`FUN_140297e50`, **Verified**): each task update adds the character's update time (`Character+0xc4`, the
   game-speed-scaled seconds since its last full update, see [game-loop](game-loop.md#the-character-update-budget)) to the accumulator. When it passes the
   next-roll time it resets to 0 and rolls `rand() < p`: success clears the locked flag; failure draws the next interval uniform
@@ -147,6 +147,8 @@ Same targets as picking; Task_CutLock / Task_BruteForceLock share the shackle ta
   best tool is consumed (a tool: ITEM `item function` 9, e.g. Hacksaw; `hasTools` `FUN_1405989e0` tests item `+0x124 == 9`, **Verified**) (aborts if none), the lock's broken flag is set, "Shackles broken!" (also for locks).
   **Animation** (**Verified** `FUN_140359f80`): every update first plays the clip Task_PickLock picks (`FUN_140520bc0`: the cage's `animation lockpick`, else `medic`) at the same lockpicking-skill speed, through the record's own layer (`FUN_1405b7ac0`), so a cutter plays the picker's clip. Meitou: `LockSystem.StampCutWork` on all three cut paths (an order, shackles, a door on the way; #2090).
   The bar's caption is "Cutting: {1,num}" with the hardness x 10 as a whole number, set each update like the pick's (`FUN_1406e4910`, **Verified** `FUN_140359f80`; no fill is set there). Meitou: `World.CutBar`, the fill empty, for locks and shackles (#656: a safe of hardness 60 takes 270 s at strength 11 and showed nothing). Same crime rule as picking (2 for own-target / buildings, 7 for another character).
+- **Interaction time** (Meitou, multiplayer only): a server's `--interaction-time` divides the time each update of a pick or a cut works the
+  lock by ([server rules](../replication.md#server-rules)); 1 without a server.
 - **Break** (`Task_BruteForceShackles` slot 2, **Observed**): instant; succeeds when effective strength x stat scale > 3 x hardness,
   else "I'm not strong enough to do that". Sets broken and the hardness to 0, plays Character_Unlock_Success, logs "Shackles broken!" and floats "*Crunck*" (both, **Verified** `FUN_140352c50`), and fires event 13 UNLOCK_MY_CAGE_OR_SHACKLES at the freed character (a cage's occupant, the shackles' wearer) from the breaker (`LockSystem.BruteForced`).
 - **Taking off** (`Task_TakeOffCuffs` 219, **Verified**): its update (slot 2, `FUN_140349d00`) queues a world event (kind 5, the
@@ -712,7 +714,6 @@ Shackles: the item's INVENTORY_ITEM_STATE record carries the same four keys (`Lo
 | Gap | Engine choice |
 | --- | --- |
 | Noise or witness alert from a failed pick (nothing traced besides the pending crime and sounds) | none beyond the pending crime |
-| Whether KO'd, carried or restrained characters may pick (no explicit test besides task conditions) | require conscious, free arms. A pole (restraint) prisoner may: the rows are registered for the chained repertoire and `FUN_1408ca230` has no restraint test (**Verified**; #642: the original's Rebirth start picks its own pole) |
 | Which tool cutting consumes when several are carried | the highest-quality one |
 | Exact strength terms of cut/break | settled (**Verified** `FUN_140338090`, `FUN_140641480`): multiplier flags hunger, limbs, limb items, gear (no light, no dust) x strength x CharStats scale `+0x34` (1 for people, the age for animals); Meitou `Lockpicking.Strength` |
 | What else sets or clears the squad "house locked" flag | the rules above |

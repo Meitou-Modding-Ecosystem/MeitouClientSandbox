@@ -33,7 +33,7 @@ public sealed record SeatView
     public string? FactionName { get; init; }
 
     /// <summary>
-    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the clan section of the faction window works in
+    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the overview's Clan tab works in
     /// <see cref="PlayerMode.FreeClans"/>.
     /// </summary>
     public PlayerMode Mode { get; init; }
@@ -48,6 +48,16 @@ public sealed record SeatView
     /// again only when they change.
     /// </summary>
     public IReadOnlyList<Construction.PropertyOffer> PropertyOffers { get; init; } = [];
+
+    /// <summary>
+    /// Private trade panel.
+    /// </summary>
+    public Trading.ExchangeView? Exchange { get; init; }
+
+    /// <summary>
+    /// Server shop restriction.
+    /// </summary>
+    public bool NoPlayerShops { get; init; }
 
     /// <summary>
     /// The pending peace offers the seat's faction made or was made (<see cref="Factions.PeaceOffers.Involving"/>), oldest first; made again only
@@ -74,6 +84,12 @@ public sealed record SeatView
     /// The one character this client can customize on first joining a clan, or none.
     /// </summary>
     public CharacterId Starter { get; init; } = CharacterId.None;
+
+    /// <summary>
+    /// Whether no living character of the faction is left anywhere (<see cref="PlayerFaction.NobodyLeft"/>): a clans server's player is then
+    /// offered a new clan, whatever its snapshot holds.
+    /// </summary>
+    public bool NobodyLeft { get; init; }
 
     /// <summary>
     /// The races the creation offers (<see cref="PlayerFaction.CreationRaces"/>).
@@ -140,12 +156,15 @@ public sealed record SeatView
             FactionName = faction.FactionName,
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
+            NoPlayerShops = roster.Exchange.Disabled,
+            Exchange = roster.Exchange.View(seat),
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
             Starter = seat.Starter,
+            NobodyLeft = faction.NobodyLeft,
             CreationRaces = faction.CreationRaces,
             InstantMove = faction.InstantMove,
             StatsTo1000 = faction.StatsTo1000,

@@ -302,6 +302,16 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.ChatBox Chat => field ??= new(this);
 
     /// <summary>
+    /// The server's greeting, shown in a message box after joining.
+    /// </summary>
+    internal Multiplayer.MotdPrompt Motd => field ??= new(this);
+
+    /// <summary>
+    /// The offer of a new clan to a player whose faction has nobody left.
+    /// </summary>
+    internal Multiplayer.RestartPrompt RestartOffer => field ??= new(this);
+
+    /// <summary>
     /// The chat's panel in the Faithful UI.
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
@@ -622,9 +632,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok") =>
+        PlainMessageBox(title, Loc.Tr(text), ok, large, button);
+
+    /// <summary>
+    /// <see cref="MessageBox"/> with <paramref name="text"/> shown as given, untranslated (a server's greeting).
+    /// </summary>
+    internal void PlainMessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
     {
-        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
+        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), text, ok ?? (() => { }),
             TitleMenu.UpperTr(button)) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
     }
@@ -659,6 +675,20 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), action, TitleMenu.UpperTr(yes),
             middle is { } m ? (TitleMenu.UpperTr(m.Caption), m.Act) : null, TitleMenu.UpperTr(cancel));
         FaithfulScreens.Open("message");
+    }
+
+    /// <summary>
+    /// A message box with a text input (<see cref="Title.MessageTextInput"/>): <paramref name="confirm"/> runs with the typed text on
+    /// <paramref name="ok"/>; <paramref name="cancel"/> or Esc closes it without calling <paramref name="confirm"/>.
+    /// </summary>
+    internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
+        string ok, string cancel)
+    {
+        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength);
+        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, Cancel: cancel) { TextInput = input };
+        FaithfulScreens.Open("message");
+        FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
+        UpdateMenuPause();
     }
 
     #endregion
@@ -742,6 +772,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         MessageRoller.PollNotice();
         Chat.Poll();
+        Motd.Poll();
+        RestartOffer.Poll();
         CharacterEditor.PollStarter();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();
@@ -1176,6 +1208,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool SlowModifier { get; set; }
 
     /// <summary>
+    /// Physical Ctrl/Shift/Alt modifiers held on the host keyboard, updated synchronously on key-down/up for chord matching.
+    /// </summary>
+    public Host.Input.KeyModifiers HeldModifiers { get; set; }
+
+    /// <summary>
     /// The character the strategy camera follows (a double tap of its number key, F, or a double click on its squad button); panning the camera lets
     /// go.
     /// </summary>
@@ -1253,7 +1290,6 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Mouse = p;
         UiInput++;
         (InventoryWindows.PressShift, InventoryWindows.PressCtrl, InventoryWindows.PressAlt) = (shift, ctrl, alt);
-        TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
         if (button == MouseButton.Left) _hudPress = null;
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
