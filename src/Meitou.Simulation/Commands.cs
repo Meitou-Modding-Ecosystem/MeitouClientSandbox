@@ -168,7 +168,7 @@ public sealed record RestartClanCommand(int Faction, string StartId) : SimComman
 /// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
 /// <paramref name="ClanId"/> (null: a free <c>clan_&lt;n&gt;</c>) named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
 /// name; null: the start the game was begun with, <see cref="Player.PlayerRoster.StartId"/>), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
-/// stands.
+/// stands, and so is the player faction when <paramref name="ClanId"/> is its record id (the host taking up a loaded save's party).
 /// </summary>
 public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
 {
@@ -207,6 +207,12 @@ public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
     /// The seat takes back what it asked (its speed button pressed again): it asks for nothing, and the others' requests set the clock.
     /// </summary>
     public bool Withdraw { get; init; }
+
+    /// <summary>
+    /// An admin forces the clock (Shift+click on a speed button): it follows this request over every other seat's. The server's gate clears it on a
+    /// request from a connection that is no admin's (<see cref="Replication.CommandGate"/>).
+    /// </summary>
+    public bool Forced { get; init; }
 }
 
 /// <summary>

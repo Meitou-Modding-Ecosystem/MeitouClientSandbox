@@ -45,30 +45,48 @@ static class SessionCommands
                 Diplomacy.SetMutualWar(world, mutual.On);
                 break;
             case TreatyCommand treaty:
-                SetTreaty(data, treaty);
+                SetTreaty(world, data, treaty);
                 break;
         }
     }
 
     /// <summary>
     /// Adds the seat <paramref name="join"/> asks for: on the faction its player id is bound to, as that stands; else as the roster's mode has it,
-    /// on the player faction or on a clan founded and started for it.
+    /// on the player faction, or in <see cref="PlayerMode.FreeClans"/> on the player faction as it stands when the join names it (the host taking up
+    /// a loaded save's party) or on a clan.
     /// </summary>
     static void Join(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
         var players = world.Players;
         if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
 
-        if (players.FactionOfPlayer(join.PlayerId) is { } bound)
+        if (players.FactionOfPlayer(join.PlayerId) is { } bound) SeatAsItStands(world, population, bound, join);
+        else if (players.Mode == PlayerMode.SharedCoop)
         {
-            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId, join.PlayerName));
-            population.WakeSleepers(world, bound);
-            return;
+            players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+            population.WakeSleepers(world, players.Factions[0]);
+            world.Departures.Return(world);
         }
-
-        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+        else if (NamesPlayerFaction(data, players, join)) SeatAsItStands(world, population, players.Factions[0], join);
         else JoinClan(world, population, data, join);
     }
+
+    /// <summary>
+    /// Seats <paramref name="join"/> on <paramref name="faction"/> as it stands: nothing founded or started, its first squad's leader selected, its
+    /// sleepers woken and its departed characters returned.
+    /// </summary>
+    static void SeatAsItStands(World world, PopulationSystem population, PlayerFaction faction, SeatJoinCommand join)
+    {
+        SquadManagement.SelectLeader(world, world.Players.AddSeat(faction, join.PlayerId, join.PlayerName));
+        population.WakeSleepers(world, faction);
+        world.Departures.Return(world);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="join"/>'s clan id is the player faction's record id.
+    /// </summary>
+    static bool NamesPlayerFaction(PopulationData data, PlayerRoster players, SeatJoinCommand join) =>
+        join.ClanId is { Length: > 0 } id && data.Relations.IndexOf(id) is >= 0 and var index && index == players.Factions[0].Index;
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
@@ -81,8 +99,7 @@ static class SessionCommands
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
             // A loaded clan: seats are not saved, so its player takes it up again as it stands.
-            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId, join.PlayerName));
-            population.WakeSleepers(world, existing);
+            SeatAsItStands(world, population, existing, join);
             return;
         }
 
@@ -183,6 +200,7 @@ static class SessionCommands
         players.MoveSeat(seat, faction);
         SquadManagement.SelectLeader(world, seat);
         population.WakeSleepers(world, faction);
+        world.Departures.Return(world);
         world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
 
@@ -199,11 +217,21 @@ static class SessionCommands
         NewGameStart.Find(NewGameStart.LoadAll(data.Db), id ?? NewGameStart.DefaultName);
 
     /// <summary>
-    /// Sets the treaty between the two human factions <paramref name="treaty"/> names by record id (nothing for one that is not human).
+    /// Sets the treaty between the two human factions <paramref name="treaty"/> names by record id (nothing for one that is not human), announcing
+    /// server-wide when a war starts.
     /// </summary>
-    static void SetTreaty(PopulationData data, TreatyCommand treaty)
+    static void SetTreaty(World world, PopulationData data, TreatyCommand treaty)
     {
         var relations = data.Relations;
-        relations.SetTreaty(relations.IndexOf(treaty.A), relations.IndexOf(treaty.B), treaty.Treaty);
+        int a = relations.IndexOf(treaty.A);
+        int b = relations.IndexOf(treaty.B);
+        bool wasWar = a >= 0 && b >= 0 && relations.Treaty(a, b) == Data.Gameplay.FactionTreaty.War;
+        relations.SetTreaty(a, b, treaty.Treaty);
+
+        if (!wasWar && treaty.Treaty == Data.Gameplay.FactionTreaty.War && a >= 0 && b >= 0 && a != b
+            && world.Players.Of(a) is { Exists: true } fa && world.Players.Of(b) is { Exists: true } fb)
+        {
+            world.Announce(Loc.Tr("{1} and {2} are now at war.", ClanMembership.FactionLabel(data, fa), ClanMembership.FactionLabel(data, fb)));
+        }
     }
 }

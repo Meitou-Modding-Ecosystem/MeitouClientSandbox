@@ -69,6 +69,21 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerHubHost? _hub;
 
     /// <summary>
+    /// Source RCON TCP server for <c>--rcon-port</c> (null when disabled).
+    /// </summary>
+    Multiplayer.RconServer? _rcon;
+
+    /// <summary>
+    /// Dedicated HTTP listener and its frame-thread queue.
+    /// </summary>
+    Administration.AdminSite? _site;
+
+    /// <summary>
+    /// Operator commands executed over <see cref="_rcon"/> (null when disabled).
+    /// </summary>
+    Multiplayer.RconCommands? _rconCommands;
+
+    /// <summary>
     /// The end of a server whose host has gone (<c>--stop-with-host</c>): its game saved, then the run ends; null until then.
     /// </summary>
     Multiplayer.HostedServerStop? _hostedStop;
@@ -97,7 +112,13 @@ sealed class HeadlessGameLoop(GameHost host)
         var hostActions = new Multiplayer.ServerHostActions(host);
         _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], commands, ServerParity, hostActions);
         host.ServerHub = _hub;
-        if (_hub is not null) _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
+        if (_hub is not null)
+        {
+            _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? true);
+            _rcon = Multiplayer.RconServer.Start(host.GameOptions);
+            _site = Administration.AdminSite.Start(host, _hub.Hub);
+            if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions);
+        }
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
@@ -217,6 +238,8 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
         host.Player.DisposeUi();
+        _site?.Dispose();
+        _rcon?.Dispose();
         host.ServerHub = null;
         _hub?.Dispose();
         double seconds = Math.Max(_clock.Elapsed.TotalSeconds, 1e-3);
@@ -247,6 +270,13 @@ sealed class HeadlessGameLoop(GameHost host)
         AdvanceWorld(dt);
         MoveCamera();
         host.AgentChannel.PollControl();
+        if (_rconCommands is not null)
+        {
+            _site?.Poll(_rconCommands);
+            _rcon?.Poll(_rconCommands.Execute);
+            _rconCommands.Tick();
+            if (_rconCommands.StopRequested) _quit = true;
+        }
         StepPointer();
         UpdateWorldFeeds();
         UpdateInterface();
@@ -286,7 +316,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (host.LocalWorld is { } world) world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
         host.CameraSync.UpdateLoadingPause();
 
-        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation);
+        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
 
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 

@@ -2289,6 +2289,12 @@ msgstr "없음"
 msgid "Near tree fade"
 msgstr "가까운 나무 흐리기"
 
+msgid "Near tree fade distance"
+msgstr "가까운 나무 흐리기 거리"
+
+msgid "Near tree fade distance (m)"
+msgstr "가까운 나무 흐리기 거리 (m)"
+
 msgid "Needs a bench of tech level {1,num}"
 msgstr "기술 수준 {1,num} 작업대 필요"
 
@@ -3613,8 +3619,11 @@ msgstr "레이 트레이싱 풀 그림자"
 msgid "Traced sun shadows"
 msgstr "레이 트레이싱 태양 그림자"
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "카메라 가까이의 나무가 화면 가운데쯤에서 흐려져 사라집니다(자유 카메라 제외). 끔: 원작대로."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "카메라에서 얼마나 떨어진 큰 나무까지 화면 가운데쯤에서 흐려져 사라질지 설정합니다."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "카메라에서 흐리기 거리 안에 있는 나무가 화면 가운데쯤에서 흐려져 사라집니다(포토 모드에서는 기본 끔). 끔: 원작대로."
 
 msgid "Turn"
 msgstr "회전"
@@ -8052,6 +8061,12 @@ msgstr "일시 정지: {1}"
 msgid "Asked for by {1}"
 msgstr "요청: {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "관리자 {1}이(가) 속도를 고정함"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+클릭: 모두에게 고정 (다시 누르면 해제)"
+
 msgid "Host game"
 msgstr "게임 호스트"
 
@@ -8784,3 +8799,412 @@ msgstr "드래그하여 색조 조정"
 
 msgid "Server"
 msgstr "서버"
+
+msgid "Workers carry what no storage takes"
+msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
+
+msgid "Race"
+msgstr "종족"
+
+msgid "Sidearm"
+msgstr "보조 무기"
+
+msgid "Crossbow"
+msgstr "석궁"
+
+msgid "Cloth"
+msgstr "천"
+
+msgid "Character {1} of {2}"
+msgstr "캐릭터 {1} / {2}"
+
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1}({2})에 활성 구매 주문이 있습니다."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1}({2})에 판매 중인 물품과 활성 구매 주문이 있습니다."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1}({2})에 판매 중인 물품이 있습니다."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1}과(와) {2}이(가) 이제 동맹입니다."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1}이(가) {2}과의 동맹을 거절했습니다."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1}이(가) {2}과의 동맹을 종료했습니다."
+
+msgid "{1} more items: type to filter."
+msgstr "{1}개 더 있음: 입력하여 필터링하세요."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1}이(가) 동맹을 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{2}개 전초기지에 {1}개 주문"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1}이(가) {2}에 보낸 동맹 제안을 철회했습니다."
+
+msgid "+ Pin"
+msgstr "+ 핀"
+
+msgid "+{1} more orders"
+msgstr "+{1}개 주문 더 보기"
+
+msgid "Accept alliance"
+msgstr "동맹 수락"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "이 세력의 동맹 제안을 수락합니다. 동맹은 동맹 전초기지 공개 및 동맹 지도 핀을 공유합니다."
+
+msgid "Add and configure items"
+msgstr "아이템 추가 및 설정"
+
+msgid "All items (Buy order)"
+msgstr "모든 아이템 (구매 주문)"
+
+msgid "Allies"
+msgstr "동맹"
+
+msgid "Allies only"
+msgstr "동맹만"
+
+msgid "Armour"
+msgstr "방어구"
+
+msgid "Bag"
+msgstr "가방"
+
+msgid "Break alliance"
+msgstr "동맹 파기"
+
+msgid "By:"
+msgstr "작성자:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "지도 위를 클릭해 핀을 배치하세요 (우클릭으로 취소)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "시장 탭에서 이 전초기지의 위치와 상점 주문을 모두에게 공개할지 동맹 세력에게만 공개할지 설정합니다."
+
+msgid "Coords:"
+msgstr "좌표:"
+
+msgid "Edit"
+msgstr "편집"
+
+msgid "Edit map pin"
+msgstr "지도 핀 편집"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "이 세력과의 동맹을 종료하고 중립 상태로 돌아갑니다."
+
+msgid "Everyone"
+msgstr "모두"
+
+msgid "In bag"
+msgstr "가방에 있음"
+
+msgid "In counter & bags"
+msgstr "카운터 및 가방"
+
+msgid "Limb"
+msgstr "의수/의족"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "위치: X {1}, Z {2}. {3}의 지도 핀을 전환합니다."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "동맹을 제안하기 전에 {1}과(와) 평화를 맺으세요."
+
+msgid "Map pin"
+msgstr "지도 핀"
+
+msgid "Map pins"
+msgstr "지도 핀"
+
+msgid "Market"
+msgstr "시장"
+
+msgid "MARKET"
+msgstr "시장"
+
+msgid "Market visibility"
+msgstr "시장 공개 범위"
+
+msgid "My faction"
+msgstr "내 세력"
+
+msgid "New map pin"
+msgstr "새 지도 핀"
+
+msgid "No items match your search."
+msgstr "검색과 일치하는 아이템이 없습니다."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "아직 지도 핀이 없습니다. '+ 핀'을 클릭하거나 지도를 Shift+클릭하여 추가하세요."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "현재 표시되는 상점 주문이나 판매 품목이 없습니다. 전초기지에서 상점 카운터를 열어 물품을 등록하거나 구매 주문을 올리세요."
+
+msgid "Offer alliance"
+msgstr "동맹 제안"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "이 세력에 동맹을 제안합니다. 양측 모두 수락해야 합니다."
+
+msgid "Offered an alliance to {1}."
+msgstr "{1}에 동맹을 제안했습니다."
+
+msgid "Only me"
+msgstr "나만 보기"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "세력 지도자만 동맹을 종료할 수 있습니다."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "상점을 열어 방문한 플레이어가 재고를 구매하고 구매 주문에 물품을 판매할 수 있게 합니다."
+
+msgid "out of stock"
+msgstr "재고 없음"
+
+msgid "Owner:"
+msgstr "소유자:"
+
+msgid "Pin"
+msgstr "고정"
+
+msgid "Pin and center the Map on {1}."
+msgstr "{1}에 핀을 고정하고 지도를 중심으로 맞춥니다."
+
+msgid "Pin name..."
+msgstr "핀 이름..."
+
+msgid "Pin on map"
+msgstr "지도에 고정"
+
+msgid "Pinned"
+msgstr "고정됨"
+
+msgid "Pinned markets"
+msgstr "고정된 시장"
+
+msgid "Pins"
+msgstr "핀"
+
+msgid "Pins ({1})"
+msgstr "핀 ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "사용자 지정 지도 핀을 배치합니다 (또는 지도 어디든 Shift+클릭)."
+
+msgid "Place pin"
+msgstr "핀 배치"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "{1} x {2}을(를) 개당 c.{3}에 구매 주문으로 등록합니다."
+
+msgid "Price / Qty"
+msgstr "가격 / 수량"
+
+msgid "Search any item to place a buy order..."
+msgstr "구매 주문할 아이템 검색..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "아이템, 전초기지 또는 소유자 검색..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "이 카운터 보관함의 {1}을(를) 개당 c.{2}에 판매합니다."
+
+msgid "Sells"
+msgstr "판매"
+
+msgid "Set a unit price above 0 first."
+msgstr "먼저 단가를 0보다 높게 설정하세요."
+
+msgid "Set sell"
+msgstr "판매 설정"
+
+msgid "Shared:"
+msgstr "공유:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Shift+클릭: 핀 | 우클릭: 이동"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "원하는 아이템을 요청하려면 위의 '모든 아이템 (구매 주문)'으로 전환해 검색하세요."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "물품을 판매하려면 이 카운터의 보관함 창에 아이템을 넣은 뒤 여기에서 가격을 설정하세요."
+
+msgid "Type"
+msgstr "유형"
+
+msgid "Unit price"
+msgstr "단가"
+
+msgid "Unpin"
+msgstr "해제"
+
+msgid "Wants"
+msgstr "구매"
+
+msgid "Withdraw alliance"
+msgstr "동맹 제안 철회"
+
+msgid "x{1} stocked"
+msgstr "재고 x{1}"
+
+msgid "You are already allied with {1}."
+msgstr "이미 {1}과(와) 동맹 상태입니다."
+
+msgid "You are not allied with {1}."
+msgstr "{1}과(와) 동맹 상태가 아닙니다."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "최대 지도 핀 개수({1})에 도달했습니다."
+
+msgid "Tier {1}: any one of"
+msgstr "티어 {1}: 다음 중 하나"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "티어 {1}: 관문과 다음 중 하나"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "티어 {1}: 관문과 다음 모두"
+
+msgid "Gates"
+msgstr "관문"
+
+msgid "Buildings with rooms"
+msgstr "내부가 있는 건물"
+
+msgid "Turrets"
+msgstr "포탑"
+
+msgid "Research bench level"
+msgstr "연구대 레벨"
+
+msgid "Reached"
+msgstr "달성"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "일부 습격은 티어가 충분히 높은 전초기지만 노립니다."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "이 마을의 티어는 건설 모드를 나갈 때 다시 계산됩니다."
+
+msgid "Chat pings"
+msgstr "채팅 멘션 알림"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "멀티플레이 채팅에서 @와 당신의 이름이 들어간 메시지가 오면 소리가 나고 채팅창이 깜박입니다. 끄면 관리자의 메시지만 알립니다."
+
+msgid "PvP and stealing are always on there."
+msgstr "그곳에서는 PvP와 절도가 항상 활성화되어 있습니다."
+
+msgid "No matching factions"
+msgstr "일치하는 세력이 없습니다"
+
+msgid "All factions"
+msgstr "모든 세력"
+
+msgid "Player factions"
+msgstr "플레이어 세력"
+
+msgid "No players currently seated."
+msgstr "현재 참여 중인 플레이어가 없습니다."
+
+msgid "Away"
+msgstr "자리 비움"
+
+msgid "Click to view players in this faction"
+msgstr "클릭하여 이 세력의 플레이어 보기"
+
+msgid "You"
+msgstr "나"
+
+msgid "Unstuck"
+msgstr "끼임 해제"
+
+msgid "Unstucking"
+msgstr "끼임 해제 중"
+
+msgid "Select a character to unstuck."
+msgstr "끼임 해제할 캐릭터를 선택하세요."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1}은(는) 사망 상태에서는 끼임 해제할 수 없습니다."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1}은(는) 구금 상태에서는 끼임 해제할 수 없습니다."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1}은(는) 업혀 있는 동안에는 끼임 해제할 수 없습니다."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1}은(는) 전투 중에는 끼임 해제할 수 없습니다."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1}은(는) 아직 끼임 해제할 수 없습니다 ({2} 남음)."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "{2}초 후 {1}의 끼임을 해제합니다..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "{1}의 끼임 해제가 취소되었습니다."
+
+msgid "{1} has been unstuck."
+msgstr "{1}의 끼임이 해제되었습니다."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "{1}을(를) 이동할 안전한 위치를 찾을 수 없습니다."
+
+msgid "{1} has been unstuck by the server."
+msgstr "서버가 {1}의 끼임을 해제했습니다."
+
+msgid "Pick Up (Admin only)"
+msgstr "들어 올리기 (관리자 전용)"
+
+msgid "Rusted"
+msgstr "녹슨"
+
+msgid "Refitted"
+msgstr "개조"
+
+msgid "Catun"
+msgstr "카툰"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "엣지"
+
+msgid "Any"
+msgstr "무관"
+
+msgid "Buy order quality"
+msgstr "구매 주문 품질"
+
+msgid "Exact only"
+msgstr "일치만"
+
+msgid "or higher"
+msgstr "이상"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "이 품질 이상을 허용할지, 이 품질만 정확히 일치시킬지 전환합니다."
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "장비 구매 주문에 필요한 최소 또는 정확한 품질입니다 (일반 아이템에는 무시됩니다)."
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "{1} x {2} ({3})을(를) 개당 c.{4}에 구매 주문합니다."

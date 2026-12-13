@@ -3166,6 +3166,12 @@ msgstr "Cobertura de grama distante"
 msgid "Near tree fade"
 msgstr "Esmaecimento de árvores próximas"
 
+msgid "Near tree fade distance"
+msgstr "Distância de esmaecimento de árvores próximas"
+
+msgid "Near tree fade distance (m)"
+msgstr "Distância de esmaecimento de árvores próximas (m)"
+
 msgid "Rain drops and puddles"
 msgstr "Gotas de chuva e poças"
 
@@ -4266,8 +4272,11 @@ msgstr "A grama projeta sombras com ray tracing no chão: a maior parte do custo
 msgid "Thin grass stays visible far away instead of fading out. Off: as the original."
 msgstr "A grama fina continua visível ao longe em vez de sumir. Desligado: como no original."
 
-msgid "Trees close to the camera fade out round the middle of the view (not in the free camera). Off: as the original."
-msgstr "Árvores perto da câmera esmaecem ao redor do centro da visão (não na câmera livre). Desligado: como no original."
+msgid "How far from the camera large trees fade out round the middle of the view."
+msgstr "Até que distância da câmera árvores grandes esmaecem ao redor do centro da visão."
+
+msgid "Trees within the fade distance of the camera fade out round the middle of the view (off by default in photo mode). Off: as the original."
+msgstr "Árvores dentro da distância de esmaecimento da câmera esmaecem ao redor do centro da visão (desligado por padrão no modo foto). Desligado: como no original."
 
 msgid "Plate, tanks and machinery read as metal; rust and paint stay matte."
 msgstr "Chapas, tanques e maquinário parecem metal; ferrugem e pintura continuam foscas."
@@ -8479,6 +8488,12 @@ msgstr "Pausado por {1}"
 msgid "Asked for by {1}"
 msgstr "Pedido por {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "Velocidade forçada pelo admin {1}"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+clique: forçar para todos (de novo para liberar)"
+
 msgid "Host game"
 msgstr "Hospedar jogo"
 
@@ -9205,3 +9220,412 @@ msgstr "Arraste para ajustar o matiz"
 
 msgid "Server"
 msgstr "Servidor"
+
+msgid "Workers carry what no storage takes"
+msgstr "Trabalhadores carregam o que nenhum depósito aceita"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio."
+
+msgid "Race"
+msgstr "Raça"
+
+msgid "Sidearm"
+msgstr "Arma secundária"
+
+msgid "Crossbow"
+msgstr "Besta"
+
+msgid "Cloth"
+msgstr "Tecido"
+
+msgid "Character {1} of {2}"
+msgstr "Personagem {1} de {2}"
+
+
+msgid "{1} ({2}) has active buy orders."
+msgstr "{1} ({2}) tem ordens de compra ativas."
+
+msgid "{1} ({2}) has items for sale and active buy orders."
+msgstr "{1} ({2}) tem itens à venda e ordens de compra ativas."
+
+msgid "{1} ({2}) has items for sale."
+msgstr "{1} ({2}) tem itens à venda."
+
+msgid "{1} and {2} are now allied."
+msgstr "{1} e {2} agora são aliados."
+
+msgid "{1} declined an alliance with {2}."
+msgstr "{1} recusou uma aliança com {2}."
+
+msgid "{1} ended the alliance with {2}."
+msgstr "{1} encerrou a aliança com {2}."
+
+msgid "{1} more items: type to filter."
+msgstr "Mais {1} itens: digite para filtrar."
+
+msgid "{1} offers an alliance. Accept or decline on the Clan tab."
+msgstr "{1} oferece uma aliança. Aceite ou recuse na aba Clã."
+
+msgid "{1} orders across {2} outposts"
+msgstr "{1} ordens em {2} postos avançados"
+
+msgid "{1} withdrew its alliance offer to {2}."
+msgstr "{1} retirou sua oferta de aliança para {2}."
+
+msgid "+ Pin"
+msgstr "+ Pin"
+
+msgid "+{1} more orders"
+msgstr "+{1} mais ordens"
+
+msgid "Accept alliance"
+msgstr "Aceitar aliança"
+
+msgid "Accept this faction's alliance offer. Allies share allied outpost visibility and allied map pins."
+msgstr "Aceite a oferta de aliança desta facção. Aliados compartilham visibilidade de postos aliados e marcadores de mapa aliados."
+
+msgid "Add and configure items"
+msgstr "Adicionar e configurar itens"
+
+msgid "All items (Buy order)"
+msgstr "Todos os itens (Compra)"
+
+msgid "Allies"
+msgstr "Aliados"
+
+msgid "Allies only"
+msgstr "Só aliados"
+
+msgid "Armour"
+msgstr "Armadura"
+
+msgid "Bag"
+msgstr "Bolsa"
+
+msgid "Break alliance"
+msgstr "Romper aliança"
+
+msgid "By:"
+msgstr "Por:"
+
+msgid "Click anywhere on the map to place a pin (Right-click to cancel)"
+msgstr "Clique no mapa para colocar um marcador (botão direito para cancelar)"
+
+msgid "Controls whether everyone or only allied factions can see this outpost's location and shop orders in the Market tab."
+msgstr "Controla se todos ou apenas facções aliadas podem ver a localização e as ordens de loja deste posto na aba Mercado."
+
+msgid "Coords:"
+msgstr "Coords:"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Edit map pin"
+msgstr "Editar marcador"
+
+msgid "End your alliance with this faction and return to neutral."
+msgstr "Encerre sua aliança com esta facção e volte a neutro."
+
+msgid "Everyone"
+msgstr "Todos"
+
+msgid "In bag"
+msgstr "Na bolsa"
+
+msgid "In counter & bags"
+msgstr "Balcão e bolsas"
+
+msgid "Limb"
+msgstr "Membro"
+
+msgid "Location: X {1}, Z {2}. Toggle map pin for {3}."
+msgstr "Localização: X {1}, Z {2}. Alternar marcador no mapa para {3}."
+
+msgid "Make peace with {1} before offering an alliance."
+msgstr "Faça as pazes com {1} antes de oferecer uma aliança."
+
+msgid "Map pin"
+msgstr "Marcador"
+
+msgid "Map pins"
+msgstr "Marcadores"
+
+msgid "Market"
+msgstr "Mercado"
+
+msgid "MARKET"
+msgstr "MERCADO"
+
+msgid "Market visibility"
+msgstr "Visibilidade do mercado"
+
+msgid "My faction"
+msgstr "Minha facção"
+
+msgid "New map pin"
+msgstr "Novo marcador"
+
+msgid "No items match your search."
+msgstr "Nenhum item corresponde à sua busca."
+
+msgid "No map pins yet. Click '+ Pin' or Shift-click the map to add one."
+msgstr "Ainda não há marcadores. Clique em '+ Pin' ou Shift+clique no mapa para adicionar um."
+
+msgid "No visible shop orders or listings right now. Open a Shop Counter at an outpost to list items or post buy orders."
+msgstr "Nenhuma ordem ou venda visível no momento. Abra um Balcão de Loja em um posto para anunciar itens ou criar ordens de compra."
+
+msgid "Offer alliance"
+msgstr "Oferecer aliança"
+
+msgid "Offer an alliance to this faction. Both sides must accept."
+msgstr "Ofereça uma aliança a esta facção. Ambos os lados precisam aceitar."
+
+msgid "Offered an alliance to {1}."
+msgstr "Aliança oferecida a {1}."
+
+msgid "Only me"
+msgstr "Só eu"
+
+msgid "Only your faction's leaders can end an alliance."
+msgstr "Apenas os líderes da sua facção podem encerrar uma aliança."
+
+msgid "Open the shop so visiting players can buy stocked goods and fill your buy orders."
+msgstr "Abra a loja para que visitantes possam comprar produtos em estoque e atender às suas ordens de compra."
+
+msgid "out of stock"
+msgstr "sem estoque"
+
+msgid "Owner:"
+msgstr "Dono:"
+
+msgid "Pin"
+msgstr "Fixar"
+
+msgid "Pin and center the Map on {1}."
+msgstr "Fixar e centralizar o mapa em {1}."
+
+msgid "Pin name..."
+msgstr "Nome do marcador..."
+
+msgid "Pin on map"
+msgstr "Fixar no mapa"
+
+msgid "Pinned"
+msgstr "Fixado"
+
+msgid "Pinned markets"
+msgstr "Mercados fixados"
+
+msgid "Pins"
+msgstr "Marcadores"
+
+msgid "Pins ({1})"
+msgstr "Marcadores ({1})"
+
+msgid "Place a custom map pin (or Shift-click anywhere on the map)."
+msgstr "Colocar um marcador personalizado (ou Shift+clique em qualquer ponto do mapa)."
+
+msgid "Place pin"
+msgstr "Colocar pin"
+
+msgid "Post a buy order for {1} x {2} at c.{3} each."
+msgstr "Publicar ordem de compra para {1} x {2} a c.{3} cada."
+
+msgid "Price / Qty"
+msgstr "Preço / Qtd"
+
+msgid "Search any item to place a buy order..."
+msgstr "Buscar qualquer item para ordem de compra..."
+
+msgid "Search item, outpost, or owner..."
+msgstr "Buscar item, posto ou dono..."
+
+msgid "Sell {1} at c.{2} each from this counter's storage."
+msgstr "Vender {1} a c.{2} cada do armazenamento deste balcão."
+
+msgid "Sells"
+msgstr "Vende"
+
+msgid "Set a unit price above 0 first."
+msgstr "Defina primeiro um preço unitário acima de 0."
+
+msgid "Set sell"
+msgstr "Vender"
+
+msgid "Shared:"
+msgstr "Compartilhado:"
+
+msgid "Shift-click to pin | Right-click to move"
+msgstr "Shift+clique: marcador | Botão direito: mover"
+
+msgid "To request any item: switch to 'All items (Buy order)' above and search."
+msgstr "Para pedir qualquer item: mude para 'Todos os itens (Compra)' acima e pesquise."
+
+msgid "To sell goods: drop items into this counter's Storage window, then set a price here."
+msgstr "Para vender mercadorias: coloque itens no Armazenamento deste balcão e defina um preço aqui."
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Unit price"
+msgstr "Preço unit."
+
+msgid "Unpin"
+msgstr "Soltar"
+
+msgid "Wants"
+msgstr "Compra"
+
+msgid "Withdraw alliance"
+msgstr "Retirar aliança"
+
+msgid "x{1} stocked"
+msgstr "x{1} em estoque"
+
+msgid "You are already allied with {1}."
+msgstr "Você já é aliado de {1}."
+
+msgid "You are not allied with {1}."
+msgstr "Você não é aliado de {1}."
+
+msgid "You have reached the maximum number of map pins ({1})."
+msgstr "Você atingiu o número máximo de marcadores no mapa ({1})."
+
+msgid "Tier {1}: any one of"
+msgstr "Nível {1}: qualquer um de"
+
+msgid "Tier {1}: a gate and any one of"
+msgstr "Nível {1}: um portão e qualquer um de"
+
+msgid "Tier {1}: a gate and all of"
+msgstr "Nível {1}: um portão e todos de"
+
+msgid "Gates"
+msgstr "Portões"
+
+msgid "Buildings with rooms"
+msgstr "Edifícios com interior"
+
+msgid "Turrets"
+msgstr "Torretas"
+
+msgid "Research bench level"
+msgstr "Nível da bancada de pesquisa"
+
+msgid "Reached"
+msgstr "Alcançado"
+
+msgid "Some raids only come for outposts of a high enough tier."
+msgstr "Alguns ataques só vêm para postos avançados de nível alto o bastante."
+
+msgid "This town's tier is worked out again when you leave build mode."
+msgstr "O nível desta cidade é recalculado quando você sai do modo de construção."
+
+msgid "Chat pings"
+msgstr "Menções no chat"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Uma mensagem do chat multijogador com @ e o seu nome toca um som e faz o chat piscar. Desligado, só as de um administrador ainda fazem isso."
+
+msgid "PvP and stealing are always on there."
+msgstr "PvP e roubo estão sempre ativos lá."
+
+msgid "No matching factions"
+msgstr "Nenhuma facção correspondente"
+
+msgid "All factions"
+msgstr "Todas as facções"
+
+msgid "Player factions"
+msgstr "Facções de jogadores"
+
+msgid "No players currently seated."
+msgstr "Nenhum jogador ocupando esta facção no momento."
+
+msgid "Away"
+msgstr "Ausente"
+
+msgid "Click to view players in this faction"
+msgstr "Clique para ver os jogadores desta facção"
+
+msgid "You"
+msgstr "Você"
+
+msgid "Unstuck"
+msgstr "Desatolar"
+
+msgid "Unstucking"
+msgstr "Desatolando"
+
+msgid "Select a character to unstuck."
+msgstr "Selecione um personagem para desatolar."
+
+msgid "{1} cannot unstuck while dead."
+msgstr "{1} não pode desatolar enquanto estiver morto."
+
+msgid "{1} cannot unstuck while imprisoned."
+msgstr "{1} não pode desatolar enquanto estiver preso."
+
+msgid "{1} cannot unstuck while being carried."
+msgstr "{1} não pode desatolar enquanto estiver sendo carregado."
+
+msgid "{1} cannot unstuck while in combat."
+msgstr "{1} não pode desatolar em combate."
+
+msgid "{1} cannot unstuck yet ({2} remaining)."
+msgstr "{1} ainda não pode desatolar ({2} restantes)."
+
+msgid "Unstucking {1} in {2}s..."
+msgstr "Desatolando {1} em {2}s..."
+
+msgid "Unstuck cancelled for {1}."
+msgstr "Desatolamento cancelado para {1}."
+
+msgid "{1} has been unstuck."
+msgstr "{1} foi desatolado."
+
+msgid "Could not find a safe spot to unstuck {1}."
+msgstr "Não foi possível encontrar um local seguro para desatolar {1}."
+
+msgid "{1} has been unstuck by the server."
+msgstr "{1} foi desatolado pelo servidor."
+
+msgid "Pick Up (Admin only)"
+msgstr "Pegar (somente Admin)"
+
+msgid "Rusted"
+msgstr "Enferrujada"
+
+msgid "Refitted"
+msgstr "Reformada"
+
+msgid "Catun"
+msgstr "Catun"
+
+msgid "Mk"
+msgstr "Mk"
+
+msgid "Edge"
+msgstr "Lâmina"
+
+msgid "Any"
+msgstr "Qualquer"
+
+msgid "Buy order quality"
+msgstr "Qualidade da compra"
+
+msgid "Exact only"
+msgstr "Só exata"
+
+msgid "or higher"
+msgstr "ou superior"
+
+msgid "Switch between accepting this quality or higher, or only this exact quality."
+msgstr "Alterna entre aceitar esta qualidade ou superior, ou apenas esta qualidade exata."
+
+msgid "Minimum or exact quality required for gear buy orders (ignored for non-gear items)."
+msgstr "Qualidade mínima ou exata exigida para pedidos de compra de equipamento (ignorada para outros itens)."
+
+msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
+msgstr "Publicar pedido de compra de {1} x {2} ({3}) a c.{4} cada."

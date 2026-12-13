@@ -1477,6 +1477,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public long RuinsRevision { get; init; }
     /// <summary>
+    /// The town buildings' conditions below whole that code mods' damage left (<see cref="Locks.FixtureRegistry.Condition"/>), by building key.
+    /// </summary>
+    public IReadOnlyDictionary<string, float> TownBuildingConditions { get; init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, float>.Empty;
+    /// <summary>
     /// The bought town houses drawn without their interior layout (<see cref="Locks.FixtureRegistry.PublishedEmptied"/>), and their revision.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1828,6 +1833,17 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Factions.SeatSelection> SeatSelections { get; init; } = [];
+    /// <summary>
+    /// Visible open player shop listings across all settlements (<see cref="Trading.MarketOutpostListing"/>), filtered by each outpost's trade
+    /// visibility and the viewer's alliances.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Trading.MarketOutpostListing> MarketListings { get; init; } = [];
+    /// <summary>
+    /// Custom user map pins visible to this seat (<see cref="Player.MapPin"/>), filtered by private/faction/allies scope.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public IReadOnlyList<Player.MapPin> MapPins { get; init; } = [];
 
     /// <summary>
     /// The verb facts of <paramref name="target"/> when it is the character the viewer points at (<see cref="PointedVerbs"/>); null otherwise.
@@ -1869,6 +1885,7 @@ public sealed record WorldSnapshot(
             Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,
+            MarketListings = faction.MarketListings,
             Viewer = seat.Viewer,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,
@@ -1895,6 +1912,7 @@ public sealed record WorldSnapshot(
             InspectedTurret = seat.InspectedTurret,
             Machines = seat.Machines,
             ContainerSections = seat.ContainerSections,
+            MapPins = seat.MapPins,
         };
 
     /// <summary>

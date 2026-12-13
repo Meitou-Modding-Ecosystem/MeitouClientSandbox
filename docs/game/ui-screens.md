@@ -172,11 +172,14 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - **Research**: the start's `research`, or `5359-gamedata.base` when it lists none.
 - **Clock**: day 1 (set by the reset), 10:00.
 - **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
-  leader) N times, the chosen cash, and the chosen TOWN as its town list (none: the fallback draw above). Its gear (`StartKit`) goes into each character's
-  rolled loadout before the look and inventory are made, replacing the rolled item of the same section, at the chosen armour grade's quality; the
-  weapon replaces the rolled weapons, made by `PLAYER_WEAPONS` at the model of that quality, at the hip when 7 x 1 or smaller, else on the back. An item
-  the race may not wear there (its race lists, a slot the race closes) keeps the rolled one. **Observed** (headless run, base game: 1 character, c.5,000,
-  Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
+  leader) once per squad member, the chosen cash, optional starting tech level (1 to 6 unlocks all non-blueprint RESEARCH records up to that level), and
+  the chosen TOWN as its town list (none: the fallback draw above). Each member can carry its own `StartKit` (`NewGameStart.MemberKits`, falling back
+  to the shared `Kit`): optional playable RACE override, individual stat levels (1-100, falling back to the shared level or roll), armour grade
+  quality (armour, crossbow and `PLAYER_WEAPONS` weapon model), primary weapon (hip if <= 7 x 1 and no sidearm, else back), hip sidearm, crossbow (with
+  bolts), armour slots (head, shirt, body, legs, boots) and backpack. Each chosen gear item goes into the character's rolled loadout before the look and
+  inventory are made, replacing the rolled item of the same section; an item the race may not wear there (its race lists, a slot the race closes) keeps
+  the rolled one. **Observed** (headless run, base game: 1 character, c.5,000, Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in
+  head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's
@@ -1060,7 +1063,9 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   `Workers: 1/1`, `Efficiency: 100%`, `Max efficiency: 100%`); it shows in the building's window.
 - **Window.** Selecting a complete building of the player's faction opens its window (Building slot 38 → `FUN_1406e6640`; one window per
   building, made on first use by slot 48). **Verified** (decompile): `FUN_1405504a0` and `FUN_140729c80` open it only when slot 0x228 (complete)
-  is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own. Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by
+  is set and the owner faction (slot 0x58) has `+0x250`, so another faction's machine or farm shows its window only through an order (Loot, #1155); a town building of the player's opens its own.
+  Meitou: in multiplayer the same for another clan's building site (`ProductionWindows.OpensOnSelection`), whose Loot mutual war may refuse (#2438);
+  its panel is another faction's building's (no buttons), and the world takes its power and battery switches from its owner alone. Classes from RTTI vtable names, layouts **Verified** (each layout string is referenced only by
   the base constructor listed):
 
 | Building classes | Window class | Layout |

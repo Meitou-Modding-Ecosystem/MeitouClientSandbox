@@ -569,11 +569,15 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   unchanged). A seat gets the zones round its view and round its faction's squad members ("Transport and fan-out", `ReplicationSend.OwnZones`), so a
   squad sent elsewhere stays in its snapshot.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
-  `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
+  `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests; a seat still
+  making its character (`OfflineProtection.Held`, e.g. after a clan restart) asks for nothing. An admin's plain click votes like anyone's;
+  an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
+  other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
-  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
+  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed` (default `on`; `off` disables it), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
-  speed): the speed buttons of both HUDs count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
+  speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
+  red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`
@@ -890,6 +894,8 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection has an identity ("Identity"). A remote seat (1 and up; seat 0 is never given) that holds the identity
 is the client's: a reconnect, any other connection on that seat is closed, and the seat takes the name the hello gave now. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
+except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
+as it stands, with no creation (a binding from an earlier session still wins);
 replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
 ("the server is full") when that many other players (identities seated, or joining with their seat asked for) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
@@ -1084,13 +1090,13 @@ functions but nothing of `ISteamNetworkingSockets` (2016). **Verified** (`nm -D`
 functions; it exports `CreateInterface` and the `Steam_*` pipe calls, and holds every interface version (`SteamNetworkingSockets` 002-013, `SteamMatchMaking`, `SteamFriends` 001-018, ...).
 Meitou ships none of it: `SteamRuntime` loads the client library from the user's Steam folder (`GameInstall.SteamFolders`: `steamclient64.dll` on Windows, `linux64/steamclient.so` on
 Linux; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `CreateInterface("SteamClient023")` (022, 021 as fallbacks), makes a pipe and the global user
-(`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`, `SteamNetworkingUtils004`,
-`SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011`. The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
+(`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`,
+`SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011` (`CreateListenSocketP2P` and `ConnectP2P` initialize Steam Datagram Relay access on their own; **Verified** on Windows: `SteamNetworkingUtils004` slot 1 is `GetRelayNetworkStatus`, not `InitRelayNetworkAccess`). The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
 beside each call). It starts only when the process is set up as Kenshi on Steam (`SteamAppId` 233860 in the environment or `steam_appid.txt`, which the launcher's "Launch as Kenshi on
 Steam" writes: `SteamAppId.TryUseKenshi`). With no client, no user, no App ID or a client without `SteamNetworkingSockets013`, `SteamSession` logs `Steam online: not used (<reason>)` and
-the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts only for a multiplayer run (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it), never for a single player's game; a
+the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts for every windowed run (so Steam's Join Game and invites reach the title and single player) and for headless multiplayer runs (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it); a
 run without it starts it when it first plays on a server joined from the title (`SteamSession.StartOnlineLate`, a session of its own when there was none, disposed at the
-end of the run). **Verified** (Linux, a running Steam client, a signed-in user): all five interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`.
+end of the run). **Verified** (Linux and Windows, a running Steam client, a signed-in user): all interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`, `CreateListenSocketP2P` opens a P2P listen socket and triggers `SteamRelayNetworkStatus_t` (1281), `CreateLobby` / `SetLobbyData` / `GetLobbyData` / `LeaveLobby` succeed, and `SetRichPresence` / `ClearRichPresence` succeed.
 
 **Callbacks.** One thread (`Meitou.Steam`) takes the callbacks of the runtime's own pipe (`Steam_BGetCallback`, `Steam_FreeLastCallback`: what `SteamAPI_RunCallbacks` calls) and the received
 messages every millisecond; handlers subscribe by callback id (`SteamCallbackPump`). It does not use `SteamAPI_RunCallbacks` of Kenshi's library, which belongs to another pipe.
@@ -1335,7 +1341,8 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   `byName`, `at`, `until`, UTC, null for good) and `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`). Written through a new file moved over it; read again when it
   changed, so the operator can edit it while the server runs. A file that cannot be read is never written over: every change is refused and joins other than the
   host's are refused ("the server's moderation file cannot be read: ask its host") until it can be read.
-- **Operator** (a `--server --listen` run's control channel, `AgentModeration`): `server-status`, `server-players`, `server-bans [search]`, `server-kick`, `server-ban <identity>
+- **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).
+  The host-game playtest channel (`AgentModeration`) supports `server-status`, `server-players`, `server-bans [search]`, `server-kick`, `server-ban <identity>
   <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
   `server-say <text>` announces to every player ([Chat](#chat), "The server's line").
 - **Private identifiers.** Identities reach the host and the admins only (the players list, the bans list): the seat views every client gets carry names alone
@@ -1362,6 +1369,8 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
   door damage, machine work, farm growth and power consumption pause even with another player nearby.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
+  ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
 - `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
@@ -1426,34 +1435,51 @@ Whatever the rules, the characters of players who are not there leave the world 
   in the Meitou UI only while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode, a conversation or the character editor). `OpenChat` (Meitou's
   own input action, default Enter, rebindable) starts typing while shown and seated, with no modal window open and no text box focused, after the windows'
   own keys (`PlayerInterface.UiKey`: a window's focused or default button still takes Enter); the open key's own character is dropped. While typing every key is the chat's and `UiEditing` is true, so the game's shortcuts, camera keys and mods' chords wait: Enter
-  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
+  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), except with the caret at the end of a word that starts with `@` (the `@` opening the draft or after a space): then it completes the word to the first held seat's name (`ChatCompletion`: the latest snapshot's seats but the server's and the own, alphabetical, any case) that starts with what was typed, plus a space, and each further Tab (Shift+Tab back) swaps in the next match until another key is pressed; no match, nothing happens, the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
   Right, Home, End, Backspace and Delete edit (a surrogate pair is one character), Ctrl+V pastes on one line. Typing ends when a modal window opens or the link
   goes. Any Unicode text, at most 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
 - **Joins and leaves** show as notices ("Host and join", "Join and leave").
-- **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the operator's `server-say <text>` ([Moderation](#moderation)) sends the text, one
+- **The server's line** (`HubChat.Announce`, `ReplicationHub.Announce`): the web console, `server-say <text>` ([Moderation](#moderation)), RCON `say <text>` ([RCON](dedicated-server.md#rcon)), or an F10-authenticated admin's `/announce <text>` or `/say <text>` in chat sends the text, one
   line of at most 300 characters, to every seated client as a Global line with the sender `Server`, an empty tag and the admin byte, and posts it to every
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
-- **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
+- **Ignores and local commands** (this player's own, never sent as chat): `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
+  selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
-- **Drawing**: in the screen's top-left corner by default, the newest lines, which never fade (Faithful 8, Meitou as many as fit the box); while
+- **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,
+  `Faction`; clicking a channel also switches the active sending channel, and non-presence system notices stay visible in filtered views) over the newest
+  lines, which never fade (Faithful 8, Meitou as many as fit the box); while
   typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
   between the channel's tag and the name. Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
-  `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
+  `Kenshi_TextboxStandardText`, four `Kenshi_Button1` tabs) added to the frame's controls, only the channel buttons taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
-  lines overflow; the bar takes no mouse. The Faithful panel pages the 8 lines without a bar.
+  lines overflow; only the channel buttons take the mouse. The Faithful panel pages the 8 lines without a bar.
+- **Pings** (`ChatPings`, **Observed**): a player's or the server's line holding `@` and this player's seat name (any case, the next character no
+  letter or digit; the name from the own seat, `Welcome.Seat`, in the latest snapshot's seats) plays `Notifications`/`Thing_Complete` once per frame
+  and flashes the chat for 1.5 s (Meitou: the plate warms toward paper in three pulses; Faithful: the panel is tinted gold). The player's own lines
+  never ping. The mention is drawn bold and underlined in the Meitou panel and history, gold in the Faithful panel. Interface settings' Chat pings
+  (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
-  every line kept, laid out as in the panel (`ChatRows`), under a search box that keeps the lines whose sender or text holds the query (any case),
-  with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
+  every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same
+  channel filter buttons (`All` by default), with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
 
 **Verified** for the server's line (2026-12-13, a `--server --no-gpu --new-game` run and a `--connect --headless` client, Faithful UI): `server-say`
 with a text was delivered to the one seated client, whose chat showed `[Global] [Admin] Server: <text>` and whose message box showed the text; with
 no text it was refused as `BadText`. The rest is only built (Release, and the `MeitouMetal` build): it has not run against a live server, in either UI
 style or on Metal; the control channel's only chat command is `server-say`.
+
+## Unstuck
+
+**Engine** (not in the original). Code: `src/Meitou.Simulation/Player/Unstuck.cs`, `CommandTable` key 224 (`UnstuckCommand`), `ChatBox.cs`, `FrontendScreens.cs`, `MeitouPauseMenu.cs`, `SettingsMenu.cs`, `RconCommands.cs`.
+
+- **Trigger**: `/unstuck` in chat or **Esc > Unstuck** (both UI styles, and the integrated Esc-menu sidebar; shown only on a server) sends `UnstuckCommand` for the seat's selected character(s).
+- **Safeguards**: refuses dead, imprisoned, carried, or in-combat characters. Starting stops the character's orders and runs a 10-game-second wind-up (`CharacterSnapshot.Bar` shows `"Unstucking"`), cancelled with no cooldown spent if the character enters combat, takes a hit (`CombatSlot.HitTick`), dies, is imprisoned, or is picked up. Completing a relocation sets a 5-minute per-character cooldown.
+- **Destination**: nudges the character to the nearest walkable, non-water, non-door navmesh polygon (preferring the same floor and a connected component of at least 4 polygons, inset from polygon edges, nudged at least 6 units when already on a surface). Never lands inside another non-allied human faction's outpost (`PlayerTown` + 20-unit buffer or its enclosed gate code), inside another non-allied human faction's building, inside a locked building the character did not start in, or across a closed gate into an enclosed region; a character trapped inside a foreign player outpost is moved to the nearest open-world spot outside it. Releases beds, chairs, turrets and active ragdolls/proxies on relocation.
+- **Operator**: RCON / web console `unstuck <player|identity> [character|--all]` relocates immediately without wind-up, combat check or cooldown ([RCON](dedicated-server.md#rcon)).
 
 ## Host and join
 
@@ -1463,7 +1489,7 @@ style or on Metal; the control channel's only chat command is `server-say`.
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. The first time the window opens while
   the name is still the automatic `player-<user name>` (`Multiplayer.NamePrompted`, `UsesDefaultName`), a text-input prompt asks the player to choose a
   username. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
-  transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
+  transport, UDP by default, TCP, or Steam, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which the other players see (the player's key, not the name, decides the seat: "Identity"). The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
@@ -1474,11 +1500,11 @@ style or on Metal; the control channel's only chat command is `server-say`.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
-  for TCP, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+  for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
   executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
-  hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP) with the name and the same token, and the server is this game's ("Same
-  process"). Cancel while it starts ends it. Steam's transport is not offered: the host's game cannot connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
+  hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP and Steam) with the name and the same token, and the server is this game's ("Same
+  process"). Cancel while it starts ends it. With `--transport steam --stop-with-host`, the server listens on both Steam P2P (creating a FriendsOnly lobby and publishing Rich Presence `connect`) and loopback TCP (`127.0.0.1:<port>`, `CompositeListener`) for the host's own client. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
 - **Host token**: a client that has one answers the hub's challenge with `HostAuth` before its `Proof` ("Identity"): HMAC-SHA256 keyed by the token over
   `Meitou host proof\0` and the challenge, never the token. A `--connect` run proves the token in its environment (`MEITOU_HOST_TOKEN`), a join in the same process only the token
   of the server it started for that join (any other join proves none). The hub marks the connection as the host's when the answer is right (compared in constant time) and answers
@@ -1497,6 +1523,8 @@ style or on Metal; the control channel's only chat command is `server-say`.
   "Players"), so an admin in a clan cheats for that clan. The Characters window (`DebugCharactersWindow`) reads a picked character's trained levels from its
   snapshot detail (`StoredSkills`, `ModSkills`: picking one of the seat's own characters selects it, an inspected one has them already) and does not pause the
   shared game; its Edit appearance on another faction's character is an admin's `EditCharacter` with `AnyCharacter`, which the gate lets through unguarded.
+  An admin's context menu on another player's character (and on a cage holding one without occupant selection) also offers a blue-highlighted `Pick Up (Admin only)` row
+  (`PickUpOrder.Admin`, protocol 32; stripped by `CommandGate` for non-admins) that lifts the character in any state (standing, hostile, carrying someone, in a locked cage, or carried by another) without kidnap rolls, escape crimes, or mutual-war blocks.
   **Verified** (2026-12-11, `--server --no-gpu --listen --player-mode clans --new-game` with `MEITOU_ADMIN_PASSWORD` set, one `--connect --no-gpu` client driven through
   `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats, and the server logged both
   with the client's address; Money +777 raised the client's clan from 1000 to 1777 and left the host's faction at 1000; Gigachad mode raised the clan's character's skills to 1000

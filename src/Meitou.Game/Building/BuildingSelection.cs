@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Meitou.Game.Ui;
@@ -121,12 +121,12 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// A site of the player's as a selected building (what a left click on it selects).
+    /// A building site as a selected building (what a left click on it selects), named as its owner's: in multiplayer another clan's too.
     /// </summary>
     internal SelectedBuilding SiteBuilding(Simulation.Construction.BuildingSnapshot site)
     {
         var name = player.Build.ShownSiteName(site);
-        var owner = player.ShownFactionName(player.Viewer.Faction);
+        var owner = player.ShownFactionName(site.Owner);
         var footprint = player.Build.Services?.Placement.Footprint(site.Record) ?? player.Build.Services?.Placement.Plot(site.Record);
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
         var hull = footprint is { } f ? f.Place(site.Position, rotation) : null;
@@ -445,11 +445,11 @@ sealed class BuildingSelection(PlayerInterface player)
         var state = new List<PlayerInterface.HudLine>();
         var stats = new List<PlayerInterface.HudLine>();
         var extended = new List<PlayerInterface.HudLine>();
-        bool own = focus.SiteId is not null;
+        bool isSite = focus.SiteId is not null;
         bool rock = focus.SiteId is { } siteId && Simulation.Production.ProductionSystem.IsNatural(siteId);
 
-        // A town machine's site (townwork:, its Loot window's) is its town's, not the player's.
-        bool playerSite = own && ProductionWindows.IsPlayerSite(focus.SiteId!);
+        // A town machine's site (townwork:, its Loot window's) is its town's, and another clan's site its clan's, not the player's.
+        bool playerSite = isSite && player.Production.IsPlayerSite(focus.SiteId!);
 
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == focus.Instance);
         // A town building the player owns (bought, or the player's in the save) gets the buttons of a building of the player's
@@ -459,7 +459,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var inspected = AddStateLines(focus, site, detail, playerSite, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
-        var unfinished = site is { Complete: false } && own ? player.Production.Machine(focus.SiteId) : null;
+        var unfinished = site is { Complete: false } && isSite ? player.Production.Machine(focus.SiteId) : null;
         var (status, bad) = SiteStatus(site, unfinished);
         var (work, workBad) = (status, bad);
         AddWorkLines(focus, detail, mine, stats, extended, ref work, ref workBad);
@@ -512,8 +512,8 @@ sealed class BuildingSelection(PlayerInterface player)
         if (playerSite && site is { LevelPlacement: null }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused. Another player's faction's site has none.
-        if (playerSite && site is { LevelPlacement: null } && site.Owner == player.Viewer.Faction)
+        // captioned [PAUSED] in #777777 while paused. Another clan's site has none (not a player site).
+        if (playerSite && site is { LevelPlacement: null })
             AddConstructionButtons(site, state);
         return inspected;
     }
@@ -580,7 +580,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (!bedLines && panelMachine is { } machine)
         {
             // The buttons act on the selection's site (SiteAction): a town machine selected without one shows its lines alone.
-            bool buttons = focus.SiteId is { } site && ProductionWindows.ButtonsAct(site, detail);
+            bool buttons = focus.SiteId is { } site && player.Production.ButtonsAct(site, detail);
             player.Production.AddMachineLines(machine, stats, extended, ref status, ref bad, rich, InspectedTurret(focus), buttons);
         }
         else if (rich is { Efficiency: { } e } unmined)
@@ -716,6 +716,11 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
+    /// The Rename button's action (the inspector draws the save menu's rename pencil on it).
+    /// </summary>
+    internal const string RenameAction = "meitou:building-rename";
+
+    /// <summary>
     /// The Rename button's tooltip.
     /// </summary>
     static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
@@ -727,7 +732,7 @@ sealed class BuildingSelection(PlayerInterface player)
     static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
         state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
-        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: "meitou:building-rename"));
+        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: RenameAction));
         if (site.Complete) return;
 
         state.Add(site.Paused
@@ -982,8 +987,9 @@ sealed class BuildingSelection(PlayerInterface player)
     /// <summary>
     /// The medical panel's rows of a selected building (its section 4, docs/game/ui-screens.md "Selected building"): the first door's <c>Door
     /// Condition</c> (<see cref="DoorConditionRow"/>), then <c>Building Condition</c> (<c>Condition</c> without doors), the construction progress as
-    /// the number and its fraction of the target as the bar, then while unfinished a row per material, delivered over required. Meitou models no
-    /// building damage, so a finished building's progress is its target (the original's damaged state lowers it). A complete farm adds its crop bars
+    /// the number and its fraction of the target as the bar, then while unfinished a row per material, delivered over required. A finished town
+    /// building's progress is its target times the condition code mods' damage left (<c>FixtureRegistry.Condition</c>; Meitou models no other town
+    /// building damage, where the original's damaged state lowers it). A complete farm adds its crop bars
     /// after Condition, then a complete building the mods' bars (<see cref="BuildingModButtons.Rows"/>); a fuel generator's or battery's power rows
     /// come last (<see cref="AddPowerRows"/>).
     /// </summary>
@@ -999,7 +1005,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == focus.Instance);
         float? target = site?.Target ?? (focus.Record is { } record ? BuildTarget?.Invoke(record) : null);
         if (target is not { } total) return rows;
-        float progress = (site?.Destroyed ?? focus.Destroyed) ? 0 : site?.Progress ?? total;
+        float progress = (site?.Destroyed ?? focus.Destroyed) ? 0 : site?.Progress ?? total * TownCondition(focus);
         bool complete = site?.Complete ?? true;
         float fraction = total > 0 ? Math.Min(progress / total, 1) : 1;
         string tip = !complete ? Loc.Tr("The building is under construction and at {1,num}% completion.", (int)(fraction * 100))
@@ -1063,6 +1069,13 @@ sealed class BuildingSelection(PlayerInterface player)
         static PlayerInterface.MedicalRow Bar(string name, float fraction, string value, string tooltip) =>
             new(name, fraction, 0, 0, value, "", false, Loc.Tr(tooltip));
     }
+
+    /// <summary>
+    /// The condition code mods' damage left on a selected town building (<see cref="Simulation.WorldSnapshot.TownBuildingConditions"/>), 1 when
+    /// none is kept.
+    /// </summary>
+    float TownCondition(SelectedBuilding focus) =>
+        player.Session.CurrentSnapshot.TownBuildingConditions.GetValueOrDefault(focus.Instance, 1);
 
     /// <summary>
     /// The first door's <c>Door Condition</c> row (DoorStuff <c>FUN_140304120</c> section 4, <b>Verified</b>): its progress in material units as

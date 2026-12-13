@@ -9,7 +9,8 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
 /// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
-/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab change the channel, Esc cancels, the wheel and page keys scroll back. <c>/ignore</c>,
+/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab complete an <c>@</c> name (<see cref="ChatCompletion"/>) or else change the channel, Esc
+/// cancels, the wheel and page keys scroll back. <c>/ignore</c>,
 /// <c>/unignore</c> and <c>/ignored</c> are this player's own ignores and never reach the server. Both UI styles draw it
 /// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
 /// </summary>
@@ -49,9 +50,19 @@ sealed class ChatBox(PlayerInterface player)
     char? _high;
 
     /// <summary>
+    /// Tab completion of <c>@</c> names in the draft.
+    /// </summary>
+    readonly ChatCompletion _completion = new();
+
+    /// <summary>
     /// The lines.
     /// </summary>
     public ChatLog Log { get; } = new();
+
+    /// <summary>
+    /// The pings: the sound and the panel's flash when a line names this player.
+    /// </summary>
+    public ChatPings Pings { get; } = new();
 
     /// <summary>
     /// Whether the player is typing a message (the chat has the keys).
@@ -62,6 +73,16 @@ sealed class ChatBox(PlayerInterface player)
     /// The channel the next message goes to; kept between messages.
     /// </summary>
     public ChatChannel Channel { get; private set; } = ChatChannel.Global;
+
+    /// <summary>
+    /// Which channel the chat window is filtered to (null: All, the default).
+    /// </summary>
+    public ChatChannel? ViewChannel { get; private set; }
+
+    /// <summary>
+    /// Entries arrived in the current <see cref="ViewChannel"/> view (used to keep the scrollback steady when new lines arrive).
+    /// </summary>
+    internal int VisibleReceived { get; private set; }
 
     /// <summary>
     /// The message being typed.
@@ -96,9 +117,14 @@ sealed class ChatBox(PlayerInterface player)
     public int Scroll => _scroll;
 
     /// <summary>
+    /// The lines visible in the current <see cref="ViewChannel"/> view, oldest first.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> VisibleLines => Log.LinesFor(ViewChannel);
+
+    /// <summary>
     /// The lines to draw now, the oldest first: the scrollback while typing, else the newest.
     /// </summary>
-    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll) : Log.Recent();
+    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll, ViewChannel) : Log.Recent(ViewChannel);
 
     /// <summary>
     /// The server's connection (the host menu's); null when the game plays no server.
@@ -111,16 +137,49 @@ sealed class ChatBox(PlayerInterface player)
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
 
     /// <summary>
-    /// Once a frame: the lines the server delivered; typing ends when it no longer can (a window opened, the link went).
+    /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
     /// </summary>
     public void Poll()
     {
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
-        if (_scrollLimit is { } limit) _scrollLimit = limit + arrived;
-        if (_scroll > 0) ScrollBy(arrived);
+        Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
+
+        int arrivedVisible = CountNewMatching(arrived, ViewChannel);
+        VisibleReceived += arrivedVisible;
+        if (_scrollLimit is { } limit) _scrollLimit = limit + arrivedVisible;
+        if (_scroll > 0) ScrollBy(arrivedVisible);
         if (Typing && !CanType) Close();
+    }
+
+    /// <summary>
+    /// Switches the chat window's visible channel (null: All). Picking a specific channel also sets it as the active sending channel.
+    /// </summary>
+    public void SetViewChannel(ChatChannel? channel)
+    {
+        ViewChannel = channel;
+        if (channel is { } ch) Channel = ch;
+
+        _scroll = 0;
+        _scrollLimit = null;
+    }
+
+    /// <summary>
+    /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="channel"/>.
+    /// </summary>
+    int CountNewMatching(int arrived, ChatChannel? channel)
+    {
+        if (arrived <= 0) return 0;
+        if (channel is null) return arrived;
+
+        var lines = Log.Lines;
+        int start = Math.Max(0, lines.Count - arrived);
+        int count = 0;
+        for (int i = start; i < lines.Count; i++)
+            if (ChatLog.MatchesChannel(lines[i], channel)) count++;
+
+        return count;
     }
 
     /// <summary>
@@ -131,6 +190,8 @@ sealed class ChatBox(PlayerInterface player)
         if (!Typing) return false;
 
         _swallowChar = false;
+        if (key != EngineKey.Tab) _completion.Reset();
+
         Edit(key, ctrl, shift);
         return true;
     }
@@ -143,6 +204,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         if (!Typing) return false;
 
+        _completion.Reset();
         if (_swallowChar) _swallowChar = false;
         else Type(value);
 
@@ -181,6 +243,7 @@ sealed class ChatBox(PlayerInterface player)
     {
         (Typing, _scroll, _scrollLimit, _caret) = (false, 0, null, 0);
         _draft.Clear();
+        _completion.Reset();
     }
 
     /// <summary>
@@ -197,7 +260,7 @@ sealed class ChatBox(PlayerInterface player)
                 Submit();
                 break;
             case EngineKey.Tab:
-                Cycle(shift);
+                if (!_completion.Complete(_draft, ref _caret, shift, Connection)) Cycle(shift);
                 break;
             case EngineKey.PageUp:
                 ScrollBy(ChatLog.ShownLines - 1);
@@ -249,8 +312,9 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void ScrollBy(int lines)
     {
-        int limit = _scrollLimit ?? Log.Lines.Count - ChatLog.ShownLines;
-        _scroll = Math.Clamp(_scroll + lines, 0, Math.Clamp(limit, 0, Log.Lines.Count));
+        int count = VisibleLines.Count;
+        int limit = _scrollLimit ?? count - ChatLog.ShownLines;
+        _scroll = Math.Clamp(_scroll + lines, 0, Math.Clamp(limit, 0, count));
     }
 
     /// <summary>
@@ -266,8 +330,8 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Opens the roster for /players or handles an ignore command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is
-    /// none (it is sent as a message).
+    /// Opens the roster for <c>/players</c>, requests character unstuck for <c>/unstuck</c>, or handles an ignore command (<c>/ignore name</c>,
+    /// <c>/unignore name</c>, <c>/ignored</c>); false when it is none (it is sent as a message).
     /// </summary>
     bool Command(string text)
     {
@@ -279,6 +343,9 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/players":
                 player.Players.Open();
+                return true;
+            case "/unstuck":
+                player.Frontend.RequestUnstuck();
                 return true;
             case "/ignore" when name.Length > 0:
                 Log.Ignore(name);

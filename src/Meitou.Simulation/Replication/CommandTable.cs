@@ -312,6 +312,16 @@ public static class CommandTable
         new(200, typeof(DebugUnlockResearch), CommandAccess.Debug),
         new(201, typeof(DebugWake), CommandAccess.Debug),
         new(202, typeof(DebugSpawnSquad), CommandAccess.Debug),
+
+        // Alliances, outpost trade visibility, shop orders, and map pins
+        new(217, typeof(Factions.OfferAllianceCommand), CommandAccess.Seat),
+        new(218, typeof(Factions.BreakAllianceCommand), CommandAccess.Seat),
+        new(219, typeof(Construction.SetTownTradeVisibility), CommandAccess.Seat),
+        new(220, typeof(Trading.ShopOrderCommand), CommandAccess.Seat),
+        new(221, typeof(Player.AddMapPinCommand), CommandAccess.Seat),
+        new(222, typeof(Player.RemoveMapPinCommand), CommandAccess.Seat),
+        new(223, typeof(Player.UpdateMapPinCommand), CommandAccess.Seat),
+        new(224, typeof(Player.UnstuckCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

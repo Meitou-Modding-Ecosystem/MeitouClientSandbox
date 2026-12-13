@@ -53,6 +53,11 @@ static class MultiplayerLayouts
     public const string MenuButton = "HostMenuButton";
 
     /// <summary>
+    /// The game menu's button that triggers multiplayer character unstuck for the selected characters.
+    /// </summary>
+    public const string UnstuckButton = "UnstuckButton";
+
+    /// <summary>
     /// A number as layout text.
     /// </summary>
     static string F(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
@@ -162,17 +167,23 @@ static class MultiplayerLayouts
         Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
 
     /// <summary>
-    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with the lines over the message being
-    /// typed. It is no window: it never takes the mouse.
+    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with channel filter buttons along the
+    /// top and the lines over the message being typed. Only the channel buttons take the mouse.
     /// </summary>
     public static MyGuiLayout Chat()
     {
         const string text = "Kenshi_TextboxStandardText";
-        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.04, 0.94, 0.76, "TextAlign", "Left Bottom", "WordWrap", "true");
+        string tabs = string.Concat(
+            Button(FaithfulChatPanel.TabAll, 0.03, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabGlobal, 0.27, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabLocal, 0.51, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabFaction, 0.75, 0.03, 0.22, 0.11));
+        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
               <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
+                {tabs}
                 {lines}
                 {input}
               </Widget>
@@ -205,7 +216,7 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// The game menu layout with <see cref="MenuButton"/> after Load game: and room for Restart.
+    /// The game menu layout with <see cref="MenuButton"/>, <see cref="UnstuckButton"/> and room for Restart after Load game.
     /// </summary>
     public static MyGuiLayout WithMenuButton(MyGuiLayout menu)
     {
@@ -213,16 +224,19 @@ static class MultiplayerLayouts
         var panel = root.Children.First(w => w.Name == "MainMenuPopupPanel");
         var load = panel.Children.First(w => w.Name == "LoadGameButton");
         var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
+        var unstuck = load with { Name = UnstuckButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "UNSTUCK" } };
         var restart = load with { Name = "RestartButton", Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
         var ordered = panel.Children
             .TakeWhile(w => w.Name != "OptionsButton")
             .Append(host)
+            .Append(unstuck)
             .Append(restart)
             .Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton"))
             .ToList();
 
         // Keep Resume set apart below the other buttons.
-        const double growth = 8.0 / 6.0, gap = 0.02, apart = 0.05, margin = 0.04;
+        double growth = ordered.Count / 6.0;
+        const double gap = 0.02, apart = 0.05, margin = 0.04;
         double unit = (1 - 2 * margin - apart - (ordered.Count - 1) * gap) / ordered.Count;
         double y = margin;
         var spaced = new List<MyGuiWidget>();
