@@ -1527,7 +1527,7 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   evaluates 89 on the machine target (`ProductionSystem.CarriesOutputOf` and a storage of `TownDutySystem.OutputStore`, the ditch's search for the output's stacks), so a worker of 189,
   NPC or player-faction, plans 113 and the ditch step 93 (`AiSystem.RunsDitchStep`, the Ditch errand) before operating again. A player's operate job is not planned: its
   operator hauls through `ProductionSystem.StartHaul` (with Auto haul), which takes carried output to a storage only after it took a full output or while the output stays
-  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
+  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; with "Workers carry what no storage takes" room for a unit is enough, [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
 - **Made with the zone** (**Verified**, decompile: the building factory `FUN_14057cc70` switches on the functionality's `function`, 1 and 4 constructing through the ProductionBuilding
   constructor `FUN_1402a3750`, a farm through `FUN_1400e8420`): every building of a loaded zone is made as the class of its functionality, so every NPC mine, well, refinery and farm has its
   sections and progress from the start, loaded from its saved GAMESTATE_BUILDING and INVENTORY_STATE ([production](#production) save keys; **Observed** in two saves: NPC quarry mines with
@@ -1592,6 +1592,12 @@ inputs in list order as the finder does, takes storages before producers and ski
   `MachineSnapshot.IsStorageBuilding`); an automatic machine (152) adds 152 plus 124 on it (152 takes the output to a storage, 124 fills the inputs, [order pops](ai-tasks.md#finished-tests)). The first job in a
   character's list that can run wins; operating is skipped while the machine's output is full or its inputs are empty (row 87's !63 and !62 unmet at the job's root,
   [perma-jobs](ai-tasks.md#perma-jobs)), so a character moves down its list and returns when the machine can work again.
+  **Observed** (the original 1.0.65 through the Kenshi harness, #2428's save: an Iron Resource at 5 of 5, the outpost's Storage: Ore at 100 of 100):
+  three miners with room in their inventories stood Aimless at the rock for over an hour, the job picked and dropped each frame and row 92 moving
+  nothing (its take count `FUN_140356db0` sums what the town's storages take, **Verified**), so a miner does not fill its own inventory from a full
+  output; later they ran 92 at the rock, carried the ore to a storage at the outpost (93) and mined again. Meitou's "Workers carry what no
+  storage takes" (Advanced settings, `World.CarryUnstoredOutput`, on; Faithful off) has the operator take such an output into its inventory and
+  work on until no unit fits (`ProductionSystem.CarriesUnstored`).
 - **Fuel generators**: automatic with `consumes` (Small Generator, Generator II: Fuel 10, rate 100), so 152 Auto-Haul, with Shift 152 plus 124
   (Generator class slot 131, [ui-input](ui-input.md#building-picking-and-selection)). Meitou: `MachineData.IsFuelGenerator` makes them `Operable`
   and `IsHauledAutomatic`; wind generators and batteries get no verb. A generator has no output, so 152's finder finds nothing there (**Verified**,
@@ -1701,6 +1707,10 @@ unless the player's repair saved it (`meitou town construction`; engine choice: 
 does not ruin a home the residents stand up while the save has the same `residents template` in it and no `meitou town construction` (engine choice: saves made before
 the homes were stood up wrote the level file's ruin; `FixtureRegistry.SavedLevelRuin`). A home housing ruins now stands when the save has it intact under another `residents template` that is not `building ruined` (engine choice, `FixtureRegistry.SavedStanding`: the save was housed differently, e.g. before a mod added residents; **Verified** headless on issue #673's save, where `Bounty hunting for minor factions.mod` adds a Hub resident and the squatters' ruined template lands on the bar's Storm House `20.32:4933-Newwworld-INGAME`). A town's baked distant mesh is a fixed file of the install, drawn as it is (as
 in the original). Meitou: `ResidentRuins.CanBeDestroyed` tests `is wall gate` for the class.
+
+Meitou (engine API, not in the original): code mods can damage a town building that can be ruined, wearing a condition 0 to 1 down to a ruin, ruin
+it at once or stand it up again (`FixtureRegistry.DamageBuilding`, `SetRuined`; [modding](../modding.md) "Damaging town buildings"). Only mods
+lower that condition; the selected building's Condition bar shows it.
 
 A [town override](factions-squads-towns.md#town-overrides) reads its zone back from the level file and houses the replacement's residents, so Meitou
 (`FixtureRegistry.ApplyTownRuins`) sets each of the town's buildings in its own zone that is not the player's: a home of a ruined template that can be destroyed is a

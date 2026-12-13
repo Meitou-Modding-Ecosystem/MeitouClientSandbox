@@ -1152,6 +1152,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         };
         _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;
         _hud.MemoryWarning.Enabled = host.Config.MemoryWarning;
+        _hud.Chat.Pings.Enabled = host.Config.ChatPings;
         host.Player = _hud;
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
@@ -2957,8 +2958,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_photo is { Active: true } && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
         if (!_tourHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
 
-        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, a flight or the title.
-        if (_foliage is not null) _foliage.NearFade.Gameplay = !host.Session.Camera.IsFree && !_tourHolds && !host.TitleScreen.TitleVisible;
+        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, a flight, photo mode or the title.
+        if (_foliage is not null)
+            _foliage.NearFade.Gameplay = !host.Session.Camera.IsFree && !_tourHolds && !host.TitleScreen.TitleVisible && _photo is not { Active: true };
         _photo?.Apply();   // the roll, lens, exposure and hour for this frame's draw, over the camera the rig just placed
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
         host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.Transitions.LoadAhead;

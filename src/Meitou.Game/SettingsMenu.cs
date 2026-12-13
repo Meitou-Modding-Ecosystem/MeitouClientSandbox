@@ -900,7 +900,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
             return "Water & reflections";
         if (S("Terrain") || S("Ground")) return "Terrain";
-        if (S("Foliage") || S("Large foliage") || S("Medium foliage") || S("Small foliage") || S("Grass") || S("Impostor") || S("Large impostor"))
+        if (S("Foliage") || S("Large foliage") || S("Medium foliage") || S("Small foliage") || S("Grass") || S("Impostor") || S("Large impostor")
+            || label == WorldFrame.NearTreeFadeDistanceSlider)
             return "Vegetation";
         if (S("Haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || WorldFrame.HighCloudSliders.Contains(label) || WorldFrame.ParticleSliders.Contains(label))
@@ -1081,6 +1082,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
             WorldFrame.ImpostorDistanceSlider or WorldFrame.LargeImpostorDistanceSlider
                 or WorldFrame.ImpostorBudgetSlider => SwitchOn("Far impostors"),
+            WorldFrame.NearTreeFadeDistanceSlider => SwitchOn(WorldFrame.NearTreeFadeSwitch),
             WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch or WorldFrame.MaterialEyesSwitch
                 or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialBeadsSwitch => SwitchOn("Advanced materials"),
             WorldFrame.MaterialPolishSwitch => SwitchOn("Advanced materials") && SwitchOn(WorldFrame.MaterialMetalSwitch),
@@ -2172,6 +2174,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowNames = Config.ShowNames = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
+        Player.Chat.Pings.Enabled = Config.ChatPings = true;
         Config.TickAhead = TickAheadMode.Always;
         Bindings.ResetToDefaults();
         Config.LookPreset = null;
@@ -2345,7 +2348,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
         bool restart = Player.Frontend.CanRestart;
-        int rows = (local ? 5 : 2) + (host ? 1 : 0) + (restart ? 1 : 0);
+        int rows = (local ? 5 : 2) + (host ? 2 : 0) + (restart ? 1 : 0);
         float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
         float rowH = step - 4;
         float baseY = FooterTop - step * rows - 12;
@@ -2373,6 +2376,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             {
                 Visible = false;
                 Player.HostMenu.OpenForRole();
+            }, interactive: interactive);
+            Canvas.SidebarAction("Unstuck", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", Multiplayer.MultiplayerLayouts.UnstuckButton, "unstuck"));
             }, interactive: interactive);
         }
 

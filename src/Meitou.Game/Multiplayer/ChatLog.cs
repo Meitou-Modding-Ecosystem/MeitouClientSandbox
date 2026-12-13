@@ -29,6 +29,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn yellow.
     /// </summary>
     public bool IsPresence { get; init; }
+
+    /// <summary>
+    /// Where <see cref="Text"/> names this player with <c>@</c> (<see cref="ChatPings.Find"/>); length 0 when it does not.
+    /// </summary>
+    public (int Start, int Length) Mention { get; init; }
 }
 
 /// <summary>
@@ -99,7 +104,8 @@ sealed class ChatLog
         }
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
-        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
+        string? ownName = ChatPings.OwnName(connection);
+        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, ownName);
 
         _presence.Compare(connection, Presence);
     }
@@ -125,6 +131,24 @@ sealed class ChatLog
     };
 
     /// <summary>
+    /// The label of a chat view tab: the channel's name, or "All" when <paramref name="channel"/> is null.
+    /// </summary>
+    public static string ViewName(ChatChannel? channel) => channel is { } ch ? ChannelName(ch) : Loc.Tr("All");
+
+    /// <summary>
+    /// Whether <paramref name="entry"/> belongs in the <paramref name="channel"/> view: everything in All (null), else that channel's lines plus
+    /// non-presence system notices (refusals and local command responses).
+    /// </summary>
+    public static bool MatchesChannel(ChatEntry entry, ChatChannel? channel) =>
+        channel is null || entry.Channel == channel || (entry.IsNotice && !entry.IsPresence);
+
+    /// <summary>
+    /// The lines shown by the <paramref name="channel"/> view, oldest first (all lines for null).
+    /// </summary>
+    public IReadOnlyList<ChatEntry> LinesFor(ChatChannel? channel) =>
+        channel is null ? _lines : [.. _lines.Where(e => MatchesChannel(e, channel))];
+
+    /// <summary>
     /// Forgets the lines, the ignores and the players seen when the server is another than <paramref name="remote"/>'s.
     /// </summary>
     void Follow(string? remote)
@@ -138,9 +162,10 @@ sealed class ChatLog
     }
 
     /// <summary>
-    /// What the server delivered: a line (unless its sender is ignored), or a refusal as a notice.
+    /// What the server delivered: a line (unless its sender is ignored), marked where it names <paramref name="ownName"/> unless it is this player's own,
+    /// or a refusal as a notice.
     /// </summary>
-    void Arrive(ChatArrival arrival)
+    void Arrive(ChatArrival arrival, string? ownName)
     {
         if (arrival.Line is not { } line)
         {
@@ -153,7 +178,8 @@ sealed class ChatLog
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
+        var mention = !server && line.Sender == ownName ? default : ChatPings.Find(line.Text, ownName);
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mention = mention };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
@@ -192,18 +218,20 @@ sealed class ChatLog
     public const int ShownLines = 8;
 
     /// <summary>
-    /// The newest <see cref="ShownLines"/> lines, the oldest first.
+    /// The newest <see cref="ShownLines"/> lines matching <paramref name="channel"/> (null: all), the oldest first.
     /// </summary>
-    public IReadOnlyList<ChatEntry> Recent() => [.. _lines.TakeLast(ShownLines)];
+    public IReadOnlyList<ChatEntry> Recent(ChatChannel? channel = null) => [.. LinesFor(channel).TakeLast(ShownLines)];
 
     /// <summary>
-    /// <see cref="ShownLines"/> lines ending <paramref name="scroll"/> lines before the newest, the oldest first (the scrollback while typing).
+    /// <see cref="ShownLines"/> lines matching <paramref name="channel"/> (null: all) ending <paramref name="scroll"/> lines before the newest,
+    /// the oldest first (the scrollback while typing).
     /// </summary>
-    public IReadOnlyList<ChatEntry> Page(int scroll)
+    public IReadOnlyList<ChatEntry> Page(int scroll, ChatChannel? channel = null)
     {
-        int end = Math.Max(0, _lines.Count - scroll);
+        var source = LinesFor(channel);
+        int end = Math.Max(0, source.Count - scroll);
         int start = Math.Max(0, end - ShownLines);
-        return _lines.GetRange(start, end - start);
+        return [.. source.Skip(start).Take(end - start)];
     }
 
     #endregion

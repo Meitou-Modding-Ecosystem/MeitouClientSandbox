@@ -24,6 +24,12 @@ sealed class GameOptions
     public bool NoOfflineRaids { get; set; }
 
     /// <summary>
+    /// An offline clan's locked cages, poles and peelers do not hold other clans' player characters (<c>--offline-cages-open</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.OfflineCagesOpen"/>).
+    /// </summary>
+    public bool OfflineCagesOpen { get; set; }
+
+    /// <summary>
     /// Keep each client camera near its own squads.
     /// </summary>
     public bool ForceCameraLeash { get; set; }
@@ -214,6 +220,29 @@ sealed class GameOptions
     /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
     /// </summary>
     public bool PauseWhenEmpty;
+    /// <summary>
+    /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
+    /// null: the default (on).
+    /// </summary>
+    public bool? ReleaseNormalSpeed;
+    /// <summary>
+    /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
+    /// </summary>
+    public int? RconPort;
+    /// <summary>
+    /// <c>--rcon-bind</c>: with <c>--rcon-port</c>, the IP address the Source RCON listener binds to (default <c>127.0.0.1</c>).
+    /// </summary>
+    public string? RconBind;
+
+    /// <summary>
+    /// Optional dedicated administration HTTP port.
+    /// </summary>
+    public int? AdminPort;
+
+    /// <summary>
+    /// Administration listener address, loopback by default.
+    /// </summary>
+    public string? AdminBind;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
@@ -471,6 +500,7 @@ sealed class GameOptions
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --force-camera-leash       Keep each client camera near its own squads.
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -490,6 +520,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
           --pause-when-empty         with --listen: stop the clock while no player is connected
+          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default on)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -657,8 +688,9 @@ sealed class GameOptions
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
-        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
-            throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
+        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
+            throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
+        CheckListeners(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -666,6 +698,30 @@ sealed class GameOptions
             throw new ArgumentException("--net-delay, --net-jitter and --net-loss need --connect <host:port> without --bots");
         if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
             throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
+    }
+
+    /// <summary>
+    /// RCON and web administration need <c>--listen</c>, a valid TCP port (1-65535) and a parseable bind IP address.
+    /// </summary>
+    static void CheckListeners(GameOptions g)
+    {
+        CheckListener(g, "rcon", g.RconPort, g.RconBind);
+        CheckListener(g, "admin", g.AdminPort, g.AdminBind);
+
+        if (g.AdminPort is not null && g.StopWithHost) throw new ArgumentException("--admin-port requires a dedicated server");
+    }
+
+    /// <summary>
+    /// Both operator listeners require a running hub and a valid TCP endpoint.
+    /// </summary>
+    static void CheckListener(GameOptions g, string name, int? port, string? bind)
+    {
+        if (port is null && bind is null) return;
+        if (port is null) throw new ArgumentException($"--{name}-bind needs --{name}-port <port>");
+        if (g.Listen is null) throw new ArgumentException($"--{name}-port needs --listen <port>");
+        if (port is < 1 or > 65535) throw new ArgumentException($"--{name}-port must be 1 to 65535");
+        if (bind is not null && !System.Net.IPAddress.TryParse(bind, out _))
+            throw new ArgumentException($"--{name}-bind must be an IP address: {bind}");
     }
 
     /// <summary>
@@ -723,6 +779,9 @@ sealed class GameOptions
                 break;
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
+                break;
+            case "--offline-cages-open":
+                g.OfflineCagesOpen = true;
                 break;
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
@@ -786,6 +845,21 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--release-normal-speed":
+                g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
+                break;
+            case "--admin-port":
+                g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--admin-bind":
+                g.AdminBind = Next();
+                break;
+            case "--rcon-port":
+                g.RconPort = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--rcon-bind":
+                g.RconBind = Next();
                 break;
             case "--title-notice":
                 g.TitleNotice = Next();
@@ -904,6 +978,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,

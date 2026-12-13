@@ -512,6 +512,9 @@ sealed class GamePages(SettingsMenu menu)
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
                 OnOff: true)));
+        result.Add(new("Chat pings",
+            "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does.",
+            Toggle: new("Chat pings", () => menu.Config.ChatPings, v => menu.Player.Chat.Pings.Enabled = menu.Config.ChatPings = v, OnOff: true)));
         result.Add(new("Low video memory warning",
             "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
             Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,
@@ -1312,6 +1315,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: as much as the storage has room for and the worker can carry.",
             Toggle: new("Haulers carry full loads", () => menu.Config.FullHaulLoads,
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
+        result.Add(new("Workers carry what no storage takes",
+            "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
+            + "Meitou: it carries the output and keeps working until its inventory is full.",
+            Toggle: new("Workers carry what no storage takes", () => menu.Config.CarryUnstoredOutput,
+                v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",

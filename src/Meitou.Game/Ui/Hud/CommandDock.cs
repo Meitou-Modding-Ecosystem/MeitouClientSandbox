@@ -82,9 +82,9 @@ internal sealed class CommandDock
     const float StripGap = 6f;
 
     /// <summary>
-    /// Currently dragged job index (-1 when not dragging).
+    /// The job queue's drag-to-reorder.
     /// </summary>
-    int _dragJobIndex = -1;
+    readonly JobRowDrag _jobDrag = new();
 
     /// <summary>
     /// The tag naming a speed button's speed, drawn over the speed plate after the cached slice.
@@ -129,7 +129,7 @@ internal sealed class CommandDock
         _speedTag.Track(sim.Speed, sim.StepOf(sim.Speed) + 1, canvas.Motion.Time);
 
         var ptr = canvas.Input.Pointer;
-        bool canCache = cacheAllowed && _dragJobIndex < 0 && !player.HasModJobButtons && drawModPills is null && drawModNav is null
+        bool canCache = cacheAllowed && !_jobDrag.Busy && !player.HasModJobButtons && drawModPills is null && drawModNav is null
             && drawModStances is null && drawModActions is null && !bounds.Contains(ptr.X, ptr.Y);
         bool recording = false;
         if (canCache)
@@ -291,7 +291,8 @@ internal sealed class CommandDock
 
     /// <summary>
     /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>); a hovered play-speed button gets
-    /// <paramref name="speedTag"/>. In a shared game each button counts the players who ask for it (<see cref="ClockVotes"/>).
+    /// <paramref name="speedTag"/>. In a shared game each button counts the players who ask for it (<see cref="ClockVotes"/>), the count red on the
+    /// button an admin forces.
     /// </summary>
     static void DrawSpeedPlate(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect r, float s)
     {
@@ -299,25 +300,33 @@ internal sealed class CommandDock
         var sim = player.Session.Simulation;
         int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
         var clock = player.Session.CurrentSnapshot.Clock;
+        int forced = ClockVotes.ForcedButton(clock);
 
         for (int i = 0; i < 4; i++)
         {
             var voters = ClockVotes.NamesAt(clock, i);
-            DrawSpeedButton(canvas, player, speedTag, SpeedButtonRect(r, i, s), i, i == activeIdx, voters, s);
+            var votes = new SpeedVotes(voters, i == forced, ClockVotes.Tip(clock, voters, player.MayForceSpeed));
+            DrawSpeedButton(canvas, player, speedTag, SpeedButtonRect(r, i, s), i, i == activeIdx, votes, s);
         }
     }
 
     /// <summary>
-    /// Draws speed button <paramref name="i"/> (0 pause, 1-3 the play speeds) and takes its click; <paramref name="voters"/> are the players who ask
-    /// for it, counted on the button and named in its tooltip.
+    /// What a speed button shows of a shared game's clock votes: who asks for it (counted on the button), whether an admin forces it, and the
+    /// tooltip lines of both (<see cref="ClockVotes.Tip"/>).
+    /// </summary>
+    readonly record struct SpeedVotes(List<string> Voters, bool Forced, string? Tip);
+
+    /// <summary>
+    /// Draws speed button <paramref name="i"/> (0 pause, 1-3 the play speeds) and takes its click (an admin's Shift+click forces it,
+    /// <see cref="PlayerInterface.ForceSpeedButton"/>); <paramref name="votes"/> are counted on the button and named in its tooltip.
     /// </summary>
     static void DrawSpeedButton(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect btnR, int i, bool active,
-        List<string> voters, float s)
+        SpeedVotes votes, float s)
     {
         var atlas = canvas.Renderer.Atlas;
         var (fallback, tipKey, action) = SpeedButtons[i];
         string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
-        if (voters.Count > 0) tip = (tip is null ? "" : tip + "\n") + ClockVotes.AskedBy(voters);
+        if (votes.Tip is { } voteTip) tip = (tip is null ? "" : tip + "\n") + voteTip;
 
         var (hov, pressed, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
         if (hov) speedTag.Hover(i);
@@ -336,22 +345,24 @@ internal sealed class CommandDock
             canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
         }
 
-        if (voters.Count > 0) DrawVoteCount(canvas, btnR, voters.Count, s);
+        if (votes.Voters.Count > 0) DrawVoteCount(canvas, btnR, votes.Voters.Count, votes.Forced, s);
 
-        if (!click) return;
+        if (!click || player.ForceSpeedButton(i, canvas.Input.ShiftHeld)) return;
 
         if (i == 0) player.Session.RequestTogglePause();
         else player.Session.RequestSpeed(player.ButtonSpeed(i));
     }
 
     /// <summary>
-    /// The small dark chip in a speed button's top right corner with how many players ask for it.
+    /// The small chip in a speed button's top right corner with how many players ask for it: dark, or red when an admin <paramref name="forced"/>
+    /// the button.
     /// </summary>
-    static void DrawVoteCount(KitCanvas canvas, UiRect btnR, int count, float s)
+    static void DrawVoteCount(KitCanvas canvas, UiRect btnR, int count, bool forced, float s)
     {
         float size = 13f * s;
         var chipR = new UiRect(btnR.X + btnR.Width - size + 3f * s, btnR.Y - 3f * s, size, size);
-        canvas.Renderer.Rect(chipR, UiTokens.Rgba(20, 16, 12, 0.92f), size * 0.5f, canvas.Tokens.BrassLight with { W = 0.7f }, 1f);
+        var fill = forced ? UiTokens.Rgba(115, 20, 15, 0.95f) : UiTokens.Rgba(20, 16, 12, 0.92f);
+        canvas.Renderer.Rect(chipR, fill, size * 0.5f, canvas.Tokens.BrassLight with { W = 0.7f }, 1f);
         canvas.DrawCenteredText(count.ToString(CultureInfo.InvariantCulture), chipR, 9.5f * s, canvas.Tokens.PaperLight);
     }
 
@@ -667,6 +678,8 @@ internal sealed class CommandDock
         float contentH = (jobCount + (modButtons.Count > 0 ? 1 : 0)) * (rowH + rowGap);
         ulong jobsScrollId = KitMotion.Id(0x350u);
         float scroll = canvas.Input.Scroll(jobsScrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 12f * s);
+        float top = innerR.Y - scroll;
+        if (own is not null) BeginJobDrag(player, own, top, rowH + rowGap, canvas);
 
         canvas.Renderer.PushClip(innerR);
         if (jobCount == 0 && modButtons.Count == 0)
@@ -675,37 +688,12 @@ internal sealed class CommandDock
         }
         else
         {
-            float cy = innerR.Y - scroll;
-            int dropTarget = -1;
-            for (int i = 0; i < jobCount; i++)
-            {
-                var rowR = new UiRect(innerR.X, cy, innerR.Width, rowH);
-                cy += rowH + rowGap;
-                if (DrawJobRow(canvas, player, own!, i, rowR, s, jobsEnabled)) dropTarget = i;
-            }
-
-            if (_dragJobIndex >= 0 && !canvas.Input.LeftDown)
-            {
-                if (dropTarget >= 0 && dropTarget != _dragJobIndex && own is not null)
-                    player.Say(new MoveJob(own.Id, _dragJobIndex, dropTarget) { Tick = player.Session.CommandTick });
-                _dragJobIndex = -1;
-            }
-
-            // Mod-added job panel buttons (AddJobPanelButtons)
-            if (modButtons.Count > 0)
-            {
-                float bw = (innerR.Width - (modButtons.Count - 1) * 4f * s) / modButtons.Count;
-                for (int k = 0; k < modButtons.Count; k++)
-                {
-                    var mb = modButtons[k];
-                    var mbR = new UiRect(innerR.X + k * (bw + 4f * s), cy, bw, rowH - 2f * s);
-                    if (canvas.ForgedButton(KitMotion.Id(0x390u, k), mbR, mb.Caption, fontSize: 10.5f, tooltip: mb.Tooltip))
-                        mb.Press();
-                }
-            }
+            float cy = DrawJobRows(canvas, player, own!, innerR, top, rowH, rowGap, s, jobsEnabled);
+            DrawModJobButtons(canvas, modButtons, innerR, cy, rowH, s);
         }
 
         canvas.Renderer.PopClip();
+        if (own is not null) DrawLiftedJob(canvas, player, own, innerR, top, rowH, s, jobsEnabled);
         canvas.Scrollbar(jobsScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
 
         // Bottom 3 field action buttons: RESCUE, MEDIC, PROSPECT
@@ -742,43 +730,144 @@ internal sealed class CommandDock
     }
 
     /// <summary>
+    /// Starts the job queue's drag frame (<see cref="JobRowDrag.Begin"/>) and sends the move of a row let go somewhere new.
+    /// </summary>
+    void BeginJobDrag(PlayerInterface player, CharacterSnapshot own, float top, float pitch, KitCanvas canvas)
+    {
+        if (_jobDrag.Begin(canvas, own.Id, own.Jobs, top, pitch) is not { } move) return;
+
+        player.Say(new MoveJob(own.Id, move.From, move.To) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Draws <paramref name="own"/>'s job rows from <paramref name="top"/>, each gliding to its slot, the lifted one left for
+    /// <see cref="DrawLiftedJob"/> and its landing slot marked; returns the height under the last row.
+    /// </summary>
+    float DrawJobRows(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float rowGap, float s,
+        bool jobsEnabled)
+    {
+        var jobs = own.Jobs;
+        float pitch = rowH + rowGap;
+        if (_jobDrag.Target >= 0) DrawDropSlot(canvas, new UiRect(innerR.X, top + _jobDrag.Target * pitch, innerR.Width, rowH), s);
+
+        for (int i = 0; i < jobs.Count; i++)
+        {
+            if (i == _jobDrag.Lifted) continue;
+
+            var rowR = new UiRect(innerR.X, _jobDrag.RowY(canvas.Motion, i, jobs[i], top, pitch), innerR.Width, rowH);
+            DrawJobRow(canvas, player, own, i, rowR, s, jobsEnabled, lifted: false);
+        }
+
+        _jobDrag.End(jobs);
+        return top + jobs.Count * pitch;
+    }
+
+    /// <summary>
+    /// Draws the lifted job row under the pointer, over the well's clip: a little wider than the others and raised on a shadow.
+    /// </summary>
+    void DrawLiftedJob(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float s,
+        bool jobsEnabled)
+    {
+        int i = _jobDrag.Lifted;
+        if (i < 0 || i >= own.Jobs.Count) return;
+
+        float y = _jobDrag.LiftedY(canvas.Input, own.Jobs[i], top, innerR.Y, innerR.Y + innerR.Height - rowH);
+        float grow = 3f * s;
+        var rowR = new UiRect(innerR.X - grow, y, innerR.Width + grow * 2f, rowH);
+        canvas.Renderer.Shadow(rowR, 3f * s, 10f * s, 4f * s, canvas.Tokens.Shadow);
+        DrawJobRow(canvas, player, own, i, rowR, s, jobsEnabled, lifted: true);
+    }
+
+    /// <summary>
+    /// Marks the slot the lifted job lands in: an empty recessed row with a faint brass rim.
+    /// </summary>
+    static void DrawDropSlot(KitCanvas canvas, UiRect r, float s) =>
+        canvas.Renderer.Rect(r, UiTokens.Rgba(10, 8, 7, 0.5f), 3f * s, canvas.Tokens.BrassLight with { W = 0.35f }, 1f * s);
+
+    /// <summary>
+    /// Draws the code mods' job panel buttons (<c>AddJobPanelButtons</c>) in one row at <paramref name="y"/>.
+    /// </summary>
+    static void DrawModJobButtons(KitCanvas canvas, IReadOnlyList<UiJobButton> modButtons, UiRect innerR, float y, float rowH, float s)
+    {
+        if (modButtons.Count == 0) return;
+
+        float bw = (innerR.Width - (modButtons.Count - 1) * 4f * s) / modButtons.Count;
+        for (int k = 0; k < modButtons.Count; k++)
+        {
+            var mb = modButtons[k];
+            var mbR = new UiRect(innerR.X + k * (bw + 4f * s), y, bw, rowH - 2f * s);
+            if (canvas.ForgedButton(KitMotion.Id(0x390u, k), mbR, mb.Caption, fontSize: 10.5f, tooltip: mb.Tooltip))
+                mb.Press();
+        }
+    }
+
+    /// <summary>
     /// Draws job row <paramref name="i"/> of <paramref name="own"/>'s queue in <paramref name="rowR"/>: every row alike (no mark on the top one),
     /// a job the switch turns off muted, a stuck one (<see cref="CharacterSnapshot.JobsStuck"/>) in a muted red with a "no" sign and its cause on
-    /// hover; its drag handle and its raise-priority and remove buttons. True when a dragged job is over it.
+    /// hover; its grip and drag handle and its raise-priority and remove buttons. A <paramref name="lifted"/> row is brighter with a brass rim.
     /// </summary>
-    bool DrawJobRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, int i, UiRect rowR, float s, bool jobsEnabled)
+    void DrawJobRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, int i, UiRect rowR, float s, bool jobsEnabled, bool lifted)
     {
         var job = own.Jobs[i];
         bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix);
         var stuck = !muted && i < own.JobsStuck.Count ? own.JobsStuck[i] : default;
-        var fill = stuck.Shown ? canvas.Tokens.Bad with { W = 0.55f } : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
-        canvas.Renderer.Rect(rowR, fill, 3f * s);
+        DrawJobRowFill(canvas, rowR, s, muted, stuck.Shown, lifted);
 
-        // Drag-to-reorder detection; hovering a stuck job shows its cause.
+        // Drag-to-reorder; hovering a stuck job shows its cause.
         var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height);
         var (hovered, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
-        if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
-        if (hovered && stuck.Shown && _dragJobIndex < 0)
+        _jobDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
+        if (hovered && stuck.Shown && _jobDrag.Lifted < 0)
             canvas.Input.SetTooltip(handleR, Loc.Tr("Unable to complete action: {1}", stuck.Text));
 
-        DrawJobLabel(canvas, player, job, i, rowR, s, muted, stuck.Shown);
+        DrawGrip(canvas, rowR, s, hovered || lifted);
+        DrawJobLabel(canvas, player, job, _jobDrag.Slot(i), rowR, s, muted, stuck.Shown);
         if (stuck.Shown) DrawNoSign(canvas, rowR, s);
-        DrawJobButtons(canvas, player, own.Id, i, rowR, s);
-
-        return _dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        DrawJobButtons(canvas, player, own.Id, i, _jobDrag.Slot(i) == 0, rowR, s);
     }
 
     /// <summary>
-    /// Draws a job row's numbered label, fitted before the "no" sign of a stuck job and the row's buttons.
+    /// Fills a job row: muted red when stuck, faint when the switch turns it off, lighter with a brass rim when lifted.
     /// </summary>
-    static void DrawJobLabel(KitCanvas canvas, PlayerInterface player, PermaJob job, int i, UiRect rowR, float s, bool muted, bool stuck)
+    static void DrawJobRowFill(KitCanvas canvas, UiRect rowR, float s, bool muted, bool stuck, bool lifted)
     {
-        string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", i + 1, player.OrdersPanel.JobRowText(job));
-        float textMaxW = rowR.Width - (stuck ? 64f : 46f) * s;
+        var fill = stuck ? canvas.Tokens.Bad with { W = lifted ? 0.85f : 0.55f }
+            : lifted ? UiTokens.Rgba(52, 44, 37, 0.97f)
+            : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
+        Vector4? rim = lifted ? canvas.Tokens.BrassLight with { W = 0.55f } : null;
+        canvas.Renderer.Rect(rowR, fill, 3f * s, rim, 1f * s);
+    }
+
+    /// <summary>
+    /// Draws the grip at a job row's left, two columns of three dots that say the row can be dragged; brighter while hovered or lifted.
+    /// </summary>
+    static void DrawGrip(KitCanvas canvas, UiRect rowR, float s, bool lit)
+    {
+        float dot = 2f * s;
+        float step = 4f * s;
+        float x0 = rowR.X + 5f * s;
+        float y0 = rowR.Y + (rowR.Height - step * 2f - dot) * 0.5f;
+        var colour = canvas.Tokens.Main with { W = lit ? 0.75f : 0.3f };
+
+        for (int row = 0; row < 3; row++)
+        {
+            for (int col = 0; col < 2; col++)
+                canvas.Renderer.Rect(new UiRect(x0 + col * step, y0 + row * step, dot, dot), colour, dot * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Draws a job row's label, numbered by the slot it is shown in (<paramref name="slot"/>), fitted before the "no" sign of a stuck job and the
+    /// row's buttons.
+    /// </summary>
+    static void DrawJobLabel(KitCanvas canvas, PlayerInterface player, PermaJob job, int slot, UiRect rowR, float s, bool muted, bool stuck)
+    {
+        string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", slot + 1, player.OrdersPanel.JobRowText(job));
+        float textMaxW = rowR.Width - (stuck ? 72f : 54f) * s;
         string fitted = canvas.Renderer.FitText(label, textMaxW, 11.5f * s);
         var textCol = muted ? canvas.Tokens.GreyedBright with { W = 0.55f } : canvas.Tokens.Main;
         float textY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f;
-        canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, textY, 11.5f * s, textCol);
+        canvas.Renderer.DrawText(fitted, rowR.X + 15f * s, textY, 11.5f * s, textCol);
     }
 
     /// <summary>
@@ -799,13 +888,13 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws a job row's quick raise-priority (^, not on the top row) and remove (x) buttons.
+    /// Draws job row <paramref name="i"/>'s quick raise-priority (^, not on the row shown on top) and remove (x) buttons.
     /// </summary>
-    static void DrawJobButtons(KitCanvas canvas, PlayerInterface player, CharacterId own, int i, UiRect rowR, float s)
+    static void DrawJobButtons(KitCanvas canvas, PlayerInterface player, CharacterId own, int i, bool shownOnTop, UiRect rowR, float s)
     {
         float miniW = 17f * s, miniH = 18f * s;
         float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
-        if (i > 0)
+        if (i > 0 && !shownOnTop)
         {
             var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
             if (canvas.ForgedButton(KitMotion.Id(0x370u, i), upR, "^", fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Raise priority")))

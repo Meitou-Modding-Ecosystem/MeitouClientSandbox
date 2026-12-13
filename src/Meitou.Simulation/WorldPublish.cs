@@ -154,9 +154,10 @@ public sealed partial class World
     /// <param name="ExtraBloodLoss">The body parts' extra blood loss factor (1 without a body system).</param>
     /// <param name="ModJobs">The code mods' job types and their names (<see cref="SimulationExtensions.JobTypes"/>; null: none), for the Goal
     /// line.</param>
+    /// <param name="Player">The player system (for unstuck progress bars; null when absent).</param>
     internal readonly record struct PublishFacts(AggroSystem? Aggro, Dialogue.DialogueSystem? Talk, Combat.CombatSystem? Combat,
         GameConstants? BodyConstants, PopulationData? Population, float ExtraBloodLoss,
-        IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs);
+        IReadOnlyDictionary<Data.Gameplay.Ai.TaskType, string>? ModJobs, PlayerSystem? Player);
 
     /// <summary>
     /// What one viewer's fills read of its seat (<see cref="FillSeat"/>, <see cref="FillFaction"/>): who it is and the figures its selection sets.
@@ -254,7 +255,7 @@ public sealed partial class World
         float extraBloodLoss = bodies?.Constants.ExtraBloodLossFromBodyparts ?? 1;
 
         return new PublishFacts(SystemOf<AggroSystem>(), SystemOf<Dialogue.DialogueSystem>(), SystemOf<Combat.CombatSystem>(), bodies?.Constants,
-            population, extraBloodLoss, Extensions()?.JobTypes);
+            population, extraBloodLoss, Extensions()?.JobTypes, SystemOf<PlayerSystem>());
     }
 
     /// <summary>
@@ -444,6 +445,7 @@ public sealed partial class World
             NestBuildingsRevision = NestBuildings.Revision,
             Ruins = Fixtures.PublishedRuins(),
             RuinsRevision = Fixtures.RuinsRevision,
+            TownBuildingConditions = Fixtures.PublishedConditions(),
             EmptiedHouses = Fixtures.PublishedEmptied(),
             EmptiedHousesRevision = Fixtures.EmptiedRevision,
             GroundItems = GroundItems.Published(),
@@ -454,7 +456,7 @@ public sealed partial class World
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
             Seats = Fixtures.SeatSpots,
-            Cages = Fixtures.CageSpots(Characters),
+            Cages = Fixtures.CageSpots(Characters, Offline),
             DoorPicks = Fixtures.DoorPicks,
             MachinesVersion = Machines.Version,
             Outposts = _production?.OutpostView(this) ?? [],
@@ -502,6 +504,7 @@ public sealed partial class World
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),
+            MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
         };
     }
 
@@ -573,6 +576,7 @@ public sealed partial class World
             Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
             ArrivalResult = ArrivalResultOf(),
             PointedVerbs = vf.Talk.Verbs,
+            MapPins = Players.Pins.VisibleTo(seat, SystemOf<PopulationSystem>()?.Data.Relations),
         };
     }
 
@@ -857,7 +861,8 @@ public sealed partial class World
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
         s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }
-            && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: { EffectivelyLocked: false } };
+            && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: not null } openCage
+            && !Locks.FixtureRegistry.LocksIn(this, openCage, cold);
         s.StayingLow = cold?.Medical is { StayingLow: true, Prone: true, Crawling: false };
     }
 
@@ -925,12 +930,12 @@ public sealed partial class World
         s.Light = sneaking ? Sight.PeekLight(i) : 1;
         s.Watchers = watchers;
         var gameBar = cold is { IsPlayer: true }
-            ? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold) ?? DeliverBar(cold, state[i].Task)
-                ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
+            ? f.Player?.Unstuck.ProgressBar(this, id) ?? PickBar(cold, state[i].Task) ?? CutBar(cold, state[i].Task) ?? LockBar(cold)
+                ?? DeliverBar(cold, state[i].Task) ?? ProspectBar(cold, state[i].Task) ?? TrainBar(cold)
             : null;
         s.Bar = ModBar(cold) ?? gameBar;
         s.Prison = cold is { IsImprisoned: true }
-            ? new PrisonView(!(cold.InWhat is { } cageId && Fixtures.Find(cageId) is { } cage && cage.Lock is not { EffectivelyLocked: true }),
+            ? new PrisonView(!(cold.InWhat is { } cageId && Fixtures.Find(cageId) is { } cage && !Locks.FixtureRegistry.LocksIn(this, cage, cold)),
                 cold.SentenceLength, cold.SentenceStart + cold.SentenceLength - GameHours)
             {
                 CageOwner = cold.InWhat is { } owned && Fixtures.Find(owned) is { } jail ? jail.Owner : -1,

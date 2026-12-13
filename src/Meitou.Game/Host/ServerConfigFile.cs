@@ -23,11 +23,15 @@ static class ServerConfigFile
     static readonly (string Option, bool TakesValue)[] Options =
     [
         ("--listen", true), ("--transport", true), ("--player-mode", true), ("--max-players", true), ("--pause-when-empty", false),
-        ("--send-ticks", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--force-camera-leash", false),
+        ("--release-normal-speed", true),
+        ("--send-ticks", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
+        ("--force-camera-leash", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--blueprint-recovery", true), ("--no-takeovers", false), ("--no-player-shops", false),
+        ("--admin-port", true), ("--admin-bind", true),
+        ("--rcon-port", true), ("--rcon-bind", true),
     ];
 
     /// <summary>

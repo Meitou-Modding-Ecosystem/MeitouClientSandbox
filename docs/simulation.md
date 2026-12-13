@@ -241,6 +241,15 @@ faction's character cap. It is back at the first check after its squad is attend
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load everyone is in the world and
 leaves again by the same rules. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
 
+**Offline cages** (**Engine**, a server's rule, off by default: `--offline-cages-open`, `offlineCagesOpen` in
+[`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.OfflineCagesOpen`). Only a cage's owner can unlock it, and few characters
+can pick a player-built cage, pole or peeler (its lock takes the clan's door lock level), so a player character held in another clan's could wait
+for that clan's player. With the rule, while no connected player plays the owning human faction (`OfflineProtection.CageLetsOut`, the presence of
+[`freezeOffline`](replication.md#server-rules)), its locked cage, pole or peeler does not keep in a player character of another faction
+(`FixtureRegistry.LocksIn`): the prisoner's Escape, a Set Free and lifting it out work as from an unlocked cage, and the published cage and
+prison views show it unlocked, so the verbs are offered. The lock stays locked (a Set Free leaves it so, where it unlocks any other cage), and
+holds again once a player of the owner is back. NPC prisoners, picking, forcing, the AI's escape goals, wardens and dialogue read the lock itself.
+
 **Save capture** (**Engine**; no setting: a server saves through the single player's path, `GameSaves.QuickSaveNow`). **Observed** (probe bench, Release, 20 clan seats, 6 threads,
 shared 12-core machine at load 7-20, so only back-to-back runs compare; `CaptureState` with its base made ahead, ms; the first round of each run, JIT and caches cold, left out):
 ~2,200 characters 360-580 ms and 167 MiB allocated, of which NPC platoons 220-365, buildings (zones, locks, interiors, machines, ground items) 58-133, player and clan squads 7-25,
@@ -1146,7 +1155,9 @@ its place (in a clan each named after its first member, not `Nameless_0`; the st
 constructor leaves it null; on a server the player's verified identity, docs/replication.md "Identity") and a `PlayerName` (shown as the seat's `Name`,
 not saved): the seat keeps both (`PlayerSeat.PlayerId`, `PlayerName`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
-either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
+either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). In `FreeClans` an
+unbound join whose clan id is the player faction's record id seats the player faction the same way, beside any seat already on it (the host's join on a loaded
+save, docs/replication.md "Transport and fan-out"). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
@@ -1272,7 +1283,7 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   declaring war back, or declines; the offering side may withdraw (`DeclinePeaceCommand` and `WithdrawPeaceCommand` act on either kind). War
   offers close at war or once the option is off. Attack Unprovoked no longer declares war. Wars already on stay; the host's `TreatyCommand` still sets any.
   Turning it on ends the fights between factions not at war (`CombatSystem.EndFightsBetween`).
-- **No harm without war** (`ClanShield`): between two different started human factions not at war, `CombatEngageFilters.Allows` refuses every fight
+- **No harm without war** (`ClanShield`): between two different started, undissolved human factions not at war, `CombatEngageFilters.Allows` refuses every fight
   start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
   {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
   loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site), or feeds its corpse to a machine. Allies are
@@ -1384,7 +1395,8 @@ peace and war offers, property offers and invitations end, its squads without me
 built gets the destroyed flag (a ruin without doors that needs Repair, as a beaten-down wall line); the town houses it bought stay as they are.
 Founding a clan of all of a faction's characters and the last death reach it at the next look; a restart dissolves the clan its player was alone in at once (`SessionCommands.Restart`).
 
-What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), and any other started human faction
+What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), is neither shielded by mutual war nor
+frozen or raid-blocked as offline (`offlineCagesOpen` still opens its locked cages), and any other started human faction
 may claim it. The selected building panel, both styles, shows "Abandoned:" with Claim on a building of such a property (the snapshot's
 `ClaimableProperty`, made as `InspectedProperty` is, the tooltip the property's preview); Claim sends `PropertyClaimCommand`, which needs a living
 character of the claiming faction within `PropertyTransfers.ClaimReach` (1000, ground plane) of a building of the property (or the house), and then
@@ -2850,7 +2862,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   (`--nav`, 3,300 ticks): state hashes identical.
 - **Hauling** (`ProductionSystem.Hauling.cs`, `ProductionSettings.AutoHaul`, default on; facts in
   [buildings-production](game/buildings-production.md#hauling)). An operator at its machine first puts carried items
-  into empty input room. It takes a full output only when a storage will accept it (else the machine stays full) and
+  into empty input room. It takes a full output only when a storage will accept it (else the machine stays full; with "Workers carry what no storage takes", Meitou, `World.CarryUnstoredOutput`, on, it takes all of it that fits its inventory and works on, #2428) and
   carries it to the nearest storage (function 2 or 13) that accepts it and has room, or machine of the finder's mask and another record whose input of it has room (its inputs get it), of the worker's faction (the player's too for one of its side, `FUN_14059acd0`, `StoresFor`, [storage pick](game/buildings-production.md#hauling)); or it fetches an empty input's item from the nearest storage holding it, else the nearest machine of another record whose output holds it (a well's water for a farm). A
   storage accepts an item when `itemtype limit` matches and `limit inventory` (a function 2 storage's only) is empty or lists it; `stackable bonus
   mult` scales its stacks. The player's drops into a storage follow the same rule ("does not take").

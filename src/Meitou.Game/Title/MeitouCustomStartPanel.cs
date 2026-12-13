@@ -1,6 +1,8 @@
 using System.Globalization;
+using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui;
 using Meitou.Game.Ui.Kit;
@@ -11,17 +13,66 @@ using Meitou.Simulation.Population;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): the squad size, cash and gear quality on steppers,
-/// then the start town and each gear slot picked from a searchable list. <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
+/// The custom start generator of the Meitou new-game dialog (<see cref="MeitouNewGameDialog"/>): start-wide cash, tech level and town on top,
+/// then a per-character squad builder where each character has its own quality, starting stats, race, primary weapon, sidearm, crossbow, armour
+/// slots and backpack picked from a searchable list. <see cref="Build"/> makes the start-off (<see cref="CustomStart"/>).
 /// </summary>
 internal sealed class MeitouCustomStartPanel
 {
     #region Choices
 
     /// <summary>
-    /// The cash amounts the Cash stepper steps through.
+    /// One squad member's custom choices: quality grade, skill levels and per-slot record picks.
     /// </summary>
-    static readonly int[] CashSteps = [0, 100, 250, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000, 100000];
+    sealed class MemberSetup
+    {
+        /// <summary>
+        /// The gear's armour grade, 0 to <see cref="StartKit.MaxGrade"/>.
+        /// </summary>
+        public int Grade = 2;
+
+        /// <summary>
+        /// Levels set explicitly for this character. Missing entries retain their rolls.
+        /// </summary>
+        public readonly Dictionary<StatsEnumerated, int> Levels = [];
+
+        /// <summary>
+        /// The record picked for each character slot; an absent slot keeps its default.
+        /// </summary>
+        public readonly Dictionary<CustomStartSlot, string> Picked = [];
+
+        /// <summary>
+        /// Makes an independent copy of this member's choices.
+        /// </summary>
+        public MemberSetup Clone()
+        {
+            var copy = new MemberSetup { Grade = Grade };
+
+            foreach (var pair in Levels) copy.Levels[pair.Key] = pair.Value;
+            foreach (var pair in Picked) copy.Picked[pair.Key] = pair.Value;
+            return copy;
+        }
+
+        /// <summary>
+        /// Builds the <see cref="StartKit"/> for this member.
+        /// </summary>
+        public StartKit ToKit() => new()
+        {
+            Grade = Grade,
+            Race = Picked.GetValueOrDefault(CustomStartSlot.Race),
+            StatLevels = Levels.Count == 0 ? null : new Dictionary<StatsEnumerated, int>(Levels),
+            Weapon = Picked.GetValueOrDefault(CustomStartSlot.Weapon),
+            Sidearm = Picked.GetValueOrDefault(CustomStartSlot.Sidearm),
+            Crossbow = Picked.GetValueOrDefault(CustomStartSlot.Crossbow),
+            Backpack = Picked.GetValueOrDefault(CustomStartSlot.Backpack),
+            Clothing = [.. Picked.Where(p => CustomStartChoices.ArmourSlot(p.Key) is not null).Select(p => p.Value)],
+        };
+    }
+
+    /// <summary>
+    /// Skills in the same order as the character sheet.
+    /// </summary>
+    static readonly StatsEnumerated[] Skills = [.. StatsWindow.StatPanels.SelectMany(panel => panel)];
 
     /// <summary>
     /// The squad cap when no population is loaded (CONSTANTS <c>max squad size</c> of the base game).
@@ -34,24 +85,29 @@ internal sealed class MeitouCustomStartPanel
     readonly CustomStartChoices _choices = new();
 
     /// <summary>
-    /// The record picked for each slot; a slot not in it keeps its default (a random friendly town, the rolled gear).
+    /// The squad's members, one per starting character (always at least one).
     /// </summary>
-    readonly Dictionary<CustomStartSlot, string> _picked = [];
+    readonly List<MemberSetup> _members = [new()];
 
     /// <summary>
-    /// How many characters the squad starts with.
+    /// The index of the member currently being edited in <see cref="_members"/>.
     /// </summary>
-    int _characters = 1;
+    int _activeMember;
 
     /// <summary>
-    /// The index of the starting cash in <see cref="CashSteps"/> (c.1,000, the Wanderer's).
+    /// Starting cash in cats.
     /// </summary>
-    int _cashStep = 4;
+    int _cash = 1000;
 
     /// <summary>
-    /// The gear's armour grade, 0 to <see cref="StartKit.MaxGrade"/>.
+    /// The starting tech level: 0 keeps the base start's research, 1 to <see cref="CustomStart.MaxTechLevel"/> unlocks research up to that level.
     /// </summary>
-    int _grade = 2;
+    int _techLevel;
+
+    /// <summary>
+    /// The picked start town record id; null draws a random friendly town.
+    /// </summary>
+    string? _town;
 
     /// <summary>
     /// The start-off of the current choices on top of the default start (the Wanderer, else the first); null without game data or starts.
@@ -61,27 +117,24 @@ internal sealed class MeitouCustomStartPanel
         var starts = player.Frontend.Starts;
         if (player.Frontend.GameData is not { } db || starts.Count == 0) return null;
 
+        int max = MaxCharacters(player);
         var baseStart = NewGameStart.Find(starts, NewGameStart.DefaultName) ?? starts[0];
+        var kits = _members.Take(max).Select(m => m.ToKit()).ToList();
         var setup = new CustomStart
         {
-            Characters = Math.Clamp(_characters, 1, MaxCharacters(player)),
-            Money = CashSteps[_cashStep],
-            Town = _picked.GetValueOrDefault(CustomStartSlot.Town),
-            Kit = Kit(),
+            Characters = kits.Count,
+            Money = _cash,
+            Town = _town,
+            TechLevel = _techLevel,
+            MemberKits = kits,
         };
         return setup.Build(db, baseStart, Loc.Tr("Custom start"), Loc.Tr("Your own squad, cash, town and gear"));
     }
 
     /// <summary>
-    /// The gear of the current choices.
+    /// The member currently selected for editing.
     /// </summary>
-    StartKit Kit() => new()
-    {
-        Grade = _grade,
-        Weapon = _picked.GetValueOrDefault(CustomStartSlot.Weapon),
-        Backpack = _picked.GetValueOrDefault(CustomStartSlot.Backpack),
-        Clothing = [.. _picked.Where(p => CustomStartChoices.ArmourSlot(p.Key) is not null).Select(p => p.Value)],
-    };
+    MemberSetup ActiveMember => _members[Math.Clamp(_activeMember, 0, _members.Count - 1)];
 
     /// <summary>
     /// The squad cap of the loaded game (<see cref="Simulation.Bodies.BodyFactory.MaxSquadSize"/>).
@@ -95,19 +148,60 @@ internal sealed class MeitouCustomStartPanel
     /// <summary>
     /// Stable widget IDs for <see cref="KitInput"/>.
     /// </summary>
-    static readonly ulong IdCharacters = KitMotion.Id(0x8400u);
     static readonly ulong IdCash = KitMotion.Id(0x8401u);
     static readonly ulong IdGrade = KitMotion.Id(0x8402u);
     static readonly ulong IdSearch = KitMotion.Id(0x8403u);
     static readonly ulong IdSearchClear = KitMotion.Id(0x8404u);
     static readonly ulong IdSlotScroll = KitMotion.Id(0x8405u);
     static readonly ulong IdOptionScroll = KitMotion.Id(0x8406u);
+    static readonly ulong IdTechLevel = KitMotion.Id(0x8407u);
+    static readonly ulong IdTownButton = KitMotion.Id(0x8408u);
+
+    /// <summary>
+    /// Selects the squad member to edit.
+    /// </summary>
+    static readonly ulong IdMemberSlider = KitMotion.Id(0x8409u);
+    static readonly ulong IdMemberAdd = KitMotion.Id(0x840Au);
+    static readonly ulong IdMemberCopy = KitMotion.Id(0x840Bu);
+    static readonly ulong IdMemberRemove = KitMotion.Id(0x840Cu);
+
+    /// <summary>
+    /// Whether the skill grid replaces the inventory pickers.
+    /// </summary>
+    bool _skills;
+
+    /// <summary>
+    /// Matching skills in character sheet order.
+    /// </summary>
+    readonly List<StatsEnumerated> _matches = [];
+
+    /// <summary>
+    /// Scroll position of the skill grid.
+    /// </summary>
+    static readonly ulong IdSkillsScroll = KitMotion.Id(0x8414u);
+
+    /// <summary>
+    /// Slider that sets all skills together.
+    /// </summary>
+    static readonly ulong IdStats = KitMotion.Id(0x840Du);
     const uint SlotRowScope = 0x8410u, OptionRowScope = 0x8411u;
 
     /// <summary>
-    /// The slots in the order listed.
+    /// The per-character slots in the order listed on the left.
     /// </summary>
-    static readonly CustomStartSlot[] Slots = Enum.GetValues<CustomStartSlot>();
+    static readonly CustomStartSlot[] CharacterSlots =
+    [
+        CustomStartSlot.Race,
+        CustomStartSlot.Weapon,
+        CustomStartSlot.Sidearm,
+        CustomStartSlot.Crossbow,
+        CustomStartSlot.Head,
+        CustomStartSlot.Shirt,
+        CustomStartSlot.Body,
+        CustomStartSlot.Legs,
+        CustomStartSlot.Boots,
+        CustomStartSlot.Backpack,
+    ];
 
     /// <summary>
     /// The entries of the active slot's list matching <see cref="_search"/>, after its default entry.
@@ -115,9 +209,9 @@ internal sealed class MeitouCustomStartPanel
     readonly List<CustomStartChoice> _shown = [];
 
     /// <summary>
-    /// The slot whose list is shown.
+    /// The slot whose list is shown on the right.
     /// </summary>
-    CustomStartSlot _activeSlot = CustomStartSlot.Town;
+    CustomStartSlot _activeSlot = CustomStartSlot.Weapon;
 
     /// <summary>
     /// The live search of the active slot's list.
@@ -130,20 +224,34 @@ internal sealed class MeitouCustomStartPanel
     public bool OwnsEdit(KitInput input) => input.EditingId == IdSearch;
 
     /// <summary>
-    /// Draws the generator in <paramref name="r"/>: the steppers and a hint on top, the slots on the left and the active slot's list on the right.
+    /// Draws the generator in <paramref name="r"/>: start-wide cash, tech level and town on top, the squad member bar and member tabs in
+    /// the middle, and the per-character slots beside the active slot's searchable list below.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
-        float topH = 64f * s;
-        DrawSteppers(canvas, player, new UiRect(r.X, r.Y, r.Width, topH), s);
+        TrimMembers(MaxCharacters(player));
 
-        float hintPx = 11f * s;
-        float hintY = r.Y + topH + 6f * s;
-        string hint = Loc.Tr("Every character wears the chosen gear in place of what they rolled for that slot.");
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(hint, r.Width, hintPx), r.X, hintY, hintPx, canvas.Tokens.GreyedBright);
+        float worldH = 48f * s;
+        DrawWorldRow(canvas, player, new UiRect(r.X, r.Y, r.Width, worldH), s);
 
-        float lowerY = hintY + canvas.Renderer.LineHeight(hintPx) + 8f * s;
+        float ruleY = r.Y + worldH + 6f * s;
+        canvas.Rule(r.X, ruleY, r.Width, soft: true);
+
+        float squadY = ruleY + 7f * s;
+        float squadH = 28f * s;
+        DrawSquadBar(canvas, player, new UiRect(r.X, squadY, r.Width, squadH), s);
+
+        float tabsY = squadY + squadH + 8f * s;
+        DrawMemberTabs(canvas, player, new UiRect(r.X, tabsY, r.Width, 62f * s), s);
+
+        float lowerY = tabsY + 68f * s;
         float lowerH = MathF.Max(80f * s, r.Y + r.Height - lowerY);
+        if (_skills)
+        {
+            DrawSkills(canvas, new UiRect(r.X, lowerY, r.Width, lowerH), s);
+            return;
+        }
+
         float slotsW = MathF.Round(r.Width * 0.4f);
         float gap = 10f * s;
         DrawSlots(canvas, player, new UiRect(r.X, lowerY, slotsW, lowerH), s);
@@ -151,48 +259,235 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// The Characters, Cash and Quality steppers, each under its caption; the weapon model of the quality under the last.
+    /// The start-wide Cash, Tech Level and Start town controls.
     /// </summary>
-    void DrawSteppers(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawWorldRow(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float gap = 10f * s;
         float colW = (r.Width - gap * 2f) / 3f;
-        int max = MaxCharacters(player);
-        _characters = Math.Clamp(_characters, 1, max);
 
-        string count = _characters.ToString(CultureInfo.InvariantCulture);
-        _characters += Stepper(canvas, IdCharacters, new UiRect(r.X, r.Y, colW, r.Height), Loc.Tr("Characters"), count,
-            _characters > 1, _characters < max, s);
+        var cashR = Captioned(canvas, new UiRect(r.X, r.Y, colW, r.Height), Loc.Tr("Cash"), s);
+        _cash = (int)canvas.SteppedSlider(IdCash, cashR, _cash, 0, 100000, 50, FormatCash, valueWidth: 80);
 
-        string cash = "c." + CashSteps[_cashStep].ToString("N0", CultureInfo.InvariantCulture);
-        _cashStep += Stepper(canvas, IdCash, new UiRect(r.X + colW + gap, r.Y, colW, r.Height), Loc.Tr("Cash"), cash,
-            _cashStep > 0, _cashStep < CashSteps.Length - 1, s);
+        var techR = Captioned(canvas, new UiRect(r.X + colW + gap, r.Y, colW, r.Height), Loc.Tr("Tech Level"), s);
+        _techLevel = (int)canvas.SteppedSlider(IdTechLevel, techR, _techLevel, 0, CustomStart.MaxTechLevel, 1, FormatTech, valueWidth: 90);
 
-        var gradeR = new UiRect(r.X + (colW + gap) * 2f, r.Y, colW, r.Height);
-        string grade = Loc.Tr(ArmourTooltip.GradeNames[_grade]);
-        _grade += Stepper(canvas, IdGrade, gradeR, Loc.Tr("Quality"), grade, _grade > 0, _grade < StartKit.MaxGrade, s);
-        DrawWeaponGrade(canvas, player, gradeR, s);
+        DrawTownSelector(canvas, player, new UiRect(r.X + (colW + gap) * 2f, r.Y, colW, r.Height), s);
     }
 
     /// <summary>
-    /// One stepper under its caption; returns its step (-1, 0 or +1).
+    /// The Start town caption and button; clicking it opens the town list on the right.
     /// </summary>
-    static int Stepper(KitCanvas canvas, ulong id, UiRect r, string caption, string value, bool canPrev, bool canNext, float s)
+    void DrawTownSelector(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float captionPx = 10.5f * s;
-        canvas.Renderer.DrawText(caption, r.X + 2f * s, r.Y, captionPx, canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
+        bool active = !_skills && _activeSlot == CustomStartSlot.Town;
+        canvas.Renderer.DrawText(Loc.Tr("Start town"), r.X + 2f * s, r.Y, captionPx,
+            active ? canvas.Tokens.BrassLight : canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
 
-        var pillR = new UiRect(r.X, r.Y + canvas.Renderer.LineHeight(captionPx) + 3f * s, r.Width, 28f * s);
-        return canvas.StepperPill(id, pillR, value, canPrev, canNext, tooltip: null, uppercase: false);
+        var btnR = new UiRect(r.X, r.Y + canvas.Renderer.LineHeight(captionPx) + 3f * s, r.Width, 28f * s);
+        string townName = canvas.Renderer.FitText(PickName(player, CustomStartSlot.Town), btnR.Width - 16f * s, 12f * s);
+        if (canvas.ForgedButton(IdTownButton, btnR, townName, selected: active, fontSize: 12f) && !active)
+            Activate(canvas, CustomStartSlot.Town);
     }
 
     /// <summary>
-    /// The weapon model the chosen quality makes (<see cref="DebugGiveItem.Grade"/>), under the Quality stepper.
+    /// The squad member switcher alongside Add, Copy and Remove buttons.
     /// </summary>
-    void DrawWeaponGrade(KitCanvas canvas, PlayerInterface player, UiRect gradeR, float s)
+    void DrawSquadBar(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        int max = MaxCharacters(player);
+        float gap = 6f * s;
+        float btnW = 74f * s;
+        float buttonsW = btnW * 3f + gap * 2f;
+        float selectorW = MathF.Max(120f * s, r.Width - buttonsW - gap);
+
+        var selector = new UiRect(r.X, r.Y, selectorW, r.Height);
+        if (_members.Count == 1) canvas.DrawCenteredText(MemberLabel(0), selector, 12f * s, canvas.Tokens.BrassLight);
+        else _activeMember = (int)canvas.SteppedSlider(IdMemberSlider, selector, _activeMember, 0, _members.Count - 1, 1, MemberLabel, valueWidth: 164);
+
+        float x = r.X + selectorW + gap;
+        if (canvas.ForgedButton(IdMemberAdd, new UiRect(x, r.Y, btnW, r.Height), Loc.Tr("Add"), disabled: _members.Count >= max, fontSize: 11.5f))
+        {
+            _members.Add(new MemberSetup());
+            _activeMember = _members.Count - 1;
+        }
+
+        x += btnW + gap;
+        if (canvas.ForgedButton(IdMemberCopy, new UiRect(x, r.Y, btnW, r.Height), Loc.Tr("Copy"), disabled: _members.Count >= max, fontSize: 11.5f))
+        {
+            _members.Insert(_activeMember + 1, ActiveMember.Clone());
+            _activeMember++;
+        }
+
+        x += btnW + gap;
+        if (canvas.ForgedButton(IdMemberRemove, new UiRect(x, r.Y, btnW, r.Height), Loc.Tr("Remove"), danger: true,
+                disabled: _members.Count <= 1, fontSize: 11.5f))
+        {
+            _members.RemoveAt(_activeMember);
+            _activeMember = Math.Clamp(_activeMember, 0, _members.Count - 1);
+        }
+    }
+
+    /// <summary>
+    /// The position of this character in the squad.
+    /// </summary>
+    string MemberLabel(float index) => Loc.Tr("Character {1} of {2}", (int)index + 1, _members.Count);
+
+    /// <summary>
+    /// Cash in the same format as other starts.
+    /// </summary>
+    static string FormatCash(float value) => "c." + value.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The first position keeps the start's research.
+    /// </summary>
+    static string FormatTech(float value) => value == 0 ? Loc.Tr("Default") : value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The name of the selected equipment grade.
+    /// </summary>
+    static string FormatGrade(float value) => Loc.Tr(ArmourTooltip.GradeNames[(int)value]);
+
+    /// <summary>
+    /// Switches the editor and shows the corresponding character-wide slider.
+    /// </summary>
+    void DrawMemberTabs(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        float width = (r.Width - 10f * s) / 2;
+        float tabW = (width - 6f * s) / 2;
+        var inventory = new UiRect(r.X, r.Y + 16 * s, tabW, 28 * s);
+        var skills = new UiRect(r.X + tabW + 6 * s, inventory.Y, tabW, inventory.Height);
+
+        if (canvas.ForgedButton(KitMotion.Id(0x8412u), inventory, Loc.Tr("Inventory"), selected: !_skills) && _skills)
+            Activate(canvas, _activeSlot);
+
+        if (canvas.ForgedButton(KitMotion.Id(0x8413u), skills, Loc.Tr("Skills"), selected: _skills) && !_skills)
+        {
+            Activate(canvas, _activeSlot);
+            _skills = true;
+        }
+
+        var controls = new UiRect(r.X + width + 10 * s, r.Y, width, r.Height);
+        if (_skills)
+        {
+            DrawAllSkills(canvas, controls, s);
+            return;
+        }
+
+        var grade = Captioned(canvas, controls, Loc.Tr("Quality"), s);
+        ActiveMember.Grade = (int)canvas.SteppedSlider(IdGrade, grade, ActiveMember.Grade, 0, StartKit.MaxGrade, 1, FormatGrade, valueWidth: 120);
+        DrawWeaponGrade(canvas, player, ActiveMember.Grade, controls, s);
+    }
+
+    /// <summary>
+    /// Labels a slider and returns its track and value area.
+    /// </summary>
+    static UiRect Captioned(KitCanvas canvas, UiRect r, string caption, float s)
+    {
+        float px = 10.5f * s;
+        canvas.Renderer.DrawText(caption, r.X + 2f * s, r.Y, px, canvas.Tokens.GreyedBright, 0.4f * s, uppercase: true);
+
+        return new UiRect(r.X, r.Y + canvas.Renderer.LineHeight(px) + 3f * s, r.Width, 28f * s);
+    }
+
+    /// <summary>
+    /// Zero leaves the level to the character generator.
+    /// </summary>
+    static string FormatLevel(float value) => value == 0 ? Loc.Tr("As rolled") : value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Sets every skill on this member, including skills hidden by the search.
+    /// </summary>
+    void DrawAllSkills(KitCanvas canvas, UiRect r, float s)
+    {
+        var levels = ActiveMember.Levels;
+        int first = levels.GetValueOrDefault(Skills[0]);
+        bool mixed = levels.Values.Any(level => level != first) || first != 0 && levels.Count != Skills.Length;
+        int current = mixed ? 0 : first;
+        var slider = Captioned(canvas, r, Loc.Tr("All"), s);
+        static string FormatMixed(float value) => value == 0 ? "\u2014" : FormatLevel(value);
+
+        int next = (int)canvas.SteppedSlider(IdStats, slider, current, 0, 100, 1, mixed ? FormatMixed : FormatLevel, valueWidth: 100);
+        if (next == current) return;
+
+        levels.Clear();
+        if (next == 0) return;
+
+        foreach (var stat in Skills) levels[stat] = next;
+    }
+
+    /// <summary>
+    /// Searches translated names and resets only this character's levels.
+    /// </summary>
+    void DrawSkills(KitCanvas canvas, UiRect r, float s)
+    {
+        var search = new UiRect(r.X, r.Y, r.Width - 126 * s, 28 * s);
+        var reset = new UiRect(r.X + r.Width - 120 * s, r.Y, 120 * s, search.Height);
+        string query = MeitouDialogWidgets.DrawSearchBox(canvas, IdSearch, IdSearchClear, search, _search, Loc.Tr("Search..."), s);
+        if (query != _search) canvas.Input.SetScroll(IdSkillsScroll, 0);
+        _search = query;
+
+        var levels = ActiveMember.Levels;
+        if (canvas.ForgedButton(KitMotion.Id(0x8415u), reset, Loc.Tr("Reset all"), disabled: levels.Count == 0))
+            levels.Clear();
+
+        _matches.Clear();
+        string term = query.Trim();
+        foreach (var stat in Skills)
+        {
+            if (StatsWindow.StatLabel(stat).Contains(term, StringComparison.CurrentCultureIgnoreCase)) _matches.Add(stat);
+        }
+
+        DrawGrid(canvas, new UiRect(r.X, r.Y + 34 * s, r.Width, r.Height - 34 * s), s);
+    }
+
+    /// <summary>
+    /// Scrolls in whole rows so slider hit areas always stay inside the well.
+    /// </summary>
+    void DrawGrid(KitCanvas canvas, UiRect r, float s)
+    {
+        canvas.Well(r, 6);
+        int visible = Math.Max(1, (int)((r.Height - 8 * s) / (48 * s)));
+        float step = r.Height / visible;
+        float content = ((_matches.Count + 1) / 2) * step;
+        float scroll = canvas.Input.Scroll(IdSkillsScroll, r, content, step, barPadY: 4 * s, barHitW: 14 * s);
+        int first = (int)MathF.Round(scroll / step) * 2;
+        float width = (r.Width - 46 * s) / 2;
+
+        for (int i = first; i < Math.Min(first + visible * 2, _matches.Count); i++)
+        {
+            float x = r.X + 10 * s + (i % 2) * (width + 18 * s);
+            float y = r.Y + (i - first) / 2 * step + (step - 44 * s) / 2;
+            DrawSkill(canvas, _matches[i], new UiRect(x, y, width, 44 * s), s);
+        }
+
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdSkillsScroll, r, content);
+    }
+
+    /// <summary>
+    /// Sets or removes a single override without disturbing the other skills.
+    /// </summary>
+    void DrawSkill(KitCanvas canvas, StatsEnumerated stat, UiRect r, float s)
+    {
+        var levels = ActiveMember.Levels;
+        int current = levels.GetValueOrDefault(stat);
+        var slider = Captioned(canvas, r, StatsWindow.StatLabel(stat), s);
+        ulong id = KitMotion.Id(0x8416u, (int)stat);
+        int next = (int)canvas.SteppedSlider(id, slider, current, 0, 100, 1, FormatLevel, valueWidth: 100);
+        if (current == next) return;
+
+        if (next == 0) levels.Remove(stat);
+        else levels[stat] = next;
+    }
+
+    /// <summary>
+    /// The weapon model the chosen quality makes (<see cref="DebugGiveItem.Grade"/>), under the Quality slider.
+    /// </summary>
+    static void DrawWeaponGrade(KitCanvas canvas, PlayerInterface player, int grade, UiRect gradeR, float s)
     {
         if (player.Frontend.GameData is not { } db) return;
-        if (DebugGiveItem.Grade(db, CharacterGenerator.QualityOfGrade(_grade)) is not { } model) return;
+        if (DebugGiveItem.Grade(db, CharacterGenerator.QualityOfGrade(grade)) is not { } model) return;
 
         var lineR = new UiRect(gradeR.X + 2f * s, gradeR.Y + gradeR.Height - 16f * s, gradeR.Width - 4f * s, 16f * s);
         string name = ShownText.Record(model.Model, model.Name);
@@ -200,15 +495,15 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// The slot rows: each slot's name over its current pick; a click shows its list.
+    /// The per-character slot rows: each slot's name over the active member's current pick; a click shows its list.
     /// </summary>
     void DrawSlots(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         canvas.Well(r, 6f);
-        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdSlotScroll, SlotRowScope, r, Slots.Length, 40f * s,
-            i => Slots[i] == _activeSlot, (i, rowR, selected) => DrawSlotRow(canvas, player, Slots[i], rowR, selected, s), s);
+        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdSlotScroll, SlotRowScope, r, CharacterSlots.Length, 36f * s,
+            i => CharacterSlots[i] == _activeSlot, (i, rowR, selected) => DrawSlotRow(canvas, player, CharacterSlots[i], rowR, selected, s), s);
 
-        if (clicked >= 0 && Slots[clicked] != _activeSlot) Activate(canvas, Slots[clicked]);
+        if (clicked >= 0 && CharacterSlots[clicked] != _activeSlot) Activate(canvas, CharacterSlots[clicked]);
     }
 
     /// <summary>
@@ -219,13 +514,14 @@ internal sealed class MeitouCustomStartPanel
         var t = canvas.Tokens;
         float textX = rowR.X + 9f * s;
         float textW = rowR.Width - 16f * s;
-        float captionPx = 10.5f * s;
-        float valuePx = 12f * s;
+        float captionPx = 10f * s;
+        float valuePx = 11.5f * s;
 
-        canvas.Renderer.DrawText(SlotName(slot), textX, rowR.Y + 4f * s, captionPx, selected ? t.BrassLight : t.GreyedBright, 0.4f * s,
+        canvas.Renderer.DrawText(SlotName(slot), textX, rowR.Y + 3f * s, captionPx, selected ? t.BrassLight : t.GreyedBright, 0.4f * s,
             uppercase: true);
         string pick = canvas.Renderer.FitText(PickName(player, slot), textW, valuePx);
-        canvas.Renderer.DrawText(pick, textX, rowR.Y + 19f * s, valuePx, _picked.ContainsKey(slot) ? t.PaperLight : t.Main);
+        bool hasPick = ActiveMember.Picked.ContainsKey(slot);
+        canvas.Renderer.DrawText(pick, textX, rowR.Y + 17f * s, valuePx, hasPick ? t.PaperLight : t.Main);
     }
 
     /// <summary>
@@ -241,11 +537,11 @@ internal sealed class MeitouCustomStartPanel
         canvas.Well(listR, 6f);
         FilterOptions(player);
 
-        string? picked = _picked.GetValueOrDefault(_activeSlot);
+        string? picked = _activeSlot == CustomStartSlot.Town ? _town : ActiveMember.Picked.GetValueOrDefault(_activeSlot);
         var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdOptionScroll, OptionRowScope, listR, _shown.Count, 30f * s,
             i => _shown[i].Id == picked, (i, rowR, selected) => DrawOptionRow(canvas, _shown[i], rowR, selected, s), s);
 
-        if (clicked >= 0) Pick(_shown[clicked].Id);
+        if (clicked >= 0) Pick(player.Frontend.GameData, _shown[clicked].Id);
     }
 
     /// <summary>
@@ -269,7 +565,8 @@ internal sealed class MeitouCustomStartPanel
     }
 
     /// <summary>
-    /// Fills <see cref="_shown"/> with the active slot's default entry and its records matching <see cref="_search"/>.
+    /// Fills <see cref="_shown"/> with the active slot's default entry and its records matching <see cref="_search"/> (filtered by the active
+    /// member's chosen race for wearable slots).
     /// </summary>
     void FilterOptions(PlayerInterface player)
     {
@@ -277,9 +574,12 @@ internal sealed class MeitouCustomStartPanel
         _shown.Add(new CustomStartChoice(null, DefaultName(_activeSlot), ""));
         if (player.Frontend.GameData is not { } db) return;
 
+        string? raceId = _activeSlot == CustomStartSlot.Town ? null : ActiveMember.Picked.GetValueOrDefault(CustomStartSlot.Race);
         string query = _search.Trim();
         foreach (var choice in _choices.Of(_activeSlot, db, player.PopulationOf?.Invoke()))
         {
+            if (choice.Id is not null && !CustomStartChoices.IsWearableBy(_activeSlot, choice.Id, raceId, db)) continue;
+
             bool matches = query.Length == 0
                 || choice.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                 || choice.Detail.Contains(query, StringComparison.CurrentCultureIgnoreCase);
@@ -293,18 +593,57 @@ internal sealed class MeitouCustomStartPanel
     void Activate(KitCanvas canvas, CustomStartSlot slot)
     {
         if (OwnsEdit(canvas.Input)) canvas.Input.CancelEdit();
+        _skills = false;
         _activeSlot = slot;
         _search = "";
+        canvas.Input.SetScroll(IdSkillsScroll, 0f);
         canvas.Input.SetScroll(IdOptionScroll, 0f);
     }
 
     /// <summary>
-    /// Picks record <paramref name="id"/> for the active slot; null goes back to its default.
+    /// Picks record <paramref name="id"/> for the active slot; null goes back to its default. When a race is picked, drops any wearable picks that
+    /// the race cannot wear.
     /// </summary>
-    void Pick(string? id)
+    void Pick(GameDatabase? db, string? id)
     {
-        if (id is null) _picked.Remove(_activeSlot);
-        else _picked[_activeSlot] = id;
+        if (_activeSlot == CustomStartSlot.Town)
+        {
+            _town = id;
+            return;
+        }
+
+        var member = ActiveMember;
+        if (id is null) member.Picked.Remove(_activeSlot);
+        else member.Picked[_activeSlot] = id;
+
+        if (_activeSlot == CustomStartSlot.Race && id is not null && db is not null)
+            PruneUnwearable(member, id, db);
+    }
+
+    /// <summary>
+    /// Removes picked wearable slots from <paramref name="member"/> that <paramref name="raceId"/> cannot wear.
+    /// </summary>
+    static void PruneUnwearable(MemberSetup member, string raceId, GameDatabase db)
+    {
+        List<CustomStartSlot>? remove = null;
+        foreach (var (slot, itemId) in member.Picked)
+        {
+            if (slot != CustomStartSlot.Race && !CustomStartChoices.IsWearableBy(slot, itemId, raceId, db))
+                (remove ??= []).Add(slot);
+        }
+
+        if (remove is null) return;
+        foreach (var slot in remove) member.Picked.Remove(slot);
+    }
+
+    /// <summary>
+    /// Keeps <see cref="_members"/> within <paramref name="max"/> and <see cref="_activeMember"/> in range.
+    /// </summary>
+    void TrimMembers(int max)
+    {
+        int cap = Math.Max(1, max);
+        if (_members.Count > cap) _members.RemoveRange(cap, _members.Count - cap);
+        _activeMember = Math.Clamp(_activeMember, 0, _members.Count - 1);
     }
 
     /// <summary>
@@ -312,7 +651,8 @@ internal sealed class MeitouCustomStartPanel
     /// </summary>
     string PickName(PlayerInterface player, CustomStartSlot slot)
     {
-        if (!_picked.TryGetValue(slot, out string? id) || player.Frontend.GameData is not { } db) return DefaultName(slot);
+        string? id = slot == CustomStartSlot.Town ? _town : ActiveMember.Picked.GetValueOrDefault(slot);
+        if (id is null || player.Frontend.GameData is not { } db) return DefaultName(slot);
 
         return _choices.NameOf(slot, id, db, player.PopulationOf?.Invoke()) ?? DefaultName(slot);
     }
@@ -323,7 +663,10 @@ internal sealed class MeitouCustomStartPanel
     static string SlotName(CustomStartSlot slot) => slot switch
     {
         CustomStartSlot.Town => Loc.Tr("Start town"),
+        CustomStartSlot.Race => Loc.Tr("Race"),
         CustomStartSlot.Weapon => Loc.Tr("Weapon"),
+        CustomStartSlot.Sidearm => Loc.Tr("Sidearm"),
+        CustomStartSlot.Crossbow => Loc.Tr("Crossbow"),
         CustomStartSlot.Head => Loc.Tr("Head"),
         CustomStartSlot.Shirt => Loc.Tr("Shirt"),
         CustomStartSlot.Body => Loc.Tr("Body"),
@@ -333,10 +676,14 @@ internal sealed class MeitouCustomStartPanel
     };
 
     /// <summary>
-    /// A slot's default entry: a random friendly town for the town, the rolled item for the gear.
+    /// A slot's default entry: a random friendly town for the town, none for optional extra slots, and as rolled for the rest.
     /// </summary>
-    static string DefaultName(CustomStartSlot slot) =>
-        slot == CustomStartSlot.Town ? Loc.Tr("Random friendly town") : Loc.Tr("As rolled");
+    static string DefaultName(CustomStartSlot slot) => slot switch
+    {
+        CustomStartSlot.Town => Loc.Tr("Random friendly town"),
+        CustomStartSlot.Sidearm or CustomStartSlot.Crossbow => Loc.Tr("None"),
+        _ => Loc.Tr("As rolled"),
+    };
 
     #endregion
 }

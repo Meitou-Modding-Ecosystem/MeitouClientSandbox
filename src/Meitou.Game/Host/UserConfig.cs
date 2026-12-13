@@ -490,6 +490,11 @@ sealed class UserConfig
     /// </summary>
     public bool MemoryWarning { get; set; } = true;
     /// <summary>
+    /// The multiplayer chat's pings (Interface settings, default on): a line naming this player with <c>@</c> plays a sound and flashes the chat; off,
+    /// only an admin's still does.
+    /// </summary>
+    public bool ChatPings { get; set; } = true;
+    /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>
     [BenchmarkNeutral]
@@ -980,6 +985,11 @@ sealed class UserConfig
     /// <c>World.FullHaulLoads</c>).
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
+    /// <summary>
+    /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
     /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).

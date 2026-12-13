@@ -22,6 +22,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     readonly WireWriter _writer = new(512);
 
     /// <summary>
+    /// Optional dedicated operator feed of accepted messages on the tick thread.
+    /// </summary>
+    internal Action<ChatLine>? Published { get; set; }
+
+    /// <summary>
     /// The sender's name on the server's own lines (<see cref="Announce"/>), for a client that does not know them by their empty tag; one that does
     /// shows its own word for the server.
     /// </summary>
@@ -35,6 +40,13 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         if (client.Seat is not { } seat || client.PlayerId is not { } identity) return;
 
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
+        if (client.IsAdmin && TryAdminAnnounce(line, out string announcement))
+        {
+            if (text.Length > HubProtocol.MaxChatChars || !DeliverAnnouncement(world, clients, announcement, client.LogName))
+                Refuse(client, ChatRefusal.BadText);
+            return;
+        }
+
         var speaker = channel == ChatChannel.Local ? Speaker(world, seat) : null;
         if (Refusal(identity, channel, text, line, speaker) is { } refused)
         {
@@ -49,21 +61,59 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
-    /// What the server's operator announces (the control channel's <c>server-say</c>, <see cref="ReplicationHub.Announce"/>): <paramref name="text"/> on
-    /// one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and the admin mark) and into
-    /// every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
+    /// What the server's operator announces (the control channel's <c>server-say</c>, RCON <c>say</c>, <see cref="ReplicationHub.Announce"/>):
+    /// <paramref name="text"/> on one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and
+    /// the admin mark) and into every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
     /// </summary>
-    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text)
+    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text) =>
+        DeliverAnnouncement(world, clients, text, "the server", postHud: true);
+
+    /// <summary>
+    /// Broadcasts a simulation-originated announcement (<see cref="World.Announce"/>) as a server Global chat line (the simulation already posted
+    /// the on-screen HUD message to every faction).
+    /// </summary>
+    public void AnnounceWorld(World world, IReadOnlyList<HubClient> clients, string text) =>
+        DeliverAnnouncement(world, clients, text, "world", postHud: false);
+
+    /// <summary>
+    /// Broadcasts <paramref name="text"/> as the server's own Global line and optionally as an on-screen message, logging <paramref name="source"/>.
+    /// </summary>
+    bool DeliverAnnouncement(World world, IReadOnlyList<HubClient> clients, string text, string source, bool postHud = true)
     {
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
         if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return false;
 
         List<HubClient> audience = [.. Seated(clients)];
         Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, audience);
-        world.PostAll(line);
-        Console.WriteLine($"chat      the server to {audience.Count}: {line}");
+        if (postHud) world.PostAll(line);
+        Console.WriteLine($"chat      announce ({source}) to {audience.Count}: {line}");
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> is an admin's <c>/announce</c> or <c>/say</c> command, with the trimmed announcement text.
+    /// </summary>
+    static bool TryAdminAnnounce(string line, out string announcement)
+    {
+        ReadOnlySpan<string> prefixes = ["/announce", "/say"];
+        foreach (string prefix in prefixes)
+        {
+            if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            if (line.Length == prefix.Length)
+            {
+                announcement = "";
+                return true;
+            }
+            if (line[prefix.Length] == ' ')
+            {
+                announcement = line[(prefix.Length + 1)..].Trim();
+                return true;
+            }
+        }
+
+        announcement = "";
+        return false;
     }
 
     /// <summary>
@@ -94,6 +144,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// </summary>
     void Send(ChatLine line, List<HubClient> audience)
     {
+        Published?.Invoke(line);
+
         _writer.Reset();
         HubProtocol.WriteChatLine(_writer, line);
         foreach (var client in audience) client.Connection.TrySend(_writer.Written);
@@ -127,7 +179,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// The clients that are seated in the world.
     /// </summary>
-    static IEnumerable<HubClient> Seated(IReadOnlyList<HubClient> clients) => clients.Where(c => c.Phase == ClientPhase.Active && c.Seat is not null);
+    internal static IEnumerable<HubClient> Seated(IReadOnlyList<HubClient> clients) => clients.Where(c => c.Phase == ClientPhase.Active && c.Seat is not null);
 
     /// <summary>
     /// The clients of <paramref name="seated"/> whose seat's faction has a living character within the Local radius of <paramref name="speaker"/>.
@@ -160,7 +212,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// The character a Local message of <paramref name="seat"/> is spoken by: the first of its selection that is alive and of its faction, as of the last
     /// publish; null when none is.
     /// </summary>
-    static CharacterSnapshot? Speaker(World world, PlayerSeat seat)
+    internal static CharacterSnapshot? Speaker(World world, PlayerSeat seat)
     {
         foreach (var id in seat.Selection)
         {

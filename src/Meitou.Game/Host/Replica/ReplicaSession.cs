@@ -41,8 +41,8 @@ public sealed class ReplicaSession : ClientSession
     long _cameraEpoch;
 
     /// <summary>
-    /// The faction the camera was last placed on: a frame where the seat plays another (a clan restart, a faction the host gave) puts it on the
-    /// seat's characters again, once one of them is in the frame.
+    /// The faction the camera was last placed on (-1 until placed): a frame where the seat plays another (a clan restart, a faction the host gave) or
+    /// where its characters arrive after joining puts it on the seat's characters again, once one of them is in the frame.
     /// </summary>
     int _cameraFaction;
 
@@ -58,7 +58,7 @@ public sealed class ReplicaSession : ClientSession
         _walkability = walkability;
         _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
         (_cameraEpoch, _shownSequence, _fedEpoch) = (_frame.Epoch, _frame.Sequence, _frame.Epoch);
-        _cameraFaction = _frame.Current.Viewer.Faction;
+        _cameraFaction = ReplicaStart.SeatLeader(_frame.Current) is not null ? _frame.Current.Viewer.Faction : -1;
         _events = new ReplicaSessionEvents(() => ShownTick);
         connection.Events = _events.Feed;
         _events.WantedChanged += _ => _interestDue = true;
@@ -93,6 +93,11 @@ public sealed class ReplicaSession : ClientSession
     /// What the link counts (frames applied and failed, bytes), for the log.
     /// </summary>
     public ReplicaLink Link => _connection.Link;
+
+    /// <summary>
+    /// Marks the camera as already placed for the current faction (a reconnect that keeps where the camera looked).
+    /// </summary>
+    internal void MarkCameraPlaced() => _cameraFaction = _frame.Current.Viewer.Faction;
 
     /// <inheritdoc/>
     public override void Dispose()
@@ -218,6 +223,7 @@ public sealed class ReplicaSession : ClientSession
         }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
+        SettleVote(CurrentSnapshot);
 
         SendInterest();
         return moved;
@@ -288,33 +294,33 @@ public sealed class ReplicaSession : ClientSession
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
         TakeClock(latest.Current.Clock);
+        SettleVote(latest.Current);
         _ground.Take(latest.Current, latest.Epoch);
         _derived?.Derive(latest.Current, latest.Epoch);
     }
 
     /// <summary>
     /// The server's world changed: the camera goes to the leader of the seat's active squad, keeping its heading, pitch and distance (as a load of
-    /// the host's does).
+    /// the host's does), once one of the faction's characters is in the frame.
     /// </summary>
     void FollowNewWorld(ReplicaFrame latest)
     {
         _cameraEpoch = latest.Epoch;
-        _cameraFaction = latest.Current.Viewer.Faction;
+        _cameraFaction = -1;
         _echo.Clear();
         _prediction = null;
-        if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
-
-        LookAt(lead);
+        (_asked, _withdrawn) = (null, false);
+        FollowNewFaction(latest.Current);
     }
 
     /// <summary>
-    /// The seat plays another faction in the same world (a clan restart, a faction the host gave): the camera goes to the leader of its active squad
-    /// once one of the faction's characters is in <paramref name="snapshot"/>.
+    /// The seat plays another faction in the same world (a clan restart, a faction the host gave) or joined before its characters appeared: the camera
+    /// goes to the leader of its active squad once one of the faction's characters is in <paramref name="snapshot"/>.
     /// </summary>
     void FollowNewFaction(WorldSnapshot snapshot)
     {
         int faction = snapshot.Viewer.Faction;
-        if (ReplicaStart.SeatLeader(snapshot) is not { } lead || lead.Faction != faction) return;
+        if (ReplicaStart.SeatLeader(snapshot) is not { } lead || (faction >= 0 && lead.Faction != faction)) return;
 
         _cameraFaction = faction;
         LookAt(lead);
@@ -421,6 +427,12 @@ public sealed class ReplicaSession : ClientSession
     bool _withdrawn;
 
     /// <summary>
+    /// When the last clock vote or withdrawal (<see cref="_asked"/>, <see cref="_withdrawn"/>) was sent (<see cref="Stopwatch.GetTimestamp"/>), so
+    /// the local override yields once the server's snapshot reflects it or the round-trip window passes.
+    /// </summary>
+    long _voteSentAt;
+
+    /// <summary>
     /// The server's speed and pause as the snapshot says, kept in the clock the interface reads.
     /// </summary>
     public override SimulationClock Simulation { get; }
@@ -512,8 +524,25 @@ public sealed class ReplicaSession : ClientSession
     public override void RequestSpeed(double speed)
     {
         if (speed == 0) Ask(paused: true, OwnSpeed);
-        else if (OwnVote() is { Paused: false } vote && vote.Speed == speed) Withdraw();
+        else if (OwnVote() is { Paused: false, Forced: false } vote && vote.Speed == speed) Withdraw();
         else Ask(paused: false, speed);
+    }
+
+    /// <summary>
+    /// An admin forces the clock to <paramref name="speed"/> (0: the pause) over every vote (<see cref="SetTimeScale.Forced"/>); the speed it already
+    /// forces takes the force back. A player who is no admin asks as <see cref="RequestSpeed"/> does.
+    /// </summary>
+    public void RequestForcedSpeed(double speed)
+    {
+        if (!MayCheat)
+        {
+            RequestSpeed(speed);
+            return;
+        }
+
+        bool paused = speed == 0;
+        if (OwnVote() is { Forced: true } vote && vote.Paused == paused && (paused || vote.Speed == speed)) Withdraw();
+        else Ask(paused, paused ? OwnSpeed : speed, forced: true);
     }
 
     /// <inheritdoc/>
@@ -537,13 +566,34 @@ public sealed class ReplicaSession : ClientSession
         if (_withdrawn) return null;
         if (_asked is not null) return _asked;
 
-        int seat = CurrentSnapshot.Viewer.SeatId;
-        foreach (var vote in CurrentSnapshot.Clock.Votes)
+        return SnapshotVote(CurrentSnapshot);
+    }
+
+    /// <summary>
+    /// This seat's clock vote as <paramref name="snapshot"/> shows it, or null when the seat holds none.
+    /// </summary>
+    static PlayerSeat.ClockRequest? SnapshotVote(WorldSnapshot snapshot)
+    {
+        int seat = snapshot.Viewer.SeatId;
+        foreach (var vote in snapshot.Clock.Votes)
         {
-            if (vote.Seat == seat) return new(vote.Paused, vote.Speed);
+            if (vote.Seat == seat) return new(vote.Paused, vote.Speed) { Forced = vote.Forced };
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Lets go of the local clock-vote override (<see cref="_asked"/>, <see cref="_withdrawn"/>) once <paramref name="snapshot"/> reflects it or
+    /// the round-trip window has passed, so a server-side withdrawal (such as the idle 1x timeout) takes effect for the next click.
+    /// </summary>
+    void SettleVote(WorldSnapshot snapshot)
+    {
+        if (!_withdrawn && _asked is null) return;
+
+        var live = SnapshotVote(snapshot);
+        bool matched = _withdrawn ? live is null : Equals(live, _asked);
+        if (matched || Stopwatch.GetElapsedTime(_voteSentAt).TotalSeconds > WaitSeconds) (_asked, _withdrawn) = (null, false);
     }
 
     /// <summary>
@@ -552,12 +602,13 @@ public sealed class ReplicaSession : ClientSession
     double OwnSpeed => OwnVote()?.Speed ?? Simulation.LastNonZeroSpeed;
 
     /// <summary>
-    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote.
+    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote; an admin's
+    /// <paramref name="forced"/> one sets the clock over every other.
     /// </summary>
-    void Ask(bool paused, double speed)
+    void Ask(bool paused, double speed, bool forced = false)
     {
-        (_asked, _withdrawn) = (new(paused, speed), false);
-        Enqueue(new SetTimeScale(paused, speed) { Tick = CommandTick });
+        (_asked, _withdrawn, _voteSentAt) = (new(paused, speed) { Forced = forced }, false, Stopwatch.GetTimestamp());
+        Enqueue(new SetTimeScale(paused, speed) { Forced = forced, Tick = CommandTick });
     }
 
     /// <summary>
@@ -565,7 +616,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Withdraw()
     {
-        (_asked, _withdrawn) = (null, true);
+        (_asked, _withdrawn, _voteSentAt) = (null, true, Stopwatch.GetTimestamp());
         Enqueue(new SetTimeScale(false, Simulation.LastNonZeroSpeed) { Withdraw = true, Tick = CommandTick });
     }
 

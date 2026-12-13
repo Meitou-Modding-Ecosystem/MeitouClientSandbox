@@ -214,6 +214,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly Dictionary<CharacterId, (string Text, long Until)> _barks = [];
     /// <summary>
+    /// Pending server-wide announcements queued for multiplayer global chat delivery (<see cref="Announce"/>).
+    /// </summary>
+    readonly List<string> _announcements = [];
+    /// <summary>
     /// The animation system (null: none).
     /// </summary>
     IAnimationSource? _animations;
@@ -276,7 +280,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -409,8 +413,8 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// How the world came to be and the save folder it came from (<see cref="WorldStart"/>), as the host told it with
-    /// <see cref="TellReady(WorldStart)"/>; <see cref="WorldStartKind.Unknown"/> before. Display and file information only: never read by a system
-    /// of the engine, not saved, not hashed.
+    /// <see cref="TellReady(WorldStart)"/>; <see cref="WorldStartKind.Unknown"/> before. Display and file information, and the hub's choice of the
+    /// host's faction on a loaded save: never read by a system of the engine, not saved, not hashed.
     /// </summary>
     public WorldStart Start { get; private set; }
 
@@ -776,6 +780,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
+    /// full (Advanced settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the full
+    /// machine, as the game does (#2428, docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
+    /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();
@@ -820,6 +830,10 @@ public sealed partial class World : IDisposable
     /// The systems that hear of towns changing version (<see cref="Population.ITownSwitchObserver"/>).
     /// </summary>
     internal Population.TownSwitchObservers TownSwitchObservers { get; } = new();
+    /// <summary>
+    /// The systems that hear of town buildings damaged and ruined (<see cref="Locks.ITownBuildingObserver"/>).
+    /// </summary>
+    internal Locks.TownBuildingObservers TownBuildingObservers { get; } = new();
     /// <summary>
     /// The systems hearing how raids on player towns ended (<see cref="Population.IRaidObserver"/>).
     /// </summary>
@@ -1912,6 +1926,30 @@ public sealed partial class World : IDisposable
         {
             faction.Messages.Post(message);
         }
+    }
+
+    /// <summary>
+    /// Announces <paramref name="message"/> to every human faction on screen (<see cref="PostAll"/>) and queues it for server-wide Global chat
+    /// delivery in multiplayer; serial phases only.
+    /// </summary>
+    public void Announce(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+
+        PostAll(message);
+        _announcements.Add(message);
+    }
+
+    /// <summary>
+    /// Drains and returns all pending server-wide announcements queued by <see cref="Announce"/>.
+    /// </summary>
+    internal IReadOnlyList<string> TakeAnnouncements()
+    {
+        if (_announcements.Count == 0) return [];
+
+        string[] pending = [.. _announcements];
+        _announcements.Clear();
+        return pending;
     }
 
     /// <summary>

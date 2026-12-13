@@ -37,6 +37,8 @@ choose verbs based on target type/state, faction, carrying and available interac
 Meitou selection commands retain the current selection when no valid player characters are
 targeted (empty ground or an empty drag box). Selecting valid members replaces or adds to it;
 inspecting another faction keeps the selection and shows that character in the panels (see [UI screens](ui-screens.md#4-hud-mainbargui)).
+**Observed** (the original 1.0.65 through the Kenshi harness, #2439's save, a bar): a click on a Trade Ninjas guard shows the guard in the
+left character panel only; the squad bar keeps the player's squad tab and portraits.
 While a selected character sneaks, an NPC that is up gets the verb "Stealth KO" with its chance beside it ([context menu](#context-menu-verbs)) and a quick right click on it gives
 that instead of an attack ([combat](combat.md#stealth-knock-out)); the first sneaking selected character goes.
 
@@ -117,7 +119,7 @@ movement for its height (either modifier key; Alt wins together). Up increases t
 while adjusting, and the movement does not orbit the camera or highlight labels. Active placement-rotation and gizmo drags keep their own input;
 Meitou's precision toggle also slows mouse adjustment. This applies only with a ghost over the world, outside text
 fields, modal windows and pointer captures; the keyboard controls and placement limits still apply (`BuildMode.MoveWithMouse`, `HostInput`).
-Left click queues the ghost. A right click over the world drops the held building (the next one is chosen from the lists again) and leaves the queued ghosts (`FUN_1404e27e0`, **Verified**). With no building held, a right click on a queued ghost takes it out of the queue and holds it again, to be placed anew (same handler, **Verified**: it ray-tests each queued ghost; `BuildMode.BuildPickUp`, the ghost keeps its turn). The Commands text lists, in this order: Place Building: Left-Click; Clear Building: Right-Click; Rotate: {1} or {2} keys; Change Height: {1} and {2}; Change Slope: {1} and {2}; Undo: Backspace; Cancel All: Esc; a closing "Press [Confirm] when finished" (`FUN_1404d7d90`, **Verified**; the key strings read from the exe data: Rotate `<>` or `.`, Height `+` and `-`, Slope `[` and `]`, Undo Backspace; each line a `#140806` label, a space and a `#afa68b` value, joined by line breaks; fixed texts, not the bindings above; Meitou adds Alt+↑/↓ and Ctrl+↓/↑ to the height and slope values; `BuildMode.BuildCommandsText`). Escape discards every ghost and leaves build mode (`FUN_1404d4320`).
+Left click queues the ghost. A right click over the world drops the held building (the next one is chosen from the lists again) and leaves the queued ghosts (`FUN_1404e27e0`, **Verified**). With no building held, a right click on a queued ghost takes it out of the queue and holds it again, to be placed anew (same handler, **Verified**: it ray-tests each queued ghost's meshes, world box then triangles, `FUN_140774550`, and takes the first in the queue that is hit; `BuildMode.BuildPickUp`, the ghost keeps its turn). Meitou (`BuildMode.FindQueuedUnderRay`, also the pick-up hint and the gizmo's selection): a ghost's footprint or a column round its mesh bounds, at least 6 units wide, so small pieces such as torches can be clicked; the hit nearest the camera wins. The Commands text lists, in this order: Place Building: Left-Click; Clear Building: Right-Click; Rotate: {1} or {2} keys; Change Height: {1} and {2}; Change Slope: {1} and {2}; Undo: Backspace; Cancel All: Esc; a closing "Press [Confirm] when finished" (`FUN_1404d7d90`, **Verified**; the key strings read from the exe data: Rotate `<>` or `.`, Height `+` and `-`, Slope `[` and `]`, Undo Backspace; each line a `#140806` label, a space and a `#afa68b` value, joined by line breaks; fixed texts, not the bindings above; Meitou adds Alt+↑/↓ and Ctrl+↓/↑ to the height and slope values; `BuildMode.BuildCommandsText`). Escape discards every ghost and leaves build mode (`FUN_1404d4320`).
 
 Meitou's game view (`GameHotkeys`, `InputBindings`): every event action above is an `InputAction` with the table's default
 (select_0..9 are `SelectMember1..10`), rebindable on the settings' Controls page; Medic and Rescue also keep H and J, and Meitou adds Rest (L)
@@ -790,8 +792,8 @@ window placed as the Items window, not modal and not pausing; both UI modes and 
   pick characters and its animals, each a `RecordPortraits` record portrait; then a template's faction,
   leader, random picks with their count, and up to 7 lines of its squad, squad 2 and animal lists with each entry's v0 or v0-v1 count, the rest counted;
   a character's faction and race), and FACTION: Own faction (the template's or record's), Hostile to you (the
-  first faction hostile to the player's; the spawn gets the "Attack enemies" goal, as Spawn NPC), Your squad, then every listed faction by name (as the
-  relations editor lists them).
+  first faction hostile to the player's; the spawn gets the "Attack enemies" goal, as Spawn NPC), Your squad, then every named faction by name
+  (including `not real` factions such as Second Empire, Skeleton Legion and Wildlife, leaving out only `GENERATION_TEMPLATE_FACTION`).
 - Bottom: Count (1-30; typed, or - and +), SPAWN (enabled with a record picked) and a line saying what was spawned. The spawn is one `DebugSpawnSquad` at
   the camera's target; a paused world runs one tick to apply it. A template makes Count squads 30 m apart on a grid, each planned as the population plans
   one (`SquadFactory.Plan`; a template gated by a world state that does not hold makes nobody), in the picked faction and run by its template's AI. A
