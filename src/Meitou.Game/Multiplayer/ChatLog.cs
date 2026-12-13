@@ -6,7 +6,7 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore).
+/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore, a player joining or leaving).
 /// </summary>
 /// <param name="Channel">Where it was said; null for a notice.</param>
 /// <param name="Sender">The sender's name (empty for a notice).</param>
@@ -24,6 +24,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether this is a notice of the game's own.
     /// </summary>
     public bool IsNotice => Channel is null;
+
+    /// <summary>
+    /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn yellow.
+    /// </summary>
+    public bool IsPresence { get; init; }
 }
 
 /// <summary>
@@ -66,6 +71,11 @@ sealed class ChatLog
     string? _remote;
 
     /// <summary>
+    /// The players joining and leaving, told as notices.
+    /// </summary>
+    readonly SeatPresence _presence = new();
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -90,12 +100,19 @@ sealed class ChatLog
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
+
+        _presence.Compare(connection, Presence);
     }
 
     /// <summary>
     /// Adds a notice of the game's own.
     /// </summary>
     public void Notice(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()));
+
+    /// <summary>
+    /// Adds a notice of a player joining or leaving.
+    /// </summary>
+    void Presence(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()) { IsPresence = true });
 
     /// <summary>
     /// The name a channel is shown by.
@@ -108,7 +125,7 @@ sealed class ChatLog
     };
 
     /// <summary>
-    /// Forgets the lines and the ignores when the server is another than <paramref name="remote"/>'s.
+    /// Forgets the lines, the ignores and the players seen when the server is another than <paramref name="remote"/>'s.
     /// </summary>
     void Follow(string? remote)
     {
@@ -117,6 +134,7 @@ sealed class ChatLog
         _remote = remote;
         _lines.Clear();
         _ignored.Clear();
+        _presence.Forget();
     }
 
     /// <summary>
@@ -130,9 +148,12 @@ sealed class ChatLog
             return;
         }
 
-        if (_ignored.ContainsKey(line.SenderTag)) return;
+        // The server's own line (its operator's announcement) has no tag, which no player's has: it is named here and cannot be ignored.
+        bool server = line.SenderTag.Length == 0;
+        if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
-        var entry = new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
+        string sender = server ? Loc.Tr("Server") : line.Sender;
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
@@ -217,7 +238,7 @@ sealed class ChatLog
     /// </summary>
     public void Ignore(string name)
     {
-        var tags = _lines.Where(e => !e.IsNotice && Named(e.Sender, name)).Select(e => e.SenderTag).ToHashSet();
+        var tags = _lines.Where(e => !e.IsNotice && e.SenderTag.Length > 0 && Named(e.Sender, name)).Select(e => e.SenderTag).ToHashSet();
         if (tags.Count == 0)
         {
             Notice(Loc.Tr("No one named {1} has written in the chat.", name));

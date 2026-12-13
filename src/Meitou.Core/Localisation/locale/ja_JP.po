@@ -1557,6 +1557,12 @@ msgstr "部隊から遠く離れて出会った敵対部隊は戦力で決着を
 msgid "Hot and dry"
 msgstr "暑く乾燥"
 
+msgid "Highlight range"
+msgstr "ハイライト範囲"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "ハイライトキーを押している間、カメラの注視点からどこまでのキャラクターに輪郭を付けるか。ズームアウトしても役立つようにします。範囲を広げると一度に輪郭を付けるキャラクターが増え、特に混雑した町ではフレームレートが下がることがあります。"
+
 msgid "Hover outline"
 msgstr "ホバー時の輪郭"
 
@@ -2024,6 +2030,15 @@ msgstr "メインメニューのシーン遷移"
 
 msgid "Main menu style"
 msgstr "メインメニューのスタイル"
+
+msgid "Main menu scene"
+msgstr "メインメニューのシーン"
+
+msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
+msgstr "Meitou のメインメニューの背景となるワールドのシーン：既定の景色、または「続ける」で読み込むセーブで部隊がいた場所（最も近いタイトル画面の景色、なければその地域の景色、なければ既定）。次回の起動から反映されます。"
+
+msgid "Where you left off"
+msgstr "前回の続きの場所"
 
 msgid "Main menu transition speed"
 msgstr "メインメニューの遷移速度"
@@ -7338,6 +7353,9 @@ msgstr "この招待はもう有効ではありません。"
 msgid "{1} joined {2}."
 msgstr "{1}が{2}に加わりました。"
 
+msgid "{1}'s Faction"
+msgstr "{1}の勢力"
+
 msgid "Not every character could join {1}."
 msgstr "一部のキャラクターは{1}に加われませんでした。"
 
@@ -7349,6 +7367,18 @@ msgstr "プレイヤー{1}"
 
 msgid "---Clan---"
 msgstr "---クラン---"
+
+msgid "Clan"
+msgstr "クラン"
+
+msgid "CLAN"
+msgstr "クラン"
+
+msgid "No faction matches the search."
+msgstr "検索に一致する勢力はありません。"
+
+msgid "Search faction or player..."
+msgstr "勢力やプレイヤーを検索..."
 
 msgid "Your faction"
 msgstr "あなたの勢力"
@@ -7472,6 +7502,12 @@ msgstr "アドレス（ホスト:ポート）、招待リンク、または +con
 
 msgid "away"
 msgstr "離席中"
+
+msgid "disconnected"
+msgstr "切断"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
 
 msgid "Connection"
 msgstr "接続"
@@ -8052,8 +8088,8 @@ msgstr "クイックセーブ"
 msgid "No saves yet."
 msgstr "まだセーブはありません。"
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "各プレイヤーが自分のクランを結成できます。時間は1倍のままです。"
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "各プレイヤーが自分のクランを結成できます。ゲームは投票された中で最も遅い速度で進みます。"
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "全員が一つの勢力を操作します。ゲームは誰かが選んだ最も遅い速度で進みます。"
@@ -8217,6 +8253,9 @@ msgstr "Enterで送信、Tabでチャンネル切替、Escで取り消し。"
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "サーバーで: チャットメッセージを入力する（Enterで送信、Tabでチャンネル切替、Escで取り消し）。"
 
+msgid "On a server: open or close the players window."
+msgstr "サーバーで: プレイヤーウィンドウを開閉する。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "これはサーバーのホストと管理者だけが行えます。"
 
@@ -8244,8 +8283,8 @@ msgstr "譲り渡せる他のプレイヤー勢力がありません。"
 msgid "Offered {1} to {2}."
 msgstr "{1}を{2}に譲ると申し出ました。"
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}が{2}を譲ると申し出ています。勢力ウィンドウで承諾または辞退してください。"
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}が{2}を譲ると申し出ています。クランタブで承諾または辞退してください。"
 
 msgid "There is no such offer to withdraw."
 msgstr "取り下げられる申し出がありません。"
@@ -8364,8 +8403,8 @@ msgstr "{1} が {2} に宣戦布告しました。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} は {2} との和平を拒否しました。"
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} が和平を申し出ています。勢力ウィンドウで受諾か拒否を選んでください。"
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} が和平を申し出ています。クランタブで受諾か拒否を選んでください。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} は {2} への和平の申し出を取り下げました。"
@@ -8412,14 +8451,17 @@ msgstr "再スタート"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "新しいクランで再スタートしますか？ あなたのキャラクターは全員死亡し、その場に死体が残ります。メイン勢力と他のプレイヤーと共有するクランには影響しません。"
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "あなたの勢力にはもう誰も残っていません。新しい勢力を始めますか？"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} と {2} は戦争状態になりました。"
 
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1} に宣戦布告しました。相手も宣戦布告すると戦争が始まります。"
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} があなたに宣戦布告しています。戦争を始めるには勢力ウィンドウで宣戦布告を返すか、拒否してください。"
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} があなたに宣戦布告しています。戦争を始めるにはクランタブで宣戦布告を返すか、拒否してください。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} は {2} への宣戦布告を取り下げました。"
@@ -8469,17 +8511,276 @@ msgstr "チャットを検索..."
 msgid "No chat messages yet"
 msgstr "チャットメッセージはまだありません"
 
-msgid "Lost blueprint recovery"
-msgstr "失われた設計図の復元"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "このセーブのみ。失われた図書館のような一度きりの戦利品の場所にあった普通の設計図は、どこかにある最後の写しが破壊されてから数日後に、置かれていた容器に一度だけ戻ります。取る、隠す、売るでは戻りません（ゲーム：オフ）。"
-
-msgid "Blueprint recovery delay"
-msgstr "設計図の復元までの日数"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "最後の写しが破壊されてから代わりが現れるまでのゲーム内日数（Meitou：7）。"
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "設計図はその場に残ります。右クリックで習得します。"
+
+msgid "---Members---"
+msgstr "---メンバー---"
+
+msgid "A player"
+msgstr "あるプレイヤー"
+
+msgid "CONTROL"
+msgstr "操作権"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "この部隊を操作できる勢力のプレイヤーを選びます。"
+
+msgid "Control:"
+msgstr "操作権:"
+
+msgid "Demote"
+msgstr "降格"
+
+msgid "Leader"
+msgstr "リーダー"
+
+msgid "Leaders only"
+msgstr "リーダーのみ"
+
+msgid "Leave"
+msgstr "脱退"
+
+msgid "Let {1} control this squad."
+msgstr "{1}にこの部隊を操作させます。"
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "このプレイヤーをリーダーにします。リーダーは宣戦布告できます。"
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "このプレイヤーをメンバーに戻します。宣戦布告はできなくなります。"
+
+msgid "Member"
+msgstr "メンバー"
+
+msgid "Only the owner of your faction can do that."
+msgstr "それができるのは勢力の所有者だけです。"
+
+msgid "Only your faction's leaders can declare war."
+msgstr "宣戦布告できるのは勢力のリーダーだけです。"
+
+msgid "Owner"
+msgstr "所有者"
+
+msgid "Promote"
+msgstr "昇格"
+
+msgid "That player is not another member of your faction."
+msgstr "そのプレイヤーはあなたの勢力の他のメンバーではありません。"
+
+msgid "That squad is not your faction's."
+msgstr "その部隊はあなたの勢力のものではありません。"
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "勢力の所有者はあなたにこの部隊の操作を許可していません。"
+
+msgid "You do not control that squad."
+msgstr "あなたはその部隊を操作できません。"
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "誰もいません。先に連れて行くキャラクターを選択してください。"
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1}は勢力のリーダーではなくなりました。"
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1}が勢力のリーダーになりました。"
+
+msgid "{1} now owns the faction."
+msgstr "{1}が勢力の所有者になりました。"
+
+msgid "{1}: may control"
+msgstr "{1}: 操作可"
+
+msgid "{1}: may not control"
+msgstr "{1}: 操作不可"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "本当に勢力を脱退しますか?\n連れて行くキャラクター: {1}"
+
+msgid "Healing rate"
+msgstr "回復速度"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "すべてのキャラクターの回復の速さ：手当てした傷の治癒、気絶からの回復、失った血の回復がこの倍率で速くなります（ゲーム：1x）。出血、手当てしていない傷、修理ベッドは変わりません。"
+
+msgid "Message of the day"
+msgstr "今日のメッセージ"
+
+msgid "PvP zone: {1}"
+msgstr "PvPゾーン: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "PvPゾーンにいるキャラクター同士は、戦争中でなくても互いに攻撃し強奪でき、それによって戦争は始まりません。"
+
+msgid "Nobody can claim that."
+msgstr "それは誰も所有権を主張できません。"
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "所有権を主張するには、あなたの勢力のキャラクターが近くにいる必要があります。"
+
+msgid "{1} claimed {2}."
+msgstr "{1}が{2}の所有権を主張しました。"
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "クラン{1}は消滅しました。その所有物は放棄され、誰でも所有権を主張できます。"
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "誰もいなくなったクランが放棄したものです。あなたの勢力のものにできます: あなたのキャラクターが近くにいる必要があります。"
+
+msgid "Abandoned:"
+msgstr "放棄:"
+
+msgid "Claim"
+msgstr "所有する"
+
+msgid "Trade"
+msgstr "取引"
+
+msgid "Buy"
+msgstr "購入"
+
+msgid "Sell"
+msgstr "売却"
+
+msgid "Buy order"
+msgstr "買い注文"
+
+
+msgid "Add to offer"
+msgstr "提示に追加"
+
+msgid "Set"
+msgstr "設定"
+
+msgid "Characters"
+msgstr "キャラクター"
+
+msgid "Property"
+msgstr "不動産"
+
+msgid "Item"
+msgstr "アイテム"
+
+msgid "You give"
+msgstr "こちらの提示"
+
+msgid "{1} gives"
+msgstr "{1}の提示"
+
+msgid "Accepted"
+msgstr "承諾済み"
+
+msgid "Not ready"
+msgstr "未承諾"
+
+msgid "Waiting"
+msgstr "待機中"
+
+msgid "Nothing offered yet."
+msgstr "まだ何も提示されていません。"
+
+msgid "Select characters to offer them or their items."
+msgstr "キャラクターや所持品を提示するには、キャラクターを選択してください。"
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "取引を成立させるには両派閥の承諾が必要です。内容を変更すると承諾は取り消されます。"
+
+msgid "Shop counter"
+msgstr "ショップカウンター"
+
+msgid "Shop: Open"
+msgstr "店舗: 営業中"
+
+msgid "Shop: Closed"
+msgstr "店舗: 閉店中"
+
+msgid "Configure items"
+msgstr "商品設定"
+
+msgid "Price"
+msgstr "価格"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Active listings"
+msgstr "出品・注文一覧"
+
+msgid "For sale"
+msgstr "販売中"
+
+msgid "Buy orders"
+msgstr "買い注文"
+
+msgid "No active listings."
+msgstr "有効な出品や注文はありません。"
+
+msgid "Nothing for sale."
+msgstr "販売中の商品はありません。"
+
+msgid "This shop is closed."
+msgstr "この店舗は閉店しています。"
+
+msgid "No buy orders."
+msgstr "買い注文はありません。"
+
+msgid "You can sell"
+msgstr "売却可能"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "カウンターに商品を置くか、アイテムを持つキャラクターを選択してください。"
+
+msgid "Restock in:"
+msgstr "入荷まで:"
+
+msgid "Refills in:"
+msgstr "補充まで:"
+
+msgid "Items left inside are removed."
+msgstr "中に残したアイテムは消去されます。"
+
+msgid "Set username"
+msgstr "ユーザー名を設定"
+
+msgid "Choose a username for multiplayer."
+msgstr "マルチプレイ用のユーザー名を入力してください。"
+
+msgid "Faction colour"
+msgstr "勢力カラー"
+
+msgid "Primary"
+msgstr "メイン"
+
+msgid "Clear custom faction dye"
+msgstr "カスタム勢力カラーを解除"
+
+msgid "Apply colour to faction uniforms"
+msgstr "勢力の制服に色を適用"
+
+msgid "Drag to rotate preview"
+msgstr "ドラッグしてプレビューを回転"
+
+msgid "Random NPC"
+msgstr "ランダムNPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "ランダムなNPCと装備を生成"
+
+msgid "Click to cycle preview item"
+msgstr "クリックしてプレビューアイテムを切替"
+
+msgid "Next item"
+msgstr "次の装備"
+
+msgid "Preview another colourisable item"
+msgstr "別の染色可能アイテムを表示"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "ドラッグして彩度と明度を調整"
+
+msgid "Drag to adjust hue"
+msgstr "ドラッグして色相を調整"
+
+msgid "Server"
+msgstr "サーバー"

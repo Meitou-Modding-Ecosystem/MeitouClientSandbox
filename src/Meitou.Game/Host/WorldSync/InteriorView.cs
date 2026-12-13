@@ -162,7 +162,7 @@ sealed partial class InteriorView(GameHost host)
         HiddenIndoors.Clear();
         var characters = host.Session.CurrentSnapshot.Characters;
         foreach (var c in characters)
-            if (c.IsPlayer && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
+            if (IsOwnPlayer(c) && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
                     && InteriorFloors.TryAdd(building.PlacementId, 0))
                 _viewed.Add(building);
         OpenForFurniture(objects);
@@ -202,7 +202,14 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// Leaves out the characters standing in a building still streaming in, the player's excepted: they appear with it, as its furniture does
+    /// Whether <paramref name="c"/> is one of the viewer's own characters (<see cref="PlayerInterface.IsViewers"/>; falls back to
+    /// <see cref="CharacterSnapshot.IsPlayer"/> before the interface exists). In multiplayer another player's clan's characters are player characters
+    /// too and do not open interiors for this client.
+    /// </summary>
+    bool IsOwnPlayer(CharacterSnapshot c) => host.Player?.IsViewers(c) ?? c.IsPlayer;
+
+    /// <summary>
+    /// Leaves out the characters standing in a building still streaming in, the viewer's own excepted: they appear with it, as its furniture does
     /// (docs/render-objects.md "Arriving buildings").
     /// </summary>
     void HideInArriving(Rendering.Objects.WorldObjectRenderer objects, IReadOnlyList<CharacterSnapshot> characters)
@@ -210,7 +217,7 @@ sealed partial class InteriorView(GameHost host)
         if (!objects.AnyArriving) return;
         foreach (var c in characters)
         {
-            if (c.IsPlayer || objects.InteriorAt(host.Characters.TrackedPosition(c), InsideMargin) is not { } building) continue;
+            if (IsOwnPlayer(c) || objects.InteriorAt(host.Characters.TrackedPosition(c), InsideMargin) is not { } building) continue;
             if (objects.BuildingArriving(building.PlacementId)) HiddenIndoors.Add(c.Id);
         }
     }
@@ -264,31 +271,41 @@ sealed partial class InteriorView(GameHost host)
     }
 
     /// <summary>
-    /// When viewing a floor below 0 over a basement building's footprint, returns that building's floor height so the strategy camera pivot can
-    /// descend into the basement; null otherwise.
+    /// When a viewed or furnished building covers (<paramref name="x"/>, <paramref name="z"/>) and either shows a basement floor (below 0) or its
+    /// shown floor sits below the terrain (such as a sunken Ash Dome), returns that floor height so the strategy and free cameras can descend into it;
+    /// null otherwise.
     /// </summary>
     float? CameraBasementFloor(float x, float z)
     {
-        if (ViewedFloorValue >= 0) return null;
+        if (_viewed.Count == 0 && _furnished.Count == 0) return null;
 
-        var viewed = BasementFloorIn(_viewed, x, z);
-        var furnished = BasementFloorIn(_furnished, x, z);
+        float terrain = host.Nav is { } nav ? MathF.Max(nav.Walkability.TerrainHeight(x, z), Data.World.WorldWater.Height) : float.NegativeInfinity;
+        var viewed = BasementFloorIn(_viewed, x, z, terrain);
+        var furnished = BasementFloorIn(_furnished, x, z, terrain);
         return viewed is null ? furnished : furnished is null ? viewed : MathF.Max(viewed.Value, furnished.Value);
     }
 
     /// <summary>
-    /// The highest floor height (stairs included; the hull's bottom without one) at (<paramref name="x"/>, <paramref name="z"/>) of the buildings in
-    /// <paramref name="rooms"/> that show a basement floor and stand over the point, or null.
+    /// The highest floor height (stairs included; the hull's bottom without one for a negative floor) at (<paramref name="x"/>, <paramref name="z"/>)
+    /// of the buildings in <paramref name="rooms"/> that stand over the point and either show a basement floor or have their shown floor below
+    /// <paramref name="terrain"/>, or null.
     /// </summary>
-    float? BasementFloorIn(List<InteriorVolume> rooms, float x, float z)
+    float? BasementFloorIn(List<InteriorVolume> rooms, float x, float z, float terrain)
     {
         float? best = null;
         foreach (var room in rooms)
         {
-            if (!InteriorFloors.TryGetValue(room.PlacementId, out int shown) || shown >= 0 || !room.ContainsGround(x, z)) continue;
+            if (!InteriorFloors.TryGetValue(room.PlacementId, out int shown) || !room.ContainsGround(x, z)) continue;
 
-            float h = room.HighestFloorUpTo(x, z, shown, includeStairs: true) ?? room.YMin;
-            if (best is null || h > best) best = h;
+            if (shown < 0)
+            {
+                float h = room.HighestFloorUpTo(x, z, shown, includeStairs: true) ?? room.YMin;
+                if (best is null || h > best) best = h;
+            }
+            else if (room.YMin < terrain && room.HighestFloorUpTo(x, z, shown, includeStairs: true) is { } floor && floor < terrain)
+            {
+                if (best is null || floor > best) best = floor;
+            }
         }
 
         return best;

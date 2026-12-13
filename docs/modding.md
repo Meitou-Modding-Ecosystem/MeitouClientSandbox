@@ -824,7 +824,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `MedicalSystem` tests ([character-stats](game/character-stats.md#medical-tests)): `ProbablyDying`, `CanGetUpWakeUp`, `ReallyHungry`,
   `CanKick`; `isCrippled` is `Crawling`, `isInBloodlossTrauma` is `BloodKo`. The original's extra blood loss has no counterpart. Engine API.
 - **Health changes:** a registered system implementing `IHealthChangeObserver` (`Meitou.Simulation.Bodies`) receives `HealthChanged(World, in
-  HealthChange)` for every change of a body part's flesh, stun, bandage or splint (`HealthValue`, the part's index in `MedicalState.Parts`) or
+  HealthChange)` for every change of a body part's flesh, stun, bandage or splint (`HealthValue`, the part's index in `MedicalState.Parts`, which are in `BodyPartTemplate.PartOrder`) or
   of the blood (part -1) of a character in the world, whatever made it, with before and after and a `HealthChangeKind`: `Hit` (melee, bolt,
   execution, a martial artist's punch on itself), `Body` (bleeding, blood regained, healing, stun recovering, a wound worsening), `FirstAid`
   (bandage, wound closing, splint), `Environment` (acid water and ground, acid rain, burning, gas, dust), `Eaten`, `Rack`, or `Other` (any
@@ -1532,16 +1532,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the payload (`BinaryWriter`, UTF-8 strings), `TryDecode(bytes, seat)` reads them back stamped with the seat of the connection they came over
   (`SimCommand.Seat`, never taken from the payload; false for an unknown key or unreadable bytes, a codec's throw logged under its mod), `Allows`
   refuses a seat not at the world and runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
-  any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
+  any command; on a joined player's game `Enqueue` sends it to the server, whose hub reads it through the server's own registrations (both ends
+  need the mod). Engine API, not in the original. **Observed** with a `--server --listen` game and a joined headless client, both running a code
+  mod that registers commands: a command enqueued on the client was applied by the mod's system on the server.
 - <a id="networked-snapshot-extras"></a>**Networked snapshot extras:** `RegisterSnapshotExtra<T>(name, codec)` (API 9) names a type a mod's
   `ISnapshotSource` publishes into `WorldSnapshot.Extras` for one that crosses from a server to a replica. `codec`
   (`Meitou.Simulation.Network.ISnapshotExtraCodec<T>`, `T` a class) writes the extra and reads it back (`BinaryWriter`/`BinaryReader`, UTF-8
   strings); the type is known everywhere as `<mod id>:<name>` (name as for commands), a key or type registered twice refuses the mod.
   `SimulationExtensions.SnapshotExtras` (`ModSnapshotExtras`) holds them: `Encode(extras)` gives a `ModExtraBlob` (key, payload) for each extra
   whose type has a codec (an extra without one stays on the machine that published it; a codec's throw leaves its extra out, logged under its mod),
-  `Decode(blobs)` makes the extras again on the replica, which fills `WorldSnapshot.Extras` from `WorldSnapshot.ModExtras`. A server's world
-  encodes them at every publish (`WorldSnapshot.ModExtras`); a single player's world makes none. The extra is the same for every seat (the source
-  publishes from the world, not for a seat). No manifest change, so no new API version. Engine API, not in the original.
+  `Decode(blobs)` makes the extras again on the replica: every frame it receives once its code mods have started fills `WorldSnapshot.Extras`
+  from `WorldSnapshot.ModExtras` through its own mods' codecs (`ReplicaModExtras`, on its network thread, decoding again only when the bytes
+  changed; a type the replica's mods did not register is left out). A server's world encodes them at every publish (`WorldSnapshot.ModExtras`);
+  a single player's world makes none. The extra is the same for every seat (the source publishes from the world, not for a seat). No manifest
+  change, so no new API version. Engine API, not in the original. **Observed** with the same server and client: every frame the client's session took carried the mod's decoded extra.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
@@ -1739,12 +1743,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   it takes no text, in the character editor, and for the mouse's extra buttons in photo mode, as the game's own actions do; a numpad key bound
   to one is not the cinema camera's. On the Metal host F7, F8, F11, F12 and Print Screen are the view's own keys and never reach an action.
   A plain binding is one key or button, as the game's own bindings are in Meitou: the action fires whatever Shift, Ctrl or Alt is held, and the
-  press tells which in its context. A mod's action may also take chords (`KeyModifiers`): `Binding.Of(Key.P).With(KeyModifiers.Ctrl |
-  KeyModifiers.Shift)` as a default, or on the Controls page its key pressed with the modifiers held (a modifier alone waits; the game's rows
-  stay plain). A chord fires only with exactly its modifiers held; its key going down that way is the chord's before photo mode, the
-  interface's keys and the game's bindings (Ctrl+Shift+P is not photo mode's P, Ctrl+J not Rescue's J), and while that key stays down no plain
-  binding of it fires. A chord is not taken while a text field has the keys, over the title or in photo mode. It is saved as `Ctrl+Shift+P`
-  (modifiers in any order when read); the game's own actions take no chord (one in `bindings` is skipped as unknown). The host's own
+  press tells which in its context. An action may also take chords (`KeyModifiers`): a mod's as a default
+  (`Binding.Of(Key.P).With(KeyModifiers.Ctrl | KeyModifiers.Shift)`), and a mod row or a game key row (not Select or Command, the pointer
+  buttons) on the Controls page by its key pressed with the modifiers held (a modifier alone waits). A chord fires only with exactly its
+  modifiers held. A chord of an action read on the control tick (a mod's, and the game's camera, time, speed, floor, save, screenshot,
+  stats, highlight, Edit HUD and quit keys) takes its key going down that way before photo mode, the interface's keys and the other
+  bindings (Ctrl+Shift+P is not photo mode's P, Ctrl+J not Rescue's J), and while that key stays down no plain binding of it fires; in build
+  mode it yields to a build key's chord. A chord of an action the game handles on key-down (the windows, orders, squad selection, build
+  mode's keys, settings, debug menu, hide interface, photo mode, chat, players, rotate item) is matched there instead: a plain binding of
+  the key gives way to a chord another action of its key map holds, and fires with modifiers held when none does (Shift+1 still adds the
+  first member). A chord is not taken while a text field has the keys, over the title or in photo mode. It is saved as `Ctrl+Shift+P`
+  (modifiers in any order when read), in `bindings` for a game action. The host's own
   combinations never reach the bindings: Alt+Enter, Alt+F4, Shift+F9 and its Ctrl+F9 alias, Ctrl+C, Ctrl+V and Shift with F1, F2, F11 or
   F12 are left out as defaults with a log line and refused on the page; on the Metal host a chord of F7, F8, F11, F12 or Print Screen never fires. **Observed** (scratch
   program on `InputBindings`: laying, taking, resolving against photo mode's P, saving and reading back); the hosts' key path and the Controls

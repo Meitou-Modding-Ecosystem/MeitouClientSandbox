@@ -1356,6 +1356,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public SquadAi SquadAi { get; init; } = SquadAi.Defaults;
+
+    /// <summary>
+    /// The player faction's custom uniform dye COLOR_DATA id (<see cref="Player.PlayerFaction.FactionColour"/>), or null for default.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public string? FactionColour { get; init; }
     /// <summary>
     /// The player's squads the player leads, in order (<see cref="SquadManagement.LedSquads"/>), each with its members in squad order (the first
     /// leads).
@@ -1566,6 +1572,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<string> OwnedTownBuildings { get; init; } = EmptySet;
     /// <summary>
+    /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
+    /// player's faction.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlySet<string> PlayedTownBuildings { get; init; } = EmptySet;
+    /// <summary>
     /// The doors of the building the HUD shows (<see cref="InspectBuildingCommand"/>); null when none is shown or it has no fixtures.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1581,6 +1593,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Construction.PropertyListing? InspectedProperty { get; init; }
+    /// <summary>
+    /// The abandoned property (a dissolved clan's) the building the HUD shows belongs to, as the viewer's faction may claim it, with what it includes
+    /// (docs/simulation.md "Dissolved clans"); null for none.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.PropertyListing? ClaimableProperty { get; init; }
     /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
@@ -1669,7 +1687,7 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Factions.HumanFactionView> HumanFactions { get; init; } = [];
     /// <summary>
-    /// The session's seats and the faction each plays (the host's, a clan's players): what the faction window's clan section lists; the same list
+    /// The session's seats and the faction each plays (the host's, a clan's players): what the overview's Clan tab lists; the same list
     /// while unchanged.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1834,6 +1852,7 @@ public sealed record WorldSnapshot(
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
+            FactionColour = faction.FactionColour,
             PlayerSquads = faction.PlayerSquads,
             IndependentSquads = faction.IndependentSquads,
             FactionHeads = faction.FactionHeads,
@@ -1869,6 +1888,7 @@ public sealed record WorldSnapshot(
             InspectedBuilding = seat.InspectedBuilding,
             InspectedRichness = seat.InspectedRichness,
             InspectedProperty = seat.InspectedProperty,
+            ClaimableProperty = seat.ClaimableProperty,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,
@@ -1954,6 +1974,18 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     /// Whether the squad's leader walks ahead of its shape (<see cref="Factions.Squad.LeaderAhead"/>).
     /// </summary>
     public bool LeaderAhead { get; init; }
+
+    /// <summary>
+    /// The seats whose players may control the squad besides the faction's owner (<see cref="Player.FactionRoles.ControllersOf"/>; docs/simulation.md
+    /// "Ownership and leadership"); null: every player of the faction.
+    /// </summary>
+    public IReadOnlyList<int>? Controllers { get; init; }
+
+    /// <summary>
+    /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>), else one the
+    /// squad is open to (<see cref="Controllers"/>).
+    /// </summary>
+    public bool ControlledBy(int seat, bool owner) => owner || Controllers is null || Controllers.Contains(seat);
 }
 
 /// <summary>

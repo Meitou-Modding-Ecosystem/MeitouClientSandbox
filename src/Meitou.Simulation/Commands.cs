@@ -158,7 +158,8 @@ public sealed class CommandQueue
 }
 
 /// <summary>
-/// Restarts the issuing seat in a new clan. The faction at confirmation guards against stale and duplicate requests.
+/// Restarts the issuing seat in a new clan from the game's own start (<see cref="Player.PlayerRoster.StartId"/>; <paramref name="StartId"/> is
+/// not read). The faction at confirmation guards against stale and duplicate requests.
 /// </summary>
 public sealed record RestartClanCommand(int Faction, string StartId) : SimCommand;
 
@@ -166,7 +167,7 @@ public sealed record RestartClanCommand(int Faction, string StartId) : SimComman
 /// A player joins the session as a new seat, numbered after the last (docs/simulation.md "Players"; <b>Engine</b>). Given by the host (seat 0) for
 /// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
 /// <paramref name="ClanId"/> (null: a free <c>clan_&lt;n&gt;</c>) named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
-/// name; null: the Wanderer start), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
+/// name; null: the start the game was begun with, <see cref="Player.PlayerRoster.StartId"/>), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
 /// stands.
 /// </summary>
 public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
@@ -196,8 +197,9 @@ public sealed record SeatFactionCommand(string PlayerId, string FactionId) : Sim
 /// <summary>
 /// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as
 /// long as the seat is present, <paramref name="Speed"/> is the speed it runs at (the speed buttons' 1, 2, 5). In <see cref="PlayerMode.SharedCoop"/>
-/// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the clock is
-/// fixed at 1x and the request is refused. Sent by a replica client; a single player's session sets its own clock directly.
+/// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the seats
+/// that asked must agree on the speed (a seat that asked nothing does not count; 1x while none asked) and only an admin's pause counts. Sent by a replica client; a single
+/// player's session sets its own clock directly.
 /// </summary>
 public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
 {

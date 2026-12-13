@@ -72,7 +72,8 @@ static class SessionCommands
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
-    /// loaded game's, as it stands), else on a clan founded and started for it (under a free id when it names none).
+    /// loaded game's, as it stands), else on a clan founded for it (under a free id when it names none) and started from the start it names, or the
+    /// game's own (<see cref="GameStart"/>).
     /// </summary>
     static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
@@ -85,7 +86,8 @@ static class SessionCommands
             return;
         }
 
-        if (StartOf(data, join.StartId) is not { } start) return;
+        var start = join.StartId is null ? GameStart(data, players) : StartOf(data, join.StartId);
+        if (start is null) return;
         string? name = join.ClanName is { Length: > 0 } stem ? ClanMembership.FreeName(world, data, stem) : null;
         string id = join.ClanId is { Length: > 0 } named ? named : ClanMembership.FreeId(data);
         if (Clans.Add(world, data, id, name) is not { } clan) return;
@@ -95,7 +97,9 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Starts a fresh clan in the same world. Other owners protect the old clan even while offline.
+    /// Starts a fresh clan in the same world from the game's own start (<see cref="GameStart"/>). Other owners protect the old clan even while
+    /// offline; one its player was alone in (<see cref="Alone"/>) ends with the restart: its members die in place and it is dissolved at once
+    /// (<see cref="ClanDissolution.Dissolve"/>), so the new clan takes its name instead of a numbered one.
     /// </summary>
     static void Restart(World world, PopulationSystem population, PopulationData data, RestartClanCommand restart)
     {
@@ -104,20 +108,38 @@ static class SessionCommands
 
         var old = seat.Faction;
         if (old.Index != restart.Faction) return;
-        if (StartOf(data, restart.StartId) is not { } start || start.Id != restart.StartId) return;
+        if (GameStart(data, players) is not { } start) return;
 
-        string name = ClanMembership.FreeName(world, data, seat.Name);
+        bool alone = Alone(players, seat);
+        string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name), alone ? old : null);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
 
         players.MoveSeat(seat, clan);
         Start(world, population, start, seat);
+        if (alone) End(world, data, old);
+    }
 
-        if (old == players.Factions[0] || players.SeatsOf(old) != 0 || players.Bindings.Any(b => b.Faction == old)) return;
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player is the only one of its faction, a clan: no other seat plays it and no other player is bound to it.
+    /// </summary>
+    static bool Alone(PlayerRoster players, PlayerSeat seat)
+    {
+        var faction = seat.Faction;
+        if (faction == players.Factions[0] || players.SeatsOf(faction) != 1) return false;
 
+        return !players.Bindings.Any(b => b.Faction == faction && b.PlayerId != seat.PlayerId);
+    }
+
+    /// <summary>
+    /// Ends the clan <paramref name="old"/> its last player restarted from: its members die in place with their gear and it is dissolved.
+    /// </summary>
+    static void End(World world, PopulationData data, PlayerFaction old)
+    {
         var members = SquadManagement.PlayerSquads(world, old)
             .SelectMany(s => s.Members)
             .Where(id => world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Faction == old.Index);
         Bodies.Deaths.Kill(world, members);
+        ClanDissolution.Dissolve(world, data, old);
     }
 
     /// <summary>
@@ -130,26 +152,26 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// The clan <paramref name="id"/> when it is in the game and no seat plays it (a loaded game's), else null.
+    /// The clan <paramref name="id"/> when it is in the game, not dissolved, and no seat plays it (a loaded game's), else null.
     /// </summary>
     static PlayerFaction? Unseated(World world, PopulationData data, string? id)
     {
         if (string.IsNullOrEmpty(id)) return null;
 
         int index = data.Relations.IndexOf(id);
-        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
+        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { Dissolved: false } clan) return null;
 
         return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
     }
 
     /// <summary>
-    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction no present seat plays: the binding moves, and a seat of the
-    /// player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
+    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction, not dissolved, that no present seat plays: the binding
+    /// moves, and a seat of the player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
     /// </summary>
     static void Give(World world, PopulationSystem population, PopulationData data, SeatFactionCommand give)
     {
         var players = world.Players;
-        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { } faction) return;
+        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { Dissolved: false } faction) return;
         if (players.Seats.Any(seat => seat.Faction == faction && !seat.Away)) return;
 
         if (players.Seats.FirstOrDefault(s => s.PlayerId == give.PlayerId) is not { } seat)
@@ -163,6 +185,12 @@ static class SessionCommands
         population.WakeSleepers(world, faction);
         world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
+
+    /// <summary>
+    /// The start the game was begun with (<see cref="PlayerRoster.StartId"/>), which new and restarted clans take; the Wanderer start when it is not
+    /// known or the game data lacks it.
+    /// </summary>
+    static NewGameStart? GameStart(PopulationData data, PlayerRoster players) => StartOf(data, players.StartId) ?? StartOf(data, null);
 
     /// <summary>
     /// The game start named by record id or name <paramref name="id"/> (null: the Wanderer start), or null when the game data has none.

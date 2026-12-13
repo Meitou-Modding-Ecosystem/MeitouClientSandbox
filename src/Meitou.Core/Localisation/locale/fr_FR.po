@@ -1557,6 +1557,12 @@ msgstr "Les escouades hostiles qui se rencontrent loin de vos escouades s'affron
 msgid "Hot and dry"
 msgstr "Chaud et sec"
 
+msgid "Highlight range"
+msgstr "Portée de la surbrillance"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "Jusqu'à quelle distance du point visé par la caméra le maintien de la touche de surbrillance détoure les personnages, pour qu'elle reste utile en vue éloignée. Une portée plus longue détoure plus de personnages à la fois et peut faire baisser la fréquence d'images, surtout dans les villes animées."
+
 msgid "Hover outline"
 msgstr "Contour au survol"
 
@@ -2024,6 +2030,15 @@ msgstr "Transitions de scène du menu principal"
 
 msgid "Main menu style"
 msgstr "Style du menu principal"
+
+msgid "Main menu scene"
+msgstr "Scène du menu principal"
+
+msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
+msgstr "La scène du monde derrière le menu principal de Meitou : la vue par défaut, ou l'endroit où se trouvait votre escouade dans la sauvegarde que charge Continuer (la vue de l'écran titre la plus proche, sinon une de sa région, sinon celle par défaut). Prend effet au prochain lancement."
+
+msgid "Where you left off"
+msgstr "Là où vous en étiez"
 
 msgid "Main menu transition speed"
 msgstr "Vitesse des transitions du menu principal"
@@ -7341,6 +7356,9 @@ msgstr "L'invitation n'est plus valable."
 msgid "{1} joined {2}."
 msgstr "{1} a rejoint {2}."
 
+msgid "{1}'s Faction"
+msgstr "Faction de {1}"
+
 msgid "Not every character could join {1}."
 msgstr "Tous les personnages n'ont pas pu rejoindre {1}."
 
@@ -7352,6 +7370,18 @@ msgstr "Joueur {1}"
 
 msgid "---Clan---"
 msgstr "---Clan---"
+
+msgid "Clan"
+msgstr "Clan"
+
+msgid "CLAN"
+msgstr "CLAN"
+
+msgid "No faction matches the search."
+msgstr "Aucune faction ne correspond à la recherche."
+
+msgid "Search faction or player..."
+msgstr "Rechercher une faction ou un joueur..."
 
 msgid "Your faction"
 msgstr "Votre faction"
@@ -7475,6 +7505,12 @@ msgstr "Une adresse (hôte:port), un lien d'invitation ou un texte +connect."
 
 msgid "away"
 msgstr "absent"
+
+msgid "disconnected"
+msgstr "déconnecté"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
 
 msgid "Connection"
 msgstr "Connexion"
@@ -8055,8 +8091,8 @@ msgstr "Sauvegarde rapide"
 msgid "No saves yet."
 msgstr "Aucune sauvegarde pour l'instant."
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "Chaque joueur peut fonder son propre clan ; l'horloge reste à 1x."
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "Chaque joueur peut fonder son propre clan ; le jeu tourne à la vitesse la plus lente votée par un joueur."
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "Tout le monde joue la même faction ; la partie tourne à la vitesse la plus lente choisie."
@@ -8220,6 +8256,9 @@ msgstr "Entrée envoie, Tab change de canal, Échap annule."
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "Sur un serveur : commencer à écrire un message (Entrée l'envoie, Tab change de canal, Échap annule)."
 
+msgid "On a server: open or close the players window."
+msgstr "Sur un serveur : ouvrir ou fermer la fenêtre des joueurs."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Seuls l'hôte du serveur et ses administrateurs peuvent faire cela."
 
@@ -8247,8 +8286,8 @@ msgstr "Il n'y a aucune autre faction de joueur à qui le donner."
 msgid "Offered {1} to {2}."
 msgstr "{1} a été offert à {2}."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1} vous offre {2}. Acceptez ou refusez dans la fenêtre de faction."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1} vous offre {2}. Acceptez ou refusez dans l'onglet Clan."
 
 msgid "There is no such offer to withdraw."
 msgstr "Il n'y a aucune offre de ce type à retirer."
@@ -8367,8 +8406,8 @@ msgstr "{1} a déclaré la guerre à {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} a refusé la paix avec {2}."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} propose la paix. Acceptez ou refusez dans la fenêtre de faction."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} propose la paix. Acceptez ou refusez dans l'onglet Clan."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} a retiré son offre de paix à {2}."
@@ -8415,14 +8454,17 @@ msgstr "Recommencer"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "Fonder un nouveau clan ? Tous vos personnages mourront et leurs corps resteront sur place. La faction principale et les clans partagés seront épargnés."
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "Il ne reste plus personne dans votre faction. En fonder une nouvelle ?"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} et {2} sont maintenant en guerre."
 
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerre déclarée à {1}. Elle commence quand ils la déclarent aussi."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans la fenêtre de faction pour la commencer, ou refusez."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans l'onglet Clan pour la commencer, ou refusez."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} a retiré sa déclaration de guerre à {2}."
@@ -8472,17 +8514,276 @@ msgstr "Rechercher dans la discussion..."
 msgid "No chat messages yet"
 msgstr "Aucun message de discussion pour l'instant"
 
-msgid "Lost blueprint recovery"
-msgstr "Récupération des plans perdus"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "Cette sauvegarde seulement. Un plan ordinaire d'un lieu de butin unique, comme une bibliothèque perdue, revient une fois dans le conteneur où il se trouvait, quelques jours après la destruction de sa dernière copie, où qu'elle soit. Le prendre, le cacher ou le vendre n'en fait jamais revenir (le jeu : désactivé)."
-
-msgid "Blueprint recovery delay"
-msgstr "Délai de récupération des plans"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "Jours de jeu entre la destruction de la dernière copie et son remplacement (Meitou : 7)."
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Les plans restent là où ils sont. Faites un clic droit sur l'un d'eux pour l'apprendre."
+
+msgid "---Members---"
+msgstr "---Membres---"
+
+msgid "A player"
+msgstr "Un joueur"
+
+msgid "CONTROL"
+msgstr "CONTRÔLE"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "Choisissez quels joueurs de votre faction peuvent contrôler cette escouade."
+
+msgid "Control:"
+msgstr "Contrôle :"
+
+msgid "Demote"
+msgstr "Rétrograder"
+
+msgid "Leader"
+msgstr "Chef"
+
+msgid "Leaders only"
+msgstr "Chefs seulement"
+
+msgid "Leave"
+msgstr "Quitter"
+
+msgid "Let {1} control this squad."
+msgstr "Laisser {1} contrôler cette escouade."
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "Faire de ce joueur un chef : les chefs peuvent déclarer la guerre."
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "Refaire de ce joueur un simple membre : il ne pourra plus déclarer la guerre."
+
+msgid "Member"
+msgstr "Membre"
+
+msgid "Only the owner of your faction can do that."
+msgstr "Seul le propriétaire de votre faction peut faire cela."
+
+msgid "Only your faction's leaders can declare war."
+msgstr "Seuls les chefs de votre faction peuvent déclarer la guerre."
+
+msgid "Owner"
+msgstr "Propriétaire"
+
+msgid "Promote"
+msgstr "Promouvoir"
+
+msgid "That player is not another member of your faction."
+msgstr "Ce joueur n'est pas un autre membre de votre faction."
+
+msgid "That squad is not your faction's."
+msgstr "Cette escouade n'appartient pas à votre faction."
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "Le propriétaire de la faction ne vous laisse pas contrôler cette escouade."
+
+msgid "You do not control that squad."
+msgstr "Vous ne contrôlez pas cette escouade."
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "personne. Sélectionnez d'abord les personnages à emmener."
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1} n'est plus chef de la faction."
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1} est désormais chef de la faction."
+
+msgid "{1} now owns the faction."
+msgstr "{1} est désormais propriétaire de la faction."
+
+msgid "{1}: may control"
+msgstr "{1} : peut contrôler"
+
+msgid "{1}: may not control"
+msgstr "{1} : ne peut pas contrôler"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "Voulez-vous vraiment quitter la faction ?\nVous emmènerez : {1}"
+
+msgid "Healing rate"
+msgstr "Vitesse de guérison"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "La vitesse à laquelle chaque personnage récupère : les blessures soignées guérissent, l'étourdissement se dissipe et le sang perdu revient autant de fois plus vite (le jeu : 1x). Les saignements, les blessures non soignées et les lits de réparation ne changent pas."
+
+msgid "Message of the day"
+msgstr "Message du jour"
+
+msgid "PvP zone: {1}"
+msgstr "Zone JcJ : {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "Les personnages qui se trouvent dans la zone JcJ peuvent s'attaquer et se voler sans être en guerre, et cela n'en déclenche aucune."
+
+msgid "Nobody can claim that."
+msgstr "Personne ne peut revendiquer cela."
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "Un personnage de votre faction doit être à proximité pour le revendiquer."
+
+msgid "{1} claimed {2}."
+msgstr "{1} a revendiqué {2}."
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "Le clan {1} n'existe plus. Ce qu'il possédait est abandonné et peut être revendiqué par n'importe qui."
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Abandonné par un clan dont il ne reste personne. Revendiquez-le pour votre faction : l'un de vos personnages doit être à proximité."
+
+msgid "Abandoned:"
+msgstr "Abandonné :"
+
+msgid "Claim"
+msgstr "Revendiquer"
+
+msgid "Trade"
+msgstr "Commerce"
+
+msgid "Buy"
+msgstr "Acheter"
+
+msgid "Sell"
+msgstr "Vendre"
+
+msgid "Buy order"
+msgstr "Ordre d’achat"
+
+
+msgid "Add to offer"
+msgstr "Ajouter à l'offre"
+
+msgid "Set"
+msgstr "Définir"
+
+msgid "Characters"
+msgstr "Personnages"
+
+msgid "Property"
+msgstr "Propriété"
+
+msgid "Item"
+msgstr "Objet"
+
+msgid "You give"
+msgstr "Vous donnez"
+
+msgid "{1} gives"
+msgstr "{1} donne"
+
+msgid "Accepted"
+msgstr "Accepté"
+
+msgid "Not ready"
+msgstr "Pas prêt"
+
+msgid "Waiting"
+msgstr "En attente"
+
+msgid "Nothing offered yet."
+msgstr "Rien n'est encore proposé."
+
+msgid "Select characters to offer them or their items."
+msgstr "Sélectionnez des personnages pour les proposer ou proposer leurs objets."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "Les deux factions doivent accepter pour conclure l'échange. Toute modification réinitialise l'accord."
+
+msgid "Shop counter"
+msgstr "Comptoir de boutique"
+
+msgid "Shop: Open"
+msgstr "Boutique : Ouverte"
+
+msgid "Shop: Closed"
+msgstr "Boutique : Fermée"
+
+msgid "Configure items"
+msgstr "Configurer les articles"
+
+msgid "Price"
+msgstr "Prix"
+
+msgid "Quantity"
+msgstr "Quantité"
+
+msgid "Active listings"
+msgstr "Offres actives"
+
+msgid "For sale"
+msgstr "À vendre"
+
+msgid "Buy orders"
+msgstr "Ordres d'achat"
+
+msgid "No active listings."
+msgstr "Aucune offre active."
+
+msgid "Nothing for sale."
+msgstr "Rien à vendre."
+
+msgid "This shop is closed."
+msgstr "Cette boutique est fermée."
+
+msgid "No buy orders."
+msgstr "Aucun ordre d'achat."
+
+msgid "You can sell"
+msgstr "Vous pouvez vendre"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "Placez des marchandises dans le comptoir ou sélectionnez un personnage portant des objets."
+
+msgid "Restock in:"
+msgstr "Réassort dans :"
+
+msgid "Refills in:"
+msgstr "Réapprovisionnement dans :"
+
+msgid "Items left inside are removed."
+msgstr "Les objets laissés à l'intérieur sont retirés."
+
+msgid "Set username"
+msgstr "Définir le nom d'utilisateur"
+
+msgid "Choose a username for multiplayer."
+msgstr "Choisissez un nom d'utilisateur pour le multijoueur."
+
+msgid "Faction colour"
+msgstr "Couleur de faction"
+
+msgid "Primary"
+msgstr "Principale"
+
+msgid "Clear custom faction dye"
+msgstr "Effacer la teinture personnalisée de faction"
+
+msgid "Apply colour to faction uniforms"
+msgstr "Appliquer la couleur aux uniformes de la faction"
+
+msgid "Drag to rotate preview"
+msgstr "Faire glisser pour faire pivoter l'aperçu"
+
+msgid "Random NPC"
+msgstr "PNJ aléatoire"
+
+msgid "Roll a random NPC and outfit"
+msgstr "Générer un PNJ et une tenue aléatoires"
+
+msgid "Click to cycle preview item"
+msgstr "Cliquer pour changer l'objet d'aperçu"
+
+msgid "Next item"
+msgstr "Objet suivant"
+
+msgid "Preview another colourisable item"
+msgstr "Afficher un autre objet teintable"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "Faire glisser pour régler la saturation et la luminosité"
+
+msgid "Drag to adjust hue"
+msgstr "Faire glisser pour régler la teinte"
+
+msgid "Server"
+msgstr "Serveur"

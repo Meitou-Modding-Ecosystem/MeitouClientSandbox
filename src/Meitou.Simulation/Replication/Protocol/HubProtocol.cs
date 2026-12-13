@@ -314,6 +314,12 @@ public enum ServerMessage : byte
     ChatRefused = 8,
 
     /// <summary>
+    /// The server's greeting (<c>--motd</c>), sent after the welcome on every join: a string of at most <see cref="HubProtocol.MaxMotdChars"/>, its
+    /// lines kept. The client shows it in a message box.
+    /// </summary>
+    Motd = 9,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -431,8 +437,20 @@ public static class HubProtocol
     /// rule, war offers, its host and seat commands).
     /// Version 19: the Learn in place rule
     /// (<see cref="Meitou.Simulation.Session.WorldRules.LearnInPlace"/>) and its read command (<see cref="Meitou.Simulation.Trading.ReadBlueprint"/>).
+    /// Version 20: faction ownership and leadership (<see cref="Factions.LeadershipCommand"/>, the seats' roles and the squads' control lists).
+    /// Version 21: the town houses human factions own (<see cref="WorldSnapshot.PlayedTownBuildings"/>).
+    /// Version 22: the greeting is a message of its own (<see cref="ServerMessage.Motd"/>), no longer chat lines.
+    /// Version 24: the seat's highlight reach (<see cref="SeatInterestMessage.HighlightReach"/>).
+    /// Version 25: the PvP zone's names in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
+    /// Version 26: dissolved clans' abandoned property, claimable (<see cref="WorldSnapshot.ClaimableProperty"/>,
+    /// <see cref="Construction.PropertyClaimCommand"/>).
+    /// Version 27: whether nobody is left in the viewer's faction (<see cref="Player.SeatView.NobodyLeft"/>).
+    /// Version 28: multiplayer faction barter and player shop counters (<see cref="Trading.ExchangeCommand"/>, <see cref="Player.SeatView.Exchange"/>).
+    /// Version 29: structured trade view rows and terms (<see cref="Trading.ExchangeRowKind"/>, <see cref="Trading.ExchangeTerm"/>).
+    /// Version 30: the trader window's time to the shop's daily restock (<see cref="Trading.TradeView.RestockHours"/>).
+    /// Version 31: the hour a container's building is filled again (<see cref="Locks.ContainerSpot.RefillDue"/>).
     /// </summary>
-    public const int Version = 19;
+    public const int Version = 31;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -458,6 +476,11 @@ public static class HubProtocol
     /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
     /// </summary>
     public const int MaxChatChars = 300;
+
+    /// <summary>
+    /// The longest greeting (UTF-16 characters) the hub sends; a longer one is cut.
+    /// </summary>
+    public const int MaxMotdChars = 4000;
 
     /// <summary>
     /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
@@ -719,6 +742,18 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.ChatRefused);
         writer.WriteByte((byte)refusal);
+    }
+
+    /// <summary>
+    /// Writes the server's greeting, cut to <see cref="MaxMotdChars"/> (never between the halves of a surrogate pair).
+    /// </summary>
+    public static void WriteMotd(WireWriter writer, string text)
+    {
+        int count = Math.Min(MaxMotdChars, text.Length);
+        if (count < text.Length && char.IsHighSurrogate(text[count - 1])) count--;
+
+        writer.WriteByte((byte)ServerMessage.Motd);
+        writer.WriteString(text[..count]);
     }
 
     /// <summary>

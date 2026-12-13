@@ -6,6 +6,7 @@ using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Trading;
@@ -59,26 +60,6 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal const string PointerAnchor = "tooltip_at_pointer";
 
     /// <summary>
-    /// The control the pointer is over; null for none.
-    /// </summary>
-    string? _tipTarget;
-
-    /// <summary>
-    /// Where the pointer was when the delay last started.
-    /// </summary>
-    Vector2 _tipPoint;
-
-    /// <summary>
-    /// When the delay last started (Stopwatch).
-    /// </summary>
-    long _tipSince;
-
-    /// <summary>
-    /// The tooltip is showing.
-    /// </summary>
-    bool _tipShown;
-
-    /// <summary>
     /// The item tooltips by their <see cref="ItemTipKey"/>.
     /// </summary>
     internal readonly Dictionary<string, ItemTip> ItemTips = [];
@@ -89,68 +70,89 @@ sealed class TooltipRuntime(PlayerInterface player)
     readonly List<UiRect> _nativeObstacles = new(24);
 
     /// <summary>
-    /// A press hides the tooltip (MyGUI hides it while the mouse is captured) and the delay starts again.
+    /// The hovered widget of a native window, the one obstacle its tooltip keeps clear of (reused).
     /// </summary>
-    internal void HideTooltip()
-    {
-        _tipTarget = null;
-        _tipShown = false;
-    }
+    readonly UiRect[] _widgetObstacle = new UiRect[1];
 
     /// <summary>
-    /// The mouse-over tooltip of the control under the pointer. Characters get none: the original shows no name or goal over a character under the
-    /// cursor (they appear in the information panel after a click; the character is only outlined, <see cref="PointerView.HoverTarget"/>).
+    /// The native tooltip text <see cref="_nativeLines"/> were parsed from (the arrangement runs several times a frame).
+    /// </summary>
+    string? _nativeSource;
+
+    /// <summary>
+    /// The rows of <see cref="_nativeSource"/>.
+    /// </summary>
+    IReadOnlyList<TooltipLine> _nativeLines = [];
+
+    /// <summary>
+    /// The mouse-over tooltip of the surface on top under the pointer (<see cref="Hud.HudComposer.TopSurface"/>): a native dock's or window's own,
+    /// else the faithful control's. Characters get none: the original shows no name or goal over a character under the cursor (they appear in the
+    /// information panel after a click; the character is only outlined, <see cref="PointerView.HoverTarget"/>).
     /// </summary>
     internal void AddHoverLabel(List<UiControl> controls)
     {
+        // The HUD edit mode shows no tooltips.
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
-            || !player.CanMeasureUiText)
+            || !player.CanMeasureUiText || player.NativeMeitouHud && player.HudComposer is { EditOverlay.Active: true })
+            return;
+
+        var top = player.NativeMeitouHud && player.HudComposer is { } hud ? hud.TopSurface : PointerSurface.None;
+        if (top is not (PointerSurface.Dock or PointerSurface.Window) && TooltipTarget(controls) is { } hit)
         {
-            HideTooltip();
+            AddControlTooltip(controls, hit);
             return;
         }
 
-        if (TooltipTarget(controls) is not { } hit)
-        {
-            if (player.NativeMeitouHud && player.HudComposer is { HoveredTooltip: { Length: > 0 } nativeTip } hud)
-            {
-                var nativeLines = ParseNativeTooltip(nativeTip);
-                if (nativeLines.Count > 0)
-                {
-                    UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
-                    PlaceTooltip(controls, nativeLines, TooltipKind.Floating, hovered,
-                        avoidRects: NativeTooltipObstacles(controls, hud));
-                    return;
-                }
-            }
+        if (top != PointerSurface.Faithful) AddNativeTooltip(controls, top);
+    }
 
-            HideTooltip();
-            return;
-        }
+    /// <summary>
+    /// The native Meitou HUD's tooltip for the widget under the pointer, placed beside it. A dock's keeps clear of the other docks and windows; a
+    /// window's keeps clear of the widget only, so it stays by the widget over the window. None while a native widget holds the pointer (MyGUI
+    /// hides tooltips while the mouse is captured).
+    /// </summary>
+    void AddNativeTooltip(List<UiControl> controls, PointerSurface top)
+    {
+        if (!player.NativeMeitouHud || player.HudComposer is not { HoveredTooltip: { Length: > 0 } tip, HoldsMouse: false } hud) return;
 
-        long now = Stopwatch.GetTimestamp();
+        var lines = NativeLines(tip);
+        if (lines.Count == 0) return;
 
-        if (hit.Name != _tipTarget)
-        {
-            (_tipTarget, _tipPoint, _tipSince, _tipShown) = (hit.Name, player.Mouse, now, false);
-        }
-        else if (!_tipShown && player.Mouse != _tipPoint)
-        {
-            // Moving before it shows starts the delay again; once shown it follows the pointer.
-            (_tipPoint, _tipSince) = (player.Mouse, now);
-        }
+        UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
+        PlaceTooltip(controls, lines, TooltipKind.Floating, hovered, avoidRects: NativeObstacles(controls, hud, top, hovered));
+    }
 
+    /// <summary>
+    /// What a native tooltip keeps clear of: in a window only its hovered widget (none known: nothing), elsewhere every dock and window.
+    /// </summary>
+    IReadOnlyList<UiRect>? NativeObstacles(List<UiControl> controls, Hud.HudComposer hud, PointerSurface top, UiRect? hovered)
+    {
+        if (top != PointerSurface.Window) return NativeTooltipObstacles(controls, hud);
+        if (hovered is not { } widget) return null;
+
+        _widgetObstacle[0] = widget;
+        return _widgetObstacle;
+    }
+
+    /// <summary>
+    /// The rows of native tooltip <paramref name="tip"/>, parsed once while it stays the same.
+    /// </summary>
+    IReadOnlyList<TooltipLine> NativeLines(string tip)
+    {
+        if (string.Equals(tip, _nativeSource, StringComparison.Ordinal)) return _nativeLines;
+
+        _nativeLines = ParseNativeTooltip(tip);
+        _nativeSource = tip;
+        return _nativeLines;
+    }
+
+    /// <summary>
+    /// The tooltip of faithful control <paramref name="hit"/>, shown at once (the original has no MyGUI tooltip delay,
+    /// <c>docs/game/ui-screens.md</c> "Timing") and placed by its class.
+    /// </summary>
+    void AddControlTooltip(List<UiControl> controls, UiControl hit)
+    {
         if (ResolveTooltip(hit) is not var (lines, kind) || lines.Count == 0) return;
-
-        // An item's (ToolTipInventory) shows at once: the inventory's mouse-move hook shows it, not MyGUI's tooltip timer (ToolTipInventory::vfunc_6,
-        // Verified). The Meitou UI shows every one at once.
-        if (!_tipShown && (kind == TooltipKind.Inventory || player.UiMode == UiMode.Meitou
-            || Stopwatch.GetElapsedTime(_tipSince, now).TotalSeconds >= UiTooltips.ShowDelaySeconds))
-        {
-            _tipShown = true;
-        }
-
-        if (!_tipShown) return;
 
         // A static tooltip is shown in a widget of its own (the class names it: "static:AIToolTip"); an item's sits beside the window holding the
         // item.
@@ -185,7 +187,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="c"/> carries a tooltip (its user strings or an item).
     /// </summary>
-    static bool CarriesTooltip(UiControl c) => c.Properties.ContainsKey(UiTooltips.Type) || c.Properties.ContainsKey(ItemTipKey);
+    internal static bool CarriesTooltip(UiControl c) => c.Properties.ContainsKey(UiTooltips.Type) || c.Properties.ContainsKey(ItemTipKey);
 
     /// <summary>
     /// The control whose tooltip is up: the topmost one under the pointer that takes the mouse, or a tooltip carrier above it that the hit test skips
@@ -213,12 +215,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         {
             var c = controls[i];
 
-            if (CarriesTooltip(c) && c.Bounds.Contains(player.Mouse.X, player.Mouse.Y)
-                && (c.Clip is null || c.Clip.Value.Contains(player.Mouse.X, player.Mouse.Y))
-                && c.Properties.GetValueOrDefault("NeedMouse") != "false")
-            {
-                return c;
-            }
+            if (CarriesTooltip(c) && MyGuiPresentation.Under(c, player.Mouse.X, player.Mouse.Y)) return c;
         }
 
         return top is not null && CarriesTooltip(top) ? top : null;
@@ -600,6 +597,16 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     static readonly (string Widget, Dictionary<string, string> Tip)[] HudTipProperties =
         [.. HudTips.Select(t => (t.Widget, UiTooltips.TextProperties(t.Text, "fixed")))];
+
+    /// <summary>
+    /// The original's English tooltip text for the HUD widget <paramref name="widget"/> (<see cref="HudTips"/>), or <c>null</c> when it has none.
+    /// </summary>
+    internal static string? HudTip(string widget)
+    {
+        foreach (var (name, text) in HudTips)
+            if (name == widget) return text;
+        return null;
+    }
 
     /// <summary>
     /// The widgets the bounty rows' tooltip goes on.
@@ -1258,7 +1265,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (t.Lock is { } itemLock) AddLockRows(lines, record, itemLock);
         else if (armour is not null) AddArmourTail(lines, t, record, armour);
         AddChargeRows(lines, t, type, function);
-        AddMapNoteRows(lines, t);
+        if (t.MapNote is not null || type == Data.Fcs.FcsRecordType.MapItem) AddMapNoteRows(lines, t);
         AddModRows(lines, t);
 
         // The record's description closes every other item's tooltip, with no blank row before it (the second tooltip function, FUN_14079f4d0 and its
@@ -1580,9 +1587,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A map item's note, one row per line, the right-click and location hints in cyan.
     /// </summary>
-    static void AddMapNoteRows(List<TooltipLine> lines, ItemTip t)
+    void AddMapNoteRows(List<TooltipLine> lines, ItemTip t)
     {
-        if (t.MapNote is { Length: > 0 } note)
+        if ((t.MapNote ?? player.WorldMap.MapItemCaption(t.Record)) is { Length: > 0 } note)
         {
             foreach (string row in note.Split('\n'))
             {

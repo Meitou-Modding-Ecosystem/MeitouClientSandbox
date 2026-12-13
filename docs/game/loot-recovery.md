@@ -5,8 +5,9 @@
 
 ## Recovery
 
-A per-save option, off by default (Gameplay settings, *Lost blueprint recovery* and *Blueprint recovery delay*, 1 to 60 game days, 7 by
-default; shown only while a world of this machine runs, kept in its save). An ordinary blueprint a one-time loot site placed comes back once in
+A dedicated server's rule, off by default (`--blueprint-recovery <days>`, `blueprintRecovery` in
+[`meitou.server.json`](../dedicated-server.md#server-config), 1 to 60 game days, 0 = off; `ServerScaling.BlueprintRecoveryDays`); without
+`--server` nothing is recovered. An ordinary blueprint a one-time loot site placed comes back once in
 the container it lay in, the delay after its last copy anywhere was destroyed. Taking, hiding or selling a copy never earns one.
 
 - **Eligible.** The units of the first fill of a home whose template made no squad (`TradeSystem.StockEmptyHome`: the lost libraries, ghost
@@ -16,7 +17,8 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
   through every move, save and load. The site is noted per research: building key, container fixture, vendor list, the container's owner.
 - **Destroyed.** A copy is destroyed when the item leaves the world for good: a ground item taken off with its zone or past the dropped-items
   limit, a corpse that decays, is eaten or is fed to a disposal, a despawned squad's carried items (in the world, stored, or in the save's record
-  of a platoon not made since the load), a shop fill clearing a container or a squad shop's stock. Missing a path only costs a replacement.
+  of a platoon not made since the load), a shop fill or a [loot respawn](../simulation.md#loot-respawn-meitou-only) refill clearing a container,
+  or a squad shop's stock. Missing a path only costs a replacement.
 - **Not destroyed.** Selling marks the copy sold: its later destruction (shop cleanup included) starts nothing. Reading it ends recovery of
   that research for good (outside Learn in place). Containers in unloaded towns stay registered, so unloading destroys nothing.
 - **Counting copies.** A timer starts only when, after the tick's moves, no blueprint of the research is left anywhere: every character in the
@@ -27,8 +29,9 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
   the same step; no room or the container not registered yet: it waits and is tried hourly, never displacing items or using another
   container. No usable site left (bought, rebuilt, loot changed by a mod): recovery of the research retires. One replacement per research and
   save, whatever happens after; missed cycles never pile up and stock is never rerolled.
-- **Option.** Turning it off clears the pending timers; turning it on again starts none for copies destroyed meanwhile.
-- **Saves.** `meitou-loot-recovery.json` at the save root ([save](../formats/save.md)): the option, the delay, whether tracking ran since
+- **Option.** A server started without it clears the pending timers; started with it again, it starts none for copies destroyed meanwhile. A
+  new delay applies to timers started from then on.
+- **Saves.** `meitou-loot-recovery.json` at the save root ([save](../formats/save.md)): the option and delay last applied, whether tracking ran since
   the world was made, the next copy id, the live copies (research, sold) and per research its sites, spent and retired flags and due hour. A
   save without it (older, or the original's) loads with tracking incomplete: nothing is ever restored in that game, and origins are never guessed.
 

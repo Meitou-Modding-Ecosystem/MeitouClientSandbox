@@ -19,7 +19,12 @@ static class Diplomacy
     /// </summary>
     internal static void Apply(World world, PopulationData data, DiplomacyCommand command)
     {
-        if (world.Players.SeatOf(command)?.Faction is not { Exists: true } own) return;
+        if (world.Players.SeatOf(command) is not { Faction: { Exists: true } own } seat) return;
+        if (command is DeclareWarCommand && !Leadership.MayDeclareWar(seat))
+        {
+            world.Post(command, Leadership.WarRefusal());
+            return;
+        }
 
         if (Other(world, own, command.Faction) is not { } other)
         {
@@ -59,16 +64,39 @@ static class Diplomacy
     }
 
     /// <summary>
-    /// A successful unprovoked attack between clans declares war once, including when several attackers start together.
+    /// A successful unprovoked attack between clans by the character in slot <paramref name="a"/> on the one in <paramref name="t"/> declares war
+    /// once, including when several attackers start together; not one where both stand in the PvP zone (<see cref="PvpZone"/>).
     /// </summary>
-    internal static void Provoke(World world, CharacterCold attacker, CharacterCold target)
+    internal static void Provoke(World world, int a, int t)
     {
+        var table = world.Characters;
+        var attacker = table.Cold(a)!;
+        var target = table.Cold(t)!;
         if (world.Players.Mode != PlayerMode.FreeClans || world.Players.MutualWar || !attacker.IsPlayer || !target.IsPlayer) return;
+        if (PvpZone.HoldsBoth(world, a, t)) return;
         if (world.Players.OfCharacter(attacker) is not { Exists: true } own) return;
         if (Other(world, own, target.Faction) is not { } other) return;
         if (world.SystemOf<PopulationSystem>() is not { Data: var data }) return;
 
         DeclareWar(world, data, own, other, automatic: true);
+    }
+
+    /// <summary>
+    /// Whether an unprovoked attack by <paramref name="own"/>'s character in slot <paramref name="attacker"/> on <paramref name="target"/> would
+    /// declare war (<see cref="Provoke"/>): clans mode without mutual war, the target a character of another started human faction not at war with
+    /// it, the two not both in the PvP zone. A pure read.
+    /// </summary>
+    internal static bool WouldProvoke(World world, PlayerFaction own, int attacker, CharacterId target)
+    {
+        var players = world.Players;
+        if (players.Mode != PlayerMode.FreeClans || players.MutualWar) return false;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(target, out int slot) || table.Cold(slot) is not { IsPlayer: true } victim) return false;
+        if (PvpZone.HoldsBoth(world, attacker, slot)) return false;
+        if (Other(world, own, victim.Faction) is not { } other) return false;
+
+        return world.SystemOf<PopulationSystem>() is { Data: var data } && data.Relations.Treaty(own.Index, other.Index) != FactionTreaty.War;
     }
 
     /// <summary>
@@ -78,10 +106,10 @@ static class Diplomacy
     internal static void Step(World world, PopulationData data) => world.Players.Peace.Expire(world.Tick, o => Void(world, data, o));
 
     /// <summary>
-    /// The human faction at <paramref name="index"/> when it is started and not <paramref name="own"/>; null otherwise.
+    /// The human faction at <paramref name="index"/> when it is started, not dissolved and not <paramref name="own"/>; null otherwise.
     /// </summary>
     static PlayerFaction? Other(World world, PlayerFaction own, int index) =>
-        world.Players.Of(index) is { Exists: true } other && other != own ? other : null;
+        world.Players.Of(index) is { Exists: true, Dissolved: false } other && other != own ? other : null;
 
     /// <summary>
     /// Whether <paramref name="offer"/> no longer stands: a war offer between factions at war or without mutual war, a peace offer between factions
@@ -131,7 +159,7 @@ static class Diplomacy
 
         world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)) { War = true });
         world.Post(own, Loc.Tr("Declared war on {1}. It starts when they declare war too.", Label(data, other)));
-        world.Post(other, Loc.Tr("{1} declares war on you. Declare war back in the faction window to start it, or decline.", Label(data, own)));
+        world.Post(other, Loc.Tr("{1} declares war on you. Declare war back on the Clan tab to start it, or decline.", Label(data, own)));
     }
 
     /// <summary>
@@ -163,7 +191,7 @@ static class Diplomacy
 
         world.Players.Peace.Add(new PeaceOffer(own.Index, other.Index, Expiry(world)));
         world.Post(own, Loc.Tr("Offered peace to {1}.", Label(data, other)));
-        world.Post(other, Loc.Tr("{1} offers peace. Accept or decline in the faction window.", Label(data, own)));
+        world.Post(other, Loc.Tr("{1} offers peace. Accept or decline on the Clan tab.", Label(data, own)));
     }
 
     /// <summary>

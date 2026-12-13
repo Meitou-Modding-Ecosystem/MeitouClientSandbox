@@ -736,7 +736,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (c.SpecialLeaders.Count == 0) return true;
 
         foreach (var leader in c.SpecialLeaders)
-            if (world.Uniques.StateOf(leader) == UniqueState.Alive) return true;
+            if (world.Uniques.IsAlive(leader)) return true;
 
         return false;
     }
@@ -970,7 +970,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// Adds a line to the town log, keeping the last 256.
     /// </summary>
-    void Log(string line)
+    internal void Log(string line)
     {
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);
         _townLog.Add(line);

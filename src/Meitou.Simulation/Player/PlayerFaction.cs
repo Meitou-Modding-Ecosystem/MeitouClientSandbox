@@ -41,6 +41,19 @@ public sealed class PlayerFaction
     public bool Exists => Index >= 0;
 
     /// <summary>
+    /// Whether the clan was dissolved (<see cref="ClanDissolution"/>): nobody was left in it. It keeps its place in the faction list, so its corpses
+    /// and buildings still name it, but no seat plays it again and what it owns is abandoned. Saved in the clans' sidecar; hashed only while set.
+    /// </summary>
+    public bool Dissolved { get; internal set; }
+
+    /// <summary>
+    /// Whether no living player character of the faction is in the table, as of the last look (<see cref="ClanDissolution.Step"/>): its player is
+    /// offered a new clan (<see cref="SeatView.NobodyLeft"/>). False until a look finds it so, as for a clan just started. Derived: not saved, not
+    /// hashed.
+    /// </summary>
+    public bool NobodyLeft { get; internal set; }
+
+    /// <summary>
     /// Whether <paramref name="c"/> is of this faction's side: one of its characters (the original's <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its
     /// owner path, a slave's or a pet's, is not modelled). A player character (<see cref="CharacterCold.IsPlayer"/>) is of its human faction (in a
     /// game always: **Observed** on four saves, at load and 300 ticks on); one whose faction no human faction plays counts for the first, as it always
@@ -67,6 +80,12 @@ public sealed class PlayerFaction
     public string? FactionName { get; set; }
 
     /// <summary>
+    /// The custom COLOR_DATA id chosen for the player faction's uniform dye (Meitou UI faction colour picker, <see cref="SetFactionColourCommand"/>);
+    /// null: the faction's own <c>color</c> reference from game data. Saved as CAMERA string <c>meitou faction color</c> and in the clans sidecar.
+    /// </summary>
+    public string? FactionColour { get; set; }
+
+    /// <summary>
     /// Money in cats (NEW_GAME_STARTOFF <c>money</c>; how it is spent is the economy stage).
     /// </summary>
     public long Money { get; set; }
@@ -89,6 +108,12 @@ public sealed class PlayerFaction
     /// looting"): off, NPCs loot none of the player's downed living characters. Not hashed: it changes only with a load.
     /// </summary>
     public bool BanditsLoot { get; set; } = true;
+
+    /// <summary>
+    /// Who owns and leads the faction and who may control each of its squads (docs/simulation.md "Ownership and leadership"). Saved in the clans'
+    /// sidecar; hashed only when it says more than a single player's game.
+    /// </summary>
+    public FactionRoles Roles { get; } = new();
 
     #endregion
 
@@ -271,7 +296,7 @@ public sealed class PlayerFaction
     }
 
     /// <summary>
-    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename and the home.
+    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename, the home and the dissolution.
     /// </summary>
     internal void HashOptions(ref StateHasher h)
     {
@@ -286,6 +311,7 @@ public sealed class PlayerFaction
             h.Add(0x486f6d65);
             h.Add(Rng.StableHash(home));
         }
+        if (Dissolved) h.Add(0x44697373);
     }
 
     #endregion

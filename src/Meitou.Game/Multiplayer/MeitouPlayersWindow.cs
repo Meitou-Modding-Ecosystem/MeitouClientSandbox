@@ -68,8 +68,8 @@ internal sealed class MeitouPlayersWindow
     }
 
     /// <summary>
-    /// A key while the window is open: a box being edited takes Enter (keeps the text) and Esc (ends the editing); else Esc closes the window. True
-    /// when taken.
+    /// A key while the window is open: a box being edited takes Enter (keeps the text) and Esc (ends the editing); else Esc and the players key
+    /// (<see cref="InputAction.TogglePlayers"/>) close the window. True when taken.
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
@@ -82,7 +82,7 @@ internal sealed class MeitouPlayersWindow
             return true;
         }
 
-        if (key != Key.Escape) return false;
+        if (key != Key.Escape && !player.GameHotkeys.Bound(InputAction.TogglePlayers, key)) return false;
 
         player.Players.Close();
         return true;
@@ -143,13 +143,14 @@ internal sealed class MeitouPlayersWindow
     {
         if (!moderate)
         {
-            MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.PublicName(p), p.Faction, rowR, false, s);
+            MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.PublicName(p), p.Faction, rowR, false, s, !p.Connected);
             return;
         }
 
         float pingW = 80f * s;
         string faction = p.Muted ? Loc.Tr("{1} · muted", p.Faction) : p.Faction;
-        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, rowR with { Width = rowR.Width - pingW }, selected, s);
+        var nameR = rowR with { Width = rowR.Width - pingW };
+        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, nameR, selected, s, !p.Connected);
 
         var pingR = new UiRect(rowR.X + rowR.Width - pingW, rowR.Y, pingW, rowR.Height);
         canvas.DrawCenteredText(PlayersWindow.PingText(p), pingR, 11.5f * s, PingColour(canvas, p));

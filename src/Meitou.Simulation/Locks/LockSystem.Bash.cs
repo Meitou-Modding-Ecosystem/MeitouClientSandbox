@@ -482,11 +482,11 @@ public sealed partial class LockSystem
     DoorWayKind WayIn(World world, CharacterCold c, string building, Vector3 at, Fixture? door, bool order)
     {
         if (IsMine(world, c, building)) return DoorWayKind.Unlock;
-        if (Factions.ClanShield.Shields(world, c, world.Fixtures.OwnerOf(building))) return DoorWayKind.None;
+        if (Factions.ClanShield.Shields(world, c, world.Fixtures.OwnerOf(building), at)) return DoorWayKind.None;
         if (Bashes(world, c, building, at)) return DoorWayKind.Bash;
         if (!Restricted(c, order) || door is not { IsGate: false, Lock: { } l }) return DoorWayKind.None;
 
-        if (Lockpicking.BestTool(c) is not null && CanWorkLock(c)) return DoorWayKind.Cut;
+        if (Lockpicking.BestTool(c) is not null && Lockpicking.CanWork(c)) return DoorWayKind.Cut;
         return Picking.Allowed(c, l.Level) ? DoorWayKind.Pick : DoorWayKind.None;
     }
 
@@ -496,12 +496,6 @@ public sealed partial class LockSystem
     /// order runs).
     /// </summary>
     static bool Restricted(CharacterCold c, bool order) => !c.IsPlayer || order || c.Running is { Source: TaskSource.Order };
-
-    /// <summary>
-    /// Whether the character can work a lock with its hands: conscious, not carried or carrying, one arm working.
-    /// </summary>
-    static bool CanWorkLock(CharacterCold c) =>
-        c.Medical is not { Incapacitated: true } && c.CarriedBy.IsNone && c.Carrying.IsNone && c.Medical?.Aggregates().BothArmsDisabled != true;
 
     /// <summary>
     /// 81 / 287 Bashing door may serve (<b>Verified</b>, row table): the door is not its own (70) and its faction is no ally of the walker's (128),

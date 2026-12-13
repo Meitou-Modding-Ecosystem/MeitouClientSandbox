@@ -72,7 +72,7 @@ static class Program
         WorldOptions? world;
         try
         {
-            (game, rest) = GameOptions.Split(args);
+            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args));
             world = WorldOptions.Parse(rest);
         }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
@@ -111,6 +111,7 @@ static class Program
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
+        Title.TitleSpots.UseLastSave(game, world, install, config);
         return RunGame(install, game, rest, world, config, splash);
     }
 

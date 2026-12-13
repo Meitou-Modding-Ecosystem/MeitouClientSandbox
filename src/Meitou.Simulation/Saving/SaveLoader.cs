@@ -71,6 +71,11 @@ public static class SaveLoader
     public const string SeedKey = "meitou seed";
 
     /// <summary>
+    /// Meitou-only CAMERA string: the player faction's custom uniform dye COLOR_DATA id (<see cref="Player.PlayerFaction.FactionColour"/>).
+    /// </summary>
+    public const string FactionColourKey = "meitou faction color";
+
+    /// <summary>
     /// Loads <paramref name="save"/> into <paramref name="world"/> (see the class summary); returns what the load kept and noted.
     /// </summary>
     public static LoadedSave Load(World world, SaveGame save, PopulationData data, SaveLoadOptions? options = null)
@@ -246,6 +251,11 @@ public static class SaveLoader
             camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.FactionRecord(playerIndex).Name
                 ? savedName
                 : null;
+        world.Player.FactionColour =
+            camera.Record.Strings.TryGetValue(FactionColourKey, out var savedColour) && savedColour.Length > 0
+                ? savedColour
+                : null;
+        data.FactionColourOf = index => world.Players.Of(index)?.FactionColour;
         world.Player.SquadAi = SquadAiKeys.Read(camera.Record);
         if (camera.Record.Bools.ContainsKey("ditch") && camera.Record.Ints.TryGetValue(SquadAiKeys.FormationKey, out int formation))
             SquadAiKeys.SetFormation(world, playerIndex, formation, data.Factions);
@@ -563,6 +573,10 @@ public static class SaveLoader
             int state = camera.Ints.GetValueOrDefault($"usedUniquesState{k}", 1);
             uniques.Load(id, state is >= 0 and <= 2 ? (UniqueState)state : UniqueState.Alive, camera.Bools.GetValueOrDefault($"usedUniquesPlayer{k}"),
                 Hand.Read(camera, $"usedUniques{k}handle"));
+
+            // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
+            uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),
+                camera.Bools.GetValueOrDefault(UniqueCharacters.OwnKey + id));
         }
     }
 
@@ -710,6 +724,7 @@ public static class SaveLoader
         AutonomySave.Read(platoon.Record, squad);
         FormationSave.Read(platoon.Record, squad);
         ModSquadSave.Read(platoon.Record, squad);
+        SquadControlSave.Read(platoon.Record, world, squad);
         if (squad.OwnOptions is not null) world.Squads.OwnOptionsSeen = true;
         squad.Shop = ShopSave.ReadPlayer(world, squad, platoon.Record, data);
         ModTagSave.Read(platoon.Record, squad.ModTags);

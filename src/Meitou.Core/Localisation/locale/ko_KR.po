@@ -1557,6 +1557,12 @@ msgstr "분대에서 멀리 떨어진 곳에서 만난 적대 분대는 전력�
 msgid "Hot and dry"
 msgstr "덥고 건조"
 
+msgid "Highlight range"
+msgstr "하이라이트 범위"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "하이라이트 키를 누르고 있을 때 카메라 초점에서 얼마나 먼 캐릭터까지 윤곽선을 그릴지 정합니다. 축소한 상태에서도 쓸 수 있게 해 줍니다. 범위가 넓을수록 한 번에 더 많은 캐릭터에 윤곽선을 그리며, 특히 붐비는 마을에서 프레임 속도가 떨어질 수 있습니다."
+
 msgid "Hover outline"
 msgstr "마우스 오버 윤곽선"
 
@@ -2024,6 +2030,15 @@ msgstr "메인 메뉴 장면 전환"
 
 msgid "Main menu style"
 msgstr "메인 메뉴 스타일"
+
+msgid "Main menu scene"
+msgstr "메인 메뉴 장면"
+
+msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
+msgstr "Meitou 메인 메뉴 뒤의 월드 장면: 기본 풍경, 또는 '계속'이 불러오는 저장에서 분대가 있던 곳(가장 가까운 타이틀 화면 풍경, 없으면 그 지역의 풍경, 없으면 기본값). 다음 실행부터 적용됩니다."
+
+msgid "Where you left off"
+msgstr "마지막으로 있던 곳"
 
 msgid "Main menu transition speed"
 msgstr "메인 메뉴 전환 속도"
@@ -7338,6 +7353,9 @@ msgstr "이 초대는 더 이상 유효하지 않습니다."
 msgid "{1} joined {2}."
 msgstr "{1}이(가) {2}에 가입했습니다."
 
+msgid "{1}'s Faction"
+msgstr "{1}의 세력"
+
 msgid "Not every character could join {1}."
 msgstr "일부 캐릭터는 {1}에 가입하지 못했습니다."
 
@@ -7349,6 +7367,18 @@ msgstr "플레이어 {1}"
 
 msgid "---Clan---"
 msgstr "---클랜---"
+
+msgid "Clan"
+msgstr "클랜"
+
+msgid "CLAN"
+msgstr "클랜"
+
+msgid "No faction matches the search."
+msgstr "검색과 일치하는 세력이 없습니다."
+
+msgid "Search faction or player..."
+msgstr "세력 또는 플레이어 검색..."
 
 msgid "Your faction"
 msgstr "당신의 세력"
@@ -7472,6 +7502,12 @@ msgstr "주소(호스트:포트), 초대 링크 또는 +connect 텍스트."
 
 msgid "away"
 msgstr "자리 비움"
+
+msgid "disconnected"
+msgstr "연결 끊김"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
 
 msgid "Connection"
 msgstr "연결"
@@ -8052,8 +8088,8 @@ msgstr "빠른 저장"
 msgid "No saves yet."
 msgstr "아직 저장된 게임이 없습니다."
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "플레이어마다 자기 클랜을 세울 수 있습니다. 시간은 1배속으로 고정됩니다."
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "플레이어마다 자기 클랜을 세울 수 있습니다. 게임은 투표된 속도 중 가장 느린 속도로 진행됩니다."
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "모두가 한 세력을 함께 플레이합니다. 게임은 누군가 고른 가장 느린 속도로 진행됩니다."
@@ -8217,6 +8253,9 @@ msgstr "Enter로 보내기, Tab으로 채널 변경, Esc로 취소."
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "서버에서: 채팅 메시지 입력 시작 (Enter로 보내기, Tab으로 채널 변경, Esc로 취소)."
 
+msgid "On a server: open or close the players window."
+msgstr "서버에서: 플레이어 창 열기/닫기."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "서버 호스트와 관리자만 할 수 있습니다."
 
@@ -8244,8 +8283,8 @@ msgstr "넘겨줄 다른 플레이어 세력이 없습니다."
 msgid "Offered {1} to {2}."
 msgstr "{1}을(를) {2}에게 넘겨주겠다고 제안했습니다."
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 세력 창에서 수락하거나 거절하세요."
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
 
 msgid "There is no such offer to withdraw."
 msgstr "철회할 수 있는 제안이 없습니다."
@@ -8364,8 +8403,8 @@ msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
 msgid "{1} declined peace with {2}."
 msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1}이(가) 평화를 제안합니다. 세력 창에서 수락하거나 거절하세요."
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1}이(가) 평화를 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
@@ -8412,14 +8451,17 @@ msgstr "다시 시작"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "새 클랜으로 시작하시겠습니까? 내 캐릭터가 모두 죽고 그 자리에 시체가 남습니다. 주 세력과 다른 플레이어와 함께하는 클랜에는 영향이 없습니다."
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "내 세력에 남은 사람이 없습니다. 새 세력을 시작하시겠습니까?"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
 
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 창에서 맞선포하고, 원하지 않으면 거절하세요."
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 클랜 탭에서 맞선포하고, 원하지 않으면 거절하세요."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."
@@ -8469,17 +8511,276 @@ msgstr "채팅 검색..."
 msgid "No chat messages yet"
 msgstr "아직 채팅 메시지가 없습니다"
 
-msgid "Lost blueprint recovery"
-msgstr "잃어버린 설계도 복구"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "이 저장 파일에만 적용됩니다. 잃어버린 도서관 같은 일회성 전리품 장소의 일반 설계도는 어디에 있든 마지막 사본이 파괴되고 며칠 뒤 놓여 있던 보관함에 한 번 돌아옵니다. 가져가거나 숨기거나 팔아서는 절대 돌아오지 않습니다(게임: 끔)."
-
-msgid "Blueprint recovery delay"
-msgstr "설계도 복구 지연"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "마지막 사본이 파괴된 뒤 대체품이 나올 때까지의 게임 일수(Meitou: 7)."
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "설계도는 놓인 자리에 남습니다. 오른쪽 클릭으로 습득하세요."
+
+msgid "---Members---"
+msgstr "---구성원---"
+
+msgid "A player"
+msgstr "한 플레이어"
+
+msgid "CONTROL"
+msgstr "통제"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "이 분대를 통제할 수 있는 세력의 플레이어를 고릅니다."
+
+msgid "Control:"
+msgstr "통제:"
+
+msgid "Demote"
+msgstr "강등"
+
+msgid "Leader"
+msgstr "지도자"
+
+msgid "Leaders only"
+msgstr "지도자만"
+
+msgid "Leave"
+msgstr "탈퇴"
+
+msgid "Let {1} control this squad."
+msgstr "{1}에게 이 분대의 통제를 허락합니다."
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "이 플레이어를 지도자로 만듭니다. 지도자는 전쟁을 선포할 수 있습니다."
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "이 플레이어를 다시 구성원으로 만듭니다. 더 이상 전쟁을 선포할 수 없습니다."
+
+msgid "Member"
+msgstr "구성원"
+
+msgid "Only the owner of your faction can do that."
+msgstr "세력의 소유자만 할 수 있습니다."
+
+msgid "Only your faction's leaders can declare war."
+msgstr "세력의 지도자만 전쟁을 선포할 수 있습니다."
+
+msgid "Owner"
+msgstr "소유자"
+
+msgid "Promote"
+msgstr "승격"
+
+msgid "That player is not another member of your faction."
+msgstr "그 플레이어는 당신 세력의 다른 구성원이 아닙니다."
+
+msgid "That squad is not your faction's."
+msgstr "그 분대는 당신 세력의 것이 아닙니다."
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "세력의 소유자가 이 분대의 통제를 허락하지 않았습니다."
+
+msgid "You do not control that squad."
+msgstr "당신은 그 분대를 통제하지 않습니다."
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "아무도 없습니다. 먼저 데려갈 캐릭터를 선택하세요."
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1}은(는) 더 이상 세력의 지도자가 아닙니다."
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1}이(가) 이제 세력의 지도자입니다."
+
+msgid "{1} now owns the faction."
+msgstr "{1}이(가) 이제 세력의 소유자입니다."
+
+msgid "{1}: may control"
+msgstr "{1}: 통제 가능"
+
+msgid "{1}: may not control"
+msgstr "{1}: 통제 불가"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "정말 세력을 탈퇴하시겠습니까?\n데려갈 캐릭터: {1}"
+
+msgid "Healing rate"
+msgstr "치유 속도"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "모든 캐릭터가 회복하는 속도: 치료한 상처가 낫고, 기절이 풀리고, 잃은 피가 이 배수만큼 빨리 돌아옵니다(게임: 1x). 출혈, 치료하지 않은 상처, 수리 침대는 그대로입니다."
+
+msgid "Message of the day"
+msgstr "오늘의 메시지"
+
+msgid "PvP zone: {1}"
+msgstr "PvP 구역: {1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "PvP 구역에 서 있는 캐릭터들은 전쟁 없이도 서로 공격하고 약탈할 수 있으며, 그렇게 해도 전쟁이 시작되지 않습니다."
+
+msgid "Nobody can claim that."
+msgstr "아무도 그것을 차지할 수 없습니다."
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "차지하려면 당신 세력의 캐릭터가 근처에 있어야 합니다."
+
+msgid "{1} claimed {2}."
+msgstr "{1}이(가) {2}을(를) 차지했습니다."
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "클랜 {1}이(가) 사라졌습니다. 그 소유물은 버려졌으며 누구나 차지할 수 있습니다."
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "아무도 남지 않은 클랜이 버린 것입니다. 당신의 세력으로 차지하십시오: 당신의 캐릭터가 근처에 있어야 합니다."
+
+msgid "Abandoned:"
+msgstr "버려짐:"
+
+msgid "Claim"
+msgstr "차지하기"
+
+msgid "Trade"
+msgstr "거래"
+
+msgid "Buy"
+msgstr "구매"
+
+msgid "Sell"
+msgstr "판매"
+
+msgid "Buy order"
+msgstr "구매 주문"
+
+
+msgid "Add to offer"
+msgstr "제안에 추가"
+
+msgid "Set"
+msgstr "설정"
+
+msgid "Characters"
+msgstr "캐릭터"
+
+msgid "Property"
+msgstr "부동산"
+
+msgid "Item"
+msgstr "아이템"
+
+msgid "You give"
+msgstr "내 제안"
+
+msgid "{1} gives"
+msgstr "{1}의 제안"
+
+msgid "Accepted"
+msgstr "수락됨"
+
+msgid "Not ready"
+msgstr "준비 안 됨"
+
+msgid "Waiting"
+msgstr "대기 중"
+
+msgid "Nothing offered yet."
+msgstr "아직 제안된 항목이 없습니다."
+
+msgid "Select characters to offer them or their items."
+msgstr "캐릭터나 소지품을 제안하려면 캐릭터를 선택하세요."
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "거래를 완료하려면 양 세력이 모두 수락해야 합니다. 내용을 변경하면 수락이 초기화됩니다."
+
+msgid "Shop counter"
+msgstr "상점 카운터"
+
+msgid "Shop: Open"
+msgstr "상점: 영업 중"
+
+msgid "Shop: Closed"
+msgstr "상점: 닫힘"
+
+msgid "Configure items"
+msgstr "품목 설정"
+
+msgid "Price"
+msgstr "가격"
+
+msgid "Quantity"
+msgstr "수량"
+
+msgid "Active listings"
+msgstr "활성 목록"
+
+msgid "For sale"
+msgstr "판매 중"
+
+msgid "Buy orders"
+msgstr "구매 주문"
+
+msgid "No active listings."
+msgstr "활성화된 목록이 없습니다."
+
+msgid "Nothing for sale."
+msgstr "판매 중인 품목이 없습니다."
+
+msgid "This shop is closed."
+msgstr "이 상점은 닫혀 있습니다."
+
+msgid "No buy orders."
+msgstr "구매 주문이 없습니다."
+
+msgid "You can sell"
+msgstr "판매 가능"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "카운터에 물건을 두거나 아이템을 가진 캐릭터를 선택하세요."
+
+msgid "Restock in:"
+msgstr "재입고까지:"
+
+msgid "Refills in:"
+msgstr "다시 채워지기까지:"
+
+msgid "Items left inside are removed."
+msgstr "안에 남겨둔 아이템은 제거됩니다."
+
+msgid "Set username"
+msgstr "사용자 이름 설정"
+
+msgid "Choose a username for multiplayer."
+msgstr "멀티플레이에서 사용할 사용자 이름을 입력하세요."
+
+msgid "Faction colour"
+msgstr "세력 색상"
+
+msgid "Primary"
+msgstr "주 색상"
+
+msgid "Clear custom faction dye"
+msgstr "사용자 지정 세력 염료 초기화"
+
+msgid "Apply colour to faction uniforms"
+msgstr "세력 제복에 색상 적용"
+
+msgid "Drag to rotate preview"
+msgstr "드래그하여 미리보기 회전"
+
+msgid "Random NPC"
+msgstr "무작위 NPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "무작위 NPC와 복장 생성"
+
+msgid "Click to cycle preview item"
+msgstr "클릭하여 미리보기 아이템 변경"
+
+msgid "Next item"
+msgstr "다음 아이템"
+
+msgid "Preview another colourisable item"
+msgstr "다른 염색 가능 아이템 미리보기"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "드래그하여 채도와 명도 조정"
+
+msgid "Drag to adjust hue"
+msgstr "드래그하여 색조 조정"
+
+msgid "Server"
+msgstr "서버"

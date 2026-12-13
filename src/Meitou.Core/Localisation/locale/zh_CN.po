@@ -1351,6 +1351,12 @@ msgstr "城镇保持作息"
 msgid "Townspeople you come back to after an hour or more are where their day puts them: in bed at night, at the counter, at their posts and seats. In the game they are where they stood when you left."
 msgstr "一小时后或更久才回来的城镇居民，会按作息出现在该在的位置：夜里在床上，在柜台后，在岗位和座位上。在游戏里他们还站在你离开时的位置。"
 
+msgid "Highlight range"
+msgstr "高亮范围"
+
+msgid "How far from the camera's focus holding the Highlight key outlines characters, so it still helps when zoomed out. A longer range outlines more characters at once and can lower the frame rate, most in crowded towns."
+msgstr "按住高亮键时，在离镜头焦点多远的范围内描边角色，让镜头拉远时也能使用。范围越大，同时描边的角色越多，可能降低帧率，在人多的城镇尤其明显。"
+
 msgid "Hover outline"
 msgstr "悬停描边"
 
@@ -4265,6 +4271,15 @@ msgstr "最快速度"
 
 msgid "Main menu style"
 msgstr "主菜单样式"
+
+msgid "Main menu scene"
+msgstr "主菜单场景"
+
+msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
+msgstr "Meitou 主菜单背后的世界场景：默认景色，或“继续”所载入存档中你的小队所在的位置（最近的标题画面景色，否则该地区的一处景色，否则默认）。下次启动时生效。"
+
+msgid "Where you left off"
+msgstr "上次离开的地方"
 
 msgid "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style."
 msgstr "选择原版 Kenshi 标题画面，或以实时世界场景为背景的 Meitou 主菜单，与界面样式无关。"
@@ -8159,6 +8174,9 @@ msgstr "该邀请已不再有效。"
 msgid "{1} joined {2}."
 msgstr "{1}加入了{2}。"
 
+msgid "{1}'s Faction"
+msgstr "{1}的帮派"
+
 msgid "Not every character could join {1}."
 msgstr "并非所有角色都能加入{1}。"
 
@@ -8170,6 +8188,18 @@ msgstr "玩家{1}"
 
 msgid "---Clan---"
 msgstr "---氏族---"
+
+msgid "Clan"
+msgstr "氏族"
+
+msgid "CLAN"
+msgstr "氏族"
+
+msgid "No faction matches the search."
+msgstr "没有符合搜索的势力。"
+
+msgid "Search faction or player..."
+msgstr "搜索势力或玩家..."
 
 msgid "Your faction"
 msgstr "你的帮派"
@@ -8293,6 +8323,12 @@ msgstr "地址（主机:端口）、邀请链接或 +connect 文本。"
 
 msgid "away"
 msgstr "离开"
+
+msgid "disconnected"
+msgstr "已断开"
+
+msgid "[{1}] {2}"
+msgstr "[{1}] {2}"
 
 msgid "Connection"
 msgstr "连接"
@@ -8873,8 +8909,8 @@ msgstr "快速存档"
 msgid "No saves yet."
 msgstr "还没有存档。"
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "每位玩家都可以创建自己的氏族；时间固定为 1 倍速。"
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "每位玩家都可以创建自己的氏族；游戏按投票中最慢的速度运行。"
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速度运行。"
@@ -9038,6 +9074,9 @@ msgstr "Enter 发送，Tab 切换频道，Esc 取消。"
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "在服务器上：开始输入聊天消息（Enter 发送，Tab 切换频道，Esc 取消）。"
 
+msgid "On a server: open or close the players window."
+msgstr "在服务器上：打开或关闭玩家窗口。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "只有服务器的主机和管理员才能这样做。"
 
@@ -9065,8 +9104,8 @@ msgstr "没有其他玩家帮派可以接收它。"
 msgid "Offered {1} to {2}."
 msgstr "已将{1}提供给{2}。"
 
-msgid "{1} offers you {2}. Accept or decline in the faction window."
-msgstr "{1}向你提供{2}。请在帮派窗口中接受或拒绝。"
+msgid "{1} offers you {2}. Accept or decline on the Clan tab."
+msgstr "{1}向你提供{2}。请在氏族标签页中接受或拒绝。"
 
 msgid "There is no such offer to withdraw."
 msgstr "没有可撤回的此项提议。"
@@ -9185,8 +9224,8 @@ msgstr "{1} 向 {2} 宣战。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} 拒绝了与 {2} 的和平。"
 
-msgid "{1} offers peace. Accept or decline in the faction window."
-msgstr "{1} 提议和平。请在势力窗口中接受或拒绝。"
+msgid "{1} offers peace. Accept or decline on the Clan tab."
+msgstr "{1} 提议和平。请在氏族标签页中接受或拒绝。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} 撤回了对 {2} 的和平提议。"
@@ -9233,14 +9272,17 @@ msgstr "重新开始"
 msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
 msgstr "要以新氏族重新开始吗？你的所有角色都会死亡，尸体将留在原地。主阵营和多人共有的氏族不受影响。"
 
+msgid "Nobody is left in your faction. Start a new one?"
+msgstr "你的帮派里已经没有人了。要重新建立一个吗？"
+
 msgid "{1} and {2} are now at war."
 msgstr "{1} 与 {2} 现已处于战争状态。"
 
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
 
-msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
-msgstr "{1} 向你宣战。在势力窗口中回应宣战以开始战争，或拒绝。"
+msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
+msgstr "{1} 向你宣战。在氏族标签页中回应宣战以开始战争，或拒绝。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} 撤回了对 {2} 的宣战。"
@@ -9287,17 +9329,273 @@ msgstr "搜索聊天..."
 msgid "No chat messages yet"
 msgstr "暂无聊天消息"
 
-msgid "Lost blueprint recovery"
-msgstr "失落蓝图恢复"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "仅限此存档。来自一次性战利品地点（例如失落的图书馆）的普通蓝图，会在其最后一份副本于任何地方被毁数天后，在原来所在的容器中重新出现一次。拿走、藏起或卖掉都不会让它重新出现（游戏：关）。"
-
-msgid "Blueprint recovery delay"
-msgstr "蓝图恢复延迟"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "最后一份副本被毁到出现替代品之间的游戏天数（Meitou：7）。"
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "蓝图留在原处。右键点击即可学习。"
+
+msgid "---Members---"
+msgstr "---成员---"
+
+msgid "A player"
+msgstr "一名玩家"
+
+msgid "CONTROL"
+msgstr "控制权"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "选择你的势力中哪些玩家可以控制这支小队。"
+
+msgid "Control:"
+msgstr "控制权："
+
+msgid "Demote"
+msgstr "降职"
+
+msgid "Leader"
+msgstr "首领"
+
+msgid "Leaders only"
+msgstr "仅限首领"
+
+msgid "Leave"
+msgstr "退出"
+
+msgid "Let {1} control this squad."
+msgstr "允许{1}控制这支小队。"
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "让该玩家成为首领：首领可以宣战。"
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "让该玩家重新成为成员：其将无法再宣战。"
+
+msgid "Member"
+msgstr "成员"
+
+msgid "Only the owner of your faction can do that."
+msgstr "只有你势力的所有者才能这样做。"
+
+msgid "Only your faction's leaders can declare war."
+msgstr "只有你势力的首领才能宣战。"
+
+msgid "Owner"
+msgstr "所有者"
+
+msgid "Promote"
+msgstr "晋升"
+
+msgid "That player is not another member of your faction."
+msgstr "该玩家不是你势力的其他成员。"
+
+msgid "That squad is not your faction's."
+msgstr "那支小队不属于你的势力。"
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "势力所有者不允许你控制这支小队。"
+
+msgid "You do not control that squad."
+msgstr "你无法控制那支小队。"
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "无人。请先选择要带走的角色。"
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1}不再是势力的首领。"
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1}现在是势力的首领。"
+
+msgid "{1} now owns the faction."
+msgstr "{1}现在拥有该势力。"
+
+msgid "{1}: may control"
+msgstr "{1}：可控制"
+
+msgid "{1}: may not control"
+msgstr "{1}：不可控制"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "你确定要退出该势力吗？\n你将带走：{1}"
+
+msgid "Healing rate"
+msgstr "治疗速度"
+
+msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
+msgstr "每个角色恢复的速度：已处理的伤口愈合、眩晕消退、失去的血液恢复都按此倍数加快（游戏：1x）。流血、未处理的伤口和修理床不变。"
+
+msgid "Message of the day"
+msgstr "每日消息"
+
+msgid "PvP zone: {1}"
+msgstr "PvP 区域：{1}"
+
+msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
+msgstr "站在 PvP 区域内的角色可以在没有战争的情况下互相攻击和抢劫，这样做也不会引发战争。"
+
+msgid "Nobody can claim that."
+msgstr "没有人能认领它。"
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "你的势力必须有角色在附近才能认领它。"
+
+msgid "{1} claimed {2}."
+msgstr "{1}认领了{2}。"
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "氏族{1}已不复存在。它拥有的一切已被遗弃，任何人都可以认领。"
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "由一个已无人留下的氏族遗弃。为你的势力认领它：你的一名角色必须在附近。"
+
+msgid "Abandoned:"
+msgstr "遗弃："
+
+msgid "Claim"
+msgstr "认领"
+
+msgid "Trade"
+msgstr "交易"
+
+msgid "Buy"
+msgstr "购买"
+
+msgid "Sell"
+msgstr "出售"
+
+msgid "Buy order"
+msgstr "求购单"
+
+
+msgid "Add to offer"
+msgstr "添加到报价"
+
+msgid "Set"
+msgstr "设置"
+
+msgid "Property"
+msgstr "房产"
+
+msgid "Item"
+msgstr "物品"
+
+msgid "You give"
+msgstr "你提供"
+
+msgid "{1} gives"
+msgstr "{1}提供"
+
+msgid "Accepted"
+msgstr "已同意"
+
+msgid "Not ready"
+msgstr "未就绪"
+
+msgid "Waiting"
+msgstr "等待中"
+
+msgid "Nothing offered yet."
+msgstr "尚未提供任何内容。"
+
+msgid "Select characters to offer them or their items."
+msgstr "选择角色以提供角色或其物品。"
+
+msgid "Both factions must accept to complete the trade. Any change resets approval."
+msgstr "双方派系均须同意才能完成交易。任何更改都会重置同意状态。"
+
+msgid "Shop counter"
+msgstr "商店柜台"
+
+msgid "Shop: Open"
+msgstr "商店：营业中"
+
+msgid "Shop: Closed"
+msgstr "商店：已关闭"
+
+msgid "Configure items"
+msgstr "配置商品"
+
+msgid "Price"
+msgstr "价格"
+
+msgid "Quantity"
+msgstr "数量"
+
+msgid "Active listings"
+msgstr "当前上架"
+
+msgid "For sale"
+msgstr "正在出售"
+
+msgid "Buy orders"
+msgstr "收购订单"
+
+msgid "No active listings."
+msgstr "暂无上架或收购项。"
+
+msgid "Nothing for sale."
+msgstr "暂无在售商品。"
+
+msgid "This shop is closed."
+msgstr "该商店已关闭。"
+
+msgid "No buy orders."
+msgstr "暂无收购订单。"
+
+msgid "You can sell"
+msgstr "可出售"
+
+msgid "Place goods in the counter or select a character carrying items."
+msgstr "将商品放入柜台，或选择携带物品的角色。"
+
+msgid "Restock in:"
+msgstr "补货倒计时："
+
+msgid "Refills in:"
+msgstr "补充倒计时："
+
+msgid "Items left inside are removed."
+msgstr "留在里面的物品会被清除。"
+
+msgid "Set username"
+msgstr "设置用户名"
+
+msgid "Choose a username for multiplayer."
+msgstr "请为多人游戏选择一个用户名。"
+
+msgid "Faction colour"
+msgstr "派系颜色"
+
+msgid "Primary"
+msgstr "主色"
+
+msgid "Clear custom faction dye"
+msgstr "清除自定义派系染料"
+
+msgid "Apply colour to faction uniforms"
+msgstr "将颜色应用到派系制服"
+
+msgid "Drag to rotate preview"
+msgstr "拖动以旋转预览"
+
+msgid "Random NPC"
+msgstr "随机NPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "随机生成NPC与装备"
+
+msgid "Click to cycle preview item"
+msgstr "点击切换预览物品"
+
+msgid "Next item"
+msgstr "下一件"
+
+msgid "Preview another colourisable item"
+msgstr "预览另一件可染色物品"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "拖动以调整饱和度和亮度"
+
+msgid "Drag to adjust hue"
+msgstr "拖动以调整色相"
+
+msgid "Server"
+msgstr "服务器"

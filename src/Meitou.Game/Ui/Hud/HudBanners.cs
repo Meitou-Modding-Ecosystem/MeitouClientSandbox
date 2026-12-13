@@ -6,8 +6,8 @@ using Meitou.Localisation;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate,
-/// Meitou-styled <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
+/// Top-center native Meitou banners: <c>Paused</c> plate (with glowing pip), <c>Loading...</c> zone hold plate, the Restart button while the
+/// player's characters are all down, Meitou-styled <see cref="BiomeBanner"/> fade plate, and <see cref="MessageRoller"/> event feed plate.
 /// </summary>
 internal sealed class HudBanners
 {
@@ -55,52 +55,109 @@ internal sealed class HudBanners
             cursorY += h + 8f * s;
         }
 
-        // 3. BiomeBanner fade plate
+        // 2. Restart, while everyone of the player's clan is down
+        if (RestartOffered(player)) cursorY = DrawRestart(canvas, player, centerX, cursorY, s);
+
+        // 3. BiomeBanner fade plate, in the Paused banner's stamp font and size
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
         {
             float a = Math.Clamp(player.BiomeBanner.BiomeAlpha, 0f, 1f);
             string biome = player.BiomeBanner.BiomeName;
-            float fontPx = 16f * s;
-            float textW = canvas.Renderer.MeasureText(biome, fontPx, 1.8f * s, uppercase: true);
-            float w = MathF.Max(180f * s, textW + 48f * s);
-            float h = 32f * s;
+            float fontPx = 52f * s;
+            float spacing = 2.5f * s;
+            float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing);
+            float w = MathF.Min(MathF.Max(256f * s, textW + 48f * s), viewportW * 0.9f);
+            float h = 64f * s;
             var r = new UiRect(centerX - w * 0.5f, cursorY + 6f * s, w, h);
 
             float prevPlateOpacity = canvas.Tokens.PlateOpacity;
             canvas.Tokens.PlateOpacity = prevPlateOpacity * a;
             canvas.Plate(r, dropShadow: a > 0.4f);
             canvas.Tokens.PlateOpacity = prevPlateOpacity;
-            canvas.DrawCenteredText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, 1.8f * s, uppercase: true);
+            canvas.Renderer.DrawBannerText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing);
             cursorY += h + 14f * s;
         }
 
         // 4. MessageRoller event feed plate
         if (player.MessageRoller.CurrentNotice is { } notice && player.MessageRoller.NoticeAlpha > 0.01f)
-        {
-            float a = Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f);
-            float fontPx = 13f * s;
-            float maxW = MathF.Min(viewportW * 0.55f, 540f * s);
-            string fitted = canvas.Renderer.FitText(notice.Text, maxW - 36f * s, fontPx);
-            float textW = canvas.Renderer.MeasureText(fitted, fontPx);
-            float w = textW + 36f * s;
-            float h = 28f * s;
-            var r = new UiRect(centerX - w * 0.5f, cursorY + 4f * s, w, h);
-
-            var atlas = canvas.Renderer.Atlas;
-            if (atlas.HasAtlas && atlas.MessageBanner.Valid)
-            {
-                canvas.Renderer.NineSlice(atlas.MessageBanner, r, 24f * s, 10f * s, 4f * s, new Vector4(1f, 1f, 1f, a));
-                var ink = notice.Error ? canvas.Tokens.Bad with { W = a } : canvas.Tokens.Secondary with { W = a };
-                canvas.DrawCenteredText(fitted, r, fontPx, ink);
-            }
-            else
-            {
-                canvas.Renderer.Rect(r, canvas.Tokens.Plate with { W = 0.90f * a }, 5f * s, canvas.Tokens.PlateRim with { W = a }, 1f);
-                var ink = notice.Error ? canvas.Tokens.BadBright with { W = a } : canvas.Tokens.PaperLight with { W = a };
-                canvas.DrawCenteredText(fitted, r, fontPx, ink);
-            }
-        }
+            DrawNotice(canvas, notice, Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f), centerX, cursorY, viewportW, s);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Draws the message panel's notice on a plate centred at <paramref name="centerX"/>: a long one wraps onto more lines and the plate grows.
+    /// </summary>
+    static void DrawNotice(KitCanvas canvas, (string Text, bool Error) notice, float a, float centerX, float cursorY, float viewportW, float s)
+    {
+        float fontPx = 13f * s;
+        float padX = 36f * s;
+        float maxW = MathF.Min(viewportW * 0.55f, 540f * s);
+        var lines = canvas.Renderer.WrapText(notice.Text, maxW - padX, fontPx);
+        if (lines.Count == 0) return;
+
+        float textW = lines.Max(line => canvas.Renderer.MeasureText(line, fontPx));
+        float lineH = canvas.Renderer.LineHeight(fontPx);
+        float h = 28f * s + (lines.Count - 1) * lineH;
+        var r = new UiRect(centerX - (textW + padX) * 0.5f, cursorY + 4f * s, textW + padX, h);
+
+        var atlas = canvas.Renderer.Atlas;
+        Vector4 ink;
+        if (atlas.HasAtlas && atlas.MessageBanner.Valid)
+        {
+            canvas.Renderer.NineSlice(atlas.MessageBanner, r, 24f * s, 10f * s, 4f * s, new Vector4(1f, 1f, 1f, a));
+            ink = notice.Error ? canvas.Tokens.Bad with { W = a } : canvas.Tokens.Secondary with { W = a };
+        }
+        else
+        {
+            canvas.Renderer.Rect(r, canvas.Tokens.Plate with { W = 0.90f * a }, 5f * s, canvas.Tokens.PlateRim with { W = a }, 1f);
+            ink = notice.Error ? canvas.Tokens.BadBright with { W = a } : canvas.Tokens.PaperLight with { W = a };
+        }
+
+        float top = r.Y + (h - lines.Count * lineH) * 0.5f;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            canvas.DrawCenteredText(lines[i], new UiRect(r.X, top + i * lineH, r.Width, lineH), fontPx, ink);
+        }
+    }
+
+    /// <summary>
+    /// Whether the HUD offers the pause menu's Restart: the player may start a new clan and nobody is left in its faction (the server's word,
+    /// <see cref="Simulation.Player.SeatView.NobodyLeft"/>), or it has characters, every one of them down.
+    /// </summary>
+    static bool RestartOffered(PlayerInterface player)
+    {
+        if (!player.Frontend.CanRestart || player.Session.ZonesLoading) return false;
+        if (player.Viewer.NobodyLeft) return true;
+
+        bool any = false;
+        foreach (var c in player.Session.CurrentSnapshot.Characters)
+        {
+            if (!player.IsViewers(c)) continue;
+            if (!Down(c)) return false;
+
+            any = true;
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// Out of the player's hands: dead or knocked out (playing dead is not: the player can stand it up).
+    /// </summary>
+    static bool Down(Simulation.CharacterSnapshot c) => c.Body is { Dead: true } or { Unconscious: true, PlayingDead: false };
+
+    /// <summary>
+    /// Draws the Restart button centred at <paramref name="centerX"/>, which asks as the pause menu's does; returns the stack's next top.
+    /// </summary>
+    static float DrawRestart(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float s)
+    {
+        float w = 140f * s;
+        float h = 30f * s;
+        var r = new UiRect(centerX - w * 0.5f, cursorY, w, h);
+        if (canvas.ForgedButton(KitMotion.Id(0xC4C0u), r, Loc.Tr("Restart"), danger: true, fontSize: 12f))
+            player.Frontend.HandleFrontendAction(new("menu", "RestartButton", "restart"));
+
+        return cursorY + h + 8f * s;
     }
 }

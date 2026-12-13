@@ -59,7 +59,8 @@ static class ClanSave
     internal static Frozen Freeze(World world, PopulationData data, SaveClans? loaded)
     {
         var players = world.Players;
-        bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0;
+        bool any = data.Relations.ClanCount > 0 || players.Mode != PlayerMode.SharedCoop || players.MutualWar || players.Bindings.Count > 0
+            || RolesOf(world, data).Any();
         return new Frozen
         {
             ClanIds = ClanIds(data),
@@ -86,7 +87,8 @@ static class ClanSave
     static SaveClans Model(World world, PopulationData data, SaveClans? loaded)
     {
         var relations = data.Relations;
-        var clans = new SaveClans { Mode = (int)world.Players.Mode, MutualWar = world.Players.MutualWar };
+        var players = world.Players;
+        var clans = new SaveClans { Mode = (int)players.Mode, MutualWar = players.MutualWar, Start = players.StartId };
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
             if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world, loaded));
@@ -95,12 +97,30 @@ static class ClanSave
         foreach (var (playerId, faction) in world.Players.Bindings)
             clans.Bindings.Add(new SaveBinding(playerId, data.FactionRecord(faction.Index).Id));
 
+        clans.Roles.AddRange(RolesOf(world, data));
+
         foreach (var ((a, b), treaty) in relations.Treaties.OrderBy(t => t.Key))
             clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
 
         var metByPlayer = world.Players.Factions[0].KnownFactions.Where(relations.IsClan).Order();
         clans.PlayerKnown.AddRange(metByPlayer.Select(f => relations.Record(f).Id));
         return clans;
+    }
+
+    /// <summary>
+    /// The roles of each started human faction whose owner or leaders say more than a single player's game (the host's seat owning the first).
+    /// </summary>
+    static IEnumerable<SaveFactionRoles> RolesOf(World world, PopulationData data)
+    {
+        var players = world.Players;
+        foreach (var faction in players.Factions)
+        {
+            var roles = faction.Roles;
+            string? usual = faction == players.Factions[0] ? players.Seats[0].MemberKey : null;
+            if (!faction.Exists || !roles.LeadersChanged(usual)) continue;
+
+            yield return new SaveFactionRoles(data.FactionRecord(faction.Index).Id, roles.Owner, [.. roles.Leaders]);
+        }
     }
 
     /// <summary>
@@ -166,6 +186,8 @@ static class ClanSave
             Id = record.Id,
             Name = record.Name,
             FactionName = faction.FactionName,
+            FactionColour = faction.FactionColour,
+            Dissolved = faction.Dissolved,
             Money = faction.Money,
             SquadAi = (int)faction.SquadAi,
             BanditsLoot = faction.BanditsLoot,
@@ -233,6 +255,7 @@ static class ClanSave
         var relations = data.Relations;
         if (Enum.IsDefined((PlayerMode)saved.Mode)) world.Players.Mode = (PlayerMode)saved.Mode;
         world.Players.MutualWar = saved.MutualWar;
+        world.Players.StartId = saved.Start;
 
         var added = new List<(SaveClan Saved, PlayerFaction Faction)>();
         foreach (var clan in saved.Clans)
@@ -291,11 +314,13 @@ static class ClanSave
         data.FactionIndex(clanId) is var index && data.Relations.IsClan(index) ? world.Players.Of(index) : null;
 
     /// <summary>
-    /// The clan's money, rename, squad AI options and "Bandits loot the player" option.
+    /// The clan's money, rename, dissolution, squad AI options and "Bandits loot the player" option.
     /// </summary>
     static void RestoreOptions(SaveClan clan, PlayerFaction faction)
     {
         faction.FactionName = clan.FactionName;
+        faction.FactionColour = clan.FactionColour;
+        faction.Dissolved = clan.Dissolved;
         faction.Money = clan.Money;
         faction.SquadAi = (SquadAi)clan.SquadAi;
         faction.BanditsLoot = clan.BanditsLoot;
@@ -371,6 +396,11 @@ static class ClanSave
         foreach (var (playerId, factionId) in saved.Bindings)
         {
             if (world.Players.Of(data.FactionIndex(factionId)) is { } faction) world.Players.Bind(playerId, faction);
+        }
+
+        foreach (var roles in saved.Roles)
+        {
+            if (world.Players.Of(data.FactionIndex(roles.Faction)) is { } faction) faction.Roles.Restore(roles.Owner, roles.Leaders);
         }
     }
 

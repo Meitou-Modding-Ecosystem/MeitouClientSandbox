@@ -29,6 +29,90 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// A town shop whose vendor has been dead, held captive or out of its squad for a game day gets a new one, and the old one trades no more
+    /// (<c>--vendor-respawn</c>; docs/simulation.md "Vendor respawn").
+    /// </summary>
+    public bool VendorRespawn { get; init; }
+
+    /// <summary>
+    /// A trader's shop not of a human faction restocks <see cref="DailyRestockHours"/> after the first trade a player opens with it since its last
+    /// fill, and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock"); off: the template's
+    /// <c>vendors refresh time</c> from each fill, as in the game.
+    /// </summary>
+    public bool DailyRestock { get; init; }
+
+    /// <summary>
+    /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
+    /// </summary>
+    public const float DailyRestockHours = 24;
+
+    /// <summary>
+    /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
+    /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
+    /// </summary>
+    public float BossRespawnHours { get; init; }
+
+    /// <summary>
+    /// The most <see cref="BossRespawnHours"/> may be (engine choice: 100 game days).
+    /// </summary>
+    public const float MaxBossRespawnHours = 2400;
+
+    /// <summary>
+    /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
+    /// default: never, as in the game. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float NestRespawnHours { get; init; }
+
+    /// <summary>
+    /// Loot comes back after this many game hours (<c>--loot-respawn</c>; docs/simulation.md "Loot respawn"): a camp's laid items after one was
+    /// first found gone, a home's container stock after a player first opened one of its containers; 0, the default: never, as in the game. From
+    /// 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float LootRespawnHours { get; init; }
+
+    /// <summary>
+    /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
+    /// (<c>--unique-respawn</c>; docs/simulation.md "Unique respawn"); 0, the default: never, as in the game. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
+    /// The most the nest, loot and unique respawn hours may be (engine choice: 100 game days, as <see cref="MaxBossRespawnHours"/>).
+    /// </summary>
+    public const float MaxRespawnHours = 2400;
+
+    /// <summary>
+    /// Lost blueprint recovery's delay in game days (<c>--blueprint-recovery</c>; docs/game/loot-recovery.md): an ordinary blueprint a one-time loot
+    /// site placed comes back once in its container this long after its last copy anywhere was destroyed; 0, the default: never, as in the game.
+    /// 0 or from <see cref="Trading.LootRecovery.MinDelayDays"/> to <see cref="Trading.LootRecovery.MaxDelayDays"/>.
+    /// </summary>
+    public float BlueprintRecoveryDays { get; init; }
+
+    /// <summary>
+    /// No town changes to one of its <c>override town</c> versions, whatever the world states say (<c>--no-takeovers</c>; docs/simulation.md "No
+    /// takeovers"): a boss's death leaves its town as it is.
+    /// </summary>
+    public bool NoTakeovers { get; init; }
+
+    /// <summary>
+    /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>; 0.5: half
+    /// as long, 2: twice). From <see cref="MinInteractionTime"/> to <see cref="MaxInteractionTime"/>.
+    /// </summary>
+    public float InteractionTime { get; init; } = 1;
+
+    /// <summary>
+    /// The PvP zone (<c>--pvp-zone</c>): comma-separated BIOME_GROUP names or string ids inside which human factions may harm each other without a
+    /// war and start none by it (<see cref="Factions.PvpZone"/>); null: <see cref="Factions.PvpZone.Default"/>, <c>off</c>: none.
+    /// </summary>
+    public string? PvpZone { get; init; }
+
+    /// <summary>
+    /// The range <see cref="InteractionTime"/> is taken from (engine choice).
+    /// </summary>
+    public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
+
+    /// <summary>
     /// The settings a <c>--server</c> run takes.
     /// </summary>
     public static ServerScaling Default { get; } = new();
@@ -195,6 +279,12 @@ public sealed record ServerScaling
     /// less turns it off.
     /// </summary>
     public float OfflineSleepSeconds { get; init; } = 300;
+
+    /// <summary>
+    /// How long, in game seconds, a character outside every town and its own faction's bases waits before it leaves the world once no player who
+    /// commands its squad is there (<see cref="Population.OfflineDepartures"/>); in a town or a base of its own it leaves at the next look.
+    /// </summary>
+    public float LogoutSeconds { get; init; } = 60;
 
     /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
