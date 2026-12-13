@@ -107,27 +107,35 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once and, with a <paramref name="hostToken"/>,
-    /// proves itself the host's right behind it (<see cref="IsHost"/> says whether the server took it).
+    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once with a key made for it (a new player to the
+    /// server each time) and, with a <paramref name="hostToken"/>, proves itself the host's once challenged (<see cref="IsHost"/> says whether the
+    /// server took it).
     /// </summary>
     public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire, string? hostToken)
+        : this(connection, playerId, records, wire, hostToken, null)
+    {
+    }
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for the player named <paramref name="playerName"/> holding <paramref name="key"/>
+    /// (null: a key made for this link alone) at once, answers the server's challenge with it and, with a <paramref name="hostToken"/>, proves itself
+    /// the host's (<see cref="IsHost"/> says whether the server took it). The caller keeps a key it gave.
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerName, IWireRecords records, CommandWire? wire, string? hostToken, PlayerKey? key)
     {
         _connection = connection;
         _records = records;
         _wire = wire ?? new CommandWire();
-        PlayerId = playerId;
+        PlayerId = playerName;
+        (_key, _ownsKey) = key is null ? (PlayerKey.Create(), true) : (key, false);
+        _hostToken = hostToken is { Length: > 0 } ? hostToken : null;
         _writer.Reset();
-        HubProtocol.WriteHello(_writer, playerId, Data.Parity.ModParity.Hash);
-        _connection.TrySend(_writer.Written);
-        if (hostToken is not { Length: > 0 }) return;
-
-        _writer.Reset();
-        HubProtocol.WriteHostAuth(_writer, hostToken);
+        HubProtocol.WriteHello(_writer, playerName, Data.Parity.ModParity.Hash, _key.PublicKey);
         _connection.TrySend(_writer.Written);
     }
 
     /// <summary>
-    /// The player id the hello gave.
+    /// The player's name the hello gave.
     /// </summary>
     public string PlayerId { get; }
 
@@ -175,6 +183,16 @@ public sealed class ReplicaLink : IDisposable
     /// Raised on the pumping thread when the server answered an admin login.
     /// </summary>
     public event Action<AdminAnswer>? AdminAnswered;
+
+    /// <summary>
+    /// Raised on the pumping thread for each chat line the server delivered (docs/replication.md "Chat").
+    /// </summary>
+    public event Action<ChatLine>? ChatReceived;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server refused a chat message of this connection.
+    /// </summary>
+    public event Action<ChatRefusal>? ChatRefused;
 
     /// <summary>
     /// The server's reason, when it refused the hello.
@@ -225,6 +243,11 @@ public sealed class ReplicaLink : IDisposable
     public string? CloseReason => _connection.CloseReason;
 
     /// <summary>
+    /// Whether the server closed the link on purpose (<see cref="IConnection.ClosedByPeer"/>).
+    /// </summary>
+    public bool ClosedByPeer => _connection.ClosedByPeer;
+
+    /// <summary>
     /// Message bytes received.
     /// </summary>
     public long BytesReceived => _connection.BytesReceived;
@@ -239,6 +262,7 @@ public sealed class ReplicaLink : IDisposable
         _connection.Close("left");
         _connection.Dispose();
         _writer.Dispose();
+        if (_ownsKey) _key.Dispose();
     }
 
     #endregion
@@ -288,6 +312,9 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.ModManifest:
                     ServerManifest = HubProtocol.ReadModManifest(_reader);
                     return false;
+                case ServerMessage.Challenge:
+                    Answer(HubProtocol.ReadChallenge(_reader));
+                    return false;
                 case ServerMessage.Pong:
                     Pings.Answered((uint)_reader.ReadVarUInt(), (long)_reader.ReadVarUInt());
                     return false;
@@ -299,6 +326,12 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.AdminGrant:
                     AdminGranted((AdminAnswer)_reader.ReadByte());
+                    return false;
+                case ServerMessage.Chat:
+                    ChatReceived?.Invoke(HubProtocol.ReadChatLine(_reader));
+                    return false;
+                case ServerMessage.ChatRefused:
+                    ChatRefused?.Invoke((ChatRefusal)_reader.ReadByte());
                     return false;
                 default:
                     return false;
@@ -440,7 +473,8 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// Asks the server to carry out a host request (the server refuses it unless <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
+    /// Asks the server to carry out a host request (the server refuses a moderation request unless <see cref="IsAdmin"/>, any other unless
+    /// <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text)
     {
@@ -453,16 +487,28 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// Logs in with the admin password the player typed (the server answers to <see cref="AdminAnswered"/>; <see cref="IsAdmin"/> once it took it).
+    /// Sends a chat message on <paramref name="channel"/>: the server finds who says it and who hears it (<see cref="ChatReceived"/>, or
+    /// <see cref="ChatRefused"/>).
     /// </summary>
-    public bool SendAdminLogin(string password)
+    public bool SendChat(ChatChannel channel, string text)
     {
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WriteAdminAuth(_writer, password);
+            HubProtocol.WriteChat(_writer, channel, text);
             return _connection.TrySend(_writer.Written);
         }
+    }
+
+    /// <summary>
+    /// Logs in with the admin password the player typed, proven with the server's challenge (the server answers to <see cref="AdminAnswered"/>;
+    /// <see cref="IsAdmin"/> once it took it); false before the challenge came.
+    /// </summary>
+    public bool SendAdminLogin(string password)
+    {
+        if (Volatile.Read(ref _nonce) is not { } nonce) return false;
+
+        return SendAnswer(ClientMessage.AdminAuth, JoinProof.AdminAnswer(password, nonce));
     }
 
     /// <summary>
@@ -520,6 +566,57 @@ public sealed class ReplicaLink : IDisposable
         {
             _writer.Reset();
             HubProtocol.WriteBare(_writer, kind);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    #endregion
+
+    #region Identity
+
+    /// <summary>
+    /// The key the link proves its player with.
+    /// </summary>
+    readonly PlayerKey _key;
+
+    /// <summary>
+    /// Whether the link made <see cref="_key"/> and disposes it.
+    /// </summary>
+    readonly bool _ownsKey;
+
+    /// <summary>
+    /// The host token to prove once challenged; null without one, or once proven.
+    /// </summary>
+    string? _hostToken;
+
+    /// <summary>
+    /// The server's challenge of this connection; null until it came.
+    /// </summary>
+    byte[]? _nonce;
+
+    /// <summary>
+    /// The server's challenge (pumping thread): answered with the host token's proof when the link has one (first: a host gets in where the
+    /// allowlist or a kick would refuse its identity), then the key's signature.
+    /// </summary>
+    void Answer(byte[] nonce)
+    {
+        if (Volatile.Read(ref _nonce) is not null) return;
+
+        Volatile.Write(ref _nonce, nonce);
+        if (_hostToken is { } token) SendAnswer(ClientMessage.HostAuth, JoinProof.HostAnswer(token, nonce));
+        _hostToken = null;
+        SendAnswer(ClientMessage.Proof, _key.Sign(nonce));
+    }
+
+    /// <summary>
+    /// Sends a message of <paramref name="kind"/> carrying <paramref name="answer"/>.
+    /// </summary>
+    bool SendAnswer(ClientMessage kind, byte[] answer)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteAnswer(_writer, kind, answer);
             return _connection.TrySend(_writer.Written);
         }
     }

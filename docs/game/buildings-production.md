@@ -1014,6 +1014,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   weapon takes, of the `PLAYER_WEAPONS` `weapon models`, the lowest v0 above min(item level, int skill), the first listed of equal ones, with no
   bench-list or research test; none above gives `913-gamedata.base` (Rusted Junk), so an Edge Type 3 (80) critical comes out Rusted Junk
   (`FUN_1402bcac0` -> `FUN_1402bb2b0`, **Verified**, decompile; Mk II 55 -> Mk III 60; Meitou: `CraftBench.CriticalModel`, #1553).
+- **Crafter.** A finished craft that is Gear (armour, weapon, crossbow, robotic limb; Item slot `0x2c0` returns itself only for the Gear
+  classes) gets the smith's name as its `crafter` (`FUN_1402bcac0`, **Verified**, decompile and vtables); ITEMs and backpacks get none. The
+  tooltip's `[Crafted by X]` reads it ([ui-screens](ui-screens.md)). Meitou: `ProductionSystem.Finish`, #2389.
 - **Research** `enable item`, `enable armour`, `enable weapon type`, `enable weapon model`, `enable crossbow`,
   `enable backpack`, `enable robotics` unlock crafts, v0 = the repetition that does it; `repeats` and `repeat mult`
   ([Research](#research) repetitions).
@@ -1233,6 +1236,8 @@ to `FUN_140836b70`: contribution k of the frame is x 0.6^k (counter `+0x174`, cl
   Requirements unmet (`checkRequirements` `FUN_140832fa0` with no level or cost test: each `requirements` RESEARCH finished, each BUILDING unlocked) posts
   "Failed to learn from blueprint: Technology requirements not met"; finished before (the finished set, any repetition) "Research already known"; both keep the
   item. Otherwise `completeResearch` (as above, message and sound included) and the item is used up. Tech and bench level play no part.
+  Meitou reads for the clicking character's faction; multiplayer's Learn in place reads in any window and keeps the blueprint
+  ([loot-recovery](loot-recovery.md#learn-in-place)).
 - **Tooltip** (`FUN_1407ab430`, **Observed** by decompile): the research name and "Research Blueprint" (Title), the item rows, then the first match of: finished
   before, "Research already known" (Title); `level` above the player's bench level (`uses_level` `FUN_140830a30` answers the level, else 0), "Needs research bench level {1,num}"
   (BadBright); requirements met strictly (`uses_requirements` = `FUN_140832fa0` with the lenient flag clear, **Verified**: the check learning makes, not the research list's), "Right-click to learn tech" (Title), else "Cannot learn this yet" (BadBright). Then `Tech Level` (ink) with the `level` (Main),

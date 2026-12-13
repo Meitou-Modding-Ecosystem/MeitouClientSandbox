@@ -10,6 +10,16 @@ namespace Meitou.Simulation.Session;
 public sealed record WorldRules
 {
     /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; init; }
+
+    /// <summary>
+    /// <see cref="Player.PlayerRoster.MutualWar"/>.
+    /// </summary>
+    public bool MutualWar { get; init; }
+
+    /// <summary>
     /// The rules of a world before its first publish: every switch off, no body options.
     /// </summary>
     public static readonly WorldRules Default = new();
@@ -170,6 +180,11 @@ public sealed record WorldRules
     public bool StorageLevelsApply { get; init; }
 
     /// <summary>
+    /// <see cref="World.LearnInPlace"/>: a right click on a blueprint in any window reads it where it lies.
+    /// </summary>
+    public bool LearnInPlace { get; init; }
+
+    /// <summary>
     /// The most loose items kept in the world (<see cref="Items.GroundItems.Limit"/>).
     /// </summary>
     public int GroundItemLimit { get; init; }
@@ -186,6 +201,8 @@ public sealed record WorldRules
     internal static WorldRules Of(World world, BodyOptions? body) => new()
     {
         Seed = world.Seed,
+        ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
+        MutualWar = world.Players.MutualWar,
         BenchFacingFix = world.BenchFacingFix,
         SeatBedFix = world.SeatBedFix,
         BedNodeFix = world.BedNodeFix,
@@ -216,6 +233,7 @@ public sealed record WorldRules
         DropFromLoot = world.DropFromLoot,
         Luckyren = world.Luckyren,
         StorageLevelsApply = world.StorageLevelsApply,
+        LearnInPlace = world.LearnInPlace,
         GroundItemLimit = world.GroundItems.Limit,
         Body = body is null ? null : body with { },
     };

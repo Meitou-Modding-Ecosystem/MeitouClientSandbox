@@ -59,6 +59,12 @@ public sealed class PlayerRoster
     public PlayerMode Mode { get; set; }
 
     /// <summary>
+    /// Whether human factions harm each other only at a war both declared (<see cref="MutualWarCommand"/>; docs/simulation.md "Mutual war"): war
+    /// takes an offer from each side, and the rest are kept from attacking, robbing or caging each other (<see cref="Factions.ClanShield"/>).
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
     /// The seats, by <see cref="PlayerSeat.Id"/>.
     /// </summary>
     public IReadOnlyList<PlayerSeat> Seats => _seats;
@@ -99,6 +105,11 @@ public sealed class PlayerRoster
 
         return seats;
     }
+
+    /// <summary>
+    /// Whether any remote seat (1 and up) is not <see cref="PlayerSeat.Away"/>: a player is connected to the server.
+    /// </summary>
+    public bool AnyPresent() => _seats.Any(seat => seat.Id > 0 && !seat.Away);
 
     /// <summary>
     /// How many seats play <paramref name="faction"/> and are not <see cref="PlayerSeat.Away"/>: what keeps a server's faction awake
@@ -412,12 +423,12 @@ public sealed class PlayerRoster
     internal PlayerSeat AddSeat(PlayerFaction faction) => AddSeat(faction, null);
 
     /// <summary>
-    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), numbered after the last. A player id
-    /// not bound yet is bound to the faction (<see cref="Bind"/>).
+    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), named <paramref name="playerName"/>,
+    /// numbered after the last. A player id not bound yet is bound to the faction (<see cref="Bind"/>).
     /// </summary>
-    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId)
+    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId, string? playerName = null)
     {
-        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId };
+        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId, PlayerName = playerName };
         _seats.Add(added);
         _views.Add(new PlayerState(added));
         if (playerId is not null) Bind(playerId, faction);
@@ -462,6 +473,17 @@ public sealed class PlayerRoster
     public ClanInvites Invites { get; } = new();
 
     /// <summary>
+    /// The property offers between human factions (docs/simulation.md "Property transfer"): runtime only, not saved.
+    /// </summary>
+    public Construction.PropertyOffers Offers { get; } = new();
+
+    /// <summary>
+    /// The peace offers between human factions at war and, with <see cref="MutualWar"/>, the war offers between the others (docs/simulation.md
+    /// "War and peace"): runtime only, not saved.
+    /// </summary>
+    public Factions.PeaceOffers Peace { get; } = new();
+
+    /// <summary>
     /// Seats <paramref name="seat"/> on <paramref name="faction"/>, which it did not play (a clan it founded, or the one it accepted): its
     /// <see cref="PlayerSeat.Rehome"/>, its player's binding follows, and the invitations it gave lapse (they named its old faction). The faction it
     /// left keeps its characters and sleeps when no present seat plays it (<see cref="PresentSeatsOf"/>).
@@ -476,7 +498,7 @@ public sealed class PlayerRoster
     /// <summary>
     /// Binds <paramref name="playerId"/> to <paramref name="faction"/> in place of the faction it was bound to (a new binding when it had none).
     /// </summary>
-    void Rebind(string playerId, PlayerFaction faction)
+    internal void Rebind(string playerId, PlayerFaction faction)
     {
         int at = _bindings.FindIndex(b => b.PlayerId == playerId);
         if (at < 0) _bindings.Add((playerId, faction));
@@ -532,6 +554,7 @@ public sealed class PlayerRoster
         var first = _seats[0];
         PlayerState.Hash(ref h, first);
         if (Mode != PlayerMode.SharedCoop) h.Add((byte)Mode);   // a single player's game hashes as before the modes
+        if (MutualWar) h.Add((byte)0x4D);   // a game without it hashes as before the option
 
         foreach (var faction in _factions)
         {

@@ -268,6 +268,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugItemsWindow ItemsWindow => field ??= new(this);
     /// <summary>
+    /// The debug menu's Spawn window (docs/game/ui-input.md "Spawn window", Meitou only).
+    /// </summary>
+    internal DebugSpawnWindow SpawnWindow => field ??= new(this);
+    /// <summary>
     /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
@@ -281,6 +285,26 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The host's menu in play, for the connection that proved the host token.
     /// </summary>
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
+
+    /// <summary>
+    /// The other clans' characters on the host's and the admins' world map.
+    /// </summary>
+    internal Multiplayer.HostPlayerMap HostPlayerMap => field ??= new(this);
+
+    /// <summary>
+    /// The players window, for the host and the admins of a server.
+    /// </summary>
+    internal Multiplayer.PlayersWindow Players => field ??= new(this);
+
+    /// <summary>
+    /// The text chat on a server (docs/replication.md "Chat").
+    /// </summary>
+    internal Multiplayer.ChatBox Chat => field ??= new(this);
+
+    /// <summary>
+    /// The chat's panel in the Faithful UI.
+    /// </summary>
+    internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
@@ -598,17 +622,33 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null, bool large = false)
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
-            TitleMenu.UpperTr("Ok")) { OkOnly = true, Large = large };
+            TitleMenu.UpperTr(button)) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
+    }
+
+    /// <summary>
+    /// Closes the message box when it is still <paramref name="box"/>: one the game put up and no longer needs (another box stays).
+    /// </summary>
+    internal void CloseMessageBox(Title.FrontendScreens.Confirmation? box)
+    {
+        if (box is null || !ReferenceEquals(Frontend.PendingConfirmation, box)) return;
+
+        Frontend.PendingConfirmation = null;
+        FaithfulScreens.Close("message");
     }
 
     /// <summary>
     /// The Faithful title screen is open.
     /// </summary>
     public bool TitleOpen => FaithfulScreens.IsOpen("title");
+
+    /// <summary>
+    /// Whether leaving the game in play ends a server this game started for its host, its game saved first (the Exit and Main menu confirmations).
+    /// </summary>
+    internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
 
     /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>.
@@ -684,13 +724,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             o.Line(from.X, Mouse.Y, from.X, from.Y, 1, edge);
         }
 
+        if (LevelEditorPanel.LevelEditor) LevelEditorPanel.Transform.Draw(o, Mouse);
         DrawGameUi(o, width, height, pass);
         o.Flush(width, height, null, pass);
     }
 
     /// <summary>
     /// The interface's frame before anything is drawn: its size, then what it follows each frame (sounds, the stat hover, the biome banner, the
-    /// notices, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
+    /// notices, the chat, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
     /// </summary>
     public void PollFrame(int width, int height)
     {
@@ -700,6 +741,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Height = height;
         BiomeBanner.PollBiome();
         MessageRoller.PollNotice();
+        Chat.Poll();
+        CharacterEditor.PollStarter();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();
@@ -1274,6 +1317,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             GroundItemPicks.LabelPress = label;
             return true;
         }
+        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
         _dragFrom = p;
         Dragging = false;
@@ -1426,7 +1470,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
     {
         var characters = Session.CurrentSnapshot.Characters;
-        if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : o.IsPlayer) is not { } lead) return null;
+        if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
 
         // One character's order goes to the nearest selected that stands and is no animal (FUN_1407fae70). With only animals selected (the original's
         // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
@@ -1437,7 +1481,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Action? Do(Action a) => give ? a : null;
         Action? One(Action a) => doer.IsNone ? null : Do(a);
         bool carried = !c.CarriedBy.IsNone;
-        if (carried && characters.FirstOrDefault(o => o.Id == c.CarriedBy) is not { IsPlayer: true }) return null;
+        if (carried && !characters.Any(o => o.Id == c.CarriedBy && IsViewers(o))) return null;
         bool dead = c.Body is { Dead: true }, down = c.Down;
         var id = c.Id;
 
@@ -1445,9 +1489,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // the Foraging animals job on a character.
         var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
             () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
-        if (!c.IsPlayer && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
+        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
-        if (c.IsPlayer)
+        if (IsViewers(c))
         {
             if (dead) return ("search", id, loot);
             if (c.Body is { NeedsAid: true })
@@ -1538,6 +1582,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
+        if (LevelEditorPanel.Transform.Drag(p)) return;
         Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
@@ -1570,6 +1615,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             if (GroundItemPicks.LabelAt(p) == labelled) GroundItemPicks.LabelPickUp(labelled);
             return;
         }
+        if (button == MouseButton.Left && LevelEditorPanel.Transform.Release()) return;
         if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {
@@ -1651,7 +1697,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             }
             if (hit is null && other is null && BuildingSelection.DeselectBuildings)
                 BuildingSelection.SetBuilding(null);
-            Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+            if (other is null || Viewer.Mode != Simulation.Player.PlayerMode.FreeClans)
+                Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+
             if (other is { } stranger) Inspect(stranger);
             else if (!shift || hit is not null) Inspect(CharacterId.None);
         }
@@ -1667,7 +1715,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// <summary>
     /// Whether the character is one of the player's that the player leads (a member of an independent squad is clicked as another faction's).
     /// </summary>
-    bool Own(CharacterId id) => !Independent(id) && Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { IsPlayer: true };
+    bool Own(CharacterId id) =>
+        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && IsViewers(c));
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).

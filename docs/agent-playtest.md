@@ -42,7 +42,8 @@ Timing seen: window in about 5 s, a save loaded at about 18 s, other characters 
 Which data: a test normally runs on both the modded copy and a clean copy, one after the other, never at once (project rule; record which case shows a result).
 
 ## 4. The control channel
-Protocol (this is all `mt-ctl` does): take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`.
+Protocol (this is all `mt-ctl` does): take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`. A `cmd` the game may not read (another user's, mode 0600) is deleted unread with a
+`control` log line and gets no reply: give it to the game's user.
 ```
 c() { local id=$(date +%s%N) i; while [ -e "$D/cmd" ]; do sleep 0.1; done
   printf '%s %s\n' $id "$*" > "$D/.t$id" && mv -n "$D/.t$id" "$D/cmd"
@@ -62,8 +63,9 @@ c help                                # one usage line per command; `c help <nam
 
 ### Seats
 Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
-(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player id, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
-faction id, treaty). The others queue the simulation's own commands: `seat-mode coop|clans` and
+(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player name, identity, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
+faction id, treaty); on a replica its `players[]` carry no identity ("Moderation" in docs/replication.md). On a `--server --listen` run the
+`server-*` commands moderate as the server's operator (docs/replication.md "Moderation"). The others queue the simulation's own commands: `seat-mode coop|clans` and
 `treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan, or after a
 load seats the saved clan of that id); `seat-select` and `seat-move` are given as that seat, so the world refuses another faction's
 characters. Each replies with what the world did once it has applied the command (a paused game steps that one tick, as
@@ -72,19 +74,25 @@ spaces needs quotes on the command line (the `c` helper drops them; write the li
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
 
-Clan moves: `clan-found [<seat>] [<name>] [id...]`, `clan-invite [<seat>] <seat number|player id>`, `clan-accept [<seat>] [<from seat>] [id...]`, `clan-decline [<seat>] [<from seat>]` and
+Clan moves: `clan-found [<seat>] [<name>] [id...]`, `clan-invite [<seat>] <seat number|player name>`, `clan-accept [<seat>] [<from seat>] [id...]`, `clan-decline [<seat>] [<from seat>]` and
 `clan-leave [<seat>] [id...]` send the simulation's `ClanCommand`s (docs/simulation.md "Players"). In a world the first argument is the seat that gives the command (stamped on it, so the gate is not
 between). On a replica there is no seat argument: the command is the connection's own, goes over the wire and the server's gate, and the reply waits up to 15 s for the snapshot to show the change
 (`seats` on a replica shows `mode`, its `invites[]` and the `players[]` listing). `clan-found <seat> --split <clan id> <name> <id...>` is the host's `FoundClanCommand`: the characters leave for a clan
 and the seat stays.
+
+Property gifts (`AgentProperty`, docs/simulation.md "Property transfer"), with the same seat argument and replica wait: `property-offer [<seat>] town:<number>|house:<building key> <faction index>`,
+`property-accept [<seat>] <offer>`, `property-decline [<seat>] <offer>` and `property-cancel [<seat>] <offer>` send the `PropertyCommand`s; the answers reply once the offer is closed (the faction's
+messages say whether the gift went through). `property-offers [<seat>]` lists the open offers (id, property, name, from and to faction, offering seat, ticks left, `includes`); `seats` carries them as
+`propertyOffers[]` too.
 
 On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
 
 ### Server and bots
 A multiplayer server is driven like any game, plus its hub: `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans --control-dir <dir>`.
-The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` ids are in `PlayerId`;
-a seat of a client that left stays, away). Bots are a second process: `MeitouClient --connect 127.0.0.1:<port> --bots <n> [--bot-order <s>] [--quit-after <s>]`; they have no control channel and
+The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` names are in `player`;
+a seat of a client that left stays, away). A client is who its data folder's key says (docs/replication.md "Identity"): two clients on one data folder are one player, the
+second taking the first's seat, so give each its own `MEITOU_DATA_DIR`. Bots are a second process: `MeitouClient --connect 127.0.0.1:<port> --bots <n> [--bot-order <s>] [--quit-after <s>]`; they have no control channel and
 print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed frames, orders, worst gap between two frames of a bot since the last line). Run each as its own `systemd-run --user` unit and stop both when done.
 
 ### Command table (generated from the game's console registrations; `c help <name>` is authoritative)
@@ -103,7 +111,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `clan-accept` | `clan-accept [<seat>] [<from seat>] [id...]` |
 | `clan-decline` | `clan-decline [<seat>] [<from seat>]` |
 | `clan-found` | `clan-found [<seat>] [<name>] [id...] \| clan-found <seat> --split <clan id> <name> <id...>` |
-| `clan-invite` | `clan-invite [<seat>] <seat number\|player id>` |
+| `clan-invite` | `clan-invite [<seat>] <seat number\|player name>` |
 | `clan-leave` | `clan-leave [<seat>] [id...]` |
 | `click` | `click <x> <y> [--button left\|right] [--double]` |
 | `press` | `press <x> <y> [--button left\|right]`: the button stays down until a `release` (a held right button opens a target's menu) |
@@ -165,6 +173,11 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `root-log` | `root-log on\|off\|dump` (log of every shortened root-motion step) |
 | `anim-layers` | `anim-layers [--id <c:slot.gen>]` (read-only, debug: the selected characters' or the given one's animation layers as the last tick published them, JSON: layer name, clip time, weight; `--actions`: every character with a one-shot layer; with `pause` and `step 1` a per-tick trace) |
 | `root-scan` | `root-scan <x> <z> <radius> [spacing] [length]` (counts free/slid/cut/refused root steps over a grid) |
+| `property-accept` | `property-accept [<seat>] <offer>` |
+| `property-cancel` | `property-cancel [<seat>] <offer>` |
+| `property-decline` | `property-decline [<seat>] <offer>` |
+| `property-offer` | `property-offer [<seat>] town:<number>\|house:<building key> <faction index>` |
+| `property-offers` | `property-offers [<seat>]` |
 | `prospect` | `prospect` |
 | `putdown` | `putdown` |
 | `quickload` | `quickload [name [reset]]` |
@@ -181,7 +194,14 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `seat-move` | `seat-move <seat> <x> <z> <id...>` |
 | `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
 | `seats` | `seats` |
-| `join` | `join [<address> [--name <player id>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only; `state` shows the world once seated; `--cancel` gives the attempt up; without an address: connecting, the server played on (and whether as its host), the last failure) |
+| `server-ban` | `server-ban <identity> <minutes\|0> [reason...]` |
+| `server-bans` | `server-bans [search]` |
+| `server-kick` | `server-kick <identity>` |
+| `server-mute` | `server-mute <identity>` |
+| `server-players` | `server-players` |
+| `server-unban` | `server-unban <identity>` |
+| `server-unmute` | `server-unmute <identity>` |
+| `join` | `join [<address> [--name <player name>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |
 | `leave` | `leave` (the game menu's Main menu: leaves the server or the game for the title) |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |
 | `spawn` | `spawn "<character record>"` |

@@ -453,6 +453,7 @@ sealed class WorldMap(PlayerInterface player)
         if (level > 0)
         {
             AddSquadMarkers(ref frame, snapshot.MapSquads);
+            AddOtherClanMarkers(ref frame);
             AddCharacterMarkers(ref frame);
         }
 
@@ -582,10 +583,12 @@ sealed class WorldMap(PlayerInterface player)
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
 
-        // The tracked squads and, over them, the player's characters; all hidden at the least zoom level.
+        // The tracked squads, the other clans' characters on the host's or an admin's map and, over them, the player's characters; all hidden at the least
+        // zoom level.
         if (level > 0)
         {
             AddSquadMarkers(ref frame, snapshot.MapSquads);
+            AddOtherClanMarkers(ref frame);
             AddCharacterMarkers(ref frame);
         }
 
@@ -774,13 +777,7 @@ sealed class WorldMap(PlayerInterface player)
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);
         var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
-        var colour = !explored ? NeutralColour : (faction?.Standing ?? MapStanding.Neutral) switch
-        {
-            MapStanding.Player => PlayerColour,
-            MapStanding.Ally => AllyColour,
-            MapStanding.Enemy => EnemyColour,
-            _ => NeutralColour,
-        };
+        var colour = explored ? StandingColour(faction?.Standing) : NeutralColour;
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
         if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
@@ -799,13 +796,25 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown).
+    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in
+    /// place of its record's.
     /// </summary>
-    static string PlaceTooltip(string shownName, MapFaction? faction)
+    static string PlaceTooltip(string shownName, MapFaction? faction, string? factionName = null)
     {
         string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
-        return $"{shownName}\nFaction:\t{faction?.Name ?? "-"}\nRelations:\t{relation}";
+        return $"{shownName}\nFaction:\t{factionName ?? faction?.Name ?? "-"}\nRelations:\t{relation}";
     }
+
+    /// <summary>
+    /// A map marker's colour for the player's standing to its faction (neutral when unknown).
+    /// </summary>
+    static Vector4 StandingColour(MapStanding? standing) => standing switch
+    {
+        MapStanding.Player => PlayerColour,
+        MapStanding.Ally => AllyColour,
+        MapStanding.Enemy => EnemyColour,
+        _ => NeutralColour,
+    };
 
     /// <summary>
     /// The code mods' markers (<see cref="UiRegistration.AddMapMarkers"/>), from the zoom level each asks, centred on its point, sized by its group's
@@ -860,6 +869,32 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// On the host's or an admin's map, the other clans' characters (<see cref="Multiplayer.HostPlayerMap"/>), coloured by the player's standing to the clan,
+    /// each with the clan's players, faction and relation as its tooltip.
+    /// </summary>
+    void AddOtherClanMarkers(ref MapFrame frame)
+    {
+        var size = GroupSize("Character") * frame.Ui;
+
+        foreach (var clan in player.HostPlayerMap.Clans())
+        {
+            var faction = MapFactionOf?.Invoke(MapFactionId?.Invoke(clan.FactionIndex));
+            string tooltip = PlaceTooltip(clan.Players, faction, clan.Faction);
+            var tint = StandingColour(faction?.Standing);
+            for (int i = 0; i < clan.Characters.Count; i++)
+            {
+                string name = "map-clan-" + clan.FactionIndex + "-" + i;
+                var point = new Vector3(clan.Characters[i].X, 0, clan.Characters[i].Y);
+                var colour = tint;
+                if (!Shown(UiMapMarkerKind.OtherClan, name, point, "Character", ref colour)) continue;
+
+                var at = MapScreen(ref frame, point);
+                AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tooltip);
+            }
+        }
+    }
+
+    /// <summary>
     /// The other factions' squads the map tracks (campaign platoons, squads hired by the player), one marker each at its leader, coloured by
     /// its standing: a hired one an ally, else its faction's.
     /// </summary>
@@ -870,10 +905,7 @@ sealed class WorldMap(PlayerInterface player)
         foreach (var squad in squads)
         {
             var standing = MapFactionOf?.Invoke(MapFactionId?.Invoke(squad.Faction))?.Standing ?? MapStanding.Neutral;
-            var colour = standing == MapStanding.Player ? PlayerColour
-                : squad.Ally || standing == MapStanding.Ally ? AllyColour
-                : standing == MapStanding.Enemy ? EnemyColour
-                : NeutralColour;
+            var colour = squad.Ally && standing != MapStanding.Player ? AllyColour : StandingColour(standing);
             string name = "map-squad-" + squad.Key;
             var point = new Vector3(squad.Position.X, 0, squad.Position.Y);
             if (!Shown(UiMapMarkerKind.Squad, name, point, "Character", ref colour)) continue;
@@ -924,6 +956,11 @@ sealed class WorldMap(PlayerInterface player)
     public Func<string, IReadOnlyList<string>?>? MapItemTowns { get; set; }
 
     /// <summary>
+    /// Whether a record id names a RESEARCH (a blueprint carries its research as its material); the host sets it.
+    /// </summary>
+    public Func<string, bool>? IsResearch { get; set; }
+
+    /// <summary>
     /// A map item's tooltip lines: what a right click would add to the map, or that it is all known (docs/game/ui-screens.md "Map").
     /// </summary>
     internal string? MapItemCaption(string record)
@@ -956,6 +993,12 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (trade.Stock.FirstOrDefault(i => i.Index == int.Parse(stockIndex, CultureInfo.InvariantCulture)) is not { } stock)
                 return false;
+
+            if (ReadsInPlace(stock.Material))
+            {
+                ReadInPlace(trade.Customer, ItemOwner.Stock, stock.Token);
+                return true;
+            }
 
             var into = player.InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;
 
@@ -1005,6 +1048,18 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether a right click reads an item of <paramref name="material"/> where it lies: the server's Learn in place rule is on and the item is a
+    /// blueprint (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    bool ReadsInPlace(string material) => player.Session.CurrentSnapshot.Rules.LearnInPlace && IsResearch?.Invoke(material) == true;
+
+    /// <summary>
+    /// Reads the blueprint <paramref name="token"/> of <paramref name="from"/>'s window in place, for <paramref name="reader"/>'s faction.
+    /// </summary>
+    void ReadInPlace(CharacterId reader, ItemOwner from, InventoryItemToken token) =>
+        player.Say(new ReadBlueprint(reader, from, token) { Tick = player.Session.CommandTick });
+
+    /// <summary>
     /// The other player character whose window a right click in <paramref name="screen"/> moves to (the inventory or a pinned one,
     /// docs/game/ui-screens.md section 6): of several, the one on top (engine choice); null when only <paramref name="own"/>'s windows are open.
     /// </summary>
@@ -1052,6 +1107,13 @@ sealed class WorldMap(PlayerInterface player)
         if (machine is not null && control.Properties.TryGetValue("MachineItem", out var raw))
         {
             int code = int.Parse(raw, CultureInfo.InvariantCulture);
+            var stored = code >= 1000 ? machine.Storage?.Items.FirstOrDefault(i => i.Index == code - 1000) : null;
+            if (stored is not null && ReadsInPlace(stored.Material))
+            {
+                ReadInPlace(lead.Id, ItemOwner.AtSite(machine.Site), Token(stored));
+                return true;
+            }
+
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
                 Tick = player.Session.CommandTick,
@@ -1068,6 +1130,12 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (!loot || player.TradeWindows.LootBody()?.ItemGrid?.Items.FirstOrDefault(i => i.Index == at) is not { } looted)
                 return false;
+
+            if (ReadsInPlace(looted.Material))
+            {
+                ReadInPlace(looter, ItemOwner.Of(player.TradeWindows.LootBody()!.Id), Token(looted));
+                return true;
+            }
 
             player.Say(new TakeLootItem(Token(looted))
             {

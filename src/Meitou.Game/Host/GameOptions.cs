@@ -14,6 +14,36 @@ sealed class GameOptions
     #region Options
 
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; set; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; set; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; set; }
+
+    /// <summary>
+    /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
+    /// </summary>
+    public bool MutualWar { get; set; }
+
+    /// <summary>
+    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// </summary>
+    public bool LearnInPlace { get; set; }
+
+    /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; set; }
+
+    /// <summary>
     /// <c>--title-preview</c>: with <c>--screenshot</c>, a picture of the staged Meitou title scene.
     /// </summary>
     public bool TitlePreview;
@@ -110,6 +140,15 @@ sealed class GameOptions
     /// a few seconds, and when no host came in three minutes (the game's Host menu starts its server this way).
     /// </summary>
     public bool StopWithHost;
+    /// <summary>
+    /// <c>--max-players</c>: with <c>--listen</c>, the most players seated at once, the host among them (<see cref="Simulation.Replication.Hub.HubSettings.MaxPlayers"/>);
+    /// 0: no limit.
+    /// </summary>
+    public int MaxPlayers;
+    /// <summary>
+    /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
+    /// </summary>
+    public bool PauseWhenEmpty;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
@@ -365,8 +404,16 @@ sealed class GameOptions
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
+          --freeze-offline           Suspend offline factions and protect their characters and buildings.
+          --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --force-camera-leash       Keep each client camera near its own squads.
+          --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
+          --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
+          --motd <text>              The private server greeting sent on each successful join.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
+          --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
+          --pause-when-empty         with --listen: stop the clock while no player is connected
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -532,6 +579,9 @@ sealed class GameOptions
         if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
+        if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
+            throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -591,6 +641,24 @@ sealed class GameOptions
         string Next() => NextValue(args, ref i, a);
         switch (a)
         {
+            case "--freeze-offline":
+                g.FreezeOffline = true;
+                break;
+            case "--no-offline-raids":
+                g.NoOfflineRaids = true;
+                break;
+            case "--force-camera-leash":
+                g.ForceCameraLeash = true;
+                break;
+            case "--mutual-war":
+                g.MutualWar = true;
+                break;
+            case "--learn-in-place":
+                g.LearnInPlace = true;
+                break;
+            case "--motd":
+                g.Motd = Next();
+                break;
             case "--listen":
                 g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
@@ -602,6 +670,12 @@ sealed class GameOptions
                 break;
             case "--stop-with-host":
                 g.StopWithHost = true;
+                break;
+            case "--max-players":
+                g.MaxPlayers = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostPlayers);
+                break;
+            case "--pause-when-empty":
+                g.PauseWhenEmpty = true;
                 break;
             case "--title-notice":
                 g.TitleNotice = Next();
@@ -670,6 +744,10 @@ sealed class GameOptions
         var defaults = Simulation.ServerScaling.Default;
         return defaults with
         {
+            FreezeOffline = FreezeOffline,
+            NoOfflineRaids = NoOfflineRaids,
+            ForceCameraLeash = ForceCameraLeash,
+            LearnInPlace = LearnInPlace,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,

@@ -82,6 +82,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     void ConnectSaves(PlayerInterface ui)
     {
+        ui.Frontend.CanUseLocalSaves = host.Input.CanUseLocalSaves;
         ui.Frontend.FixLoadButton = host.Config.FixLoadButton;
         ui.Frontend.HideKenshiSaves = host.Config.HideKenshiSaves;
         ui.Frontend.HideKenshiSavesChanged = KeepHideKenshiSaves;
@@ -415,6 +416,7 @@ sealed class PlayerInterfaceServices(GameHost host)
             var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.CurrentSnapshot.Rules.Seed);
             return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
         };
+        ui.WorldMap.IsResearch = record => host.PopData?.Db.Find(record) is { Type: FcsRecordType.Research };
     }
 
     /// <summary>

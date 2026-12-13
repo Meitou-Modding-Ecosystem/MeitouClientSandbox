@@ -315,8 +315,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// The verbs the selection has for a character (<c>FUN_1407a6bc0</c>, docs/game/ui-input.md "Context menu verbs"), in the original's labels.
-    /// Prisoners, carried bodies, the player's own, hostile and other characters each get their branch's verbs; then the medic verbs and the shackle
-    /// verbs; then the rows the mods' interface extensions add (<see cref="PlayerInterface.ModMenuVerbs"/>, which read Shift themselves).
+    /// Prisoners, carried bodies, the player's own, hostile and other characters each get their branch's verbs (another player's also the clan invite,
+    /// <see cref="ClanSection.InviteVerbs"/>); then the medic verbs and the shackle verbs; then the rows the mods' interface extensions add
+    /// (<see cref="PlayerInterface.ModMenuVerbs"/>, which read Shift themselves).
     /// </summary>
     internal List<(string Caption, Action Give)> Verbs(CharacterSnapshot target)
     {
@@ -339,14 +340,19 @@ sealed class ContextMenuWindow(PlayerInterface player)
         }
 
         if (!target.CarriedBy.IsNone
-            && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == target.CarriedBy) is not { IsPlayer: true })
+            && !player.Session.CurrentSnapshot.Characters.Any(c => c.Id == target.CarriedBy && player.IsViewers(c)))
         {
             return verbs;
         }
 
         if (target.Prison is { } prison) PrisonerVerbs(verbs, target, prison, selection, down);
-        else if (target.IsPlayer) OwnCharacterVerbs(verbs, target, selection, down);
-        else OtherCharacterVerbs(verbs, target, selection, down);
+        else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down);
+        else
+        {
+            OtherCharacterVerbs(verbs, target, selection, down);
+            // Meitou only: another player's character offers to invite its player to the viewer's faction.
+            verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
+        }
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
 
@@ -493,7 +499,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.Selected().LastOrDefault() is not { } lead) return false;
         if (player.Session is Host.WorldSession local) return local.World.RegardsEnemy(lead.Id, target.Id);
 
-        return !target.IsPlayer && player.PointerPanel.Hostile(target);
+        return !player.IsViewers(target) && player.PointerPanel.Hostile(target);
     }
 
     /// <summary>
@@ -509,7 +515,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (!down) AddTalkVerb(verbs, target);
 
         // 26 unless it is the player's and selected: Trade for the player's own, else Loot (a pickpocket while it is awake).
-        if (target.CanOpenInventory && !(target.IsPlayer && selected)) verbs.Add(InventoryVerb(target));
+        if (target.CanOpenInventory && !(player.IsViewers(target) && selected)) verbs.Add(InventoryVerb(target));
 
         bool ownCage = prison.CageOwner == player.Viewer.Faction;
 
@@ -545,7 +551,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// standing too when it carries no one (<c>FUN_1407a6bc0</c>, <b>Observed</b>). A selected one crawling by choice gets Stand Up (28, the
     /// selection's order), then Put Down (69) when a selected character carries someone, so the carrier's portrait drops the body. A member of a squad the player does not lead (<see cref="PlayerInterface.Independent"/>, Meitou only) keeps its own
     /// inventory and carries on standing: it is picked up only while down and gets no free Trade (26); a standing one keeping a shop a code mod
-    /// gave its squad (<see cref="CharacterSnapshot.IsTrader"/>) gets the paid Trade first.
+    /// gave its squad (<see cref="CharacterSnapshot.IsTrader"/>) gets the paid Trade first. Another clan's character (not
+    /// <see cref="PlayerInterface.IsViewers"/>) is picked up only while down, as an NPC.
     /// </summary>
     void OwnCharacterVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection, bool down)
     {
@@ -574,7 +581,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
 
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
-        if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent)))
+        if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent && player.IsViewers(target))))
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
         if (target.CanOpenInventory && !independent) verbs.Add(InventoryVerb(target));
     }
@@ -597,7 +604,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // With Shift the verb is an order on the target like any other: Trade on an own character (a character hand, not a building) falls through to
         // the TaskData lookup of order 26, so it adds the Foraging animals job like Loot does (FUN_1407fa650, Verified), not the window.
-        return (target.IsPlayer ? "Trade" : "Loot", () => player.SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id, Open));
+        return (player.IsViewers(target) ? "Trade" : "Loot", () => player.SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id, Open));
     }
 
     /// <summary>
@@ -725,7 +732,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat).
+    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat
+    /// or another clan's character).
     /// </summary>
     void PeacefulVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection)
     {
@@ -734,7 +742,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
             () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Unprovoked = true })));
         verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
-        if (!target.IsDiplomat && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
+        // Never on another clan's character: it is lifted only once down (CarrySystem.AwakeFriend takes no player character).
+        if (!target.IsDiplomat && !target.IsPlayer && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
         {
             // A plain 225 here: never Kidnap (FUN_1407a6bc0).
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));

@@ -681,6 +681,15 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool ShopRestockClearFix { get; set; } = true;
     /// <summary>
+    /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint is read where it
+    /// lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, blueprints are taken and read as in the game.
+    /// </summary>
+    public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
+    /// <summary>
+    /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
+    /// </summary>
+    public Trading.LootRecovery LootRecovery { get; } = new();
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
@@ -1092,6 +1101,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Items.StoragePriority StorageRank(CharacterId who, string storage, Items.StorageUse use, string? record)
     {
+        if (Offline.FrozenSite(this, storage)) return Items.StoragePriority.Forbidden;
         if (!StorageHooks.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
 
         var own = OwnStorageLevels && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
@@ -1444,6 +1454,11 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// Factions protected for the current tick.
+    /// </summary>
+    internal OfflineProtection Offline { get; } = new();
+
+    /// <summary>
     /// Called after each serial step of a tick with its name (inputs, schedule, think move and act, commit, slow world), so
     /// <c>meitou-tools mod-check</c> can hash the world part way through the tick that two runs first differ in; null in play.
     /// </summary>
@@ -1459,6 +1474,25 @@ public sealed partial class World : IDisposable
         var table = Characters;
         var prof = Profile.Enabled ? Profile : null;
         prof?.Begin(_systems.Count);
+
+        try
+        {
+            Offline.Begin(this);
+            AdvanceSystems(table, prof);
+        }
+        finally
+        {
+            Offline.Restore(table);
+        }
+
+        FinishTick(table, prof, publish, views);
+    }
+
+    /// <summary>
+    /// Runs the simulation phases while suspended slots are excluded from targeting and scheduling.
+    /// </summary>
+    void AdvanceSystems(CharacterTable table, TickProfile? prof)
+    {
         table.BeginTick();
         ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
@@ -1483,6 +1517,13 @@ public sealed partial class World : IDisposable
         // 7. Slow world (serial), then the deaths of the commit and the slow world that no site reported, then the code mods' status effects
         // lose a tick (nothing without registered effects).
         RunSlowWorld(prof);
+    }
+
+    /// <summary>
+    /// Updates observers and publishes the complete roster, including suspended characters.
+    /// </summary>
+    void FinishTick(CharacterTable table, TickProfile? prof, bool publish, bool views)
+    {
         DeathObservers.Sweep(this);
         HealthObservers.Tell(this);
         StateObservers.Tell(this);

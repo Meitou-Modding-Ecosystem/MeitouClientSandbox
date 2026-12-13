@@ -23,6 +23,27 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends the configured greeting to the new seat alone, respecting the chat line limit.
+    /// </summary>
+    public void Greet(HubClient client, string message)
+    {
+        foreach (string line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            for (int start = 0; start < line.Length;)
+            {
+                int count = Math.Min(HubProtocol.MaxChatChars, line.Length - start);
+                if (count > 1 && char.IsHighSurrogate(line[start + count - 1])) count--;
+
+                _writer.Reset();
+                HubProtocol.WriteChatLine(_writer, new ChatLine(ChatChannel.Global, "Server", "", line.Substring(start, count)));
+                if (!client.Connection.TrySend(_writer.Written)) return;
+
+                start += count;
+            }
+        }
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> why it is refused and closes its connection once the message is written.
     /// </summary>
     public void Reject(HubClient client, string reason)
@@ -52,6 +73,16 @@ sealed class HubReplies : IDisposable
     {
         _writer.Reset();
         HubProtocol.WritePong(_writer, token, tick);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="client"/> its challenge.
+    /// </summary>
+    public void Challenge(HubClient client, ReadOnlySpan<byte> nonce)
+    {
+        _writer.Reset();
+        HubProtocol.WriteChallenge(_writer, nonce);
         client.Connection.TrySend(_writer.Written);
     }
 

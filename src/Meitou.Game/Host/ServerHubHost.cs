@@ -66,23 +66,30 @@ sealed class ServerHubHost : IDisposable
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
+            MutualWar = options.MutualWar,
+            Motd = options.Motd,
             ModParity = parity,
             HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
             AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
+            AllowlistFile = Multiplayer.ServerFiles.Allowlist,
+            ModerationFile = Multiplayer.ServerFiles.Moderation,
+            MaxPlayers = options.MaxPlayers,
         };
         _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
-        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
+        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
     }
 
     /// <summary>
-    /// What the listening line says of the host token and the admin password: whether each is set, never its value.
+    /// What the listening line says of the host token and the admin password (whether each is set, never its value) and of the allowlist.
     /// </summary>
     static string SecretsNote(HubSettings settings)
     {
         string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
-        return settings.AdminPassword is { Length: > 0 } ? note + ", admin password set" : note;
+        if (settings.AdminPassword is { Length: > 0 }) note += ", admin password set";
+        if (settings.MaxPlayers > 0) note += $", at most {settings.MaxPlayers} players";
+        return File.Exists(settings.AllowlistFile) ? note + $", only the players listed in {settings.AllowlistFile} join" : note;
     }
 
     /// <summary>
@@ -115,13 +122,18 @@ sealed class ServerHubHost : IDisposable
     public HubStats Stats => _hub.Stats;
 
     /// <summary>
+    /// The hub, for its operator's moderation commands.
+    /// </summary>
+    public ReplicationHub Hub => _hub;
+
+    /// <summary>
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
     /// tick time, for the log.
     /// </summary>
     public void Frame(World world, double tickMs)
     {
         _hub.Frame(world);
-        _watchdog?.Observe(_hub.HostConnected);
+        _watchdog?.Observe(_hub.HostConnected, _hub.HostLeft);
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();

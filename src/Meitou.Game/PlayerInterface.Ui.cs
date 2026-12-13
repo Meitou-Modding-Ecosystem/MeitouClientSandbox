@@ -266,6 +266,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, FeedbackPanel.FeedbackLayout(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen, Multiplayer.MultiplayerLayouts.Dialog(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
         FaithfulScreens.Follow("bag", "inventory");   // the bag window is married to the inventory, opened and closed by OPEN BAG only
         FaithfulScreens.Follow("loot-bag", "loot");
@@ -1185,7 +1186,7 @@ sealed partial class PlayerInterface
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen);
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1240,6 +1241,7 @@ sealed partial class PlayerInterface
         InventoryWindows.ValidateInventoryDrag();
         CharactersWindow.Sync();
         ItemsWindow.Sync();
+        SpawnWindow.Sync();
         FaithfulScreens.FocusRing = UiMode == UiMode.Meitou;
     }
 
@@ -1303,7 +1305,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
-                or Multiplayer.MultiplayerLayouts.HostScreen
+                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1353,6 +1355,7 @@ sealed partial class PlayerInterface
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
+        if (!NativeMeitouHud) ChatPanel.Add(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1435,8 +1438,8 @@ sealed partial class PlayerInterface
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
     /// </summary>
     bool UiAnimating => TitleOpen || CharacterEditor.EditorOpen || Frontend.ShowCredits || BiomeBanner.BiomeShown || WorldMap.MapShown
-        || CharactersWindow.Shown || ItemsWindow.Shown || PortraitBar.PortraitFlashes.Count > 0 || TutorialWindow.TutorialFlashes.Count > 0
-        || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
+        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || PortraitBar.PortraitFlashes.Count > 0
+        || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
     #endregion
 
@@ -2023,12 +2026,14 @@ sealed partial class PlayerInterface
     internal void UpdateMenuPause() => Session.MenuPauseRequested = SettingsOpen || FaithfulScreens.HasModal;
 
     /// <summary>
-    /// A key to the interface: the camera grid, Esc, an edit box, the open screens, then the window hotkeys; false when it did not take it.
+    /// A key to the interface: the chat while typing (every key), the camera grid, Esc, an edit box, the open screens, the chat's open key, then the
+    /// window hotkeys; false when it did not take it.
     /// </summary>
     public bool UiKey(Key key, bool ctrl = false, bool shift = false)
     {
         UiInput++;
         if (!UiVisible) return false;
+        if (Chat.KeyDown(key, ctrl, shift)) return true;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
@@ -2051,6 +2056,7 @@ sealed partial class PlayerInterface
         if (WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (GameHotkeys.Bound(InputAction.RotateItem, key) && InventoryWindows.RotateAt(Mouse)) return true;
         if (ScreenKey(key, shift) is { } screenTook) return screenTook;
+        if (Chat.Open(key)) return true;
         return WindowHotkey(key);
     }
 
@@ -2230,12 +2236,13 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A typed character to the screens' edit box.
+    /// A typed character to the chat's message while typing, else the screens' edit box.
     /// </summary>
     public void UiText(char value)
     {
         UiInput++;
         if (!UiVisible) return;
+        if (Chat.Text(value)) return;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.TextInput(value))
             return;
@@ -2248,6 +2255,7 @@ sealed partial class PlayerInterface
     public bool UiScroll(Vector2 p, float steps)
     {
         if (!UiVisible) return false;
+        if (Chat.Wheel(steps)) return true;
         var controls = ArrangeUi();
         UiInput++;
         bool overPopup = PopupOverlayAt(controls, p) is not null;
@@ -2284,9 +2292,9 @@ sealed partial class PlayerInterface
     public Action<string>? ClipboardWrite { get; set; }
 
     /// <summary>
-    /// An edit box has the keyboard: Ctrl+C and Ctrl+V are its, not the free camera's.
+    /// An edit box or the chat has the keyboard: the game's shortcuts wait, and Ctrl+C and Ctrl+V are its, not the free camera's.
     /// </summary>
-    public bool UiEditing => UiVisible && (FaithfulScreens.HasKeyboardFocus || (NativeMeitouHud && HudComposer!.CapturesKeyboard));
+    public bool UiEditing => UiVisible && (FaithfulScreens.HasKeyboardFocus || Chat.Typing || (NativeMeitouHud && HudComposer!.CapturesKeyboard));
 
     /// <summary>
     /// The edit command of a key (MyGUI's key table for Windows and Linux; Meitou uses Ctrl on every system): Ctrl+C / X / V / A / Z / Y, Ctrl+Insert

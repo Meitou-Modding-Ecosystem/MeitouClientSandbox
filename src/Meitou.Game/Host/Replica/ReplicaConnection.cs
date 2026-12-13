@@ -44,6 +44,19 @@ public sealed record HostReply(HostRequestKind Kind, HostResult Result, int Seri
 public sealed record AdminReply(AdminAnswer Answer, int Serial);
 
 /// <summary>
+/// What the server said of the chat: a line it delivered, or the refusal of a message of this connection.
+/// </summary>
+/// <param name="Line">The line (null for a refusal).</param>
+/// <param name="Refusal">Why a message was refused (meaningful when <paramref name="Line"/> is null).</param>
+public readonly record struct ChatArrival(ChatLine? Line, ChatRefusal Refusal)
+{
+    /// <summary>
+    /// The world the line arrived in. A message queued across a load belongs in chat history only.
+    /// </summary>
+    internal long Epoch { get; init; }
+}
+
+/// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
 /// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
 /// <see cref="Latest"/> once a frame.
@@ -119,17 +132,30 @@ public sealed class ReplicaConnection : IDisposable
     }
 
     /// <summary>
-    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> and, with a
-    /// <paramref name="hostToken"/>, proves itself the host's; starts receiving.
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> with a key made for
+    /// this connection alone and, with a <paramref name="hostToken"/>, proves itself the host's; starts receiving.
     /// </summary>
     public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+        : this(connection, remote, playerId, records, assets, hostToken, null)
     {
-        _link = new ReplicaLink(connection, playerId, records, null, hostToken);
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as the player named <paramref name="playerName"/> holding
+    /// <paramref name="key"/> (null: a key made for this connection alone; the caller keeps one it gave) and, with a <paramref name="hostToken"/>,
+    /// proves itself the host's; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
+        PlayerKey? key)
+    {
+        _link = new ReplicaLink(connection, playerName, records, null, hostToken, key);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
         _link.HostAnswered += OnHostAnswered;
         _link.AdminAnswered += OnAdminAnswered;
+        _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
+        _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -154,6 +180,12 @@ public sealed class ReplicaConnection : IDisposable
     /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
     /// </summary>
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;
+
+    /// <summary>
+    /// Whether the link was lost rather than ended by the server: no refusal (a kick, a ban, the mods) and no close the server chose (it stopped, it
+    /// culled this client, another connection took the seat). A game that joined from its title connects again after a loss.
+    /// </summary>
+    public bool Lost => State == LinkState.Closed && !_link.ClosedByPeer;
 
     /// <summary>
     /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
@@ -356,14 +388,24 @@ public sealed class ReplicaConnection : IDisposable
     public void AskFactionInfo() => _link.SendQuery(QueryKind.FactionInfo);
 
     /// <summary>
-    /// The host's last players list (null before one came; only the host's connection is answered).
+    /// The server's last players list (null before one came; only the host's and the admins' connections are answered).
     /// </summary>
     public IReadOnlyList<HostPlayer>? HostPlayers { get; private set; }
+
+    /// <summary>
+    /// The server's last bans list (null before one came; only the host's and the admins' connections are answered).
+    /// </summary>
+    public IReadOnlyList<HostBan>? HostBans { get; private set; }
 
     /// <summary>
     /// The host's last saves list (null before one came).
     /// </summary>
     public IReadOnlyList<HostSave>? HostSaves { get; private set; }
+
+    /// <summary>
+    /// The last map of the other clans (null before one came; only the host's and the admins' connections are answered).
+    /// </summary>
+    public IReadOnlyList<HostMapClan>? HostMap { get; private set; }
 
     /// <summary>
     /// How the last host request ended (null before one was answered).
@@ -376,9 +418,14 @@ public sealed class ReplicaConnection : IDisposable
     int _hostReplies;
 
     /// <summary>
-    /// Asks the host's players list; the answer lands in <see cref="HostPlayers"/>.
+    /// Asks the server's players list; the answer lands in <see cref="HostPlayers"/>.
     /// </summary>
     public void AskHostPlayers() => _link.SendQuery(QueryKind.HostPlayers);
+
+    /// <summary>
+    /// Asks the server's bans list; the answer lands in <see cref="HostBans"/>.
+    /// </summary>
+    public void AskHostBans() => _link.SendQuery(QueryKind.HostBans);
 
     /// <summary>
     /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
@@ -386,7 +433,13 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
 
     /// <summary>
-    /// Asks the server to carry out a host request (refused unless <see cref="IsHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// Asks where the other clans' characters stand; the answer lands in <see cref="HostMap"/>.
+    /// </summary>
+    public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
+
+    /// <summary>
+    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>);
+    /// the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 
@@ -398,6 +451,8 @@ public sealed class ReplicaConnection : IDisposable
         if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
+        else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);
+        else if (kind == QueryKind.HostMap) HostMap = HostAnswers.ReadMap(answer);
     }
 
     /// <summary>
@@ -424,6 +479,25 @@ public sealed class ReplicaConnection : IDisposable
     /// An admin login was answered (receive thread).
     /// </summary>
     void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));
+
+    #endregion
+
+    #region Chat
+
+    /// <summary>
+    /// The chat's arrivals, queued by the receive thread for the game's (docs/replication.md "Chat").
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<ChatArrival> _chat = new();
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/>; the server's line or refusal comes back through <see cref="TryTakeChat"/>.
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text) => _link.SendChat(channel, text);
+
+    /// <summary>
+    /// Takes the oldest chat arrival not taken yet (game's thread); false when there is none.
+    /// </summary>
+    public bool TryTakeChat(out ChatArrival arrival) => _chat.TryDequeue(out arrival);
 
     #endregion
 }

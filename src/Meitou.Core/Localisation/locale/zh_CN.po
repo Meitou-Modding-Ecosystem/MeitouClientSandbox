@@ -8210,6 +8210,21 @@ msgstr "---邀请---"
 msgid "---Invite a player---"
 msgstr "---邀请玩家---"
 
+msgid "No player matches the search."
+msgstr "没有符合搜索的玩家。"
+
+msgid "{1} more: search to find them."
+msgstr "还有 {1} 名: 搜索以找到他们。"
+
+msgid "Invite to Faction"
+msgstr "邀请加入派系"
+
+msgid "Invite {1} to Faction"
+msgstr "邀请 {1} 加入派系"
+
+msgid "Search player or faction..."
+msgstr "搜索玩家或派系..."
+
 msgid "Found a clan of the selected characters and play it."
 msgstr "用选中的角色创建氏族，并以其身份游玩。"
 
@@ -8287,6 +8302,36 @@ msgstr "无法加入游戏：{1}"
 
 msgid "Connecting to {1}..."
 msgstr "正在连接 {1}……"
+
+msgid "Another join or a load is still running."
+msgstr "另一个加入或加载仍在进行中。"
+
+msgid "Join a friend's game"
+msgstr "加入好友的游戏"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "离开当前游戏以加入 {1}？未保存的进度将会丢失。"
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "离开当前游戏以加入 {1}？服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Connection lost"
+msgstr "连接中断"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "与服务器的连接已中断：{1}。正在重新加入，第 {2} 次尝试，共 {3} 次..."
+
+msgid "Hosted game {1}"
+msgstr "主持的游戏 {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "确定要退出吗？服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "返回主菜单还是退出游戏？服务器会保存游戏并停止，其他玩家将断开连接。"
 
 msgid "The connection to the server ended: {1}"
 msgstr "与服务器的连接已结束：{1}"
@@ -8389,6 +8434,9 @@ msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"
 
 msgid "Debug: admin login"
 msgstr "调试：管理员登录"
+
+msgid "Admin"
+msgstr "管理员"
 
 msgid "Admin password"
 msgstr "管理员密码"
@@ -8834,6 +8882,246 @@ msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "要踢出 {1} 吗？10 分钟内无法重新加入。"
 
+msgid "Allow"
+msgstr "允许"
+
+msgid "The player is on the allowlist."
+msgstr "该玩家已在允许列表中。"
+
+msgid "The server's allowlist could not be written."
+msgstr "无法写入服务器的允许列表。"
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "将{1}加入允许列表？只要服务器有允许列表，就只有列表中的玩家可以加入。"
+
+msgid "Give a faction"
+msgstr "移交势力"
+
+msgid "Give"
+msgstr "移交"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "将{1}移交给{2}？从现在起由其操控；其当前操控的势力保留所有角色。"
+
+msgid "The faction was given."
+msgstr "势力已移交。"
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "踢出、封禁和禁言玩家，将其加入允许名单，或把势力移交给某位玩家。"
+
+msgid "{1} · muted"
+msgstr "{1} · 已禁言"
+
+msgid "Select a player"
+msgstr "选择一名玩家"
+
+msgid "Ban"
+msgstr "封禁"
+
+msgid "Kick (10 min)"
+msgstr "踢出（10 分钟）"
+
+msgid "Unmute"
+msgstr "解除禁言"
+
+msgid "Mute"
+msgstr "禁言"
+
+msgid "Reason"
+msgstr "原因"
+
+msgid "Give a faction: {1}"
+msgstr "移交势力：{1}"
+
+msgid "Bans"
+msgstr "封禁列表"
+
+msgid "Unban"
+msgstr "解除封禁"
+
+msgid "No bans."
+msgstr "没有封禁。"
+
+msgid "no reason given"
+msgstr "未给出原因"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · 由 {3} 执行"
+
+msgid "1 hour"
+msgstr "1 小时"
+
+msgid "1 day"
+msgstr "1 天"
+
+msgid "1 week"
+msgstr "1 周"
+
+msgid "30 days"
+msgstr "30 天"
+
+msgid "For good"
+msgstr "永久"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "muted"
+msgstr "已禁言"
+
+msgid "Ban for"
+msgstr "封禁时长"
+
+msgid "Until"
+msgstr "截止"
+
+msgid "Banned by"
+msgstr "执行者"
+
+msgid "for good"
+msgstr "永久"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "已将该玩家踢出 10 分钟。"
+
+msgid "The player was banned."
+msgstr "已封禁该玩家。"
+
+msgid "The ban was lifted."
+msgstr "已解除封禁。"
+
+msgid "The player was muted."
+msgstr "已禁言该玩家。"
+
+msgid "The player can chat again."
+msgstr "该玩家可以再次聊天。"
+
+msgid "Global"
+msgstr "全体"
+
+msgid "Local"
+msgstr "附近"
+
+msgid "You are muted on this server."
+msgstr "你在此服务器上已被禁言。"
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "请选中你的一个角色，才能在附近频道发言。"
+
+msgid "You are sending messages too fast."
+msgstr "你发送消息太快了。"
+
+msgid "The message could not be sent."
+msgstr "消息无法发送。"
+
+msgid "No one named {1} has written in the chat."
+msgstr "没有名为 {1} 的人在聊天中发过言。"
+
+msgid "You ignore {1}."
+msgstr "你屏蔽了 {1}。"
+
+msgid "You no longer ignore {1}."
+msgstr "你不再屏蔽 {1}。"
+
+msgid "You do not ignore {1}."
+msgstr "你没有屏蔽 {1}。"
+
+msgid "Ignored: {1}"
+msgstr "已屏蔽：{1}"
+
+msgid "You ignore no one."
+msgstr "你没有屏蔽任何人。"
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enter 发送，Tab 切换频道，Esc 取消。"
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "在服务器上：开始输入聊天消息（Enter 发送，Tab 切换频道，Esc 取消）。"
+
+msgid "Only the server's host and its admins can do this."
+msgstr "只有服务器的主机和管理员才能这样做。"
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "不能踢出、封禁或禁言主机和你自己。"
+
+msgid "The server's moderation file could not be read or written."
+msgstr "无法读取或写入服务器的管理文件。"
+
+msgid "That player is not banned or muted."
+msgstr "该玩家未被封禁或禁言。"
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "永久封禁 {1}？在解除封禁之前对方无法重新加入。"
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "封禁 {1} {2}？在封禁结束或解除之前对方无法重新加入。"
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "解除 {1} 的封禁？对方可以立即重新加入。"
+
+msgid "There is no other player faction to give it to."
+msgstr "没有其他玩家帮派可以接收它。"
+
+msgid "Offered {1} to {2}."
+msgstr "已将{1}提供给{2}。"
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1}向你提供{2}。请在帮派窗口中接受或拒绝。"
+
+msgid "There is no such offer to withdraw."
+msgstr "没有可撤回的此项提议。"
+
+msgid "The offer of {1} was withdrawn."
+msgstr "{1}的提议已撤回。"
+
+msgid "There is no such offer to decline."
+msgstr "没有可拒绝的此项提议。"
+
+msgid "The offer of {1} was declined."
+msgstr "{1}的提议已被拒绝。"
+
+msgid "The offer is no longer open."
+msgstr "该提议已不再有效。"
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "{1}的提议已失效：该财产已发生变化。"
+
+msgid "{1} now belongs to {2}."
+msgstr "{1}现在归{2}所有。"
+
+msgid "Your faction cannot give that away."
+msgstr "你的帮派无法赠出此物。"
+
+msgid "Give outpost:"
+msgstr "赠出据点："
+
+msgid "Give house:"
+msgstr "赠出房屋："
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "已提供给{1}。点击撤回提议。"
+
+msgid "Withdraw"
+msgstr "撤回"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "包括：建筑{1}座，未完成{2}处，家具{3}件，存放{5}件物品的仓库{4}座，开采中的岩石{6}块。角色、小队、研究和金钱仍归其原帮派所有。"
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "要将{1}赠给{2}吗？该帮派的一名玩家需要接受此提议。"
+
+msgid "Other faction"
+msgstr "其他帮派"
+
+msgid "Offer"
+msgstr "提供"
+
+msgid "---Property offers---"
+msgstr "---财产提议---"
+
+msgid "The host gave this faction to {1}."
+msgstr "主机已将此势力移交给{1}。"
+
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"
 
@@ -8851,3 +9139,165 @@ msgstr "多人游戏为实验性功能"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "多人游戏目前仍在开发中，会存在许多问题。\n\n可能出现不同步、崩溃、功能缺失和进度丢失。主持存档前请务必先备份。"
+
+msgid "Click a placed building to move or rotate"
+msgstr "点击已放置的建筑以移动或旋转"
+
+msgid "Rotate"
+msgstr "旋转"
+
+msgid "Delete placed building"
+msgstr "删除已放置建筑"
+
+msgid "Drag to pitch (X)"
+msgstr "拖动俯仰旋转 (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "拖动翻滚旋转 (Z)"
+
+msgid "Max players"
+msgstr "最大玩家数"
+
+msgid "No limit"
+msgstr "无限制"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "玩家上限是 0(无限制)到 {1} 之间的数字。"
+
+msgid "Offered peace to {1}."
+msgstr "已向 {1} 提议和平。"
+
+msgid "There is no such player faction."
+msgstr "没有这个玩家势力。"
+
+msgid "You are already at war with {1}."
+msgstr "你已经与 {1} 处于战争状态。"
+
+msgid "You are not at war with {1}."
+msgstr "你没有与 {1} 处于战争状态。"
+
+msgid "{1} and {2} made peace."
+msgstr "{1} 与 {2} 达成了和平。"
+
+msgid "{1} declared war on {2}."
+msgstr "{1} 向 {2} 宣战。"
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} 拒绝了与 {2} 的和平。"
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} 提议和平。请在势力窗口中接受或拒绝。"
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} 撤回了对 {2} 的和平提议。"
+
+msgid "---War and peace---"
+msgstr "---战争与和平---"
+
+msgid "Confirm war"
+msgstr "确认宣战"
+
+msgid "Declare war"
+msgstr "宣战"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "向该势力宣战。和平需要双方同意。"
+
+msgid "At war"
+msgstr "交战中"
+
+msgid "Accept peace"
+msgstr "接受和平"
+
+msgid "Withdraw offer"
+msgstr "撤回提议"
+
+msgid "Offer peace"
+msgstr "提议和平"
+
+msgid "Allied"
+msgstr "同盟"
+
+msgid "Hair style"
+msgstr "发型"
+
+msgid "Hair saturation"
+msgstr "发色饱和度"
+
+msgid "Hair brightness"
+msgstr "发色亮度"
+
+msgid "Restart"
+msgstr "重新开始"
+
+msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
+msgstr "要以新氏族重新开始吗？你的所有角色都会死亡，尸体将留在原地。主阵营和多人共有的氏族不受影响。"
+
+msgid "{1} and {2} are now at war."
+msgstr "{1} 与 {2} 现已处于战争状态。"
+
+msgid "Declared war on {1}. It starts when they declare war too."
+msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
+
+msgid "{1} declares war on you. Declare war back in the faction window to start it, or decline."
+msgstr "{1} 向你宣战。在势力窗口中回应宣战以开始战争，或拒绝。"
+
+msgid "{1} withdrew its war declaration on {2}."
+msgstr "{1} 撤回了对 {2} 的宣战。"
+
+msgid "{1} declined war with {2}."
+msgstr "{1} 拒绝了与 {2} 的战争。"
+
+msgid "Mutual war is on: a war starts only when both factions declare it, and factions not at war cannot attack or rob each other."
+msgstr "双向宣战已开启：只有双方势力都宣战时战争才会开始，未交战的势力不能互相攻击或偷窃。"
+
+msgid "Mutual war is off: a faction may declare war alone."
+msgstr "双向宣战已关闭：势力可以单方面宣战。"
+
+msgid "Mutual war"
+msgstr "双向宣战"
+
+msgid "Mutual war is set."
+msgstr "已设置双向宣战。"
+
+msgid "A war needs both factions to declare it; factions not at war cannot attack or rob each other."
+msgstr "战争需要双方势力都宣战；未交战的势力不能互相攻击或偷窃。"
+
+msgid "Withdraw war"
+msgstr "撤回宣战"
+
+msgid "Declare war back"
+msgstr "回应宣战"
+
+msgid "Declare war on this faction. The war starts when they declare it too."
+msgstr "向该势力宣战。对方也宣战后战争才会开始。"
+
+msgid "{1} is carried by {2}"
+msgstr "{1} 正被 {2} 搬运"
+
+msgid "Get dropped"
+msgstr "让对方放下"
+
+msgid "Have the carrier put this character down. Factions not at war cannot keep each other's characters."
+msgstr "让搬运者放下这个角色。未交战的势力不能扣留彼此的角色。"
+
+msgid "Search chat..."
+msgstr "搜索聊天..."
+
+msgid "No chat messages yet"
+msgstr "暂无聊天消息"
+
+msgid "Lost blueprint recovery"
+msgstr "失落蓝图恢复"
+
+msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
+msgstr "仅限此存档。来自一次性战利品地点（例如失落的图书馆）的普通蓝图，会在其最后一份副本于任何地方被毁数天后，在原来所在的容器中重新出现一次。拿走、藏起或卖掉都不会让它重新出现（游戏：关）。"
+
+msgid "Blueprint recovery delay"
+msgstr "蓝图恢复延迟"
+
+msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
+msgstr "最后一份副本被毁到出现替代品之间的游戏天数（Meitou：7）。"
+
+msgid "Blueprints stay where they lie. Right-click one to learn it."
+msgstr "蓝图留在原处。右键点击即可学习。"

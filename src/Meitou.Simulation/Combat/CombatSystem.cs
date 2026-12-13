@@ -496,7 +496,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     void AttackOrderInput(World world, CharacterTable table, AttackOrder order, int now)
     {
-        // The order itself changes no relation (the original's relation events come from the blows, Deeds); an attack that is not self-defence is an
+        // NPC relations change through blows (Deeds). Between clans, an unprovoked fight declares war when it starts. Other attacks can be an
         // assault. Whether the victim is in melee combat mode is read before the order engages anyone.
         bool victimFighting = VictimFighting(table, order.Target);
         foreach (var id in order.Attackers)
@@ -593,6 +593,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         bool again = order.Resumes || table.Next[a].Task == (byte)CharacterTask.Attack && cold.Running?.Target == target;
 
         if (TaskStart.Start(world, a, request) != StartResult.Started) return false;
+        if (order.Unprovoked) Diplomacy.Provoke(world, cold, tc);
         if (!again) world.Events.Fight(world, a, t, order.Cause ?? DefaultCause(order));
         return true;
     }
@@ -858,6 +859,28 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         if (world.Characters.TryResolveNext(id, out int slot)) Disengage(world, slot);
     }
+
+    /// <summary>
+    /// Ends the fights between the characters of human factions <paramref name="a"/> and <paramref name="b"/> (peace made, docs/simulation.md "War and
+    /// peace"): each whose target is of the other side is taken out of its fight (<see cref="Disengage(World, int)"/>).
+    /// </summary>
+    internal void EndFightsBetween(World world, int a, int b)
+    {
+        var table = world.Characters;
+        int count = Math.Min(_read.Length, table.HighWater);
+        for (int slot = 0; slot < count; slot++)
+        {
+            int target = _read[slot].TargetSlot;
+            if (target < 0 || !table.Next[slot].Alive || SideOf(world, slot) is not { } side || SideOf(world, target) is not { } other) continue;
+
+            if (side == a && other == b || side == b && other == a) Disengage(world, slot);
+        }
+    }
+
+    /// <summary>
+    /// The human faction of the character in <paramref name="slot"/>, or null.
+    /// </summary>
+    static int? SideOf(World world, int slot) => world.Players.OfCharacter(world.Characters.Cold(slot))?.Index;
 
     /// <summary>
     /// Takes the character in <paramref name="slot"/> out of its fight: its target, technique, reaction and blow dropped in both state arrays (its

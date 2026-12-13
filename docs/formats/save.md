@@ -263,6 +263,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-factions/           Meitou only: clans, squads, mode  (see Clans)
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
+  meitou-loot-recovery.json  Meitou only: lost blueprint recovery ([loot-recovery](../game/loot-recovery.md#recovery))
   meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
 ```
 
@@ -329,12 +330,13 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
 ### Clans
 
 **Engine**, Meitou only ([players](../simulation.md#players)): `meitou-factions/` at the save folder's root (`SaveFolder.ClansDirectory`, `SaveClans`,
-`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction or is in the `FreeClans` mode
+`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction, is in the `FreeClans` mode or has mutual war on
 (otherwise the save is byte for byte what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
 `zone/`) never name a clan or hold a clan's character. Three parts:
 
 - `factions.json`: UTF-8 JSON `{ "format": 1, "mode", "clans": [...], "treaties": [...], "playerKnown": [...] }`, everything keyed by faction id
-  strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans). Each clan, in the order founded (the order it
+  strings, never by the indexes of a mod list. `mode` is `PlayerMode` (0 shared coop, 1 free clans); `mutualWar: true` only when
+  [mutual war](../simulation.md#mutual-war) is on (absent: off). Each clan, in the order founded (the order it
   is numbered in): `id`, `name`, `factionName` (only when renamed), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
   factions met, clans too), `towns` (`{ instance, flags }` by placed-town instance id, `TownKnowledge` flags) and `factions`: per game data faction
   `{ id, relation, war, trust, rank }` (that faction's relation towards the clan, the clan's war flag, global trust and rank; coexistence follows from
@@ -343,16 +345,18 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
   clan's), `treaty` the `FactionTreaty` number (1 allied, 2 war; neutral ones are not written). `playerKnown` lists the clans
   the player faction has met (its own `known` list in `quick.save` is the original's and names none).
   Optional keys (a reader that lacks one finds none; the format stays 1), each left out while empty. At the root: `bindings` (`{ player, faction }`:
-  an opaque player id and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
+  an opaque player id, on a server the player's identity (`key_…`, `steam_…`; docs/replication.md "Identity"), and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
   clan's id and the owner character's handle) and `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
   record with that string id remembers of the clan, the keys of `SquadMemory`). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
   `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
-  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state }`,
-  the buildings the clan built), `properties` (`{ building, state }`, level buildings it owns, by building key) and `rocks`. Every `state` and
-  `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding the keys the original's writer gives the player's record of that kind
-  (`GAMESTATE_TOWN` of an outpost, `GAMESTATE_BUILDING` of a site or house with `owner faction ID` the clan's, `meitou taken over`, the rebuild
-  site's keys and the doors' owners; the `meitou rock<i>` keys of `RockMachineSave`), read back by the same readers: a clan's buildings name their
-  outpost by its instance id (`meitou clan town`, never a number), its rocks the same, and a clan's level building is laid over the saved record of
+  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
+  the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
+  writer makes of the player's item, in the "Machine inventory sections", a container item's contents nested), `properties` (`{ building, state }`,
+  level buildings it owns, by building key) and `rocks`. Every `state` and `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding the
+  keys the original's writer gives the player's record of that kind (`GAMESTATE_TOWN` of an outpost, `GAMESTATE_BUILDING` of a site or house with
+  `owner faction ID` the clan's, a site's machine keys, `meitou container` contents and `current shots`, `meitou taken over`, the rebuild site's keys
+  and the doors' owners; the `meitou rock<i>` keys of `RockMachineSave`), read back by the same readers: a clan's buildings name their outpost by its
+  instance id (`meitou clan town`, never a number), its rocks the same, and a clan's level building is laid over the saved record of
   its key, which the original's files keep as the level's. The original's files hold none of them.
 - `squads.save`: an FCS save file of the clans' PLATOON records, numbered from 1, whose `faction stringID` is the clan's id and whose
   `content file` is `platoon/<name>.platoon` under `meitou-factions/`.
@@ -372,13 +376,28 @@ restored in order through the entry founding uses (`Clans.Add`: the relation tab
 treaties, the factions met, town knowledge, research, camps and formation; the clans' squads are made as the player's are, of their clan, and
 the saved population gets the slave and memory rows (`ClanSave.ReadExtras`). The clans' outposts, buildings and rocks are made once the player's are
 read (`ClanBuildingSave`), their level buildings laid over the building states the fixtures take when their towns register (`Overlay`), through the
-same readers as the player's. What a clan's building holds (machines, items, interiors) is not kept. A clan whose id a game data faction
+same readers as the player's; a site's machine takes its keys and items as the player's (`MachineSave.Restore`, `PutItems`). A capture patches a site's
+state over the one it was loaded with, as the player's zone record is: a key no writer sets now keeps its loaded value (a turret nobody manned, containers
+whose fixtures have not registered yet). A level building a clan owns is a fixtures' property only once its town registers: one whose town has not since
+the load keeps its loaded `properties` row. What it holds (furniture, containers, town machines, loose items) is written into the zone files by the
+writers of any town building's (`SaveCapture.WriteLocks`, `TownMachineSave`, `FurnitureInventorySave`, `GroundItemSave`). A clan whose id a game data faction
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
 loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
 Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
+A property given between the player and a clan ([property transfer](../simulation.md#property-transfer), **Engine**, only built) changes side at the
+next save: a site now a clan's leaves the zone files (`BuildingSave.Write` counts only sites of no other human faction as live, so the player's old
+entry is removed as dismantled); an outpost drops its save instance and handle (`PlayerTown.GiveTo`), so its `quick.save` entry is pruned as gone and
+the new side names it afresh; and a clan's house whose zone record a loaded save wrote as the player's gets its owner keys that name the player (the
+house's and its doors') set back to its level owner, which the sidecar names the clan over at a load. A machine's items go with its site: a site now a
+clan's leaves its zone inventory with its entry, and one now the player's is written into its zone entry even when unchanged since the load, as that
+entry lists no inventory (`MachineSave.Write`).
 **Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files) and `ClanSaveExtrasTests`
 (bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
-squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless
+squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless round trip of a synthetic town in
+which two clans and the player each own a storage holding items, saved through the two-step capture, loaded and saved again before a tick, then given
+clan to player, player to clan and clan to clan and saved and loaded twice more, gives every storage its items and put priority, none doubled; a town
+house a clan took over, saved, loaded and saved again before its town registered, is the clan's at the next load (before the kept row: the level
+owner's). A headless
 load of a started game with a clan founded from half the player squad and 3000 ticks run, saved and loaded twice, gives the clan with its characters
 and one squad again, and the player's own characters in their own squads (16 of 27 characters; before the sidecar the clan's came back as the
 player's, 27 in 3 squads).
