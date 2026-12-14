@@ -479,7 +479,7 @@ sealed class GamePages(SettingsMenu menu)
         menu.Player.PlayerTagRange = menu.Config.PlayerTagRange = UserConfig.ClampPlayerTagRange(MathF.Round(v / 100) * 100);
 
     /// <summary>
-    /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
+    /// The Interface page: UI style, units, floaters, font size, interface scale, animations, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
     {
@@ -513,6 +513,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Interface scale", "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it).",
             Slider: new("Interface scale", UserConfig.MinInterfaceScale, UserConfig.MaxInterfaceScale, () => menu.Config.InterfaceScale,
                 SetInterfaceScale, "0.00", Text: v => $"{v * 100:0}%", Faithful: 1, Scale: 100, Step: 0.05f)));
+        result.Add(new("No animations",
+            "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without "
+            + "easing and alert pulses hold steady.",
+            Toggle: new("No animations", () => menu.Config.NoAnimations, v => menu.Player.NoAnimations = menu.Config.NoAnimations = v, OnOff: true)));
         result.Add(new("Settings window opacity", "How opaque the in-game settings window is (lower to see the world behind it while adjusting settings).",
             Slider: menu.Window.OpacitySlider));
         result.Add(new("Show names",
@@ -1091,11 +1095,6 @@ sealed class GamePages(SettingsMenu menu)
             + "mesh is supplied. Applies to newly loaded or re-equipped characters.",
             Toggle: new("Armour clipping", () => menu.Config.FixArmourClipping,
                 v => menu.Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = v, Remaster: true, OnOff: true)));
-        result.Add(new("Dye all colourable gear",
-            "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, "
-            + "such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game.",
-            Toggle: new("Dye all colourable gear", () => menu.Config.FixColouriseAll,
-                v => menu.Config.FixColouriseAll = Data.Gameplay.ItemColours.ColouriseAll = v, Remaster: true, OnOff: true)));
         result.Add(new("Information panel stays open",
             "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. "
             + "The game starts it collapsed every time.",
@@ -1447,6 +1446,12 @@ sealed class GamePages(SettingsMenu menu)
             + "distance limit.",
             Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
         AddHideHatsRows(result);
+        result.Add(new("Dye all colourable player gear",
+            "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has "
+            + "dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay "
+            + "undyed as in the game.",
+            Toggle: new("Dye all colourable player gear", () => menu.Config.DyeAllPlayerGear,
+                v => menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = v, OnOff: true)));
     }
 
     /// <summary>
@@ -1503,6 +1508,7 @@ sealed class GamePages(SettingsMenu menu)
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
+        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = false;
     }
 
     /// <summary>

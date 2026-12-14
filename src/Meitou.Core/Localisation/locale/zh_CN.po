@@ -10093,6 +10093,12 @@ msgstr "你是该派系中唯一的玩家。"
 msgid "Search squad or character..."
 msgstr "搜索小队或角色..."
 
+msgid "No animations"
+msgstr "无动画"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "窗口、菜单和 HUD 打开和关闭时不再滑动或淡入淡出，悬停高亮和进度条即时变化，列表滚动不再平滑，警报不再闪烁。"
+
 msgid "Highlight idle portraits"
 msgstr "高亮空闲角色头像"
 
@@ -10117,11 +10123,11 @@ msgstr "正在打开交易..."
 msgid "Hide"
 msgstr "隐藏"
 
-msgid "Dye all colourable gear"
-msgstr "为所有可染色装备上色"
+msgid "Dye all colourable player gear"
+msgstr "为玩家派系所有可染色装备上色"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "材质带有颜色贴图的护甲和背包即使在记录中设置了 dont colorise，也会应用派系和角色染色，例如武士甲、护甲破布、工装裤和标准背包。关闭时，标记为 dont colorise 的物品将与原版游戏一样保持未染色状态。"
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "玩家派系中材质带有颜色贴图的护甲和背包即使在记录中设置了 dont colorise，也会应用派系和角色染色，例如武士甲、护甲破布、工装裤和标准背包。关闭时，标记为 dont colorise 的物品将与原版游戏一样保持未染色状态。"
 
 msgid "Removed {1} from the market."
 msgstr "已将{1}从市场下架。"
@@ -10398,3 +10404,70 @@ msgstr "点击查看与此派系的战争与和平。"
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "点击查看此派系中的玩家以及与其的战争与和平"
+
+msgid "{1}'s outpost"
+msgstr "{1}的前哨"
+
+msgid "Reset name to original"
+msgstr "恢复原名"
+
+msgid "Equipped"
+msgstr "已装备"
+
+msgid "Outpost"
+msgstr "前哨站"
+
+msgid "Near {1}"
+msgstr "{1}附近"
+
+msgid "Location"
+msgstr "位置"
+
+
+msgid "Drop item here to add it to your offer."
+msgstr "将物品拖放到此处以添加到报价中。"
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "可从背包拖放物品到此处以进行交易。"
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "该小队中没有可供交易的角色、物品或建筑。"
+
+msgid "Info"
+msgstr "详情"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "聊天：@名字 提醒一名玩家，@location 分享你的镜头位置，/help 列出所有命令。"
+
+msgid "Chat commands:"
+msgstr "聊天命令："
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@名字 提醒该玩家（按 Tab 补全名字）。"
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location 会把你镜头在地图上的位置填入消息。"
+
+msgid "/players opens the list of players."
+msgstr "/players 打开玩家列表。"
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck 让卡住的选中角色脱困。"
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore 名字 隐藏该玩家的消息，/unignore 名字 重新显示，/ignored 列出你屏蔽的人。"
+
+msgid "/help shows this list."
+msgstr "/help 显示此列表。"
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce 文本 或 /say 文本 以服务器身份向所有玩家公告。"
+
+msgid "Faction invite"
+msgstr "派系邀请"
+
+msgid "Invited by {1}"
+msgstr "来自 {1} 的邀请"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} 带来了 {2,num} 开币。"

@@ -492,10 +492,16 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
     /// <summary>
-    /// Highlights a squad member's portrait while the character is idle (Interface settings, on by default).
+    /// Highlights a squad member's portrait while the character is idle (Interface settings, off by default).
     /// </summary>
     [BenchmarkNeutral]
-    public bool HighlightIdlePortraits { get; set; } = true;
+    public bool HighlightIdlePortraits { get; set; }
+    /// <summary>
+    /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
+    /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool NoAnimations { get; set; }
     /// <summary>
     /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
@@ -1032,11 +1038,6 @@ sealed class UserConfig
     /// </summary>
     public bool FixArmourClipping { get; set; } = true;
     /// <summary>
-    /// Armour and backpacks whose material has a colour map show faction and character dyes even when their record has <c>dont colorise</c> set
-    /// (Fixes settings; on by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>, docs/optional-fixes.md).
-    /// </summary>
-    public bool FixColouriseAll { get; set; } = true;
-    /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
     /// </summary>
@@ -1249,6 +1250,12 @@ sealed class UserConfig
     /// With <see cref="HideHats"/> on (not portraits only): the other factions' characters lose their hats the same way.
     /// </summary>
     public bool HideHatsOfOthers { get; set; }
+    /// <summary>
+    /// Player faction armour and backpacks whose material has a colour map show faction and character dyes even when their record has
+    /// <c>dont colorise</c> set (Advanced settings; optional, off by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>,
+    /// docs/optional-fixes.md).
+    /// </summary>
+    public bool DyeAllPlayerGear { get; set; }
     /// <summary>
     /// The second and third speed buttons' (and keys') game speeds (Advanced settings; the game's 2 and 5 by default; <see
     /// cref="Meitou.Simulation.Session.SimulationClock.SetFastSpeeds"/>).

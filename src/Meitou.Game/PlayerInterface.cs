@@ -272,6 +272,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugSpawnWindow SpawnWindow => field ??= new(this);
     /// <summary>
+    /// The debug menu's Research window for unlocking or forgetting technologies per player faction.
+    /// </summary>
+    internal DebugResearchWindow ResearchWindow => field ??= new(this);
+    /// <summary>
     /// The game database loaded by the client scene (available on both host and replica clients), for browsing tradeable items and records.
     /// </summary>
     internal Func<Data.GameDatabase?>? GameDb { get; set; }
@@ -501,6 +505,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool GreyUnavailableVerbs { get; set; } = true;
 
     /// <summary>
+    /// The "No animations" option (<see cref="UserConfig.NoAnimations"/>): the Meitou UI's transitions, eased values and pulses land at once
+    /// (<see cref="Ui.Kit.KitMotion.Instant"/>, the settings window's <see cref="Settings.MenuMotion"/>, the title menu's hovers).
+    /// </summary>
+    public bool NoAnimations { get; set; }
+
+    /// <summary>
     /// The lockpick pointer's chance label shows 0 below the minimum pick chance, as the Pick Lock row does (<see cref="UserConfig.FixLockpickLabel"/>);
     /// off, it shows the bare chance as in the original.
     /// </summary>
@@ -695,13 +705,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// A message box with a text input (<see cref="Title.MessageTextInput"/>): <paramref name="confirm"/> runs with the typed text on
-    /// <paramref name="ok"/>; <paramref name="cancel"/> or Esc closes it without calling <paramref name="confirm"/>.
+    /// <paramref name="ok"/>; an optional <paramref name="middle"/> button runs its own action; <paramref name="cancel"/> or Esc closes it without
+    /// calling <paramref name="confirm"/>.
     /// </summary>
     internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
-        string ok, string cancel)
+        string ok, string cancel, (string Caption, Action Act)? middle = null)
     {
         var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength);
-        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, Cancel: cancel) { TextInput = input };
+        Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, middle, cancel) { TextInput = input };
         FaithfulScreens.Open("message");
         FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
         UpdateMenuPause();
