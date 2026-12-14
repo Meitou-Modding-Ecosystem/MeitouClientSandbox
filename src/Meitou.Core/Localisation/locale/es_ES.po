@@ -9281,6 +9281,12 @@ msgstr "Eres el único jugador de tu facción."
 msgid "Search squad or character..."
 msgstr "Buscar escuadrón o personaje..."
 
+msgid "No animations"
+msgstr "Sin animaciones"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "Las ventanas, los menús y el HUD se abren y se cierran sin deslizarse ni fundirse, los resaltados y las barras cambian al instante, las listas se desplazan sin suavizado y los avisos dejan de latir."
+
 msgid "Highlight idle portraits"
 msgstr "Resaltar retratos inactivos"
 
@@ -9305,11 +9311,11 @@ msgstr "Abriendo comercio..."
 msgid "Hide"
 msgstr "Ocultar"
 
-msgid "Dye all colourable gear"
-msgstr "Teñir todo el equipo coloreable"
+msgid "Dye all colourable player gear"
+msgstr "Teñir todo el equipo coloreable del jugador"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Las armaduras y mochilas cuyo material tiene mapa de color toman los tintes de facción y personaje aunque su registro marque dont colorise, como Armadura samurái, Harapos blindados, Pantalones cargo y mochilas estándar. Desactivado, los objetos marcados con dont colorise quedan sin teñir como en el juego."
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Las armaduras y mochilas de la facción del jugador cuyo material tiene mapa de color toman los tintes de facción y personaje aunque su registro marque dont colorise, como Armadura samurái, Harapos blindados, Pantalones cargo y mochilas estándar. Desactivado, los objetos marcados con dont colorise quedan sin teñir como en el juego."
 
 msgid "Removed {1} from the market."
 msgstr "Se retiró {1} del mercado."
@@ -9586,3 +9592,72 @@ msgstr "Haz clic para la guerra y la paz con esta facción."
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "Haz clic para ver los jugadores de esta facción y la guerra y la paz con ella"
+
+msgid "{1}'s outpost"
+msgstr "Puesto de {1}"
+
+msgid "Reset name to original"
+msgstr "Restablecer nombre original"
+
+msgid "Equipped"
+msgstr "Equipado"
+
+msgid "Outpost"
+msgstr "Puesto de avanzada"
+
+msgid "Near {1}"
+msgstr "Cerca de {1}"
+
+msgid "Location"
+msgstr "Ubicación"
+
+msgid "Buildings"
+msgstr "Edificios"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Suelta el objeto aquí para añadirlo a tu oferta."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Arrastra y suelta objetos desde tu inventario aquí para ofrecerlos."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "No hay personajes, objetos ni propiedades que ofrecer en este escuadrón."
+
+msgid "Info"
+msgstr "Info"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Chat: @nombre avisa a un jugador, @location comparte dónde está tu cámara, /help muestra todos los comandos."
+
+msgid "Chat commands:"
+msgstr "Comandos del chat:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@nombre avisa a ese jugador (Tab completa el nombre)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location pone en el mensaje la posición de tu cámara en el mapa."
+
+msgid "/players opens the list of players."
+msgstr "/players abre la lista de jugadores."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck libera a tus personajes seleccionados cuando se quedan atascados."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore nombre oculta los mensajes de un jugador, /unignore nombre los vuelve a mostrar, /ignored muestra a quién ignoras."
+
+msgid "/help shows this list."
+msgstr "/help muestra esta lista."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce texto o /say texto lo anuncia a todos los jugadores como el servidor."
+
+msgid "Faction invite"
+msgstr "Invitación de facción"
+
+msgid "Invited by {1}"
+msgstr "Invitado por {1}"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} ha traído {2,num} cats."

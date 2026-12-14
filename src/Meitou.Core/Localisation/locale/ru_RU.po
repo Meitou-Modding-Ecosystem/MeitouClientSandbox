@@ -9284,6 +9284,12 @@ msgstr "Вы единственный игрок в этой фракции."
 msgid "Search squad or character..."
 msgstr "Поиск отряда или персонажа..."
 
+msgid "No animations"
+msgstr "Без анимаций"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "Окна, меню и HUD открываются и закрываются без скольжения и затухания, подсветка и полосы меняются сразу, списки прокручиваются без сглаживания, а предупреждения перестают пульсировать."
+
 msgid "Highlight idle portraits"
 msgstr "Подсвечивать портреты бездействующих"
 
@@ -9308,11 +9314,11 @@ msgstr "Открытие обмена..."
 msgid "Hide"
 msgstr "Скрыть"
 
-msgid "Dye all colourable gear"
-msgstr "Окрашивать всё окрашиваемое снаряжение"
+msgid "Dye all colourable player gear"
+msgstr "Окрашивать всё окрашиваемое снаряжение игрока"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Броня и рюкзаки, у материала которых есть карта цветов, принимают окраску фракции и персонажа даже при включённом флаге dont colorise, например Доспехи самурая, Бронированные лохмотья, Штаны-карго и обычные рюкзаки. При выключении предметы с dont colorise остаются неокрашенными, как в оригинальной игре."
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Броня и рюкзаки фракции игрока, у материала которых есть карта цветов, принимают окраску фракции и персонажа даже при включённом флаге dont colorise, например Доспехи самурая, Бронированные лохмотья, Штаны-карго и обычные рюкзаки. При выключении предметы с dont colorise остаются неокрашенными, как в оригинальной игре."
 
 msgid "Removed {1} from the market."
 msgstr "Объявление о продаже {1} снято с рынка."
@@ -9589,3 +9595,72 @@ msgstr "Нажмите, чтобы открыть войну и мир с это
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "Нажмите, чтобы увидеть игроков этой фракции и войну и мир с ней"
+
+msgid "{1}'s outpost"
+msgstr "Аванпост {1}"
+
+msgid "Reset name to original"
+msgstr "Сбросить название"
+
+msgid "Equipped"
+msgstr "Надето"
+
+msgid "Outpost"
+msgstr "Аванпост"
+
+msgid "Near {1}"
+msgstr "Рядом с {1}"
+
+msgid "Location"
+msgstr "Местоположение"
+
+msgid "Buildings"
+msgstr "Постройки"
+
+msgid "Drop item here to add it to your offer."
+msgstr "Перетащите предмет сюда, чтобы добавить его к предложению."
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "Перетаскивайте предметы из инвентаря сюда, чтобы предложить их."
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "В этом отряде нет персонажей, предметов или построек для предложения."
+
+msgid "Info"
+msgstr "Инфо"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "Чат: @имя упоминает игрока, @location делится положением вашей камеры, /help показывает все команды."
+
+msgid "Chat commands:"
+msgstr "Команды чата:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@имя упоминает этого игрока (Tab дополняет имя)."
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location вставляет в сообщение положение вашей камеры на карте."
+
+msgid "/players opens the list of players."
+msgstr "/players открывает список игроков."
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck освобождает выбранных персонажей, если они застряли."
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore имя скрывает сообщения игрока, /unignore имя снова их показывает, /ignored показывает, кого вы игнорируете."
+
+msgid "/help shows this list."
+msgstr "/help показывает этот список."
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce текст или /say текст объявляет его всем игрокам от имени сервера."
+
+msgid "Faction invite"
+msgstr "Приглашение во фракцию"
+
+msgid "Invited by {1}"
+msgstr "Приглашение от {1}"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1} принёс {2,num} катов."

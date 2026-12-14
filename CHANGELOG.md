@@ -9,7 +9,8 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Multiplayer: in-process join, host and leave back to title, auto-rejoin on drops, first-open username prompt, signed key identity and allowlists
 - Multiplayer: SHA-256 mod parity handshake with automatic Workshop sync, native Host/Join and Host menus, and local save/load disabled while connected
 - Multiplayer clans: separate player factions with Clan tab, invites (right-click or search), squad control delegation and leave-faction squad picker
-- Multiplayer clans: Restart and auto-dissolve empty clans into claimable ruins; player alliances, war/peace treaties and war announcements
+- Multiplayer diplomacy: player alliances, war/peace treaties on Faction tab rows, war announcements and claimable ruins
+- Multiplayer outposts: default clan outpost names, scoped raid notices, town building renaming with reset and debug faction names
 - Multiplayer PvP: optional Mutual War (`--mutual-war`), configurable PvP zones (`--pvp-zone`, Bast default) with notices, and peeler exit / war lockpicking
 - Multiplayer trade: player-to-player barter with colorful HUD offer alerts and standalone trade window
 - Multiplayer shops: configurable player shop counters with icons, catalog buy orders, quality filters (min or exact grade) and Market tab
@@ -25,7 +26,7 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Server options: `--interaction-time`, `--learn-in-place`, `--no-takeovers`, `--no-player-shops`, `--reclaim-notice` and `--no-landlords`
 - Server respawns: `--daily-restock` (trader countdown), `--vendor-respawn`, `--boss-respawn`, `--nest-respawn`, `--loot-respawn`, `--unique-respawn`
 - Server blueprints: lost one-time blueprint recovery option (`--blueprint-recovery`)
-- Multiplayer scaling: near/middle/far cadence, background navmesh pre-bake (`--nav-prebake`), client move planning and offline logout when safe
+- Multiplayer scaling: near/middle/far cadence, background navmesh pre-bake (`--nav-prebake`), scaled top-speed budget and offline logout (#2394)
 - Multiplayer visuals: articulated client ragdolls, interpolated door openings and stable character looks across pause keyframes (#2396)
 - Multiplayer per-seat: per-seat trade, dialogue, animal/slave trading, research books, tutorials and scoped finish sounds (#2337, #2459, #2466, #2467, #2475)
 - Multiplayer fixes: coop first editor, join camera, follow jobs, pinned bags, rival building panels and clan saves (#2336, #2339, #2400, #2438, #2453)
@@ -60,9 +61,9 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section wi
 - Jobs: clean corpse disposal, restored intruder jobs and job order, and machines holding their opener while open (#2116, #2166, #2237, #2238, #2265, #2371)
 - Seating and tasks: seated NPCs hold seat tools and clear stale poses, campfire crouching, home-seat walks and Training goal text (#2182, #2196, #2349)
 - Fixes: `Kick with an arm out`, `Sleepers lie along mod beds`, `Animals get out of bed to fight` and `Squads relax with their leader` (#2129, #2189, #2203)
-- Fixes: `Shop restock clears all containers`, `Dye all colourable gear` and `Floating text only nearby` (#2192, #2262)
+- Fixes: `Shop restock clears all containers` and `Floating text only nearby` (#2192, #2262)
 - Production: `Workers carry what no storage takes` lets operators at full output keep working without matching storage (#2428)
-- Fun options: optional `Big head mode` and `Bobblehead wobble` (Settings > Advanced > luckyren Mode) (#2223, #2228)
+- Advanced tweaks: optional `Dye all colourable player gear` (off by default), plus `Big head mode` and `Bobblehead wobble` (#2223, #2228)
 - Movement: cleaner walker contact, pop-point stops, stair corners, immediate follower repathing and caravan slopes (#2115, #2149, #2151, #2166, #2202, #2386)
 - Ragdolls and navmesh: woken bodies land on ground, calm carried animal ragdolls and carved interior furniture holes (#2118, #2240, #2274)
 - Navmesh: wide wall-ramp portals, walkable mesh upward faces, matching border seams and loaded long routes past 8000 units (#2202, #2362, #2382)

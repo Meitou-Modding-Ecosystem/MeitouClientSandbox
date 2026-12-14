@@ -9278,6 +9278,12 @@ msgstr "この派閥にいるプレイヤーはあなただけです。"
 msgid "Search squad or character..."
 msgstr "部隊またはキャラクターを検索..."
 
+msgid "No animations"
+msgstr "アニメーションなし"
+
+msgid "Windows, menus and the HUD open and close without sliding or fading, hover glows and bars change at once, lists scroll without easing and alert pulses hold steady."
+msgstr "ウィンドウ、メニュー、HUDはスライドやフェードなしで開閉し、ホバーの強調やバーは即座に変化し、リストは滑らかにならずにスクロールし、警告の点滅も止まります。"
+
 msgid "Highlight idle portraits"
 msgstr "待機中のポートレートを強調表示"
 
@@ -9302,11 +9308,11 @@ msgstr "取引を開いています..."
 msgid "Hide"
 msgstr "隠す"
 
-msgid "Dye all colourable gear"
-msgstr "着色可能な装備をすべて染める"
+msgid "Dye all colourable player gear"
+msgstr "プレイヤー勢力の着色可能な装備をすべて染める"
 
-msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "マテリアルにカラーマップを持つ防具やバックパックは、レコードに dont colorise が設定されていても勢力色やキャラクター色を反映します（侍の鎧、装甲ボロ服、カーゴパンツ、通常のバックパックなど）。オフにすると、dont colorise が付いたアイテムは原作どおり無着色のままになります。"
+msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "プレイヤー勢力の防具やバックパックのうち、マテリアルにカラーマップを持つものは、レコードに dont colorise が設定されていても勢力色やキャラクター色を反映します（侍の鎧、装甲ボロ服、カーゴパンツ、通常のバックパックなど）。オフにすると、dont colorise が付いたアイテムは原作どおり無着色のままになります。"
 
 msgid "Removed {1} from the market."
 msgstr "{1}を市場から取り下げました。"
@@ -9583,3 +9589,72 @@ msgstr "クリックしてこの派閥との戦争と和平を表示。"
 
 msgid "Click to view players in this faction and war and peace with it"
 msgstr "クリックしてこの派閥のプレイヤーと、この派閥との戦争と和平を表示"
+
+msgid "{1}'s outpost"
+msgstr "{1}の拠点"
+
+msgid "Reset name to original"
+msgstr "元の名前に戻す"
+
+msgid "Equipped"
+msgstr "装備中"
+
+msgid "Outpost"
+msgstr "拠点"
+
+msgid "Near {1}"
+msgstr "{1}の近く"
+
+msgid "Location"
+msgstr "場所"
+
+msgid "Buildings"
+msgstr "建物"
+
+msgid "Drop item here to add it to your offer."
+msgstr "ここにドロップして提示に追加します。"
+
+msgid "Drag and drop items from your inventory here to offer them."
+msgstr "インベントリからアイテムをここにドラッグ＆ドロップして提示できます。"
+
+msgid "No offerable characters, items, or property in this squad."
+msgstr "この部隊に提示できるキャラクター、アイテム、建物がありません。"
+
+msgid "Info"
+msgstr "詳細"
+
+msgid "Chat: @name pings a player, @location shares where your camera is, /help lists every command."
+msgstr "チャット: @名前 でプレイヤーにメンション、@location でカメラの位置を共有、/help でコマンド一覧を表示。"
+
+msgid "Chat commands:"
+msgstr "チャットコマンド:"
+
+msgid "@name pings that player (Tab completes the name)."
+msgstr "@名前 でそのプレイヤーにメンションします(Tabで名前を補完)。"
+
+msgid "@location puts your camera's map position in the message."
+msgstr "@location はカメラのマップ上の位置をメッセージに入れます。"
+
+msgid "/players opens the list of players."
+msgstr "/players でプレイヤー一覧を開きます。"
+
+msgid "/unstuck frees your selected characters when they are stuck."
+msgstr "/unstuck で動けなくなった選択中のキャラクターを解放します。"
+
+msgid "/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore."
+msgstr "/ignore 名前 でそのプレイヤーのメッセージを非表示、/unignore 名前 で再表示、/ignored で無視中の一覧を表示します。"
+
+msgid "/help shows this list."
+msgstr "/help でこの一覧を表示します。"
+
+msgid "/announce text or /say text announces to every player as the server."
+msgstr "/announce テキスト または /say テキスト でサーバーとして全プレイヤーに告知します。"
+
+msgid "Faction invite"
+msgstr "派閥への招待"
+
+msgid "Invited by {1}"
+msgstr "{1}からの招待"
+
+msgid "{1} brought {2,num} cats."
+msgstr "{1}が{2,num}キャットを持ち込みました。"
