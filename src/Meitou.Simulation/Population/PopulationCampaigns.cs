@@ -518,7 +518,7 @@ public sealed partial class PopulationSystem : IStateHashed
     internal bool OfPlayerFaction(World world, CampaignTown t)
     {
         if (_data.PlayerFactionOf(world) < 0 || t.Nest > 0) return false;
-        if (t.Site >= 0) return t.Site < _data.SiteFactions.Count && _data.IsPlayerFaction(world, _data.SiteFactions[t.Site]);
+        if (t.Site >= 0) return _data.IsPlayerFaction(world, _data.FactionOfSite(t.Site));
 
         return world.Buildings.FindTown(t.PlayerTown) is { } outpost && _data.IsPlayerFaction(world, outpost.Owner);
     }
@@ -541,7 +541,7 @@ public sealed partial class PopulationSystem : IStateHashed
         foreach (var site in _data.Sites)
         {
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
-            if (_data.SiteFactions[site.Index] != faction && !alsoSite(site)) continue;
+            if (_data.FactionOfSite(site.Index) != faction && !alsoSite(site)) continue;
 
             float d = Vector2.DistanceSquared(at, SiteCentre(site.Index));
             if (d < bestD) (best, bestD) = (CampaignTown.OfSite(site.Index), d);
@@ -612,7 +612,7 @@ public sealed partial class PopulationSystem : IStateHashed
         float bestD = float.MaxValue;
         foreach (var site in _data.Sites)
         {
-            if (_data.SiteFactions[site.Index] != faction) continue;
+            if (_data.FactionOfSite(site.Index) != faction) continue;
 
             float d = Vector2.DistanceSquared(at, SiteCentre(site.Index));
             if (d < bestD) (best, bestD) = (site.Index, d);
@@ -757,7 +757,7 @@ public sealed partial class PopulationSystem : IStateHashed
         bool strict = _data.FactionRecord(faction).BooksBounties;
         foreach (var site in _data.Sites)
         {
-            if (_data.SiteFactions[site.Index] != faction) continue;
+            if (_data.FactionOfSite(site.Index) != faction) continue;
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
             if (strict && site.Town.Type is TownType.Village or TownType.PointOfInterest or TownType.Prison or TownType.SlaveCamp) continue;
 
@@ -785,7 +785,7 @@ public sealed partial class PopulationSystem : IStateHashed
         var all = new List<CampaignTown>();
         foreach (var site in _data.Sites)
         {
-            if (_data.SiteFactions[site.Index] != enemy) continue;
+            if (_data.FactionOfSite(site.Index) != enemy) continue;
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
 
             all.Add(CampaignTown.OfSite(site.Index));
@@ -831,7 +831,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (t.Site >= 0)
         {
             if (!_active.Contains(_data.Sites[t.Site].Zone)) return false;
-            if (_data.PlayerFactionOf(world) < 0 || !_data.IsPlayerFaction(world, _data.SiteFactions[t.Site]))
+            if (_data.PlayerFactionOf(world) < 0 || !_data.IsPlayerFaction(world, _data.FactionOfSite(t.Site)))
                 return true;
         }
 
@@ -1002,7 +1002,7 @@ public sealed partial class PopulationSystem : IStateHashed
         GatherLeader(world, m, c, inst, targetAt);
         if (inst.Men > inst.Required) return;
 
-        var towns = _data.Sites.Where(s => _data.SiteFactions[s.Index] == m.Faction)
+        var towns = _data.Sites.Where(s => _data.FactionOfSite(s.Index) == m.Faction)
             .OrderBy(s => Vector2.DistanceSquared(targetAt, SiteCentre(s.Index)))
             .ThenBy(s => s.Index)
             .Take(4)
@@ -2362,12 +2362,12 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The announcement's conditions (task 129, <c>FUN_140354990</c>): the leader within 2500 of the camera and a member of the target faction
-    /// within 2500 of the leader.
+    /// within 2500 of the leader. On a multiplayer server any present seat of the target faction (or any present seat when the target is not a
+    /// played faction) satisfies the camera check.
     /// </summary>
     bool AnnouncementHeard(World world, CampaignInstance inst, Vector2 at)
     {
-        if (inst.Enemy < 0 || _focus is not { } camera) return false;
-        if (Vector2.DistanceSquared(at, new Vector2(camera.X, camera.Z)) > AnnounceRange * AnnounceRange) return false;
+        if (inst.Enemy < 0 || !CameraNearAnnouncement(world, inst.Enemy, at)) return false;
 
         var table = world.Characters;
         for (int i = 0; i < table.Previous.Length; i++)
@@ -2376,6 +2376,28 @@ public sealed partial class PopulationSystem : IStateHashed
 
             var memberAt = new Vector2(table.Previous[i].Position.X, table.Previous[i].Position.Z);
             if (Vector2.DistanceSquared(memberAt, at) <= AnnounceRange * AnnounceRange) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a relevant camera is within <see cref="AnnounceRange"/> of <paramref name="at"/>: single-player checks <see cref="_focus"/>; a
+    /// multiplayer server checks every present seat of <paramref name="enemy"/> (or every present seat when <paramref name="enemy"/> is not a
+    /// played faction).
+    /// </summary>
+    bool CameraNearAnnouncement(World world, int enemy, Vector2 at)
+    {
+        const float range2 = AnnounceRange * AnnounceRange;
+        if (world.Settings.Server is null)
+            return _focus is { } camera && Vector2.DistanceSquared(at, new Vector2(camera.X, camera.Z)) <= range2;
+
+        bool played = world.Players.IsPlayed(enemy);
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Id == 0 || seat.Away || played && seat.Faction.Index != enemy) continue;
+            if (FocusOf(seat.Id) is { } cam && Vector2.DistanceSquared(at, new Vector2(cam.X, cam.Z)) <= range2)
+                return true;
         }
 
         return false;
