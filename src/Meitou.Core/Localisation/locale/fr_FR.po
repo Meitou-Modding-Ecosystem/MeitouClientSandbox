@@ -3120,6 +3120,12 @@ msgstr "Épaule"
 msgid "Show names"
 msgstr "Afficher les noms"
 
+msgid "Player tag range"
+msgstr "Portée des noms des joueurs"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "Distance horizontale depuis vos personnages à laquelle les noms au-dessus des autres joueurs s'affichent en multijoueur. Désactivé les masque."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Afficher seulement les mods dont le nom ou l'auteur contient ce texte"
 
@@ -7386,9 +7392,6 @@ msgstr "Clan"
 msgid "CLAN"
 msgstr "CLAN"
 
-msgid "No faction matches the search."
-msgstr "Aucune faction ne correspond à la recherche."
-
 msgid "Search faction or player..."
 msgstr "Rechercher une faction ou un joueur..."
 
@@ -8145,6 +8148,9 @@ msgstr "Expulser, bannir et rendre muets des joueurs, les ajouter à la liste au
 msgid "{1} · muted"
 msgstr "{1} · muet"
 
+msgid "Players ({1} online of {2})"
+msgstr "Joueurs ({1} en ligne sur {2})"
+
 msgid "Select a player"
 msgstr "Choisissez un joueur"
 
@@ -8421,14 +8427,11 @@ msgstr "{1} a déclaré la guerre à {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} a refusé la paix avec {2}."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} propose la paix. Acceptez ou refusez dans l'onglet Clan."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} propose la paix. Acceptez ou refusez dans l'onglet Faction."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} a retiré son offre de paix à {2}."
-
-msgid "---War and peace---"
-msgstr "---Guerre et paix---"
 
 msgid "Confirm war"
 msgstr "Confirmer la guerre"
@@ -8478,8 +8481,8 @@ msgstr "{1} et {2} sont maintenant en guerre."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Guerre déclarée à {1}. Elle commence quand ils la déclarent aussi."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans l'onglet Clan pour la commencer, ou refusez."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} vous déclare la guerre. Déclarez-la à votre tour dans l'onglet Faction pour la commencer, ou refusez."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} a retiré sa déclaration de guerre à {2}."
@@ -8846,8 +8849,8 @@ msgstr "{1} a mis fin à l'alliance avec {2}."
 msgid "{1} more items: type to filter."
 msgstr "{1} objets supplémentaires : tapez pour filtrer."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} propose une alliance. Acceptez ou refusez dans l'onglet Clan."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} propose une alliance. Acceptez ou refusez dans l'onglet Faction."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{1} ordres dans {2} avant-postes"
@@ -9110,9 +9113,6 @@ msgstr "Mentions du chat"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Un message du chat multijoueur contenant @ et votre nom joue un son et fait clignoter le chat. Désactivé, seuls ceux d'un administrateur le font encore."
 
-msgid "PvP and stealing are always on there."
-msgstr "Le JcJ et le vol y sont toujours actifs."
-
 msgid "No matching factions"
 msgstr "Aucune faction correspondante"
 
@@ -9211,3 +9211,378 @@ msgstr "Qualité minimale ou exacte requise pour les ordres d'achat d'équipemen
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "Publier un ordre d'achat pour {1} x {2} ({3}) à c.{4} pièce."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Save profile"
+msgstr "Enregistrer le profil"
+
+msgid "Delete profile"
+msgstr "Supprimer le profil"
+
+msgid "Profile name..."
+msgstr "Nom du profil..."
+
+msgid "---Leave faction---"
+msgstr "---Quitter la faction---"
+
+msgid "---Characters to take---"
+msgstr "---Personnages à emmener---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Quittez cette faction et choisissez les personnages à emmener dans votre nouveau clan."
+
+msgid "Confirm leave"
+msgstr "Confirmer le départ"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Quittez cette faction avec les personnages choisis et fondez votre nouveau clan."
+
+msgid "Taking"
+msgstr "Pris"
+
+msgid "Take squad"
+msgstr "Prendre l'escouade"
+
+msgid "In use"
+msgstr "Occupé"
+
+msgid "Selected by another player of your faction."
+msgstr "Sélectionné par un autre joueur de votre faction."
+
+msgid "Your faction must keep at least one character."
+msgstr "Votre faction doit garder au moins un personnage."
+
+msgid "Pick at least one character to take with you."
+msgstr "Choisissez au moins un personnage à emmener."
+
+msgid "You can take at most {1} characters."
+msgstr "Vous pouvez emmener au plus {1} personnages."
+
+msgid "No characters available to take."
+msgstr "Aucun personnage disponible à emmener."
+
+msgid "No character matches the search."
+msgstr "Aucun personnage ne correspond à la recherche."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Choisit vos escouades déléguées ou vos personnages sélectionnés."
+
+msgid "Unpick every character."
+msgstr "Désélectionner tous les personnages."
+
+msgid "{1} (delegated)"
+msgstr "{1} (déléguée)"
+
+msgid "You are the only player of your faction."
+msgstr "Vous êtes le seul joueur de votre faction."
+
+msgid "Search squad or character..."
+msgstr "Rechercher une escouade ou un personnage..."
+
+msgid "Highlight idle portraits"
+msgstr "Mettre en évidence les portraits inactifs"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Met en évidence le portrait d'un membre de l'escouade lorsque le personnage est inactif sans tâche en cours."
+
+msgid "Trade offer"
+msgstr "Offre d'échange"
+
+msgid "Negotiating"
+msgstr "Négociation en cours"
+
+msgid "Waiting for {1}"
+msgstr "En attente de {1}"
+
+msgid "{1} accepted"
+msgstr "{1} a accepté"
+
+msgid "Opening trade..."
+msgstr "Ouverture de l'échange..."
+
+msgid "Hide"
+msgstr "Masquer"
+
+msgid "Dye all colourable gear"
+msgstr "Teindre tout l'équipement colorable"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Les armures et sacs à dos dont le matériau possède une carte de couleur prennent les teintures de faction et de personnage même si leur entrée active dont colorise, comme l'armure de samouraï, les haillons blindés, les pantalons cargo et les sacs standard. Désactivé, les objets marqués dont colorise restent non teints comme dans le jeu."
+
+msgid "Removed {1} from the market."
+msgstr "{1} retirée du marché."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "Votre faction ne peut pas mettre cette maison en vente."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1} mise en vente pour c.{2,num}."
+
+msgid "That house is no longer for sale at that price."
+msgstr "Cette maison n'est plus en vente à ce prix."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "L'annonce pour {1} a expiré : la propriété a changé."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "{1} achetée pour c.{2,num}."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1} a acheté {2} pour c.{3,num}."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "Mise en vente par {1}. Cliquez pour acheter cette maison."
+
+msgid "Market listing:"
+msgstr "Annonce :"
+
+msgid "Unlist"
+msgstr "Retirer"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "En vente pour c.{1,num}. Cliquez pour la retirer du marché."
+
+msgid "Market:"
+msgstr "Marché :"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "Mettre cette maison sur le marché global afin que toute faction de joueurs puisse l'acheter."
+
+msgid "Sell house"
+msgstr "Vendre la maison"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "Saisissez le prix demandé en cats (de 1 à 1 000 000 000)."
+
+msgid "Price in cats"
+msgstr "Prix en cats"
+
+msgid "List"
+msgstr "Mettre en vente"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "Saisissez un prix compris entre 1 et {1,num} cats."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "Acheter {1} à {2} pour c.{3,num} ?"
+
+msgid "Houses"
+msgstr "Maisons"
+
+msgid "{1} houses for sale"
+msgstr "{1} maisons en vente"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1} offres, {2} maisons"
+
+msgid "House"
+msgstr "Maison"
+
+msgid "Center the Map on {1}."
+msgstr "Centrer la carte sur {1}."
+
+msgid "No houses are currently listed for sale."
+msgstr "Aucune maison n'est actuellement en vente."
+
+msgid "Buy c.{1,num}"
+msgstr "Acheter c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "Personne ne peut réclamer cela."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "Seuls les chefs de la faction de la ville peuvent réclamer ses maisons."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "L'indemnité pour {1} est passée à c.{2,num}."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1} sera exproprié dans {2,num} heures et vous recevrez c.{3,num}. Videz-le avant."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "Réclamation de {1} dans {2,num} heures pour c.{3,num}."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "Réclamation de {1} pour sa ville dans {2,num} heures."
+
+msgid "The reclaim of {1} was called off."
+msgstr "La réclamation de {1} a été annulée."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "La réclamation de {1} est nulle : la maison a changé de mains."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "La réclamation de {1} a échoué : l'indemnité de c.{2,num} n'a pas pu être payée."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1} a été exproprié pour c.{2,num}."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "Votre faction possède un bâtiment dans cet avant-poste, elle peut donc ouvrir et fermer ses portes."
+
+msgid "Gate:"
+msgstr "Porte :"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "Exproprié dans {1,num} heures ; votre faction reçoit c.{2,num}. Videz-le avant."
+
+msgid "Reclaimed in:"
+msgstr "Exproprié dans :"
+
+msgid "{1,num} h"
+msgstr "{1,num} h"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "Réclamation dans {1,num} heures pour c.{2,num}. Cliquez pour l'annuler."
+
+msgid "Eminent domain:"
+msgstr "Expropriation :"
+
+msgid "Call off"
+msgstr "Annuler"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "Le reprendre à {1} par expropriation : c.{2,num} d'indemnité, après {3,num} heures de préavis."
+
+msgid "Reclaim"
+msgstr "Réclamer"
+
+msgid "The town pays it."
+msgstr "La ville la paie."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "Votre faction la paie à la fin du préavis."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "Exproprier {1} de {2} ? Ils auront {3,num} heures de préavis et c.{4,num} d'indemnité."
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "Expropriée dans {1,num} heures ; le bail prend alors fin et le loyer non utilisé est remboursé. Videz-la avant."
+
+msgid "For rent:"
+msgstr "À louer :"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "Proposée par {1}. Cliquez pour louer cette maison : le premier jour est payé maintenant, chaque jour suivant à son échéance."
+
+msgid "c.{1,num} a day"
+msgstr "c.{1,num} par jour"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "À louer pour c.{1,num} par jour. Cliquez pour la retirer du marché."
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "Mettez cette maison en location sur le marché global : le locataire paie un loyer chaque jour de jeu et la maison vous revient avec son contenu à la fin du bail."
+
+msgid "Rent out:"
+msgstr "Mettre en location :"
+
+msgid "Rent out"
+msgstr "Mettre en location"
+
+msgid "Rent out house"
+msgstr "Mettre la maison en location"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "Saisissez le loyer par jour de jeu en cats (de 1 à 1 000 000 000)."
+
+msgid "Rent in cats"
+msgstr "Loyer en cats"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "Louer {1} à {2} pour c.{3,num} par jour ? Le premier jour est payé maintenant. Si un loyer ne peut être payé un jour après son échéance, ou à la fin du bail, la maison est rendue avec son contenu."
+
+msgid "Rent"
+msgstr "Louer"
+
+msgid "For rent"
+msgstr "À louer"
+
+msgid "Rent c.{1,num} a day"
+msgstr "Louer c.{1,num} par jour"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "Cette maison est louée ; elle ne peut pas être modifiée tant que dure le bail."
+
+msgid "Your faction cannot rent out that house."
+msgstr "Votre faction ne peut pas mettre cette maison en location."
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1} mise en location pour c.{2,num} par jour."
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1} louée pour c.{2,num} par jour."
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} a loué {2} pour c.{3,num} par jour."
+
+msgid "That house is no longer for rent at that price."
+msgstr "Cette maison n'est plus à louer à ce prix."
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "Le bail de {1} a été résilié par son locataire."
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "Le bail de {1} prend fin dans {2,num} heures sur préavis du propriétaire. Videz-la avant."
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "Le bail de {1} a pris fin : le propriétaire n'existe plus. Elle est à vous désormais."
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "Le bail de {1} a pris fin : le locataire n'existe plus."
+
+msgid "The lease of {1} ended."
+msgstr "Le bail de {1} a pris fin."
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "Le bail de {1} a pris fin : le loyer n'a pas été payé."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "Le loyer de c.{1,num} pour {2} est en retard ; la maison revient à son propriétaire dans {3,num} heures s'il n'est pas payé."
+
+msgid "Next rent due in {1,num} hours."
+msgstr "Prochain loyer dû dans {1,num} heures."
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "Le loyer est en retard ; s'il n'est pas payé, la maison revient à son propriétaire un jour après l'échéance."
+
+msgid "Rented from {1}:"
+msgstr "Propriétaire {1} :"
+
+msgid "Rented to {1}:"
+msgstr "Locataire {1} :"
+
+msgid "Lease ends in:"
+msgstr "Fin du bail dans :"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "Rendez la maison à son propriétaire maintenant, avec son contenu. Le loyer déjà payé n'est pas remboursé."
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Donner congé au locataire : la maison revient après {1,num} heures et la part non utilisée du loyer du jour est remboursée."
+
+msgid "Lease:"
+msgstr "Bail :"
+
+msgid "End lease"
+msgstr "Résilier le bail"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "Résilier le bail de {1} et la rendre maintenant, avec son contenu ? Le loyer déjà payé n'est pas remboursé."
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "Donner congé au locataire de {1} ?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} sera expropriée dans {2,num} heures ; le bail prend alors fin et le loyer non utilisé est remboursé. Videz-la avant."
+
+msgid "New offer"
+msgstr "Nouvelle offre"
+
+msgid "Click for war and peace with this faction."
+msgstr "Cliquer pour la guerre et la paix avec cette faction."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "Cliquer pour voir les joueurs de cette faction et la guerre et la paix avec elle"

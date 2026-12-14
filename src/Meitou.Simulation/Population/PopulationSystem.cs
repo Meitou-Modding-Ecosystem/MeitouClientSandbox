@@ -349,6 +349,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
         ClanMembership.Step(world);
         Construction.PropertyTransfers.Step(world);
+        world.HouseMarket.Step(world, _data);
+        world.Players.Reclaims.Step(world, _data);
+        world.Players.Leases.Step(world, _data);
         Diplomacy.Step(world, _data);
         Leadership.Step(world);
         ClanDissolution.Step(world, _data);
@@ -363,6 +366,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (c is Player.AddMapPinCommand or Player.RemoveMapPinCommand or Player.UpdateMapPinCommand) world.Players.Pins.Apply(world, c);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
+            else if (Construction.HouseMarket.Is(c)) world.HouseMarket.Apply(world, _data, c);
+            else if (c is Construction.EndLeaseCommand endLease) world.Players.Leases.Apply(world, _data, endLease);
+            else if (c is Construction.HouseReclaimCommand or Construction.HouseReclaimCancelCommand) world.Players.Reclaims.Apply(world, _data, c);
             else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
             else if (c is LeadershipCommand leadership) Leadership.Apply(world, leadership);
             else if (c is ReleaseCarriedCommand release) ClanShield.Release(world, release);

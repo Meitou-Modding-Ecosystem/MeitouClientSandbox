@@ -3120,6 +3120,12 @@ msgstr "어깨"
 msgid "Show names"
 msgstr "이름 표시"
 
+msgid "Player tag range"
+msgstr "플레이어 태그 범위"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "멀티플레이에서 내 캐릭터로부터 수평 거리 얼마까지 다른 플레이어의 머리 위 이름표를 표시할지 정합니다. 끄면 숨깁니다."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "이름이나 작성자에 이 텍스트가 있는 모드만 표시"
 
@@ -7383,9 +7389,6 @@ msgstr "클랜"
 msgid "CLAN"
 msgstr "클랜"
 
-msgid "No faction matches the search."
-msgstr "검색과 일치하는 세력이 없습니다."
-
 msgid "Search faction or player..."
 msgstr "세력 또는 플레이어 검색..."
 
@@ -8142,6 +8145,9 @@ msgstr "플레이어를 추방, 차단, 음소거하거나 허용 목록에 추�
 msgid "{1} · muted"
 msgstr "{1} · 음소거됨"
 
+msgid "Players ({1} online of {2})"
+msgstr "플레이어 ({2}명 중 {1}명 접속 중)"
+
 msgid "Select a player"
 msgstr "플레이어를 선택하세요"
 
@@ -8418,14 +8424,11 @@ msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
 msgid "{1} declined peace with {2}."
 msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1}이(가) 평화를 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1}이(가) 평화를 제안합니다. 세력 탭에서 수락하거나 거절하세요."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
-
-msgid "---War and peace---"
-msgstr "---전쟁과 평화---"
 
 msgid "Confirm war"
 msgstr "전쟁 확인"
@@ -8475,8 +8478,8 @@ msgstr "{1}와(과) {2}이(가) 이제 전쟁 중입니다."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1}에 전쟁을 선포했습니다. 상대도 전쟁을 선포하면 시작됩니다."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 클랜 탭에서 맞선포하고, 원하지 않으면 거절하세요."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1}이(가) 당신에게 전쟁을 선포합니다. 전쟁을 시작하려면 세력 탭에서 맞선포하고, 원하지 않으면 거절하세요."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1}이(가) {2}에 대한 전쟁 선포를 철회했습니다."
@@ -8843,8 +8846,8 @@ msgstr "{1}이(가) {2}과의 동맹을 종료했습니다."
 msgid "{1} more items: type to filter."
 msgstr "{1}개 더 있음: 입력하여 필터링하세요."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1}이(가) 동맹을 제안합니다. 클랜 탭에서 수락하거나 거절하세요."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1}이(가) 동맹을 제안합니다. 세력 탭에서 수락하거나 거절하세요."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2}개 전초기지에 {1}개 주문"
@@ -9107,9 +9110,6 @@ msgstr "채팅 멘션 알림"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "멀티플레이 채팅에서 @와 당신의 이름이 들어간 메시지가 오면 소리가 나고 채팅창이 깜박입니다. 끄면 관리자의 메시지만 알립니다."
 
-msgid "PvP and stealing are always on there."
-msgstr "그곳에서는 PvP와 절도가 항상 활성화되어 있습니다."
-
 msgid "No matching factions"
 msgstr "일치하는 세력이 없습니다"
 
@@ -9208,3 +9208,378 @@ msgstr "장비 구매 주문에 필요한 최소 또는 정확한 품질입니�
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "{1} x {2} ({3})을(를) 개당 c.{4}에 구매 주문합니다."
+
+msgid "Profile"
+msgstr "프로필"
+
+msgid "Save profile"
+msgstr "프로필 저장"
+
+msgid "Delete profile"
+msgstr "프로필 삭제"
+
+msgid "Profile name..."
+msgstr "프로필 이름..."
+
+msgid "---Leave faction---"
+msgstr "---세력 탈퇴---"
+
+msgid "---Characters to take---"
+msgstr "---데려갈 캐릭터---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "이 세력을 떠나 새 클랜으로 데려갈 캐릭터를 선택합니다."
+
+msgid "Confirm leave"
+msgstr "탈퇴 확인"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "선택한 캐릭터와 함께 이 세력을 떠나 새 클랜을 창설합니다."
+
+msgid "Taking"
+msgstr "선택됨"
+
+msgid "Take squad"
+msgstr "분대 선택"
+
+msgid "In use"
+msgstr "사용 중"
+
+msgid "Selected by another player of your faction."
+msgstr "같은 세력의 다른 플레이어가 선택 중입니다."
+
+msgid "Your faction must keep at least one character."
+msgstr "세력에 최소 한 명의 캐릭터가 남아야 합니다."
+
+msgid "Pick at least one character to take with you."
+msgstr "데려갈 캐릭터를 최소 한 명 선택하세요."
+
+msgid "You can take at most {1} characters."
+msgstr "최대 {1}명의 캐릭터만 데려갈 수 있습니다."
+
+msgid "No characters available to take."
+msgstr "데려갈 수 있는 캐릭터가 없습니다."
+
+msgid "No character matches the search."
+msgstr "검색과 일치하는 캐릭터가 없습니다."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "위임받은 분대 또는 현재 선택한 캐릭터를 선택합니다."
+
+msgid "Unpick every character."
+msgstr "모든 캐릭터 선택을 해제합니다."
+
+msgid "{1} (delegated)"
+msgstr "{1} (위임됨)"
+
+msgid "You are the only player of your faction."
+msgstr "이 세력의 유일한 플레이어입니다."
+
+msgid "Search squad or character..."
+msgstr "분대 또는 캐릭터 검색..."
+
+msgid "Highlight idle portraits"
+msgstr "대기 중인 초상화 강조"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "캐릭터가 진행 중인 작업 없이 대기 상태일 때 분대원의 초상화를 강조 표시합니다."
+
+msgid "Trade offer"
+msgstr "거래 제안"
+
+msgid "Negotiating"
+msgstr "협상 중"
+
+msgid "Waiting for {1}"
+msgstr "{1} 대기 중"
+
+msgid "{1} accepted"
+msgstr "{1} 수락함"
+
+msgid "Opening trade..."
+msgstr "거래 여는 중..."
+
+msgid "Hide"
+msgstr "숨기기"
+
+msgid "Dye all colourable gear"
+msgstr "염색 가능한 장비 모두 염색"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "머티리얼에 컬러 맵이 있는 방어구와 배낭은 레코드에 dont colorise가 설정되어 있어도 세력 및 캐릭터 색상을 적용합니다(사무라이 갑옷, 장갑 누더기, 카고 바지, 일반 배낭 등). 끄면 dont colorise가 표시된 아이템은 원작처럼 염색되지 않습니다."
+
+msgid "Removed {1} from the market."
+msgstr "{1}을(를) 시장에서 내렸습니다."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "당신의 세력은 그 건물을 판매 등록할 수 없습니다."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1}을(를) c.{2,num}에 판매 등록했습니다."
+
+msgid "That house is no longer for sale at that price."
+msgstr "해당 건물은 더 이상 그 가격에 판매되지 않습니다."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}의 판매 등록이 만료되었습니다: 부동산 상태가 변경되었습니다."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "{1}을(를) c.{2,num}에 구매했습니다."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}이(가) {2}을(를) c.{3,num}에 구매했습니다."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "판매자: {1}. 클릭하여 이 건물을 구매합니다."
+
+msgid "Market listing:"
+msgstr "시장 등록:"
+
+msgid "Unlist"
+msgstr "등록 취소"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "c.{1,num}에 등록됨. 클릭하여 시장에서 내립니다."
+
+msgid "Market:"
+msgstr "시장:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "이 건물을 전체 시장에 등록하여 다른 플레이어 세력이 구매할 수 있게 합니다."
+
+msgid "Sell house"
+msgstr "건물 판매"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "희망 판매가를 캣 단위로 입력하세요 (1 ~ 1,000,000,000)."
+
+msgid "Price in cats"
+msgstr "가격 (캣)"
+
+msgid "List"
+msgstr "등록"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "1에서 {1,num} 캣 사이의 가격을 입력하세요."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "{2}에게서 {1}을(를) c.{3,num}에 구매하시겠습니까?"
+
+msgid "Houses"
+msgstr "건물"
+
+msgid "{1} houses for sale"
+msgstr "판매 중인 건물 {1}채"
+
+msgid "{1} orders, {2} houses"
+msgstr "주문 {1}건, 건물 {2}채"
+
+msgid "House"
+msgstr "건물"
+
+msgid "Center the Map on {1}."
+msgstr "지도를 {1}(으)로 이동합니다."
+
+msgid "No houses are currently listed for sale."
+msgstr "현재 판매 등록된 건물이 없습니다."
+
+msgid "Buy c.{1,num}"
+msgstr "구매 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "그것은 아무도 수용할 수 없습니다."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "마을 세력의 지도자만 그 집을 수용할 수 있습니다."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}의 보상금이 c.{2,num}(으)로 바뀌었습니다."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}은(는) {2,num}시간 후 수용되며 c.{3,num}을(를) 받습니다. 그 전에 비워 두십시오."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}시간 후 c.{3,num}에 {1}을(를) 수용합니다."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}시간 후 마을을 위해 {1}을(를) 수용합니다."
+
+msgid "The reclaim of {1} was called off."
+msgstr "{1}의 수용이 취소되었습니다."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "{1}의 수용은 무효입니다: 집의 주인이 바뀌었습니다."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "{1}의 수용에 실패했습니다: 보상금 c.{2,num}을(를) 지급할 수 없었습니다."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}이(가) c.{2,num}에 수용되었습니다."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "당신의 세력은 이 전초기지에 건물을 가지고 있어 그 성문을 열고 닫을 수 있습니다."
+
+msgid "Gate:"
+msgstr "성문:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}시간 후 수용되며 당신의 세력이 c.{2,num}을(를) 받습니다. 그 전에 비워 두십시오."
+
+msgid "Reclaimed in:"
+msgstr "수용까지:"
+
+msgid "{1,num} h"
+msgstr "{1,num}시간"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}시간 후 c.{2,num}에 수용합니다. 클릭하면 취소합니다."
+
+msgid "Eminent domain:"
+msgstr "수용:"
+
+msgid "Call off"
+msgstr "취소하기"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "수용으로 {1}에게서 되찾습니다: 보상금 c.{2,num}, {3,num}시간의 유예 후."
+
+msgid "Reclaim"
+msgstr "수용하기"
+
+msgid "The town pays it."
+msgstr "마을이 지급합니다."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "유예가 끝나면 당신의 세력이 지급합니다."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "{2}에게서 {1}을(를) 수용하시겠습니까? 그들은 {3,num}시간의 유예와 c.{4,num}의 보상금을 받습니다."
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1,num}시간 후 수용됩니다. 그때 임대 계약이 끝나고 사용하지 않은 임대료는 환불됩니다. 그 전에 비워 주세요."
+
+msgid "For rent:"
+msgstr "임대:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "{1}이(가) 등록함. 클릭하여 이 건물을 임차합니다. 첫날 임대료는 지금 내고, 이후는 기한마다 냅니다."
+
+msgid "c.{1,num} a day"
+msgstr "하루 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "하루 c.{1,num}에 임대 등록됨. 클릭하여 시장에서 내립니다."
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "이 건물을 전체 시장에 임대로 등록합니다. 세입자는 게임 내 하루마다 임대료를 내고, 계약이 끝나면 건물은 안의 물건과 함께 당신에게 돌아옵니다."
+
+msgid "Rent out:"
+msgstr "임대 등록:"
+
+msgid "Rent out"
+msgstr "임대 등록"
+
+msgid "Rent out house"
+msgstr "건물 임대 등록"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "게임 내 하루당 임대료를 캣 단위로 입력하세요 (1 ~ 1,000,000,000)."
+
+msgid "Rent in cats"
+msgstr "임대료 (캣)"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "{2}에게서 {1}을(를) 하루 c.{3,num}에 임차하시겠습니까? 첫날 임대료는 지금 냅니다. 기한 후 하루가 지나도 임대료를 못 내거나 계약이 끝나면 건물은 안의 물건과 함께 반환됩니다."
+
+msgid "Rent"
+msgstr "임차"
+
+msgid "For rent"
+msgstr "임대"
+
+msgid "Rent c.{1,num} a day"
+msgstr "임차 하루 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "그 건물은 임대 중입니다. 계약 기간 동안에는 변경할 수 없습니다."
+
+msgid "Your faction cannot rent out that house."
+msgstr "당신의 세력은 그 건물을 임대 등록할 수 없습니다."
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1}을(를) 하루 c.{2,num}에 임대 등록했습니다."
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1}을(를) 하루 c.{2,num}에 임차했습니다."
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1}이(가) {2}을(를) 하루 c.{3,num}에 임차했습니다."
+
+msgid "That house is no longer for rent at that price."
+msgstr "그 건물은 더 이상 그 가격에 임대되지 않습니다."
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1}의 임대 계약을 세입자가 끝냈습니다."
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "임대인의 통지로 {1}의 임대 계약이 {2,num}시간 후 끝납니다. 그 전에 비워 주세요."
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1}의 임대 계약이 끝났습니다. 임대인이 사라져 이제 당신의 것입니다."
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1}의 임대 계약이 끝났습니다. 세입자가 사라졌습니다."
+
+msgid "The lease of {1} ended."
+msgstr "{1}의 임대 계약이 끝났습니다."
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1}의 임대 계약이 끝났습니다. 임대료가 지불되지 않았습니다."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2}의 임대료 c.{1,num}이(가) 연체되었습니다. 지불하지 않으면 {3,num}시간 후 건물이 임대인에게 돌아갑니다."
+
+msgid "Next rent due in {1,num} hours."
+msgstr "다음 임대료는 {1,num}시간 후 납부 기한입니다."
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "임대료가 연체되었습니다. 지불하지 않으면 기한 하루 뒤 건물이 임대인에게 돌아갑니다."
+
+msgid "Rented from {1}:"
+msgstr "{1}에게서 임차:"
+
+msgid "Rented to {1}:"
+msgstr "{1}에게 임대:"
+
+msgid "Lease ends in:"
+msgstr "계약 종료까지:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "지금 건물을 안의 물건과 함께 임대인에게 돌려줍니다. 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "세입자에게 통지합니다. {1,num}시간 후 건물이 돌아오고, 그날 임대료 중 사용하지 않은 부분은 환불됩니다."
+
+msgid "Lease:"
+msgstr "임대 계약:"
+
+msgid "End lease"
+msgstr "계약 종료"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "{1}의 임대 계약을 끝내고 지금 안의 물건과 함께 돌려주시겠습니까? 이미 낸 임대료는 환불되지 않습니다."
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "{1}의 세입자에게 퇴거를 통지하시겠습니까?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1}은(는) {2,num}시간 후 수용됩니다. 그때 임대 계약이 끝나고 사용하지 않은 임대료는 환불됩니다. 그 전에 비워 주세요."
+
+msgid "New offer"
+msgstr "새 제안"
+
+msgid "Click for war and peace with this faction."
+msgstr "클릭하여 이 세력과의 전쟁과 평화 보기."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "클릭하여 이 세력의 플레이어와 이 세력과의 전쟁과 평화 보기"

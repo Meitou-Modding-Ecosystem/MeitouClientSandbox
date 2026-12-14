@@ -28,6 +28,16 @@ sealed class AgentSeats(GameHost host)
     AgentProperty Property => field ??= new AgentProperty(host, this, Clans);
 
     /// <summary>
+    /// The eminent domain commands (<c>house-reclaim</c>, <c>house-reclaim-cancel</c>).
+    /// </summary>
+    AgentReclaims Reclaims => field ??= new AgentReclaims(host, this, Clans);
+
+    /// <summary>
+    /// The renting commands (<c>house-rent-out</c>, <c>house-rent</c>, <c>house-lease-end</c>).
+    /// </summary>
+    AgentLeases Leases => field ??= new AgentLeases(host, this, Clans);
+
+    /// <summary>
     /// The commands that join and leave a server (<c>join</c>, <c>leave</c>).
     /// </summary>
     AgentServers Servers => field ??= new AgentServers(host);
@@ -59,6 +69,8 @@ sealed class AgentSeats(GameHost host)
 
         Clans.Register(add);
         Property.Register(add);
+        Reclaims.Register(add);
+        Leases.Register(add);
         Servers.Register(add);
         Moderation.Register(add);
 

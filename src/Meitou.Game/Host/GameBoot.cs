@@ -449,6 +449,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         host.Player.SpeedUnit = host.Config.SpeedUnit;
         host.Player.ShowNames = host.Config.ShowNames;
+        host.Player.PlayerTagRange = host.Config.PlayerTagRange;
+        host.Player.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
         host.Player.Floaters = host.Config.Floaters;
         host.Player.GreyUnavailableVerbs = host.Config.GreyUnavailableVerbs;
         host.Player.FixLockpickLabel = host.Config.FixLockpickLabel;
@@ -587,8 +589,10 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             Console.WriteLine($"player    {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
 
             // --new-game is a shortcut past the menus: the start's characters stay as rolled (the menu's New game opens the character editor); a
-            // still keeps the creation open for the showcase's editor pictures.
-            if (interactive)
+            // still keeps the creation open for the showcase's editor pictures, and a listening cooperative server keeps it open for the first player to join.
+            bool coopServer = host.GameOptions.Server && host.GameOptions.Listen is not null
+                && host.GameOptions.PlayerMode != Simulation.Player.PlayerMode.FreeClans;
+            if (interactive && !coopServer)
                 host.Session.Enqueue(new FinishCreation { Tick = host.Session.CommandTick });
         }
 

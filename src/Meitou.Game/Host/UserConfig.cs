@@ -181,6 +181,11 @@ sealed class UserConfig
     /// </summary>
     public const float MinCorpseFlyRange = 0.1f, MaxCorpseFlyRange = 2, DefaultCorpseFlyRange = 0.3f;
     /// <summary>
+    /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
+    /// overhead name tags show in multiplayer (0 hides them).
+    /// </summary>
+    public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000, DefaultPlayerTagRange = 3000;
+    /// <summary>
     /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
     public const int MinSquadLimit = 1, MaxSquadLimit = 256,
@@ -480,6 +485,17 @@ sealed class UserConfig
     /// its stealth and light icons.
     /// </summary>
     public bool ShowNames { get; set; } = true;
+    /// <summary>
+    /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
+    /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
+    /// <summary>
+    /// Highlights a squad member's portrait while the character is idle (Interface settings, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HighlightIdlePortraits { get; set; } = true;
     /// <summary>
     /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
@@ -1016,6 +1032,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixArmourClipping { get; set; } = true;
     /// <summary>
+    /// Armour and backpacks whose material has a colour map show faction and character dyes even when their record has <c>dont colorise</c> set
+    /// (Fixes settings; on by default; <see cref="Data.Gameplay.ItemColours.ColouriseAll"/>, docs/optional-fixes.md).
+    /// </summary>
+    public bool FixColouriseAll { get; set; } = true;
+    /// <summary>
     /// The game's own heightmap has its holes filled and its needles lowered (Fixes settings; off: read as the file holds it, as the game does;
     /// read at start; <c>HeightmapRepair</c>, docs/formats/terrain.md "Holes and needles").
     /// </summary>
@@ -1383,6 +1404,13 @@ sealed class UserConfig
         camera.ShiftPanFactor = ShiftPanBoost ? ShiftPanMultiplier : 1;
     }
 
+    /// <summary>
+    /// A multiplayer player tag range inside <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; one that is not finite is the
+    /// default.
+    /// </summary>
+    public static float ClampPlayerTagRange(float range) =>
+        float.IsFinite(range) ? Math.Clamp(range, MinPlayerTagRange, MaxPlayerTagRange) : DefaultPlayerTagRange;
+
     #endregion
 
     #region File
@@ -1744,7 +1772,7 @@ sealed class UserConfig
         if (HudSquadVAlign is not ("top" or "center" or "bottom")) HudSquadVAlign = "center";
         if (HudSquadPortraitEdge is not ("fade" or "clip" or "overflow")) HudSquadPortraitEdge = "fade";
         if (string.IsNullOrWhiteSpace(UiTheme)) UiTheme = "meitou";
-        if (HudLayout is not null) foreach (var dock in HudLayout.Docks.Values) dock.Normalize();
+        HudLayout?.Normalize();
         MetalRenderDivisor = MetalRenderDivisor is { } divisor ? Math.Clamp(divisor, 1, MetalRenderDivisorMax) : null;
         ModSettings ??= [];
         ModSettingPresets ??= [];
@@ -1753,6 +1781,7 @@ sealed class UserConfig
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
         HighlightReach = Simulation.Player.PlayerSeat.ClampHighlightReach(HighlightReach);
+        PlayerTagRange = ClampPlayerTagRange(PlayerTagRange);
         SquadSkillXp = SkillXp.Kept(SquadSkillXp);
         MaxFactionSize = MaxFactionSize is { } faction ? Math.Clamp(faction, MinSquadLimit, MaxSquadLimit) : null;
         MaxSquadSize = MaxSquadSize is { } squad ? Math.Clamp(squad, MinSquadLimit, MaxSquadLimit) : null;

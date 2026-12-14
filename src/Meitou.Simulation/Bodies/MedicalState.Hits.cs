@@ -38,6 +38,24 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// The game's F10 debug resuscitate (Meitou only, not the original's): brings a dead character back to life, restores its head if decapitated,
+    /// heals every part and blood as <see cref="Heal"/> does (stumps and prosthetics stay), and refills hunger so a starved body stays alive. Returns
+    /// false when the character was not dead.
+    /// </summary>
+    public bool Resuscitate(in MedicalContext ctx)
+    {
+        if (!Dead) return false;
+
+        Dead = false;
+        DeathUnreported = false;
+        Decapitated = false;
+        Cause = DeathCause.None;
+        Heal(ctx);
+        Hunger = MaxHunger;
+        return true;
+    }
+
+    /// <summary>
     /// The F10 debug full heal's limbs (Meitou only): every stump and crushed limb is the original again; a fitted prosthetic stays. True when one
     /// changed.
     /// </summary>
@@ -252,6 +270,19 @@ public sealed partial class MedicalState
         Blood -= 5 + 25 * NextRoll(ctx);
         _wounds.Add(ctx.Constants.BleedRate * 200);
         events?.Add(new MedicalEvent(MedicalEventKind.PartSevered, part) { Conscious = !Incapacitated });
+    }
+
+    /// <summary>
+    /// Cuts limb <paramref name="part"/> off directly (debug menu's Remove limb): severs it, drops its flesh to the freshly severed stump level
+    /// (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
+    /// </summary>
+    internal void SeverLimb(int part, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    {
+        Sever(part, LimbCause.Other, ctx, events);
+        var p = Parts[part];
+        p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
+        p.WasDown = true;
+        LegCollapse(events);
     }
 
     /// <summary>

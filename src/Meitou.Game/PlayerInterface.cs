@@ -321,6 +321,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
     /// <summary>
+    /// The standalone multiplayer trade window and Faithful HUD trade deal notification widget (docs/simulation.md "Multiplayer trade").
+    /// </summary>
+    internal Ui.ExchangeWindow Exchange => field ??= new(this);
+    /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
     internal LevelEditorPanel LevelEditorPanel => field ??= new(this);
@@ -575,6 +579,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The original's <c>Show names</c> option (<c>FUN_1406e2fd0</c>): off, the name tag keeps only its icons.
     /// </summary>
     public bool ShowNames { get; set; } = true;
+
+    /// <summary>
+    /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer
+    /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
+    /// </summary>
+    public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
 
     /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).
@@ -1046,13 +1056,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// One text column of a line (nothing for an empty text); a line with a tooltip is a mouse target (the HUD's own tooltip, anchored on its
-    /// panel).
+    /// One text column of a line (nothing for empty or whitespace-only text, so a placeholder label like <see cref="Ui.ClanSection.BoxLabel"/>
+    /// never puts a pickable tooltip box over an underlying edit box); a line with a tooltip is a mouse target (the HUD's own tooltip, anchored on
+    /// its panel).
     /// </summary>
     void AddLineText(List<UiControl> controls, string name, UiRect box, string text, string? colour, string align, Dictionary<string, string> face,
         Dictionary<string, string>? tipProperties, UiRect? clip)
     {
-        if (text.Length == 0) return;
+        if (string.IsNullOrWhiteSpace(text)) return;
 
         var ink = colour ?? MyGuiColours.TemplateInk(UiResources, "Kenshi_TextboxStandardText");
         var textProperties = LineProperties(face, align, ink, tipProperties);
@@ -1371,9 +1382,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     bool PortraitRightDown(Vector2 p, CharacterId member, bool shift)
     {
-        if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == member) is { } shown
-            && ContextMenuWindow.ContextPressOn(p, at => ContextMenuWindow.CharacterMenu(shown, at),
-                () => FocusMember(member, shift), ContextMenuWindow.PortraitHoldSeconds)) return true;
+        ContextMenuWindow.ContextMenu? PortraitMenu(Vector2 at) =>
+            Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == member) is { } shown
+                ? ContextMenuWindow.CharacterMenu(shown, at)
+                : null;
+
+        if (ContextMenuWindow.ContextPressOn(p, PortraitMenu, () => FocusMember(member, shift), ContextMenuWindow.PortraitHoldSeconds))
+            return true;
+
         _memberPress = member;
         return true;
     }

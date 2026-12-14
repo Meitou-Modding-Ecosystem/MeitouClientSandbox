@@ -218,7 +218,7 @@ public static class CommandTable
         new(209, typeof(MutualWarCommand), CommandAccess.Host),
         new(130, typeof(TreatyCommand), CommandAccess.Host),
         new(131, typeof(Factions.FoundClanCommand), CommandAccess.Host),
-        new(132, typeof(Editing.FinishCreation), CommandAccess.Host),
+        new(132, typeof(Editing.FinishCreation), CommandAccess.Seat),
         new(203, typeof(SeatFactionCommand), CommandAccess.Host),
 
         // War and peace between human factions
@@ -312,6 +312,8 @@ public static class CommandTable
         new(200, typeof(DebugUnlockResearch), CommandAccess.Debug),
         new(201, typeof(DebugWake), CommandAccess.Debug),
         new(202, typeof(DebugSpawnSquad), CommandAccess.Debug),
+        new(225, typeof(DebugRemoveLimb), CommandAccess.Debug),
+        new(226, typeof(DebugResuscitate), CommandAccess.Debug),
 
         // Alliances, outpost trade visibility, shop orders, and map pins
         new(217, typeof(Factions.OfferAllianceCommand), CommandAccess.Seat),
@@ -322,6 +324,13 @@ public static class CommandTable
         new(222, typeof(Player.RemoveMapPinCommand), CommandAccess.Seat),
         new(223, typeof(Player.UpdateMapPinCommand), CommandAccess.Seat),
         new(224, typeof(Player.UnstuckCommand), CommandAccess.Seat),
+        new(227, typeof(Construction.ListHouseForSaleCommand), CommandAccess.Seat),
+        new(228, typeof(Construction.BuyListedHouseCommand), CommandAccess.Seat),
+        new(229, typeof(Construction.HouseReclaimCommand), CommandAccess.Seat),
+        new(230, typeof(Construction.HouseReclaimCancelCommand), CommandAccess.Seat),
+        new(231, typeof(Construction.ListHouseForRentCommand), CommandAccess.Seat),
+        new(232, typeof(Construction.RentListedHouseCommand), CommandAccess.Seat),
+        new(233, typeof(Construction.EndLeaseCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

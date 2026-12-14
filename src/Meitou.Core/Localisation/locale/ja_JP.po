@@ -3120,6 +3120,12 @@ msgstr "肩"
 msgid "Show names"
 msgstr "名前を表示"
 
+msgid "Player tag range"
+msgstr "プレイヤータグ範囲"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "マルチプレイで自分のキャラクターから水平方向にどれだけの距離まで他プレイヤーの頭上ネームタグを表示するか。オフで非表示にします。"
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "名前か作者にこの文字列を含む MOD だけを表示"
 
@@ -7383,9 +7389,6 @@ msgstr "クラン"
 msgid "CLAN"
 msgstr "クラン"
 
-msgid "No faction matches the search."
-msgstr "検索に一致する勢力はありません。"
-
 msgid "Search faction or player..."
 msgstr "勢力やプレイヤーを検索..."
 
@@ -8142,6 +8145,9 @@ msgstr "プレイヤーのキック、BAN、ミュート、許可リストへの
 msgid "{1} · muted"
 msgstr "{1} · ミュート中"
 
+msgid "Players ({1} online of {2})"
+msgstr "プレイヤー（{2}人中{1}人がオンライン）"
+
 msgid "Select a player"
 msgstr "プレイヤーを選択"
 
@@ -8418,14 +8424,11 @@ msgstr "{1} が {2} に宣戦布告しました。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} は {2} との和平を拒否しました。"
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} が和平を申し出ています。クランタブで受諾か拒否を選んでください。"
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} が和平を申し出ています。派閥タブで受諾か拒否を選んでください。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} は {2} への和平の申し出を取り下げました。"
-
-msgid "---War and peace---"
-msgstr "---戦争と和平---"
 
 msgid "Confirm war"
 msgstr "戦争を確定"
@@ -8475,8 +8478,8 @@ msgstr "{1} と {2} は戦争状態になりました。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "{1} に宣戦布告しました。相手も宣戦布告すると戦争が始まります。"
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} があなたに宣戦布告しています。戦争を始めるにはクランタブで宣戦布告を返すか、拒否してください。"
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} があなたに宣戦布告しています。戦争を始めるには派閥タブで宣戦布告を返すか、拒否してください。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} は {2} への宣戦布告を取り下げました。"
@@ -8843,8 +8846,8 @@ msgstr "{1} は {2} との同盟を解消しました。"
 msgid "{1} more items: type to filter."
 msgstr "他 {1} 件: 入力して絞り込み。"
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} が同盟を提案しています。クランタブで承認または拒否してください。"
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} が同盟を提案しています。派閥タブで承認または拒否してください。"
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2} 拠点に {1} 件の注文"
@@ -9107,9 +9110,6 @@ msgstr "チャットのメンション"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"
 
-msgid "PvP and stealing are always on there."
-msgstr "そこではPvPと窃盗が常に有効です。"
-
 msgid "No matching factions"
 msgstr "一致する派閥がありません"
 
@@ -9208,3 +9208,378 @@ msgstr "装備品の買付注文に必要な最低品質または指定品質（
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "{1} x {2}（{3}）を単価 c.{4} で買付注文します。"
+
+msgid "Profile"
+msgstr "プロファイル"
+
+msgid "Save profile"
+msgstr "プロファイルを保存"
+
+msgid "Delete profile"
+msgstr "プロファイルを削除"
+
+msgid "Profile name..."
+msgstr "プロファイル名..."
+
+msgid "---Leave faction---"
+msgstr "---派閥を離脱---"
+
+msgid "---Characters to take---"
+msgstr "---連れて行くキャラクター---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "この派閥を離脱し、新しいクランに連れて行くキャラクターを選びます。"
+
+msgid "Confirm leave"
+msgstr "離脱を確定"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "選んだキャラクターを連れてこの派閥を離脱し、新しいクランを設立します。"
+
+msgid "Taking"
+msgstr "選択中"
+
+msgid "Take squad"
+msgstr "部隊を選択"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Selected by another player of your faction."
+msgstr "派閥の他のプレイヤーが選択中です。"
+
+msgid "Your faction must keep at least one character."
+msgstr "派閥には少なくとも1人のキャラクターを残す必要があります。"
+
+msgid "Pick at least one character to take with you."
+msgstr "連れて行くキャラクターを少なくとも1人選んでください。"
+
+msgid "You can take at most {1} characters."
+msgstr "連れて行けるキャラクターは最大 {1} 人までです。"
+
+msgid "No characters available to take."
+msgstr "連れて行けるキャラクターがいません。"
+
+msgid "No character matches the search."
+msgstr "検索に一致するキャラクターがいません。"
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "委任された部隊、または選択中のキャラクターを選びます。"
+
+msgid "Unpick every character."
+msgstr "すべてのキャラクターの選択を解除します。"
+
+msgid "{1} (delegated)"
+msgstr "{1}（委任）"
+
+msgid "You are the only player of your faction."
+msgstr "この派閥にいるプレイヤーはあなただけです。"
+
+msgid "Search squad or character..."
+msgstr "部隊またはキャラクターを検索..."
+
+msgid "Highlight idle portraits"
+msgstr "待機中のポートレートを強調表示"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "キャラクターに作業がなく待機している間、部隊メンバーのポートレートを強調表示します。"
+
+msgid "Trade offer"
+msgstr "取引の提案"
+
+msgid "Negotiating"
+msgstr "交渉中"
+
+msgid "Waiting for {1}"
+msgstr "{1}の応答待ち"
+
+msgid "{1} accepted"
+msgstr "{1}が承諾しました"
+
+msgid "Opening trade..."
+msgstr "取引を開いています..."
+
+msgid "Hide"
+msgstr "隠す"
+
+msgid "Dye all colourable gear"
+msgstr "着色可能な装備をすべて染める"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "マテリアルにカラーマップを持つ防具やバックパックは、レコードに dont colorise が設定されていても勢力色やキャラクター色を反映します（侍の鎧、装甲ボロ服、カーゴパンツ、通常のバックパックなど）。オフにすると、dont colorise が付いたアイテムは原作どおり無着色のままになります。"
+
+msgid "Removed {1} from the market."
+msgstr "{1}を市場から取り下げました。"
+
+msgid "Your faction cannot list that house for sale."
+msgstr "あなたの勢力はその建物を出品できません。"
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1}を c.{2,num} で出品しました。"
+
+msgid "That house is no longer for sale at that price."
+msgstr "その建物はもうその価格で販売されていません。"
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}の出品は終了しました：所有物の内容が変更されました。"
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "{1}を c.{2,num} で購入しました。"
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}が{2}を c.{3,num} で購入しました。"
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "出品者: {1}。クリックしてこの建物を購入します。"
+
+msgid "Market listing:"
+msgstr "市場出品:"
+
+msgid "Unlist"
+msgstr "取り下げ"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "c.{1,num} で出品中。クリックして市場から取り下げます。"
+
+msgid "Market:"
+msgstr "市場:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "この建物を全体市場に出品し、他のプレイヤー勢力が購入できるようにします。"
+
+msgid "Sell house"
+msgstr "建物を売却"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "希望価格をキャットで入力してください（1〜1,000,000,000）。"
+
+msgid "Price in cats"
+msgstr "価格（キャット）"
+
+msgid "List"
+msgstr "出品"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "1から{1,num}キャットの範囲で価格を入力してください。"
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "{2}から{1}を c.{3,num} で購入しますか？"
+
+msgid "Houses"
+msgstr "建物"
+
+msgid "{1} houses for sale"
+msgstr "{1}軒の建物が出品中"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1}件の注文、{2}軒の建物"
+
+msgid "House"
+msgstr "建物"
+
+msgid "Center the Map on {1}."
+msgstr "マップを{1}に合わせます。"
+
+msgid "No houses are currently listed for sale."
+msgstr "現在出品されている建物はありません。"
+
+msgid "Buy c.{1,num}"
+msgstr "購入 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "それは誰も収用できません。"
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "町の勢力のリーダーだけがその家を収用できます。"
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}の補償額がc.{2,num}に変わりました。"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}は{2,num}時間後に収用され、c.{3,num}が支払われます。それまでに中を空にしてください。"
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}時間後にc.{3,num}で{1}を収用します。"
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}時間後に町のために{1}を収用します。"
+
+msgid "The reclaim of {1} was called off."
+msgstr "{1}の収用は取り消されました。"
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "{1}の収用は無効です: 家の持ち主が変わりました。"
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "{1}の収用に失敗しました: 補償額c.{2,num}を支払えませんでした。"
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}はc.{2,num}で収用されました。"
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "あなたの勢力はこの前哨基地に建物を持っているので、その門を開閉できます。"
+
+msgid "Gate:"
+msgstr "門:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}時間後に収用され、あなたの勢力にc.{2,num}が支払われます。それまでに中を空にしてください。"
+
+msgid "Reclaimed in:"
+msgstr "収用まで:"
+
+msgid "{1,num} h"
+msgstr "{1,num}時間"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}時間後にc.{2,num}で収用します。クリックで取り消します。"
+
+msgid "Eminent domain:"
+msgstr "収用:"
+
+msgid "Call off"
+msgstr "取り消す"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "収用によって{1}から取り戻します: 補償額c.{2,num}、{3,num}時間の猶予の後です。"
+
+msgid "Reclaim"
+msgstr "収用する"
+
+msgid "The town pays it."
+msgstr "町が支払います。"
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "猶予が終わるとあなたの勢力が支払います。"
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "{2}から{1}を収用しますか? 相手には{3,num}時間の猶予とc.{4,num}の補償が与えられます。"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1,num}時間後に収用されます。その時点で賃貸契約は終了し、未使用分の家賃は返金されます。それまでに中を空にしてください。"
+
+msgid "For rent:"
+msgstr "賃貸:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "{1} が出品。クリックしてこの建物を借ります。初日分は今支払い、以降は期日ごとに支払います。"
+
+msgid "c.{1,num} a day"
+msgstr "1日 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "1日 c.{1,num} で賃貸に出品中。クリックして市場から取り下げます。"
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "この建物をグローバル市場で賃貸に出します。借り手はゲーム内の1日ごとに家賃を払い、契約が終わると建物は中身ごとあなたに戻ります。"
+
+msgid "Rent out:"
+msgstr "賃貸に出す:"
+
+msgid "Rent out"
+msgstr "賃貸に出す"
+
+msgid "Rent out house"
+msgstr "建物を賃貸に出す"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "ゲーム内1日あたりの家賃をキャットで入力してください（1〜1,000,000,000）。"
+
+msgid "Rent in cats"
+msgstr "家賃（キャット）"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "{2} から {1} を1日 c.{3,num} で借りますか？初日分は今支払います。期日から1日経っても家賃を払えない場合や契約が終わった場合、建物は中身ごと返却されます。"
+
+msgid "Rent"
+msgstr "借りる"
+
+msgid "For rent"
+msgstr "賃貸"
+
+msgid "Rent c.{1,num} a day"
+msgstr "借りる 1日 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "その建物は賃貸中です。契約が続く間は変更できません。"
+
+msgid "Your faction cannot rent out that house."
+msgstr "あなたの勢力はその建物を賃貸に出せません。"
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1} を1日 c.{2,num} で賃貸に出品しました。"
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1} を1日 c.{2,num} で借りました。"
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} が {2} を1日 c.{3,num} で借りました。"
+
+msgid "That house is no longer for rent at that price."
+msgstr "その建物はもうその価格で賃貸されていません。"
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1} の賃貸契約は借り手によって終了しました。"
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "貸し手の通知により、{1} の賃貸契約は {2,num} 時間後に終了します。それまでに中を空にしてください。"
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1} の賃貸契約は終了しました。貸し手がいなくなったため、今はあなたのものです。"
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1} の賃貸契約は終了しました。借り手がいなくなりました。"
+
+msgid "The lease of {1} ended."
+msgstr "{1} の賃貸契約は終了しました。"
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1} の賃貸契約は終了しました。家賃が支払われませんでした。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2} の家賃 c.{1,num} が未払いです。支払われなければ {3,num} 時間後に建物は貸し手に戻ります。"
+
+msgid "Next rent due in {1,num} hours."
+msgstr "次の家賃は {1,num} 時間後に支払期日です。"
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "家賃が未払いです。支払われなければ、期日の1日後に建物は貸し手に戻ります。"
+
+msgid "Rented from {1}:"
+msgstr "{1} から賃借:"
+
+msgid "Rented to {1}:"
+msgstr "{1} に賃貸:"
+
+msgid "Lease ends in:"
+msgstr "契約終了まで:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "今すぐ建物を中身ごと貸し手に返します。支払い済みの家賃は返金されません。"
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "借り手に通知します。{1,num} 時間後に建物が戻り、その日の家賃の未使用分は返金されます。"
+
+msgid "Lease:"
+msgstr "賃貸契約:"
+
+msgid "End lease"
+msgstr "契約終了"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "{1} の賃貸契約を終了し、今すぐ中身ごと返しますか？支払い済みの家賃は返金されません。"
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "{1} の借り手に退去を通知しますか？"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} は {2,num} 時間後に収用されます。その時点で賃貸契約は終了し、未使用分の家賃は返金されます。それまでに中を空にしてください。"
+
+msgid "New offer"
+msgstr "新しい申し出"
+
+msgid "Click for war and peace with this faction."
+msgstr "クリックしてこの派閥との戦争と和平を表示。"
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "クリックしてこの派閥のプレイヤーと、この派閥との戦争と和平を表示"

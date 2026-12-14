@@ -91,6 +91,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouProspectWindow _prospectWindow = new();
 
     /// <summary>
+    /// Native Meitou standalone floating Multiplayer Trade / Shop Counter window.
+    /// </summary>
+    readonly MeitouExchangeWindow _exchangeWindow = new();
+
+    /// <summary>
     /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
     /// </summary>
     readonly MeitouBuildWindow _buildWindow = new();
@@ -340,6 +345,8 @@ internal sealed class HudComposer : IDisposable
         if (EditOverlay.Active) return;
 
         var cfg = Config;
+        bool hadLayout = cfg?.HudLayout is not null;
+        if (cfg is not null && cfg.HudLayout is null) cfg.HudLayout = _defaultLayout.Clone();
         string? prevBarStyle = cfg?.HudBarStyle;
         string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
@@ -357,7 +364,12 @@ internal sealed class HudComposer : IDisposable
         EditOverlay.Open(Layout,
             onSave: () =>
             {
-                Config?.Save();
+                if (cfg is not null)
+                {
+                    cfg.HudLayout ??= _defaultLayout.Clone();
+                    cfg.Save();
+                }
+
                 _renderer.InvalidateAllDocks();
                 onClose?.Invoke();
             },
@@ -365,6 +377,7 @@ internal sealed class HudComposer : IDisposable
             {
                 if (cfg is not null)
                 {
+                    if (!hadLayout) cfg.HudLayout = null;
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
                     if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
@@ -418,9 +431,9 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
-    /// Whether the dock pass draws nothing: the interface hidden, the title, the character editor, a conversation, the settings over the HUD.
+    /// Whether the HUD and chat are hard-hidden: the interface hidden, the title, the character editor, a conversation, or settings over the HUD.
     /// </summary>
-    static bool HardHidden(PlayerInterface player) =>
+    internal static bool HardHidden(PlayerInterface player) =>
         !player.UiVisible
         || player.TitleOpen
         || player.CharacterEditor.EditorOpen
@@ -539,7 +552,11 @@ internal sealed class HudComposer : IDisposable
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
 
-        _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
+        var outpostPlacement = layout.GetOrCreate(HudLayoutConfig.OutpostId);
+        bool outpostWasCollapsed = outpostPlacement.Collapsed;
+        _outpost.Draw(_canvas, player, outpostPlacement, width, height, baseScale);
+        if (outpostPlacement.Collapsed != outpostWasCollapsed && Config is { } outpostCfg && outpostCfg.HudLayout is null)
+            outpostCfg.HudLayout = _defaultLayout.Clone();
         bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
@@ -585,6 +602,7 @@ internal sealed class HudComposer : IDisposable
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
         bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
         bool drewBuild = _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
@@ -647,7 +665,7 @@ internal sealed class HudComposer : IDisposable
             drewEdit = true;
         }
 
-        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
+        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
             || drewBuild || drewPanels || drewEdit))
             _renderer.Flush(target);
     }

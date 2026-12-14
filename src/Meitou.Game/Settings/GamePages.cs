@@ -121,6 +121,11 @@ sealed class GamePages(SettingsMenu menu)
     Slider? _highlightReachSlider;
 
     /// <summary>
+    /// The multiplayer player tag range slider, made on first use.
+    /// </summary>
+    Slider? _playerTagRangeSlider;
+
+    /// <summary>
     /// The follow camera offset's height and side sliders, made on first use.
     /// </summary>
     Slider? _followRaiseSlider, _followSideSlider;
@@ -461,6 +466,19 @@ sealed class GamePages(SettingsMenu menu)
         Meitou: Simulation.Player.PlayerSeat.DefaultHighlightReach, Step: 250);
 
     /// <summary>
+    /// The multiplayer player tag range slider in steps of 100, marked at Meitou's default.
+    /// </summary>
+    Slider PlayerTagRangeSlider => _playerTagRangeSlider ??= new("Player tag range", UserConfig.MinPlayerTagRange, UserConfig.MaxPlayerTagRange,
+        () => menu.Config.PlayerTagRange, SetPlayerTagRange, "0", Text: v => v <= 0 ? Loc.Tr("Off") : $"{v:0}",
+        Meitou: UserConfig.DefaultPlayerTagRange, Step: 100);
+
+    /// <summary>
+    /// Sets the multiplayer player tag range in steps of 100 within its bounds and applies it to the interface.
+    /// </summary>
+    void SetPlayerTagRange(float v) =>
+        menu.Player.PlayerTagRange = menu.Config.PlayerTagRange = UserConfig.ClampPlayerTagRange(MathF.Round(v / 100) * 100);
+
+    /// <summary>
     /// The Interface page: UI style, units, floaters, font size, interface scale, names, markers and the mouse.
     /// </summary>
     internal void InterfaceRows(List<SettingsMenu.Entry> result)
@@ -500,6 +518,16 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show names",
             "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay.",
             Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        if (menu.Config.ShowNames)
+        {
+            result.Add(new(PlayerTagRangeSlider.Label,
+                "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them.",
+                Slider: PlayerTagRangeSlider, Depth: 1));
+        }
+        result.Add(new("Highlight idle portraits",
+            "Highlights a squad member's portrait when the character is idle with no active task.",
+            Toggle: new("Highlight idle portraits", () => menu.Config.HighlightIdlePortraits,
+                v => menu.Player.PortraitBar.HighlightIdlePortraits = menu.Config.HighlightIdlePortraits = v, OnOff: true)));
         result.Add(new("Show movement marker", "The green marker where a move order sends your characters (the game: on).",
             Toggle: new("Show movement marker", () => menu.Config.MovementMarker != false,
                 v => menu.Player.MovementMarker = (menu.Config.MovementMarker = v) == true, OnOff: true)));
@@ -587,7 +615,13 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Copy HUD layout code", "Copies a compact MH1 share code of your current HUD dock layout to the clipboard.",
             Run: () =>
             {
-                var layout = menu.Config.HudLayout ?? new();
+                var layout = menu.Config.HudLayout ?? composer?.Layout;
+                if (layout is null)
+                {
+                    layout = new();
+                    layout.ApplyBuiltInPreset("Default");
+                }
+
                 menu.Player.ClipboardWrite?.Invoke(layout.ToShareCode());
             },
             Depth: 1));
@@ -596,7 +630,11 @@ sealed class GamePages(SettingsMenu menu)
             Run: () =>
             {
                 string? code = menu.Player.ClipboardRead?.Invoke();
-                if (Ui.Hud.HudLayoutConfig.FromShareCode(code) is { } parsed) menu.Config.HudLayout = parsed;
+                if (Ui.Hud.HudLayoutConfig.FromShareCode(code) is { } parsed)
+                {
+                    menu.Config.HudLayout = parsed;
+                    menu.Config.Save();
+                }
             },
             Depth: 1));
 
@@ -1053,6 +1091,11 @@ sealed class GamePages(SettingsMenu menu)
             + "mesh is supplied. Applies to newly loaded or re-equipped characters.",
             Toggle: new("Armour clipping", () => menu.Config.FixArmourClipping,
                 v => menu.Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = v, Remaster: true, OnOff: true)));
+        result.Add(new("Dye all colourable gear",
+            "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, "
+            + "such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game.",
+            Toggle: new("Dye all colourable gear", () => menu.Config.FixColouriseAll,
+                v => menu.Config.FixColouriseAll = Data.Gameplay.ItemColours.ColouriseAll = v, Remaster: true, OnOff: true)));
         result.Add(new("Information panel stays open",
             "The character information panel at the bottom left stays extended or collapsed as you last left it, also after restarting the game. "
             + "The game starts it collapsed every time.",

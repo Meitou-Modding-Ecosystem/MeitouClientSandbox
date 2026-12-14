@@ -4308,6 +4308,12 @@ msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高�
 msgid "Show names"
 msgstr "显示名字"
 
+msgid "Player tag range"
+msgstr "玩家标签范围"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "多人游戏中，在距你的角色多远的水平距离内显示其他玩家头顶的名称标签。关闭则隐藏。"
+
 msgid "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay."
 msgstr "你每个角色头上的名字（游戏的“显示名字”选项）。关闭时只保留潜行和光照图标。"
 
@@ -8204,9 +8210,6 @@ msgstr "氏族"
 msgid "CLAN"
 msgstr "氏族"
 
-msgid "No faction matches the search."
-msgstr "没有符合搜索的势力。"
-
 msgid "Search faction or player..."
 msgstr "搜索势力或玩家..."
 
@@ -8963,6 +8966,9 @@ msgstr "踢出、封禁和禁言玩家，将其加入允许名单，或把势力
 msgid "{1} · muted"
 msgstr "{1} · 已禁言"
 
+msgid "Players ({1} online of {2})"
+msgstr "玩家（{1}/{2} 在线）"
+
 msgid "Select a player"
 msgstr "选择一名玩家"
 
@@ -9239,14 +9245,11 @@ msgstr "{1} 向 {2} 宣战。"
 msgid "{1} declined peace with {2}."
 msgstr "{1} 拒绝了与 {2} 的和平。"
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} 提议和平。请在氏族标签页中接受或拒绝。"
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} 提议和平。请在派系标签页中接受或拒绝。"
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} 撤回了对 {2} 的和平提议。"
-
-msgid "---War and peace---"
-msgstr "---战争与和平---"
 
 msgid "Confirm war"
 msgstr "确认宣战"
@@ -9296,8 +9299,8 @@ msgstr "{1} 与 {2} 现已处于战争状态。"
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "已向 {1} 宣战。对方也宣战后战争才会开始。"
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} 向你宣战。在氏族标签页中回应宣战以开始战争，或拒绝。"
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} 向你宣战。在派系标签页中回应宣战以开始战争，或拒绝。"
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} 撤回了对 {2} 的宣战。"
@@ -9658,8 +9661,8 @@ msgstr "{1} 结束了与 {2} 的同盟关系。"
 msgid "{1} more items: type to filter."
 msgstr "还有 {1} 件物品：输入关键词筛选。"
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} 提出结盟。请在氏族标签页接受或拒绝。"
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} 提出结盟。请在派系标签页接受或拒绝。"
 
 msgid "{1} orders across {2} outposts"
 msgstr "{2} 个据点共 {1} 条订单"
@@ -9922,9 +9925,6 @@ msgstr "聊天提及提醒"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "多人聊天中带有 @ 和你名字的消息会播放提示音并使聊天框闪烁。关闭后，只有管理员的消息仍会提醒。"
 
-msgid "PvP and stealing are always on there."
-msgstr "该区域始终开启 PvP 和偷窃。"
-
 msgid "No matching factions"
 msgstr "没有匹配的派系"
 
@@ -10023,3 +10023,378 @@ msgstr "装备求购单所需的最低或指定品质（非装备物品会忽略
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "以单价 c.{4} 发布 {1} x {2}（{3}）的求购单。"
+
+msgid "Profile"
+msgstr "配置"
+
+msgid "Save profile"
+msgstr "保存配置"
+
+msgid "Delete profile"
+msgstr "删除配置"
+
+msgid "Profile name..."
+msgstr "配置名称..."
+
+msgid "---Leave faction---"
+msgstr "---离开派系---"
+
+msgid "---Characters to take---"
+msgstr "---要带走的角色---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "离开此派系，并选择要带入新氏族的角色。"
+
+msgid "Confirm leave"
+msgstr "确认离开"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "带着所选角色离开此派系并建立你的新氏族。"
+
+msgid "Taking"
+msgstr "已选"
+
+msgid "Take squad"
+msgstr "选择小队"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Selected by another player of your faction."
+msgstr "正被同派系的其他玩家选中。"
+
+msgid "Your faction must keep at least one character."
+msgstr "你的派系必须至少保留一名角色。"
+
+msgid "Pick at least one character to take with you."
+msgstr "请至少选择一名要带走的角色。"
+
+msgid "You can take at most {1} characters."
+msgstr "最多只能带走 {1} 名角色。"
+
+msgid "No characters available to take."
+msgstr "没有可带走的角色。"
+
+msgid "No character matches the search."
+msgstr "没有匹配搜索的角色。"
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "选择委派给你的小队，或你当前选中的角色。"
+
+msgid "Unpick every character."
+msgstr "取消选择所有角色。"
+
+msgid "{1} (delegated)"
+msgstr "{1}（委派）"
+
+msgid "You are the only player of your faction."
+msgstr "你是该派系中唯一的玩家。"
+
+msgid "Search squad or character..."
+msgstr "搜索小队或角色..."
+
+msgid "Highlight idle portraits"
+msgstr "高亮空闲角色头像"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "当小队成员处于空闲且没有进行中的任务时，高亮显示其头像。"
+
+msgid "Trade offer"
+msgstr "交易提议"
+
+msgid "Negotiating"
+msgstr "协商中"
+
+msgid "Waiting for {1}"
+msgstr "等待{1}"
+
+msgid "{1} accepted"
+msgstr "{1}已接受"
+
+msgid "Opening trade..."
+msgstr "正在打开交易..."
+
+msgid "Hide"
+msgstr "隐藏"
+
+msgid "Dye all colourable gear"
+msgstr "为所有可染色装备上色"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "材质带有颜色贴图的护甲和背包即使在记录中设置了 dont colorise，也会应用派系和角色染色，例如武士甲、护甲破布、工装裤和标准背包。关闭时，标记为 dont colorise 的物品将与原版游戏一样保持未染色状态。"
+
+msgid "Removed {1} from the market."
+msgstr "已将{1}从市场下架。"
+
+msgid "Your faction cannot list that house for sale."
+msgstr "你的派系无法将这座房屋挂牌出售。"
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "已将{1}以 c.{2,num} 的价格挂牌出售。"
+
+msgid "That house is no longer for sale at that price."
+msgstr "这座房屋已不再以此价格出售。"
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "{1}的出售信息已失效：房产状态发生了变化。"
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "已花费 c.{2,num} 购买{1}。"
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1}花费 c.{3,num} 购买了{2}。"
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "卖家：{1}。点击购买这座房屋。"
+
+msgid "Market listing:"
+msgstr "市场挂牌："
+
+msgid "Unlist"
+msgstr "下架"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "挂牌价 c.{1,num}。点击从市场下架。"
+
+msgid "Market:"
+msgstr "市场："
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "将这座房屋挂牌到全局市场，供任何玩家派系购买。"
+
+msgid "Sell house"
+msgstr "出售房屋"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "输入要价，单位为开币（1 至 1,000,000,000）。"
+
+msgid "Price in cats"
+msgstr "价格（开币）"
+
+msgid "List"
+msgstr "挂牌"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "请输入 1 至 {1,num} 开币之间的价格。"
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "确定要以 c.{3,num} 从{2}处购买{1}吗？"
+
+msgid "Houses"
+msgstr "房屋"
+
+msgid "{1} houses for sale"
+msgstr "{1} 座待售房屋"
+
+msgid "{1} orders, {2} houses"
+msgstr "{1} 笔订单，{2} 座房屋"
+
+msgid "House"
+msgstr "房屋"
+
+msgid "Center the Map on {1}."
+msgstr "将地图居中到{1}。"
+
+msgid "No houses are currently listed for sale."
+msgstr "目前没有待售的房屋。"
+
+msgid "Buy c.{1,num}"
+msgstr "购买 c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "没有人能征收那个。"
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "只有城镇所属势力的领袖才能征收其房屋。"
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "{1}的补偿已变为c.{2,num}。"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1}将在{2,num}小时后被征收，你将获得c.{3,num}。请在此之前清空。"
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "{2,num}小时后以c.{3,num}征收{1}。"
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "{2,num}小时后为其城镇征收{1}。"
+
+msgid "The reclaim of {1} was called off."
+msgstr "对{1}的征收已取消。"
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "对{1}的征收无效：房屋已易主。"
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "对{1}的征收失败：无法支付c.{2,num}的补偿。"
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1}已以c.{2,num}被征收。"
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "你的势力在此前哨站拥有建筑，因此可以开关其大门。"
+
+msgid "Gate:"
+msgstr "大门："
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "{1,num}小时后被征收；你的势力将获得c.{2,num}。请在此之前清空。"
+
+msgid "Reclaimed in:"
+msgstr "征收倒计时："
+
+msgid "{1,num} h"
+msgstr "{1,num}小时"
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "{1,num}小时后以c.{2,num}征收。点击取消。"
+
+msgid "Eminent domain:"
+msgstr "征收："
+
+msgid "Call off"
+msgstr "取消征收"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "通过征收从{1}手中收回：补偿c.{2,num}，{3,num}小时通知期后。"
+
+msgid "Reclaim"
+msgstr "征收"
+
+msgid "The town pays it."
+msgstr "由城镇支付。"
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "通知期结束时由你的势力支付。"
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "从{2}手中征收{1}？对方将获得{3,num}小时的通知期和c.{4,num}的补偿。"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "将在 {1,num} 小时后被征收；届时租约结束，未用的租金将退还。请在此之前清空。"
+
+msgid "For rent:"
+msgstr "招租："
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "由 {1} 挂牌。点击租下这座房屋：首日租金现在支付，之后每天到期时支付。"
+
+msgid "c.{1,num} a day"
+msgstr "每天 c.{1,num}"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "以每天 c.{1,num} 挂牌出租。点击从市场下架。"
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "在全球市场上挂牌出租这座房屋：租户每个游戏日支付租金，租约结束时房屋连同其中物品归还给你。"
+
+msgid "Rent out:"
+msgstr "出租："
+
+msgid "Rent out"
+msgstr "出租"
+
+msgid "Rent out house"
+msgstr "出租房屋"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "输入每个游戏日的租金，单位为开币（1 至 1,000,000,000）。"
+
+msgid "Rent in cats"
+msgstr "租金（开币）"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "以每天 c.{3,num} 向 {2} 租用 {1}？首日租金现在支付。若租金到期一天后仍未支付，或租约结束，房屋将连同其中物品归还。"
+
+msgid "Rent"
+msgstr "租用"
+
+msgid "For rent"
+msgstr "出租"
+
+msgid "Rent c.{1,num} a day"
+msgstr "租用 每天 c.{1,num}"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "这座房屋已出租；租约期间无法更改。"
+
+msgid "Your faction cannot rent out that house."
+msgstr "你的派系无法出租这座房屋。"
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "已以每天 c.{2,num} 挂牌出租 {1}。"
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "已以每天 c.{2,num} 租下 {1}。"
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} 以每天 c.{3,num} 租下了 {2}。"
+
+msgid "That house is no longer for rent at that price."
+msgstr "这座房屋已不再以该价格出租。"
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "{1} 的租约已由租户终止。"
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "因房东通知，{1} 的租约将在 {2,num} 小时后结束。请在此之前清空。"
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "{1} 的租约已结束：房东已不复存在。它现在归你所有。"
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "{1} 的租约已结束：租户已不复存在。"
+
+msgid "The lease of {1} ended."
+msgstr "{1} 的租约已结束。"
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "{1} 的租约已结束：租金未支付。"
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "{2} 的租金 c.{1,num} 已逾期；若不支付，房屋将在 {3,num} 小时后归还房东。"
+
+msgid "Next rent due in {1,num} hours."
+msgstr "下次租金将在 {1,num} 小时后到期。"
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "租金已逾期；若不支付，房屋将在到期一天后归还房东。"
+
+msgid "Rented from {1}:"
+msgstr "租自 {1}："
+
+msgid "Rented to {1}:"
+msgstr "租给 {1}："
+
+msgid "Lease ends in:"
+msgstr "租约结束倒计时："
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "立即将房屋连同其中物品归还房东。已付租金不予退还。"
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "通知租户：房屋将在 {1,num} 小时后归还，当日租金未用部分将退还。"
+
+msgid "Lease:"
+msgstr "租约："
+
+msgid "End lease"
+msgstr "终止租约"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "终止 {1} 的租约并立即连同其中物品归还？已付租金不予退还。"
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "通知 {1} 的租户搬离？"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} 将在 {2,num} 小时后被征收；届时租约结束，未用的租金将退还。请在此之前清空。"
+
+msgid "New offer"
+msgstr "新提议"
+
+msgid "Click for war and peace with this faction."
+msgstr "点击查看与此派系的战争与和平。"
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "点击查看此派系中的玩家以及与其的战争与和平"

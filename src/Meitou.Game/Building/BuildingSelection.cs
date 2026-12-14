@@ -50,6 +50,16 @@ sealed class BuildingSelection(PlayerInterface player)
     PropertyGifts Gifts { get; } = new(player);
 
     /// <summary>
+    /// The eminent domain lines and the held outpost gate's button (docs/simulation.md "Eminent domain").
+    /// </summary>
+    HouseReclaimLines Reclaims { get; } = new(player);
+
+    /// <summary>
+    /// The lease lines of a rented house (docs/simulation.md "Renting").
+    /// </summary>
+    HouseLeaseLines Leases { get; } = new(player);
+
+    /// <summary>
     /// A left click on the ground ends the building's selection (Advanced settings "Click away deselects"); false: it stays, as in the game.
     /// </summary>
     public bool DeselectBuildings { get; set; } = true;
@@ -471,6 +481,8 @@ sealed class BuildingSelection(PlayerInterface player)
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
+        Reclaims.AddLines(focus.Instance, stats);
+        Leases.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
         if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
@@ -508,12 +520,12 @@ sealed class BuildingSelection(PlayerInterface player)
                 stats.Add(new("Healing bonus:", Loc.Tr("x{1,num}", bed.HealingBonus), PlayerInterface.MainColour));
         }
 
-        AddLockLines(detail?.Lock, state);
-        if (playerSite && site is { LevelPlacement: null }) AddUpgradeLines(site, state);
+        AddLockLines(detail?.Lock, playerSite || detail?.Owned == true, state);
+        if (playerSite && site is { LevelPlacement: null, TownBuilt: false }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused. Another clan's site has none (not a player site).
-        if (playerSite && site is { LevelPlacement: null })
+        // captioned [PAUSED] in #777777 while paused. Another clan's site or an admin town-built house has none.
+        if (playerSite && site is { LevelPlacement: null, TownBuilt: false })
             AddConstructionButtons(site, state);
         return inspected;
     }
@@ -605,7 +617,7 @@ sealed class BuildingSelection(PlayerInterface player)
         bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         // Not on a player-built site under construction; an owned town house has it while being repaired too.
-        if (mine && site is not { LevelPlacement: null, Complete: false }
+        if (mine && site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
             && (playerSite ? site?.TownName : focus.Town) is { Length: > 0 }
             && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true })
         {
@@ -742,13 +754,24 @@ sealed class BuildingSelection(PlayerInterface player)
 
     /// <summary>
     /// A selected container's or cage's lock rows (UseableStuff / StorageBuilding slot 40 <c>FUN_140304e90</c> section 3, after <c>Cost to use:</c>):
-    /// <c>Lock state:</c> Locked or Unlocked and <c>Lock complexity:</c> <c>Level {1,num}</c>; none for furniture without a lock (#1502).
+    /// <c>Lock state:</c> Locked or Unlocked (a clickable toggle on the player's own torture rack, Meitou) and <c>Lock complexity:</c>
+    /// <c>Level {1,num}</c>; none for furniture without a lock (#1502).
     /// </summary>
-    static void AddLockLines(Simulation.Locks.LockDetail? lockDetail, List<PlayerInterface.HudLine> state)
+    static void AddLockLines(Simulation.Locks.LockDetail? lockDetail, bool mine, List<PlayerInterface.HudLine> state)
     {
         if (lockDetail is not { } fixtureLock) return;
 
-        state.Add(new("Lock state:", Loc.Tr(fixtureLock.Locked ? "Locked" : "Unlocked")));
+        if (mine && fixtureLock.CanToggle)
+        {
+            bool locked = fixtureLock.Locked || fixtureLock.WantsLock;
+            var colour = locked ? PlayerInterface.BadBrightColour : PlayerInterface.GoodColour;
+            state.Add(new("", Loc.Tr(locked ? "Locked" : "Unlocked"), PlayerInterface.MainColour, colour, Action: "meitou:building-locks"));
+        }
+        else
+        {
+            state.Add(new("Lock state:", Loc.Tr(fixtureLock.Locked ? "Locked" : "Unlocked")));
+        }
+
         state.Add(new("Lock complexity:", Loc.Tr("Level {1,num}", fixtureLock.Level)));
     }
 
@@ -1193,6 +1216,8 @@ sealed class BuildingSelection(PlayerInterface player)
         }
 
         if (Gifts.Press(action, focus.Instance)) return;
+        if (Reclaims.Press(action, focus.Instance)) return;
+        if (Leases.Press(action, focus.Instance)) return;
 
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         if (action == "building-buy" && detail?.SalePrice is { } price)

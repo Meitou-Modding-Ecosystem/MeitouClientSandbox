@@ -1182,7 +1182,7 @@ Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` onc
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
 Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
-clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
+clan of the seat's own living player characters (none named: squads explicitly delegated to the seat, falling back to its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
 its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
 the old faction's completed research and known factions at the split (`Clans.Settle`). Later encounters belong to each faction separately.
 Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes `<player>'s Faction` in the host's language (`ClanMembership.DefaultName`;
@@ -1193,14 +1193,14 @@ to the inviting faction (refused without an invitation, or once the inviter has 
 (`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares. `ClanDeclineCommand` closes one.
 Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
-`ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
+`ClanLeaveCommand(characters)` (with optional `Name`) is founding for a seat that shares its faction (alone in it there is nothing to leave). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's Clan tab (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Clan tab
 (**Engine**) follows the overview's seven: the faithful window's layout gains it in code (`ClanTab`), the Meitou UI draws it in `OverviewClanTab`;
-with one seat it is hidden. Its left column holds the clan's lines, its right one War and peace. The players to invite are those whose player or faction name contains the
+with one seat it is hidden. Its left column holds the clan's lines, its right one the Leave faction picker while leaving. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
-character of another clan shows its name within 1,000 horizontal units of a living member of the viewer's faction, and under it "[Faction] players" (the
+character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, and under it "[Faction] players" (the
 seats that play that faction, `WorldSnapshot.Players`) and, on the one under
 the pointer when none of them is connected, a grey "[disconnected]" (a character that has not left yet, [Logging off](#server-scaling)).
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
@@ -1270,9 +1270,10 @@ offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offe
 withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
 saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the
 other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
-saved with the clans ([save](formats/save.md#clans)). UI, both styles: the Clan tab's "War and peace" column (`DiplomacySection`): a search box (faction or player name), then each other
-human faction it matches, those at war with the viewer's first, then by name, eight at most with a count of the rest (**Engine**), with its treaty
-and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+saved with the clans ([save](formats/save.md#clans)). UI, both styles, in clans mode: the Faction tab lists every other human faction, met or not; its
+row is tagged New offer while it has an offer open to the viewer's faction, else At war or Allied. Opening the row (the Meitou UI's expanded row under
+its players; the faithful list's line selects it and the information panel shows it) gives its lines (`DiplomacySection`): its treaty and Declare war
+(pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline, and alliance offers between neutral factions (**Engine**).
 
 #### Mutual war
 
@@ -1286,10 +1287,10 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
 - **No harm without war** (`ClanShield`): between two different started, undissolved human factions not at war, `CombatEngageFilters.Allows` refuses every fight
   start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
   {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
-  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site), or feeds its corpse to a machine. Allies are
+  loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site; torture racks/peelers may still be picked, cut or brute-forced), or feeds its corpse to a machine. Allies are
   kept apart too. The way into the other's locked building plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
 - **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
-  the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
+  the carrier is of a human faction the option keeps from it. UI: the carrier faction's war and peace lines list each such character with Get dropped.
 
 #### PvP zone
 
@@ -1303,7 +1304,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   An attack order from outside on a character inside still waits blocked.
 - **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
   (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
-- **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); the Clan tab's War and peace column shows "PvP zone: {1}" under its heading.
+- **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); each player faction's war and peace lines on the Faction tab end with "PvP zone: {1}".
   Its Get dropped rows do not know the zone: one for a body carried in it does nothing.
 
 #### Ownership and leadership
@@ -1328,15 +1329,21 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **Saved and hashed.** Owners and leaders are in the clans' sidecar's `roles` and a squad's list on its PLATOON record ([save](formats/save.md#clans)); the
   state hash adds a faction's roles only when they say more than a single player's game (the host's seat owning the first faction, no leader, no list).
 - **UI, both styles.** The Clan tab lists the faction's players with their role, the owner seeing Promote and Demote
-  (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. Leave faction asks "Are you sure you want to exit the faction?"
-  and names the characters it would take (the selected ones no other present player of the faction selects, at most a squad's size, one staying behind).
+  (`ClanSection`); a member's war and peace lines show "Leaders only" instead of Declare war. In a shared faction, Leave faction opens the two-column
+  leave picker (`ClanLeavePanel`) with an optional new clan name on the left and controllable squads and characters on the right (pre-picking squads
+  delegated to the viewer, falling back to selected characters; characters selected by another present player are shown as in use; at most a squad's
+  size, one staying behind); Found clan is merged into Leave faction and hidden when solo.
   For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player (`OverviewSquadsTab`), and each faithful squad box a CONTROL
   button opening that list (`SquadControlList`); a squad the viewer may not control has its Select button off.
 
 #### Multiplayer trade
 
 **Engine** (`Trading.Exchange`, protocol 29). In free clans an owner or leader right-clicks another faction's character and picks Trade.
-Both factions review the offer in the Clan tab (`OverviewExchangePanel` in the Meitou UI, `ExchangePanel` in the faithful UI). The left
+Whenever a barter deal is active, both factions see a top-center HUD trade notification widget showing the partner faction, colorful live
+deal state (offered, negotiating, waiting for partner, partner accepted), and an Open/Hide button (`HudBanners` in the Meitou UI,
+`ExchangeWindow` in the faithful UI). Opening it shows a standalone floating trade window (`MeitouExchangeWindow` / `OverviewExchangePanel`
+in the Meitou UI, `ExchangeWindow` / `ExchangePanel` in the faithful UI), keeping the Clan tab free. Closing the window hides it locally
+without cancelling the deal so the notification widget can reopen it. The left
 column sets offered cats and groups available characters, main-inventory items (one unit per click) and owned town houses or outposts;
 the right column lists what each faction gives with readiness status, inline Remove buttons and pinned Decline / Accept controls. Clicking
 Accept toggles readiness; each change clears both approvals. Acceptance checks both leaders, balances, property fingerprints, faction
@@ -1351,12 +1358,15 @@ stock and deliveries. The faction treasury pays and receives cats. Orders and of
 #### Property transfer
 
 **Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;
-keys in docs/replication.md "Commands"). Two kinds (`PropertyRef`), found by membership and parent links, never by distance:
+keys in docs/replication.md "Commands"). Three kinds (`PropertyRef`), found by membership and parent links, never by distance:
 - **A bought house** (`FixtureRegistry.IsGivableHouse`: a town property the faction owns and bought or was given with its contents): the house (its owner,
   its doors', own lock's and interior fixtures', its item slots and what lies in them, its rebuild site) and the sites in or on it, whose `Parent` chain
   (`BuildingRegistry.TownRoot`) ends at the house, or whose top one is mounted on it. Its neighbours and the town around it stay.
 - **An outpost the faction built** (a `PlayerTown`, not a placed town's twin): every site the faction owns whose own `Town`, else its root building's, is the
   outpost (buildings, walls, gates, farms, unfinished sites, furniture and fixtures in them), and the worked rocks that joined it (`ProductionSystem.RocksOf`).
+- **A house of an outpost** (a plot, `PropertyRef.IsPlot`: the outpost's number and the root site's id): a finished house standing on its own (no wall
+  or gate) in an outpost that is not a twin, by membership (`TownLookup.MemberKey`, never by distance), and the sites in or on it. Its holder may be another faction than the outpost's owner, whose outpost
+  then leaves it out. `PropertyScope.RefOf` names a plot only when the faction does not own the outpost (else it gives the outpost).
 
 A gift keeps the town number and every building id and takes storages with their contents, machines and furniture; never characters, squads, research,
 money or another owner's buildings. A seat of the owning faction offers it (`PropertyOfferCommand`) to another human faction that has started and has a
@@ -1382,6 +1392,57 @@ offer, and while it is open the line reads Withdraw. The overview's Clan tab (`C
 offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
 docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
 a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
+Only built: no live run and no test covers it.
+
+#### Eminent domain
+
+**Engine** (not in the original; `HouseReclaims` in `Construction/`, on `PlayerRoster.Reclaims`). The faction owning a town forces a house a human
+faction holds in it back: a town house bought from a static town or on the house market, an admin-placed town house (`BuildSite.TownBuilt`), or a
+house of an outpost (a plot) held by another faction than the outpost's owner. The house market lists and sells plots as it does town houses
+(`PropertyScope.SaleRefOf`; the outpost's owner sells one house of its own outpost from the panel's `InspectedSale`), and notes each sale's price
+and buyer (a deed). A live trade (`Exchange`) offers the plots a faction holds in other factions' outposts.
+- **Who.** A leader of the town's faction when that is a human faction (an outpost's owner, a played town's), paying from its money; for a town no
+  human faction owns, a server admin (the command's `Admin`, stripped from a non-admin's by `CommandGate`), and the town pays (nobody's money).
+- **Compensation.** 1.25 x the deed's price when the holder bought it on the market (at most 5 x the house's value), else 1.25 x its value: its
+  BUILDING record's build target x 400, at least 1000. Nothing for a dissolved clan's house, which goes back at once. The command quotes it; a
+  changed compensation, or a reclaiming faction that cannot pay, is refused.
+- **Server options.** `--reclaim-notice <hours>` sets the notice (default 24; a landlord's notice to a tenant too); `--no-landlords` turns all
+  of this and renting off (no plots, no reclaims, pending ones called off, every lease ended as on notice; the town-house market's sales stay)
+  ([launch options](launch-options.md)).
+- **Notice.** 24 game hours by default, posted to the holder ("Empty it before then"). Meanwhile the house is not listed, sold, given or traded
+  (`PlayerRoster.Locked`), and the reclaiming side may call it off. When it runs out, the holder and the town's faction must be the same (index and
+  id) and the payer able to pay; the holder is paid and `PropertyTransfers.Give` hands the scope back, storages and their contents included (a town
+  house to its static town's faction, not for sale again; an admin-placed one public again). Else the reclaim is void, posted to both.
+- **Rented houses.** Reclaimed from the landlord (the deed and compensation are its), and told to the tenant too; at completion the lease ends
+  with the landlord refunding the tenant the unused part of the day. A town's faction renting out its own house ends the lease instead.
+- **Holders in an outpost.** A faction holding a plot in another's outpost (`TownLookup.HoldsIn`) may open and close the outpost's gates
+  (`ToggleDoorsOrder`, which unlocks a locked one as it opens it; the lock toggle stays the owner's); Unstuck does not move its characters out of
+  that outpost; a shop counter in the house is listed under the outpost. Every outpost is made before the clans' buildings at a load, and the
+  house market's sidecar keeps each plot's outpost (its owner and centre), as neither side's save files can name the other's outposts.
+- **UI, both styles.** The selected building panel (`HouseReclaimLines`, from the snapshot's `InspectedReclaim` and `InspectedGateOpens`):
+  "Eminent domain:" Reclaim (asks with the compensation and notice) or Call off for the reclaiming side, "Reclaimed in:" with the hours left for
+  the holder, "Gate:" Open or Close on a held outpost's gate. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar
+  ([save](formats/save.md#house-market)).
+
+Only built: no live run and no test covers it.
+
+#### Renting
+
+**Engine** (not in the original; `HouseLeases` in `Construction/`, on `PlayerRoster.Leases`; not without landlords). A house the market could sell
+(a bought or admin-placed town house, or a plot, [eminent domain](#eminent-domain)) is listed for rent at a rent per game day
+(`ListHouseForRentCommand`, the market listing's `Rent`). Renting it (`RentListedHouseCommand`) pays the first day and hands it to the tenant with
+`PropertyTransfers.Give`, so doors, beds, storages, jobs and a held outpost's gates serve the tenant as an owner; no deed is written.
+- **Rent.** Taken from the tenant's money for the landlord every 24 game hours, online or not. One it cannot pay is retried each tick and posted to
+  both once; 24 game hours after it fell due the house goes back.
+- **Ending.** The tenant hands it back at once, no refund (`EndLeaseCommand`). The landlord gives the server's reclaim notice and refunds the unused
+  part of the day when it runs out. A dissolved or replaced tenant (index and id) gives it back; a gone landlord leaves it to the tenant. The
+  house goes back with what is in it, the tenant's furniture and storages included (`PropertyScope.OfLease`, found without landlords too).
+- **Locks.** A rented house is neither given, traded, sold, rented out again nor claimed (`PlayerRoster.Locked`), nor dismantled, cancelled,
+  upgraded, downgraded or moved (`ConstructionSystem`); what stands in it is the tenant's to change.
+- **UI, both styles.** Market tabs list it with its rent a day and a Rent button; the owner's panel has "Rent out:" beside "Market:"; a rented
+  house's panel (`HouseLeaseLines`, the snapshot's `InspectedLease`) shows the rent and next due hour to both sides, End lease, and the notice's
+  hours left. Control channel: docs/agent-playtest.md "Seats". Saved in the house market's sidecar ([save](formats/save.md#house-market)).
+
 Only built: no live run and no test covers it.
 
 #### Dissolved clans
@@ -3093,16 +3154,21 @@ after the unique states are refreshed):
 
 - Away: the unique's state is not alive (dead or imprisoned), the test the campaigns make of a `special leader` (`UniqueEntry.Away`). Its clock
   (`UniqueEntry.AwaySince`) starts at the look that first finds it away and ends when it is alive again; a death while imprisoned does not
-  restart it.
-- Never timed: a unique that was a human player's character when found away (`PlayersOwn`: the body in the world is a played faction's), the
-  uniques of the templates' `prisoners` (imprisoned by the data), an ANIMAL_CHARACTER, and a unique whose `unique replacement spawn` is itself.
+  restart an NPC's clock, while a player's imprisoned recruit starts its clock only once dead.
+- Never timed while imprisoned: a unique belonging to a human player (`PlayersOwn`: the body in the world is a played faction's) and the uniques
+  of the templates' `prisoners` (imprisoned by the data); once dead, both are timed too (including recruited uniques). Never timed at all: an
+  ANIMAL_CHARACTER, and a unique whose `unique replacement spawn` is itself.
 - Due (away for the option's hours), in this order:
   - a town's own NPC squad in the world whose template names it (`leader` as leader, `choosefrom` as leader when it names none, else as member,
     `squad`, `squad2`; not a campaign's, a mod's guest or a captive's split-off squad): it is made there as the vendor respawn makes a vendor
     (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's;
-  - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone;
-  - else (roaming and campaign squads only, or a town taken over): its entry is erased, so the next squad made from a template naming it
-    makes it through the create gate.
+  - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone
+    (a regenerating platoon releases its due uniques before rebuilding, `BeforeRegenerate`);
+  - else a started non-player town whose current resident (including housemates) or bar templates name it (`TownHome`, covering solo recruit
+    squads dropped after recruitment or a save): made in a fresh pinned squad there once that town is loaded (`SpawnTownUnique`), waiting while
+    only unloaded started towns match;
+  - else (roaming and campaign squads only, unvisited towns, or a town taken over): its entry is erased, so the next squad made from a template
+    naming it makes it through the create gate.
 - It counts as alive from its return (made, or its entry erased), not from the hour it is due: while it waits for its squad it is still dead
   or held for world states, campaigns and dialogue. A town replaced meanwhile stays replaced, and a town's load checks its `override town`
   list before its residents come in, so a unique whose absence replaces its own town loses its home unless the server also runs
@@ -3111,10 +3177,12 @@ after the unique states are refreshed):
   its cage, a corpse where it lies), the unique table neither binds nor releases it, and it never rejoins its squad; a living one still in the
   home squad is split off as a captive is (`SplitOffMember`). So a held unique exists twice from its return. A `unique replacement spawn`
   stand-in made meanwhile stays a member.
-- While a unique of its template is away and timed, a town squad with no one alive is kept to be made afresh as a `regenerates` one is
-  (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead), so the unique has a squad to come back to.
-- Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)). A save without a clock
-  starts an away unique's at the first look after the load.
+- While a unique of its template is away and timed, or held alive/imprisoned by a human player, a town squad with no one alive is kept to be made
+  afresh as a `regenerates` one is (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead, `HoldsAwaited`), so the unique
+  has a squad to come back to.
+- Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)), and non-`FormerUnique`
+  player uniques are bound back to `world.Uniques` on load (`SaveLoader.LoadPlayerPlatoon`). A save without a clock starts an away unique's at
+  the first look after the load.
 
 ### Nest respawn (Meitou only)
 

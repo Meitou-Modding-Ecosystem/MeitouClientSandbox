@@ -9,15 +9,15 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The content of the overview's Clan tab (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the faithful tab,
-/// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="DiplomacyLines"/> and hand their presses to
-/// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, a name box and button to
-/// found a clan of the selected characters, the invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the
-/// other players to invite (found through a search box by player or faction name; also invited from another player's character's menu,
-/// <see cref="InviteVerbs"/>) and Leave for a faction shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>);
-/// and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer").
-/// It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
-/// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
-/// <see cref="PropertyCommand"/>s; the server's world decides and posts what it refuses.
+/// <see cref="ClanTab"/>, and the Meitou UI draw its <see cref="Lines"/> and <see cref="LeaveLines"/> and hand their presses to
+/// <see cref="Press"/>), shown while the session has more than one seat: the faction the viewer plays and its players, the Leave faction flow
+/// (<see cref="ClanLeavePanel"/>) for a faction shared with others, the invitations the viewer holds (Accept, Decline, bringing the selected
+/// characters when ticked), the other players to invite (found through a search box by player or faction name; also invited from another player's
+/// character's menu, <see cref="InviteVerbs"/>); and in any mode the property
+/// offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md "Property transfer"). It reads the snapshot
+/// (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>, <see cref="SeatView.PropertyOffers"/>), so it
+/// works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and <see cref="PropertyCommand"/>s; the server's world decides
+/// and posts what it refuses.
 /// </summary>
 sealed class ClanSection(PlayerInterface player)
 {
@@ -34,9 +34,9 @@ sealed class ClanSection(PlayerInterface player)
     internal const string SearchBox = "ClanSearchText";
 
     /// <summary>
-    /// The war and peace search box's widget name in the overview layout.
+    /// The Leave faction picker's search box's widget name in the overview layout.
     /// </summary>
-    internal const string DiplomacySearchBox = "ClanWarSearchText";
+    internal const string LeaveSearchBox = "ClanLeaveSearchText";
 
     /// <summary>
     /// The prefix of the buttons' actions; the verb and the seat follow ("clan:invite:3").
@@ -44,9 +44,9 @@ sealed class ClanSection(PlayerInterface player)
     const string ActionPrefix = "clan:";
 
     /// <summary>
-    /// Trade controls shared by the two overview layouts.
+    /// Leave faction picker shared by the two overview layouts.
     /// </summary>
-    readonly ExchangePanel _exchange = new(player);
+    readonly ClanLeavePanel _leave = new(player);
 
     /// <summary>
     /// The most other players listed to invite (of those the search matches) and the most invitations listed.
@@ -78,11 +78,6 @@ sealed class ClanSection(PlayerInterface player)
     /// </summary>
     internal string Search { get; set; } = "";
 
-    /// <summary>
-    /// The war and peace rows.
-    /// </summary>
-    readonly DiplomacySection _diplomacy = new(player);
-
     #endregion
 
     #region Content
@@ -99,14 +94,19 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// Show a selected shop counter.
+    /// Show a selected shop counter in the standalone trade window.
     /// </summary>
-    internal void Shop(string site) => _exchange.Open(-1, site);
+    internal void Shop(string site) => player.Exchange.Open(-1, site);
 
     /// <summary>
     /// Whether the section shows: the session has more than one player.
     /// </summary>
     internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
+
+    /// <summary>
+    /// Whether the Leave faction picker is currently shown in place of the regular Clan tab.
+    /// </summary>
+    internal bool IsLeaving => _leave.IsActive(player.Session.CurrentSnapshot);
 
     /// <summary>
     /// The clan's lines; <paramref name="boxes"/> are the ones the edit boxes stand on. A line with an action is a button pressed through
@@ -115,10 +115,11 @@ sealed class ClanSection(PlayerInterface player)
     internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out BoxLines boxes)
     {
         var viewer = snapshot.Viewer;
-        if (viewer.Exchange is { } exchange)
+        if (_leave.IsActive(snapshot))
         {
-            boxes = BoxLines.None;
-            return _exchange.Rows(exchange);
+            var leaveLines = _leave.LeftLines(snapshot, ActionPrefix, out int leaveName);
+            boxes = new(leaveName, -1);
+            return leaveLines;
         }
 
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
@@ -133,37 +134,30 @@ sealed class ClanSection(PlayerInterface player)
             return lines;
         }
 
-        lines.Add(new(Loc.Tr("Clan name"), "", PlayerInterface.GreyColour));
-        int nameLine = lines.Count;
-        lines.Add(new(BoxLabel, Loc.Tr("Found clan"), Action: ActionPrefix + "found", ButtonWidth: ButtonShare,
-            Tooltip: Loc.Tr("Found a clan of the selected characters and play it.")));
         AddLeave(lines, snapshot);
         AddInvitations(lines, snapshot);
-        boxes = new(nameLine, AddInvitable(lines, snapshot));
+        boxes = new(-1, AddInvitable(lines, snapshot));
 
         return lines;
     }
 
     /// <summary>
-    /// The war and peace lines (<see cref="DiplomacySection"/>) in the free clans mode, none otherwise; <paramref name="searchLine"/> is the one
-    /// their search box stands on, -1 for none. A line with an action is a button pressed through <see cref="Press"/>.
+    /// The Leave faction character picker's lines while leaving, none otherwise; <paramref name="searchLine"/> is the one their search box stands on,
+    /// -1 for none. A line with an action is a button pressed through <see cref="Press"/>.
     /// </summary>
-    internal List<PlayerInterface.HudLine> DiplomacyLines(WorldSnapshot snapshot, out int searchLine)
+    internal List<PlayerInterface.HudLine> LeaveLines(WorldSnapshot snapshot, out int searchLine)
     {
         searchLine = -1;
-        if (snapshot.Viewer.Exchange is { } exchange) return _exchange.Terms(exchange);
-        if (snapshot.Viewer.Mode != PlayerMode.FreeClans) return [];
-
-        return _diplomacy.Lines(snapshot, ActionPrefix, BoxLabel, out searchLine);
+        return _leave.IsActive(snapshot) ? _leave.RightLines(snapshot, ActionPrefix, out searchLine) : [];
     }
 
     /// <summary>
-    /// What the war and peace search box holds.
+    /// What the Leave faction picker's search box holds.
     /// </summary>
-    internal string DiplomacySearch
+    internal string LeaveSearch
     {
-        get => _diplomacy.Search;
-        set => _diplomacy.Search = value;
+        get => _leave.Search;
+        set => _leave.Search = value;
     }
 
     /// <summary>
@@ -231,11 +225,10 @@ sealed class ClanSection(PlayerInterface player)
     /// </summary>
     static void AddLeave(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
     {
-        var viewer = snapshot.Viewer;
-        if (viewer.SeatId == 0 || snapshot.Players.Count(p => p.Faction == viewer.Faction) < 2) return;
+        if (!ClanLeavePanel.CanLeave(snapshot)) return;
 
         lines.Add(new("", Loc.Tr("Leave faction"), Action: ActionPrefix + "leave",
-            Tooltip: Loc.Tr("Leave this faction and found a clan of the selected characters.")));
+            Tooltip: Loc.Tr("Leave this faction and choose which characters to take into your new clan.")));
     }
 
     /// <summary>
@@ -355,7 +348,7 @@ sealed class ClanSection(PlayerInterface player)
         var seats = snapshot.Players.Where(p => p.Faction == target.Faction && Invitable(viewer, p)).ToList();
         var verbs = seats.Select(seat => InviteVerb(snapshot, seat, seats.Count == 1)).ToList();
         if (target.Faction != viewer.Faction && RoleOf(snapshot, viewer.SeatId) != FactionRole.Member)
-            verbs.Insert(0, (Loc.Tr("Trade"), () => _exchange.Open(target.Faction, "")));
+            verbs.Insert(0, (Loc.Tr("Trade"), () => player.Exchange.Open(target.Faction, "")));
 
         return verbs;
     }
@@ -411,12 +404,12 @@ sealed class ClanSection(PlayerInterface player)
 
     /// <summary>
     /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box. Typing in
-    /// the search boxes changes <see cref="Search"/> and <see cref="DiplomacySearch"/>.
+    /// the search boxes changes <see cref="Search"/> and <see cref="LeaveSearch"/>.
     /// </summary>
     internal void Action(MyGuiEvent e)
     {
         if (e.Widget == SearchBox && e.Action == "text") Search = e.Text;
-        if (e.Widget == DiplomacySearchBox && e.Action == "text") DiplomacySearch = e.Text;
+        if (e.Widget == LeaveSearchBox && e.Action == "text") LeaveSearch = e.Text;
         if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return;
 
         if (Press(e.Action, player.FaithfulScreens.GetText("overview", NameBox))) player.FaithfulScreens.SetText("overview", NameBox, "");
@@ -435,19 +428,16 @@ sealed class ClanSection(PlayerInterface player)
         // The seat, or the property offer, the action names (-1: none).
         int number = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
         long tick = player.Session.CommandTick;
-        if (parts[0] == "exchange")
-        {
-            _exchange.Press(parts);
-            return false;
-        }
 
         switch (parts[0])
         {
-            case "found":
-                player.Say(new ClanFoundCommand(clanName, Selected()) { Tick = tick });
-                return true;
+            case "leave" when parts.Length > 1:
+                bool done = _leave.Press(parts, clanName, tick);
+                if (done) player.FaithfulScreens.SetText("overview", LeaveSearchBox, "");
+                return done;
             case "leave":
-                ConfirmLeave();
+                _leave.Open(player.Session.CurrentSnapshot);
+                player.FaithfulScreens.SetText("overview", LeaveSearchBox, "");
                 break;
             case "promote" when number >= 0:
                 player.Say(new FactionRoleCommand(number, true) { Tick = tick });
@@ -476,9 +466,6 @@ sealed class ClanSection(PlayerInterface player)
             case "property-cancel" when number >= 0:
                 player.Say(new PropertyCancelCommand(number) { Tick = tick });
                 break;
-            default:
-                _diplomacy.Press(parts[0], number, tick);
-                break;
         }
 
         return false;
@@ -495,39 +482,6 @@ sealed class ClanSection(PlayerInterface player)
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Asks whether the viewer means to leave its faction, naming the characters it would take; Leave sends <see cref="ClanLeaveCommand"/>.
-    /// </summary>
-    void ConfirmLeave()
-    {
-        var taken = LeaveTakes(player.Session.CurrentSnapshot);
-        string names = taken.Count > 0
-            ? string.Join(", ", taken.Select(c => c.Name))
-            : Loc.Tr("nobody. Select the characters to take with you first.");
-        string text = Loc.Tr("Are you sure you want to exit the faction?\nYou will take: {1}", names);
-        var ids = taken.Select(c => c.Id).ToList();
-
-        player.Confirm(Loc.Tr("Leave faction"), text, () => player.Say(new ClanLeaveCommand(ids) { Tick = player.Session.CommandTick }),
-            yes: Loc.Tr("Leave"), cancel: Loc.Tr("Cancel"));
-    }
-
-    /// <summary>
-    /// The characters leaving would take, as the server picks them (<c>ClanMembership.Movers</c>): the viewer's selected living characters of its
-    /// faction that no other present player of it selects, at most a squad's size, one staying behind when it would take them all.
-    /// </summary>
-    List<CharacterSnapshot> LeaveTakes(WorldSnapshot snapshot)
-    {
-        var viewer = snapshot.Viewer;
-        var held = snapshot.SeatSelections.Where(s => s.Seat != viewer.SeatId).SelectMany(s => s.Selected).ToHashSet();
-        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? int.MaxValue;
-        var taken = snapshot.Characters
-            .Where(c => c.IsPlayer && c.Selected && c.Faction == viewer.Faction && c.Body is not { Dead: true } && !held.Contains(c.Id))
-            .Take(squadSize)
-            .ToList();
-
-        return taken.Count >= snapshot.FactionHeads ? [.. taken.Take(Math.Max(0, snapshot.FactionHeads - 1))] : taken;
     }
 
     /// <summary>

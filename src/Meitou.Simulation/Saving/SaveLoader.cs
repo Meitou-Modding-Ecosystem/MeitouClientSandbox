@@ -324,6 +324,9 @@ public static class SaveLoader
         // The clans' outposts, buildings and rocks, which the original's files cannot hold (docs/formats/save.md "Clans").
         if (save.Clans is { } clans) ClanBuildingSave.Restore(world, clans, data);
 
+        // Player-listed town houses on the global multiplayer market.
+        HouseMarketSave.Load(world, data, save);
+
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
         if (GroundItemSave.Load(save, world, data.Items,
@@ -742,6 +745,8 @@ public static class SaveLoader
             var id = SavedCharacters.Make(world, p, platoon.Name, squad, playerIndex, playerIndex, true, sc.Position, SaveRotation.YawOf(sc.Rotation),
                 CharacterTask.Idle, SpeedMode.Free,
                 data, assembly, context, null, loaded.Notes);
+            bool formerUnique = world.Characters.Cold(id.Slot) is { FormerUnique: true };
+            if (!formerUnique && UniqueCharacters.IsUnique(data.Db.Find(p.Source.RecordId))) world.Uniques.Bind(p.Source.RecordId, id);
             squad.Members.Add(id);
             bySource[sc] = id;
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;

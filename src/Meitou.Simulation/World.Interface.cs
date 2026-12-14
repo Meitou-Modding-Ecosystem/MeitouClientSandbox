@@ -34,6 +34,11 @@ public sealed partial class World
     Session.ClockMode? _publishedClockMode;
 
     /// <summary>
+    /// The camera focus zone (<see cref="Production.ProductionSystem.FocusZone"/>) when the last snapshot was published.
+    /// </summary>
+    Data.World.ZoneCoordinate? _publishedFocusZone;
+
+    /// <summary>
     /// The shown machines the last machine views were made for (<see cref="PlayerState.ShownMachines"/>; null: none made yet).
     /// </summary>
     IReadOnlyList<string>? _publishedShownMachines;
@@ -80,7 +85,9 @@ public sealed partial class World
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
             bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged) PublishPaused();
+            bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
+            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged)
+                PublishPaused();
             return;
         }
 
@@ -108,13 +115,13 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Applies the due character edits and restarts of held seats (<see cref="OfflineProtection.Held"/>) before a tick, as the paused step applies
-    /// them: the tick suspends the held clan, whose characters then resolve to no one, so its first character's creation and a restart before it
-    /// could not find them.
+    /// Applies the due character edits, creation confirmations and restarts of held seats (<see cref="OfflineProtection.Held(World, Player.PlayerSeat)"/>)
+    /// before a tick, as the paused step applies them: the tick suspends the held faction, whose characters then resolve to no one, so creation and
+    /// restarts before it could not find them.
     /// </summary>
     void ApplyHeldCommands()
     {
-        if (!Players.Seats.Any(OfflineProtection.Held)) return;
+        if (!Players.Seats.Any(s => OfflineProtection.Held(this, s))) return;
 
         var due = Commands.TakeDue(Tick, IsHeldCommand);
         if (due.Count == 0) return;
@@ -133,10 +140,10 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is a character edit or a restart of a held seat (<see cref="ApplyHeldCommands"/>).
+    /// Whether <paramref name="c"/> is a character edit, creation confirmation or restart of a held seat (<see cref="ApplyHeldCommands"/>).
     /// </summary>
     bool IsHeldCommand(SimCommand c) =>
-        c is Editing.EditCharacter or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(seat);
+        c is Editing.EditCharacter or Editing.FinishCreation or RestartClanCommand && Players.SeatOf(c) is { } seat && OfflineProtection.Held(this, seat);
 
     /// <summary>
     /// Runs an immediate operator mutation (such as RCON unstuck) safely at a tick boundary and republishes the snapshot.
@@ -308,6 +315,18 @@ public sealed partial class World
         foreach (var seat in Players.Seats)
         {
             CloseInventories(seat);
+        }
+    }
+
+    /// <summary>
+    /// Closes the inventory windows of every seat in <paramref name="faction"/> (<see cref="CloseInventories(PlayerSeat)"/>): for a town alarm
+    /// or theft caught against one player faction so other factions' open and pinned inventories stay untouched in multiplayer. Serial phases only.
+    /// </summary>
+    internal void CloseInventories(int faction)
+    {
+        foreach (var seat in Players.Seats)
+        {
+            if (seat.Faction.Index == faction) CloseInventories(seat);
         }
     }
 
