@@ -86,8 +86,7 @@ the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Sel
 
 A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
-answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host). The character trading window and the dialogue
-request are seat 0's only.
+answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host).
 
 ### Member tables
 
@@ -222,9 +221,9 @@ request are seat 0's only.
 | `Extras` | Host | code mods' `ISnapshotSource.Publish(world)` | built by a mod from the world as it sees it (its signature is the mods', left as it is), not typed: not split by seat; crosses the wire as `ModExtras` |
 | `Trade` | Seat | the seat's trade window (`ITradeSource.PublishTrade(world, seat)`) | neutral null |
 | `Conversation` | Seat | the seat's open conversation (`IDialogueSource.PublishConversation(world, seat)`) | neutral null |
-| `CharacterTrade` | Seat | the character trading window: seat 0's only | neutral null |
+| `CharacterTrade` | Seat | the seat's open character trading window (`IDialogueSource.PublishCharacterTrade(seat)`) | neutral null |
 | `Speech` | Public | speech bubbles and barks |  |
-| `DialogueRequest` | Seat | the last request to the host: seat 0's only | neutral null |
+| `DialogueRequest` | Seat | the last request to the host for the seat (`IDialogueSource.PublishRequest(seat)`) | neutral null |
 | `CameraCut` | Public | announcement camera cut of the dialogue system | the one cut the host shows: not per seat |
 | `Towns` | Faction | `PlayerFaction.Towns` |  |
 | `Camps` | Faction | `PlayerFaction.Camps` |  |
@@ -273,6 +272,10 @@ request are seat 0's only.
 | `InspectedBuilding` | Seat | the seat's inspected building: bed or fixture detail for the viewer's faction | neutral null |
 | `InspectedRichness` | Seat | the seat's inspected building | neutral null |
 | `InspectedProperty` | Seat | `PropertyTransfers.ListingOf`: the property the seat's inspected building belongs to as its faction may give it, with the preview (docs/simulation.md "Property transfer") | neutral null; null while the world has one human faction |
+| `InspectedReclaim` | Seat | `HouseReclaims.ViewOf`: eminent domain over the seat's inspected house, for its holder and the town's faction (anyone, for a town no human faction owns) (docs/simulation.md "Eminent domain") | neutral null |
+| `InspectedLease` | Seat | `HouseLeases.ViewOf`: the lease of the seat's inspected house, for its landlord and its tenant (docs/simulation.md "Renting") | neutral null |
+| `InspectedSale` | Seat | `PropertyTransfers.SaleListingOf`: the house of an outpost the inspected building is or stands in, as the viewer's faction may sell it while it owns the whole outpost (docs/simulation.md "Eminent domain") | neutral null |
+| `InspectedGateOpens` | Seat | whether the inspected building is a gate of an outpost the viewer's faction holds a house in (`TownLookup.HeldGateTown`) | neutral false |
 | `InspectedLevelPower` | Seat | the seat's inspected building | neutral null |
 | `InspectedTownMachine` | Seat | the seat's inspected building | neutral null |
 | `InspectedOwnMachine` | Seat | the inspected town building's machine when the viewer's faction owns it | neutral null |
@@ -419,8 +422,8 @@ with the same seat rule. Every built-in codec, and the codecs the hand-written o
 
 | Access | Types | Why not from a remote seat |
 |---|---|---|
-| `Seat` (127) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor | sent from a player's interface |
-| `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `MutualWarCommand` (209), `TreatyCommand`, `FoundClanCommand`, `FinishCreation` | the host's session commands: `SessionCommands` refuses another seat's; `FoundClanCommand` names its clan id (no id or count limits), a seat founds its own with `ClanFoundCommand`; creation is the new game's |
+| `Seat` (127) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor (including `FinishCreation`, guarded to the creating seat) | sent from a player's interface |
+| `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `MutualWarCommand` (209), `TreatyCommand`, `FoundClanCommand` | the host's session commands: `SessionCommands` refuses another seat's; `FoundClanCommand` names its clan id (no id or count limits), a seat founds its own with `ClanFoundCommand` |
 | `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat. Taken from an admin's connection ("Host and join"), unguarded |
 | `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
 | `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
@@ -458,6 +461,15 @@ A seat that moves is put on a faction the hub's `Refresh` notices (the client's 
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"): the guard refuses a building key over 256 characters. Who may do what is the handler's, scoped by the giving seat's faction and
 answered with a message: only the owning faction offers or withdraws, only the recipient faction accepts or declines, acceptance rechecks the property, and a
 claim needs a dissolved clan's property and a character of the claiming faction near it.
+
+**Eminent domain commands** (`HouseReclaimCommand` 229, `HouseReclaimCancelCommand` 230, both `Seat`, protocol 35; applied by `HouseReclaims` in the
+population's inputs, docs/simulation.md "Eminent domain"): the guard refuses a building key over 256 characters and a negative compensation;
+`CommandGate` clears `Admin` on a non-admin's. The handler checks the giving seat leads the town's faction, or is an admin's for a town no human
+faction owns, and answers a refusal with a message.
+
+**Renting commands** (`ListHouseForRentCommand` 231, `RentListedHouseCommand` 232, `EndLeaseCommand` 233, all `Seat`, protocol 36; applied by
+`HouseMarket` and `HouseLeases` in the population's inputs, docs/simulation.md "Renting"): the guard refuses a building key over 256 characters and a
+rent above the market's highest price (a rent of 0 or less unlists); the handlers act for the giving seat's faction and answer a refusal with a message.
 
 **War and peace commands** (`DeclareWarCommand` 204, `OfferPeaceCommand` 205, `WithdrawPeaceCommand` 206, `DeclinePeaceCommand` 207, all `Seat`, each naming the other
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
@@ -613,7 +625,8 @@ server's `seats`): in `SharedCoop` `clan-found` is refused (no seat moved); afte
 are its), invites bob by player id, bob accepts bringing one character and plays alice's clan, then leaves with that character for a clan of his own; the bindings follow each move. A save, a restart of the
 server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's Clan tab shows its faction and players, the name box, the invitations with Accept,
 Decline and the tick, the players to invite, and pressing Accept moves the seat.
-The faction window lists a clan another seat founded once it is in the viewer's `KnownFactions`, as a single player's lists the factions it has met.
+The faction window lists the factions in the viewer's `KnownFactions`, as a single player's lists the factions it has met, and with several players every
+human faction too (`FactionWindow.WithPlayerFactions`).
 
 ### Derived effects (replica)
 
@@ -1396,6 +1409,12 @@ Whatever the rules, the characters of players who are not there leave the world 
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
+- `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
+  gives a house's holder, and a landlord's notice to a tenant; server only, not in `WorldRules`: clients get it with the reclaim and lease views
+  (`NoticeHours`).
+- `noLandlords` (`--no-landlords`) turns the landlord system off: no house of an outpost is a property of its own, nobody reclaims a house
+  ([eminent domain](simulation.md#eminent-domain)) and nothing is rented out ([renting](simulation.md#renting)); `WorldRules.Landlords` tells clients,
+  whose panels then offer no Rent out.
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
@@ -1431,8 +1450,9 @@ Whatever the rules, the characters of players who are not there leave the world 
   Global and Faction messages stay in the chat panel.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
   audience size.
-- **Typing** (`ChatBox`, `PlayerInterface.Chat`): shown while the game plays on a server (`HostMenu.Connection`) with the interface up, not on the title;
-  in the Meitou UI only while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode, a conversation or the character editor). `OpenChat` (Meitou's
+- **Typing** (`ChatBox`, `PlayerInterface.Chat`): shown while the game plays on a server (`HostMenu.Connection`) and the HUD is up
+  (`HudComposer.HardHidden`: not hidden, on the title, in the character editor, in a conversation or in settings over the HUD), and in the Meitou UI only
+  while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode). `OpenChat` (Meitou's
   own input action, default Enter, rebindable) starts typing while shown and seated, with no modal window open and no text box focused, after the windows'
   own keys (`PlayerInterface.UiKey`: a window's focused or default button still takes Enter); the open key's own character is dropped. While typing every key is the chat's and `UiEditing` is true, so the game's shortcuts, camera keys and mods' chords wait: Enter
   sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), except with the caret at the end of a word that starts with `@` (the `@` opening the draft or after a space): then it completes the word to the first held seat's name (`ChatCompletion`: the latest snapshot's seats but the server's and the own, alphabetical, any case) that starts with what was typed, plus a space, and each further Tab (Shift+Tab back) swaps in the next match until another key is pressed; no match, nothing happens, the wheel scrolls three lines per step and Page Up / Page Down seven (the Faithful panel's page, with one line of overlap). New messages keep the current page in place. Left,
@@ -1549,10 +1569,10 @@ style or on Metal; the control channel's only chat command is `server-say`.
   relation as its tooltip; hidden at the least zoom, as squads are. No identities. A server without the kind leaves it unanswered and the map shows none.
 - **Ping**: the player's ping in the players list is the smoothed round trip its client reports in each `Ping` ("Responsiveness"; every 0.5 s), as the client measured it; `-` until the first.
   A client that sends no pings (the bots) shows `-`.
-- **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held posts "<name> joined the game." to every human faction and
-  writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
-  A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither. The chat shows the same
-  words as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
+- **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held writes a `players` joined line to the server's log;
+  when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, it writes a `players` left line.
+  A load re-seats the clients without logging them again; a connection that replaces another on its seat logs neither. No top-center HUD notice banner is
+  posted, because the chat already shows "<name> joined the game." / "<name> left the game." as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
   held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero is not told. The player's own seat
   joined when it first shows held on a connection (a load does not tell it again) and left when that connection closes or a reconnect replaces it.
   These notices are yellow (`ChatInk.Notice`; other notices are the palette's BadBright). When the last held seat of a faction leaves, its living characters

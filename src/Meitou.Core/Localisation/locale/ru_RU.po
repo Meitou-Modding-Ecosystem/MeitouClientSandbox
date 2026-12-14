@@ -3120,6 +3120,12 @@ msgstr "Плечо"
 msgid "Show names"
 msgstr "Показывать имена"
 
+msgid "Player tag range"
+msgstr "Дальность имён игроков"
+
+msgid "How far horizontally from your characters other players' overhead name tags show in multiplayer. Off hides them."
+msgstr "На каком расстоянии по горизонтали от ваших персонажей видны имена над головами других игроков в мультиплеере. Выкл скрывает их."
+
 msgid "Show only the mods whose name or author holds this text"
 msgstr "Показывать только моды, в имени или авторе которых есть этот текст"
 
@@ -7389,9 +7395,6 @@ msgstr "Клан"
 msgid "CLAN"
 msgstr "КЛАН"
 
-msgid "No faction matches the search."
-msgstr "Ни одна фракция не подходит под поиск."
-
 msgid "Search faction or player..."
 msgstr "Поиск фракции или игрока..."
 
@@ -8148,6 +8151,9 @@ msgstr "Выгнать, забанить и заглушить игроков, �
 msgid "{1} · muted"
 msgstr "{1} · заглушён"
 
+msgid "Players ({1} online of {2})"
+msgstr "Игроки ({1} в сети из {2})"
+
 msgid "Select a player"
 msgstr "Выберите игрока"
 
@@ -8424,14 +8430,11 @@ msgstr "{1} объявляет войну: {2}."
 msgid "{1} declined peace with {2}."
 msgstr "{1} отклоняет мир с {2}."
 
-msgid "{1} offers peace. Accept or decline on the Clan tab."
-msgstr "{1} предлагает мир. Примите или отклоните на вкладке «Клан»."
+msgid "{1} offers peace. Accept or decline on the Faction tab."
+msgstr "{1} предлагает мир. Примите или отклоните на вкладке «Фракция»."
 
 msgid "{1} withdrew its peace offer to {2}."
 msgstr "{1} отзывает предложение мира для {2}."
-
-msgid "---War and peace---"
-msgstr "---Война и мир---"
 
 msgid "Confirm war"
 msgstr "Подтвердить войну"
@@ -8481,8 +8484,8 @@ msgstr "{1} и {2} теперь воюют."
 msgid "Declared war on {1}. It starts when they declare war too."
 msgstr "Война объявлена: {1}. Она начнётся, когда они тоже объявят войну."
 
-msgid "{1} declares war on you. Declare war back on the Clan tab to start it, or decline."
-msgstr "{1} объявляет вам войну. Объявите войну в ответ на вкладке «Клан», чтобы начать её, или отклоните."
+msgid "{1} declares war on you. Declare war back on the Faction tab to start it, or decline."
+msgstr "{1} объявляет вам войну. Объявите войну в ответ на вкладке «Фракция», чтобы начать её, или отклоните."
 
 msgid "{1} withdrew its war declaration on {2}."
 msgstr "{1} отзывает объявление войны для {2}."
@@ -8849,8 +8852,8 @@ msgstr "{1} расторгает союз с {2}."
 msgid "{1} more items: type to filter."
 msgstr "Ещё {1} предметов: введите текст для фильтра."
 
-msgid "{1} offers an alliance. Accept or decline on the Clan tab."
-msgstr "{1} предлагает союз. Примите или отклоните во вкладке Клан."
+msgid "{1} offers an alliance. Accept or decline on the Faction tab."
+msgstr "{1} предлагает союз. Примите или отклоните на вкладке «Фракция»."
 
 msgid "{1} orders across {2} outposts"
 msgstr "{1} предложений в {2} аванпостах"
@@ -9113,9 +9116,6 @@ msgstr "Упоминания в чате"
 msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
 msgstr "Сообщение в сетевом чате с @ и вашим именем издаёт звук и заставляет чат мигать. Если выключено, так делают только сообщения администратора."
 
-msgid "PvP and stealing are always on there."
-msgstr "Там PvP и кражи всегда включены."
-
 msgid "No matching factions"
 msgstr "Подходящих фракций не найдено"
 
@@ -9214,3 +9214,378 @@ msgstr "Минимальное или точное качество для за�
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "Разместить заявку на покупку {1} x {2} ({3}) по c.{4} за шт."
+
+msgid "Profile"
+msgstr "Профиль"
+
+msgid "Save profile"
+msgstr "Сохранить профиль"
+
+msgid "Delete profile"
+msgstr "Удалить профиль"
+
+msgid "Profile name..."
+msgstr "Название профиля..."
+
+msgid "---Leave faction---"
+msgstr "---Покинуть фракцию---"
+
+msgid "---Characters to take---"
+msgstr "---Кого забрать---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Покиньте эту фракцию и выберите, каких персонажей забрать в свой новый клан."
+
+msgid "Confirm leave"
+msgstr "Подтвердить выход"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Покинуть эту фракцию с выбранными персонажами и основать новый клан."
+
+msgid "Taking"
+msgstr "Выбран"
+
+msgid "Take squad"
+msgstr "Взять отряд"
+
+msgid "In use"
+msgstr "Занят"
+
+msgid "Selected by another player of your faction."
+msgstr "Выбран другим игроком вашей фракции."
+
+msgid "Your faction must keep at least one character."
+msgstr "Во фракции должен остаться хотя бы один персонаж."
+
+msgid "Pick at least one character to take with you."
+msgstr "Выберите хотя бы одного персонажа, чтобы забрать с собой."
+
+msgid "You can take at most {1} characters."
+msgstr "Можно забрать не более {1} персонажей."
+
+msgid "No characters available to take."
+msgstr "Нет доступных персонажей."
+
+msgid "No character matches the search."
+msgstr "Ни один персонаж не подходит под поиск."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Выбрать назначенные вам отряды или текущее выделение."
+
+msgid "Unpick every character."
+msgstr "Снять выбор со всех персонажей."
+
+msgid "{1} (delegated)"
+msgstr "{1} (назначен)"
+
+msgid "You are the only player of your faction."
+msgstr "Вы единственный игрок в этой фракции."
+
+msgid "Search squad or character..."
+msgstr "Поиск отряда или персонажа..."
+
+msgid "Highlight idle portraits"
+msgstr "Подсвечивать портреты бездействующих"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Подсвечивает портрет бойца отряда, когда персонаж бездействует и не занят задачей."
+
+msgid "Trade offer"
+msgstr "Предложение обмена"
+
+msgid "Negotiating"
+msgstr "Идут переговоры"
+
+msgid "Waiting for {1}"
+msgstr "Ожидание: {1}"
+
+msgid "{1} accepted"
+msgstr "{1} подтвердил(а)"
+
+msgid "Opening trade..."
+msgstr "Открытие обмена..."
+
+msgid "Hide"
+msgstr "Скрыть"
+
+msgid "Dye all colourable gear"
+msgstr "Окрашивать всё окрашиваемое снаряжение"
+
+msgid "Armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
+msgstr "Броня и рюкзаки, у материала которых есть карта цветов, принимают окраску фракции и персонажа даже при включённом флаге dont colorise, например Доспехи самурая, Бронированные лохмотья, Штаны-карго и обычные рюкзаки. При выключении предметы с dont colorise остаются неокрашенными, как в оригинальной игре."
+
+msgid "Removed {1} from the market."
+msgstr "Объявление о продаже {1} снято с рынка."
+
+msgid "Your faction cannot list that house for sale."
+msgstr "Ваша фракция не может выставить этот дом на продажу."
+
+msgid "Listed {1} for sale at c.{2,num}."
+msgstr "{1} выставлен на продажу за c.{2,num}."
+
+msgid "That house is no longer for sale at that price."
+msgstr "Этот дом больше не продаётся по такой цене."
+
+msgid "The listing for {1} expired: the property changed."
+msgstr "Объявление для {1} истекло: состояние имущества изменилось."
+
+msgid "Bought {1} for c.{2,num}."
+msgstr "Куплен дом {1} за c.{2,num}."
+
+msgid "{1} bought {2} for c.{3,num}."
+msgstr "{1} купила {2} за c.{3,num}."
+
+msgid "Listed by {1}. Click to buy this house."
+msgstr "Продавец: {1}. Нажмите, чтобы купить этот дом."
+
+msgid "Market listing:"
+msgstr "На рынке:"
+
+msgid "Unlist"
+msgstr "Снять"
+
+msgid "Listed for c.{1,num}. Click to remove from the market."
+msgstr "Выставлено за c.{1,num}. Нажмите, чтобы снять с рынка."
+
+msgid "Market:"
+msgstr "Рынок:"
+
+msgid "List this house on the global market so any player faction can buy it."
+msgstr "Выставить этот дом на глобальный рынок, чтобы его могла купить любая фракция игроков."
+
+msgid "Sell house"
+msgstr "Продать дом"
+
+msgid "Enter asking price in cats (1 to 1,000,000,000)."
+msgstr "Введите цену в катах (от 1 до 1 000 000 000)."
+
+msgid "Price in cats"
+msgstr "Цена в катах"
+
+msgid "List"
+msgstr "Выставить"
+
+msgid "Enter a price between 1 and {1,num} cats."
+msgstr "Введите цену от 1 до {1,num} катов."
+
+msgid "Buy {1} from {2} for c.{3,num}?"
+msgstr "Купить {1} у {2} за c.{3,num}?"
+
+msgid "Houses"
+msgstr "Дома"
+
+msgid "{1} houses for sale"
+msgstr "Домов на продаже: {1}"
+
+msgid "{1} orders, {2} houses"
+msgstr "Заказов: {1}, домов: {2}"
+
+msgid "House"
+msgstr "Дом"
+
+msgid "Center the Map on {1}."
+msgstr "Центрировать карту на {1}."
+
+msgid "No houses are currently listed for sale."
+msgstr "Сейчас нет домов на продаже."
+
+msgid "Buy c.{1,num}"
+msgstr "Купить c.{1,num}"
+
+msgid "Nobody can reclaim that."
+msgstr "Это никто не может изъять."
+
+msgid "Only the leaders of the town's faction can reclaim its houses."
+msgstr "Изымать дома города могут только лидеры его фракции."
+
+msgid "The compensation for {1} changed to c.{2,num}."
+msgstr "Компенсация за {1} изменилась: c.{2,num}."
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours, paying you c.{3,num}. Empty it before then."
+msgstr "{1} будет изъят через {2,num} ч., вам заплатят c.{3,num}. Освободите его до этого."
+
+msgid "Reclaiming {1} in {2,num} hours for c.{3,num}."
+msgstr "Изъятие {1} через {2,num} ч. за c.{3,num}."
+
+msgid "Reclaiming {1} for its town in {2,num} hours."
+msgstr "Изъятие {1} в пользу города через {2,num} ч."
+
+msgid "The reclaim of {1} was called off."
+msgstr "Изъятие {1} отменено."
+
+msgid "The reclaim of {1} is void: the house changed hands."
+msgstr "Изъятие {1} недействительно: дом сменил владельца."
+
+msgid "The reclaim of {1} failed: the compensation of c.{2,num} could not be paid."
+msgstr "Изъятие {1} не удалось: компенсацию c.{2,num} не смогли выплатить."
+
+msgid "{1} was reclaimed by eminent domain for c.{2,num}."
+msgstr "{1} изъят за c.{2,num}."
+
+msgid "Your faction holds a building in this outpost, so it may open and close its gates."
+msgstr "Ваша фракция владеет зданием в этом аванпосте, поэтому может открывать и закрывать его ворота."
+
+msgid "Gate:"
+msgstr "Ворота:"
+
+msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
+msgstr "Будет изъят через {1,num} ч.; ваша фракция получит c.{2,num}. Освободите его до этого."
+
+msgid "Reclaimed in:"
+msgstr "Изъятие через:"
+
+msgid "{1,num} h"
+msgstr "{1,num} ч."
+
+msgid "Reclaiming in {1,num} hours for c.{2,num}. Click to call it off."
+msgstr "Изъятие через {1,num} ч. за c.{2,num}. Нажмите, чтобы отменить."
+
+msgid "Eminent domain:"
+msgstr "Изъятие:"
+
+msgid "Call off"
+msgstr "Отменить"
+
+msgid "Take it back from {1} by eminent domain: c.{2,num} in compensation, after {3,num} hours' notice."
+msgstr "Изъять у {1}: компенсация c.{2,num}, после предупреждения за {3,num} ч."
+
+msgid "Reclaim"
+msgstr "Изъять"
+
+msgid "The town pays it."
+msgstr "Платит город."
+
+msgid "Your faction pays it when the notice runs out."
+msgstr "Ваша фракция платит, когда срок истечёт."
+
+msgid "Reclaim {1} from {2} by eminent domain? They get {3,num} hours' notice and c.{4,num} in compensation."
+msgstr "Изъять {1} у {2}? Они получат предупреждение за {3,num} ч. и компенсацию c.{4,num}."
+
+msgid "Reclaimed by eminent domain in {1,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "Будет изъят через {1,num} ч; тогда аренда закончится, а неиспользованная плата вернётся. Освободите его заранее."
+
+msgid "For rent:"
+msgstr "Сдаётся:"
+
+msgid "Listed by {1}. Click to rent this house: the first day is paid now, each later day when it falls due."
+msgstr "Сдаёт {1}. Нажмите, чтобы арендовать этот дом: первый день оплачивается сейчас, каждый следующий — в срок."
+
+msgid "c.{1,num} a day"
+msgstr "c.{1,num} в день"
+
+msgid "Listed for rent at c.{1,num} a day. Click to remove from the market."
+msgstr "Сдаётся за c.{1,num} в день. Нажмите, чтобы снять с рынка."
+
+msgid "List this house for rent on the global market: the tenant pays a rent each game day and the house comes back to you when the lease ends, with what is in it."
+msgstr "Сдать этот дом через общий рынок: арендатор платит каждый игровой день, а по окончании аренды дом вернётся к вам со всем содержимым."
+
+msgid "Rent out:"
+msgstr "Сдать:"
+
+msgid "Rent out"
+msgstr "Сдать"
+
+msgid "Rent out house"
+msgstr "Сдать дом"
+
+msgid "Enter the rent per game day in cats (1 to 1,000,000,000)."
+msgstr "Введите арендную плату за игровой день в катах (от 1 до 1 000 000 000)."
+
+msgid "Rent in cats"
+msgstr "Плата в катах"
+
+msgid "Rent {1} from {2} for c.{3,num} a day? The first day is paid now. If a rent can't be paid for a day after it falls due, or the lease ends, the house goes back with what is in it."
+msgstr "Арендовать {1} у {2} за c.{3,num} в день? Первый день оплачивается сейчас. Если плату не удастся внести в течение дня после срока или аренда закончится, дом вернётся со всем содержимым."
+
+msgid "Rent"
+msgstr "Арендовать"
+
+msgid "For rent"
+msgstr "Аренда"
+
+msgid "Rent c.{1,num} a day"
+msgstr "Арендовать c.{1,num} в день"
+
+msgid "That house is rented out; it can't be changed while the lease lasts."
+msgstr "Этот дом сдан в аренду; пока она длится, его нельзя изменять."
+
+msgid "Your faction cannot rent out that house."
+msgstr "Ваша фракция не может сдать этот дом."
+
+msgid "Listed {1} for rent at c.{2,num} a day."
+msgstr "{1} сдаётся за c.{2,num} в день."
+
+msgid "Rented {1} for c.{2,num} a day."
+msgstr "{1} арендован за c.{2,num} в день."
+
+msgid "{1} rented {2} for c.{3,num} a day."
+msgstr "{1} арендует {2} за c.{3,num} в день."
+
+msgid "That house is no longer for rent at that price."
+msgstr "Этот дом больше не сдаётся по этой цене."
+
+msgid "The lease of {1} was ended by its tenant."
+msgstr "Арендатор прекратил аренду {1}."
+
+msgid "The lease of {1} ends in {2,num} hours on its landlord's notice. Empty it before then."
+msgstr "Аренда {1} закончится через {2,num} ч по уведомлению арендодателя. Освободите его заранее."
+
+msgid "The lease of {1} ended: its landlord is gone. It is yours now."
+msgstr "Аренда {1} закончилась: арендодателя больше нет. Теперь дом ваш."
+
+msgid "The lease of {1} ended: its tenant is gone."
+msgstr "Аренда {1} закончилась: арендатора больше нет."
+
+msgid "The lease of {1} ended."
+msgstr "Аренда {1} закончилась."
+
+msgid "The lease of {1} ended: the rent was not paid."
+msgstr "Аренда {1} закончилась: плата не внесена."
+
+msgid "The rent of c.{1,num} for {2} is overdue; the house goes back to its landlord in {3,num} hours unless it is paid."
+msgstr "Плата c.{1,num} за {2} просрочена; если её не внести, через {3,num} ч дом вернётся арендодателю."
+
+msgid "Next rent due in {1,num} hours."
+msgstr "Следующая плата через {1,num} ч."
+
+msgid "The rent is overdue; the house goes back to its landlord a day after it fell due unless it is paid."
+msgstr "Плата просрочена; если её не внести, дом вернётся арендодателю через день после срока."
+
+msgid "Rented from {1}:"
+msgstr "Арендодатель {1}:"
+
+msgid "Rented to {1}:"
+msgstr "Арендатор {1}:"
+
+msgid "Lease ends in:"
+msgstr "Аренда закончится через:"
+
+msgid "Hand the house back to its landlord now, with what is in it. Rent already paid is not refunded."
+msgstr "Вернуть дом арендодателю сейчас со всем содержимым. Уже внесённая плата не возвращается."
+
+msgid "Give the tenant notice: the house comes back after {1,num} hours and the unused part of the day's rent is refunded."
+msgstr "Уведомить арендатора: дом вернётся через {1,num} ч, а неиспользованная часть дневной платы будет возвращена."
+
+msgid "Lease:"
+msgstr "Аренда:"
+
+msgid "End lease"
+msgstr "Прекратить аренду"
+
+msgid "End the lease of {1} and hand it back now, with what is in it? Rent already paid is not refunded."
+msgstr "Прекратить аренду {1} и вернуть дом сейчас со всем содержимым? Уже внесённая плата не возвращается."
+
+msgid "Give the tenant of {1} notice to leave?"
+msgstr "Уведомить арендатора {1} о выселении?"
+
+msgid "{1} will be reclaimed by eminent domain in {2,num} hours; the lease ends then and the unused rent is refunded. Empty it before then."
+msgstr "{1} будет изъят через {2,num} ч; тогда аренда закончится, а неиспользованная плата вернётся. Освободите его заранее."
+
+msgid "New offer"
+msgstr "Новое предложение"
+
+msgid "Click for war and peace with this faction."
+msgstr "Нажмите, чтобы открыть войну и мир с этой фракцией."
+
+msgid "Click to view players in this faction and war and peace with it"
+msgstr "Нажмите, чтобы увидеть игроков этой фракции и войну и мир с ней"

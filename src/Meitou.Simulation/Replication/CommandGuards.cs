@@ -77,15 +77,25 @@ internal static class CommandGuards
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
+        FinishCreation c => !seat.Starter.IsNone && seat.Faction.InCreation ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,
         Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
-        Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        Factions.ClanLeaveCommand c => (c.Name?.Length ?? 0) <= MaxName && OwnBounded(world, seat, c.Characters) is { } own
+            ? c with { Characters = own }
+            : null,
         Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
         Trading.ExchangeCommand c => c.Site is { Length: <= MaxKey } ? c : null,
         PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyClaimCommand c => c.Property.Building.Length <= MaxKey ? c : null,
+        ListHouseForSaleCommand c => c.Building.Length <= MaxKey ? c : null,
+        BuyListedHouseCommand c => c.Building.Length <= MaxKey ? c : null,
+        HouseReclaimCommand c => c.Building.Length <= MaxKey && c.Cost >= 0 ? c : null,
+        HouseReclaimCancelCommand c => c.Building.Length <= MaxKey ? c : null,
+        ListHouseForRentCommand c => c.Building.Length <= MaxKey && c.Rent <= HouseMarket.MaxPrice ? c : null,
+        RentListedHouseCommand c => c.Building.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
+        EndLeaseCommand c => c.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 

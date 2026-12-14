@@ -2114,6 +2114,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         TurretAssaultChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
+        Config.FixColouriseAll = Data.Gameplay.ItemColours.ColouriseAll = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
         Player.FixDyingLabel = Config.FixDyingLabel = true;
@@ -2172,6 +2173,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.GraphicsWindowDock = GraphicsDockMode.Normal;
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
+        Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
+        Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
         Player.Chat.Pings.Enabled = Config.ChatPings = true;

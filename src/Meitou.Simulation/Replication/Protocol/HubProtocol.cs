@@ -450,8 +450,19 @@ public static class HubProtocol
     /// Version 30: the trader window's time to the shop's daily restock (<see cref="Trading.TradeView.RestockHours"/>).
     /// Version 31: the hour a container's building is filled again (<see cref="Locks.ContainerSpot.RefillDue"/>).
     /// Version 32: admin pick-up flag on <see cref="Carrying.PickUpOrder.Admin"/>.
+    /// Version 33: torture rack lock toggle flags on <see cref="Locks.LockDetail"/>.
+    /// Version 34: admin town-built sites (<see cref="Construction.PlannedBuilding.Destroyed"/>, <see cref="Construction.PlannedBuilding.TownOwned"/>,
+    /// <see cref="Construction.BuildingSnapshot.TownBuilt"/>) and the global town-house market (<see cref="WorldSnapshot.HouseListings"/>,
+    /// <see cref="Construction.ListHouseForSaleCommand"/>, <see cref="Construction.BuyListedHouseCommand"/>).
+    /// Version 35: eminent domain over houses in towns and buildings sold out of outposts (<see cref="WorldSnapshot.InspectedReclaim"/>,
+    /// <see cref="WorldSnapshot.InspectedGateOpens"/>, <see cref="WorldSnapshot.InspectedSale"/>, <see cref="Construction.HouseReclaimCommand"/>,
+    /// <see cref="Construction.HouseReclaimCancelCommand"/>, <see cref="Construction.PropertyRef.IsPlot"/>).
+    /// Version 36: houses rented out (<see cref="WorldSnapshot.InspectedLease"/>, <see cref="Construction.HouseMarketListing.Rent"/>,
+    /// <see cref="Construction.ListHouseForRentCommand"/>, <see cref="Construction.RentListedHouseCommand"/>,
+    /// <see cref="Construction.EndLeaseCommand"/>, <see cref="Construction.HouseReclaimView.Occupant"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.Landlords"/>).
     /// </summary>
-    public const int Version = 32;
+    public const int Version = 36;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

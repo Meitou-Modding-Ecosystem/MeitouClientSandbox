@@ -46,6 +46,12 @@ public sealed record DebugTeleport(IReadOnlyList<CharacterId> Characters, Vector
 public sealed record DebugHeal(IReadOnlyList<CharacterId> Characters, bool Limbs = false) : DebugCommand;
 
 /// <summary>
+/// Resuscitates dead characters (<see cref="MedicalState.Resuscitate"/>): restores health, blood and hunger, clears corpse decay and flies, returns
+/// buried player characters to a living squad of their own faction, and restores unique and platoon status; living characters are left alone.
+/// </summary>
+public sealed record DebugResuscitate(IReadOnlyList<CharacterId> Characters) : DebugCommand;
+
+/// <summary>
 /// Sets the characters' hunger to <see cref="Value"/> in HUD units and empties their stomachs.
 /// </summary>
 public sealed record DebugSetHunger(IReadOnlyList<CharacterId> Characters, int Value) : DebugCommand;
@@ -203,6 +209,12 @@ public static class DebugKillArea
 /// skipped), else on a part chosen as a blow's is.
 /// </summary>
 public sealed record DebugDamage(IReadOnlyList<CharacterId> Characters, float Cut, string? Part = null) : DebugCommand;
+
+/// <summary>
+/// Removes the limb whose template string id is <see cref="Part"/> (or every limb when null) on each character: an original or crushed limb is
+/// severed as a cut-off (<see cref="MedicalState.SeverLimb"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
+/// </summary>
+public sealed record DebugRemoveLimb(IReadOnlyList<CharacterId> Characters, string? Part = null) : DebugCommand;
 
 /// <summary>
 /// Makes every blow land on <see cref="Part"/> (template string id, name) from now on, or as usual when null
@@ -687,6 +699,66 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// Removes the named limb (or every limb when <see cref="DebugRemoveLimb.Part"/> is null) on each target character.
+    /// </summary>
+    static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
+    {
+        var table = world.Characters;
+        foreach (var id in command.Characters)
+        {
+            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+
+            if (command.Part is { } partId)
+            {
+                int index = DamagePart(medical, ctx, partId);
+                if (index >= 0) RemoveLimbPart(world, slot, cold, medical, index, ctx);
+                continue;
+            }
+
+            for (int i = 0; i < medical.Parts.Count; i++)
+                RemoveLimbPart(world, slot, cold, medical, i, ctx);
+        }
+    }
+
+    /// <summary>
+    /// Removes one limb part: a prosthetic is unequipped and dropped, an original or crushed limb is severed, and a stump or non-limb is skipped.
+    /// </summary>
+    static void RemoveLimbPart(World world, int slot, CharacterCold cold, MedicalState medical, int partIndex, in MedicalContext ctx)
+    {
+        var part = medical.Parts[partIndex];
+        if (part.Template.LimbSlot < 0 || part.Limb == LimbState.Stump) return;
+
+        var table = world.Characters;
+        if (part.Limb == LimbState.Replaced)
+        {
+            if (medical.RemoveReplacement(part.Template.LimbSlot) is { } prosthetic)
+            {
+                cold.Inventory?.Items.Remove(prosthetic);
+                world.GroundItems.Drop(prosthetic, table.Next[slot].Position, 0);
+            }
+
+            table.LimbsChanged.Enqueue((slot, part.Template.LimbSlot, false));
+            return;
+        }
+
+        var events = new List<MedicalEvent>();
+        medical.SeverLimb(partIndex, ctx, events);
+        foreach (var e in events)
+        {
+            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
+            {
+                TaskStart.Stand(table, slot);
+                table.Next[slot].Velocity = Vector3.Zero;
+            }
+            else if (e.Kind == MedicalEventKind.PartSevered)
+            {
+                LimbCut.Apply(world, slot, cold, medical, e, xp: null, limbDrops: true);
+            }
+        }
+    }
+
+    /// <summary>
     /// How long the explosion keeps a survivor out, in character seconds.
     /// </summary>
     const float ExplodeKnockOutSeconds = 30;
@@ -844,6 +916,9 @@ static class DebugCheats
             case DebugHeal heal when data is not null:
                 Heal(world, data, assembly, heal);
                 break;
+            case DebugResuscitate resuscitate when data is not null:
+                Resuscitate(world, data, assembly, resuscitate);
+                break;
             case DebugSetHunger hunger:
                 SetHunger(world, hunger);
                 break;
@@ -867,6 +942,9 @@ static class DebugCheats
                 break;
             case DebugDamage damage when data is not null:
                 foreach (var id in damage.Characters) Hurt(world, data, id, damage.Cut, damage.Part);
+                break;
+            case DebugRemoveLimb remove when data is not null:
+                RemoveLimb(world, data, remove);
                 break;
             case DebugExplode blast when data is not null:
                 Explode(world, data, blast);
@@ -1000,6 +1078,57 @@ static class DebugCheats
 
                 medical.Heal(ctx);
             }
+        }
+    }
+
+    /// <summary>
+    /// Brings dead characters back to life, clearing corpse state, returning player characters from the dead squad, and reviving squad/unique state.
+    /// </summary>
+    static void Resuscitate(World world, PopulationData data, CharacterAssembly? assembly, DebugResuscitate command)
+    {
+        var table = world.Characters;
+        foreach (var id in command.Characters)
+        {
+            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+
+            bool wasDecapitated = medical.Decapitated;
+            if (!medical.Resuscitate(ctx)) continue;
+
+            cold.DiedTick = -1;
+            cold.DiedEarlierTicks = 0;
+            cold.HasFlies = false;
+            cold.Burst = null;
+
+            if (wasDecapitated) assembly?.RefreshEquipment(cold);
+
+            if (cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None)
+            {
+                TaskStart.Stand(table, slot);
+                table.Next[slot].Velocity = Vector3.Zero;
+            }
+
+            SquadManagement.RestoreFromDeadSquad(world, data, id, slot, cold);
+            RestoreLivingSquad(world, id, cold);
+
+            if (!cold.FormerUnique && world.Uniques.RecordOf(id) is { } uniqueId)
+                world.Uniques.Revive(uniqueId);
+        }
+    }
+
+    /// <summary>
+    /// Restores squad leader and platoon life flags when an NPC or non-buried character is resuscitated.
+    /// </summary>
+    static void RestoreLivingSquad(World world, CharacterId id, CharacterCold cold)
+    {
+        if (world.Squads.Find(cold.SquadId) is not { Dead: false } squad) return;
+
+        if (squad.Leader.IsNone) squad.Leader = id;
+
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { } platoon)
+        {
+            platoon.Dead = false;
+            platoon.Regenerate = false;
         }
     }
 

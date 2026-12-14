@@ -54,8 +54,8 @@ public sealed class UniqueEntry
     /// </summary>
     public double AwaySince { get; set; } = -1;
     /// <summary>
-    /// It was a human player's character when it was found not alive: the boss respawn never brings it back (Meitou, saved as
-    /// <see cref="UniqueCharacters.OwnKey"/>). Hashed only while set.
+    /// It was a human player's character while imprisoned: the boss respawn does not bring it back while alive in prison, only once dead (Meitou,
+    /// saved as <see cref="UniqueCharacters.OwnKey"/>). Hashed only while set.
     /// </summary>
     public bool PlayersOwn { get; set; }
     /// <summary>
@@ -267,6 +267,21 @@ public sealed class UniqueCharacters
         var e = Entry(recordId);
         e.State = UniqueState.Alive;
         e.Player = false;
+        Version++;
+    }
+
+    /// <summary>
+    /// Admin resuscitation (Meitou only): restores a dead unique back to <see cref="UniqueState.Alive"/> and clears its player flag and boss-respawn
+    /// absence clock so world states see it alive again.
+    /// </summary>
+    public void Revive(string recordId)
+    {
+        if (!_entries.TryGetValue(recordId, out var e)) return;
+
+        e.State = UniqueState.Alive;
+        e.Player = false;
+        e.AwaySince = -1;
+        e.PlayersOwn = false;
         Version++;
     }
 

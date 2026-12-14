@@ -25,6 +25,12 @@ public sealed class SaveGame
     /// </summary>
     public const int ZoneContainerCount = WorldLayout.ZoneCount * WorldLayout.ZoneCount;
 
+    /// <summary>
+    /// Meitou's house-market sidecar file at the save's root (<see cref="HouseListings"/>, <see cref="HouseDeeds"/>, <see cref="HouseReclaims"/>,
+    /// <see cref="HousePlots"/>, <see cref="HouseLeases"/>; <see cref="HouseMarketFile"/>); the original game ignores it.
+    /// </summary>
+    public const string HouseMarketName = "meitou-house-market.json";
+
     #region Views and loading
 
     /// <summary>
@@ -157,14 +163,41 @@ public sealed class SaveGame
     public byte[]? Screenshot { get; set; }
 
     /// <summary>
+    /// The player-owned town houses listed for sale on the multiplayer market (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseListing> HouseListings { get; } = [];
+
+    /// <summary>
+    /// The last market price of each house bought on the multiplayer market, the basis of its eminent domain compensation
+    /// (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseDeed> HouseDeeds { get; } = [];
+
+    /// <summary>
+    /// The reclaims of houses by eminent domain under notice (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseReclaim> HouseReclaims { get; } = [];
+
+    /// <summary>
+    /// The houses of outposts held by another faction than the outpost's owner, with their outpost (<see cref="HouseMarketName"/>); empty when the
+    /// save has none.
+    /// </summary>
+    public List<SavedHousePlot> HousePlots { get; } = [];
+
+    /// <summary>
+    /// The houses rented out between human factions (<see cref="HouseMarketName"/>); empty when the save has none.
+    /// </summary>
+    public List<SavedHouseLease> HouseLeases { get; } = [];
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];
 
     /// <summary>
-    /// The platoon and zone files the original's loader refuses (<see cref="RejectedType"/>), by name, as read: loaded as no file, as the original
-    /// does, and written back unchanged while nothing replaces them (<see cref="CarriedRejects"/>), as the original's save copies a file it did not
-    /// rewrite (docs/formats/save.md "Rejected files").
+    /// The platoon and zone files rejected on load (<see cref="RejectedType"/> or a parse error), by name, as read: loaded as no file, as the
+    /// original does, and written back unchanged while nothing replaces them (<see cref="CarriedRejects"/>), as the original's save copies a file it
+    /// did not rewrite (docs/formats/save.md "Rejected files").
     /// </summary>
     public SortedDictionary<string, byte[]> RejectedFiles { get; } = new(StringComparer.Ordinal);
 
@@ -241,12 +274,12 @@ public sealed class SaveGame
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
         if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
         Clans = SaveClans.Read(folder, Problems);
+        HouseMarketFile.Read(folder, this);
     }
 
     /// <summary>
-    /// Reads the platoon or zone file <paramref name="name"/>. One the original's loader refuses (<see cref="RejectedType"/>) is kept in
-    /// <see cref="RejectedFiles"/> with a problem, and null is returned; one of an accepted type that does not parse throws an
-    /// <see cref="FcsFormatException"/> that names the file.
+    /// Reads the platoon or zone file <paramref name="name"/>. One the original's loader refuses (<see cref="RejectedType"/>) or that does not parse
+    /// (<see cref="FcsFormatException"/>) is kept in <see cref="RejectedFiles"/> with a problem, and null is returned.
     /// </summary>
     SaveFile? ReadOrReject(SaveFolder folder, string name)
     {
@@ -264,7 +297,9 @@ public sealed class SaveGame
         }
         catch (FcsFormatException e)
         {
-            throw Named(e, name);
+            RejectedFiles[name] = bytes;
+            Problems.Add($"File rejected, loaded as none (does not parse: {e.Message}): {name}");
+            return null;
         }
     }
 
@@ -278,16 +313,6 @@ public sealed class SaveGame
 
         int type = BinaryPrimitives.ReadInt32LittleEndian(bytes);
         return type is >= 8 and <= 17 ? null : $"file type {type}";
-    }
-
-    /// <summary>
-    /// <paramref name="e"/> again with the file name in front of its message.
-    /// </summary>
-    static FcsFormatException Named(FcsFormatException e, string name)
-    {
-        string suffix = $" (at byte {e.Offset})";
-        string message = e.Message.EndsWith(suffix, StringComparison.Ordinal) ? e.Message[..^suffix.Length] : e.Message;
-        return new FcsFormatException($"{name}: {message}", e.Offset, e) { Partial = e.Partial };
     }
 
     /// <summary>
@@ -430,6 +455,11 @@ public sealed class SaveGame
         copy.TerrainPatches = TerrainPatches?.ToArray();
         copy.MapPatches = MapPatches?.ToArray();
         copy.Clans = Clans?.Clone();
+        copy.HouseListings.AddRange(HouseListings);
+        copy.HouseDeeds.AddRange(HouseDeeds);
+        copy.HouseReclaims.AddRange(HouseReclaims);
+        copy.HousePlots.AddRange(HousePlots);
+        copy.HouseLeases.AddRange(HouseLeases);
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);

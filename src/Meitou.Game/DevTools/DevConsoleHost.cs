@@ -266,9 +266,9 @@ sealed class DevConsoleHost(GameHost host)
     TownEntry? ConsoleTown(string typed, out List<string> others)
     {
         others = [];
-        if (host.Transitions.Covered || host.Player.TitleOpen) return null;
+        if (host.Transitions.Covered || host.Player.TitleOpen || host.LocalWorld is not { } world) return null;
 
-        return TownReport.Find(host.LocalSession.World, host.PopData, typed, out others);
+        return TownReport.Find(world, host.PopData, typed, out others);
     }
 
     /// <summary>
@@ -408,6 +408,8 @@ sealed class DevConsoleHost(GameHost host)
             + "snapshot)", ConsoleMoney);
 
         Add("heal", "heal", "heal the inspected character (else the first selected)", ConsoleHeal);
+
+        Add("resuscitate", "resuscitate", "bring the inspected or selected dead character back to life", ConsoleResuscitate);
 
         Add("relation", "relation <faction> <other|all> [value]", "the F10 Faction relations: print two factions' relation both ways, or set it "
             + "both ways (-100 to 100, with the game's threshold messages); a faction by name or record id, player for the player's; all (with a "
@@ -707,6 +709,15 @@ sealed class DevConsoleHost(GameHost host)
     }
 
     /// <summary>
+    /// The <c>resuscitate</c> command (usage and help at its registration in <see cref="RegisterConsoleCommands"/>).
+    /// </summary>
+    void ConsoleResuscitate(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 0, Self("resuscitate"))) return;
+        Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Resuscitate, ""));
+    }
+
+    /// <summary>
     /// The <c>gigachadmode</c> command (usage and help at its registration in <see cref="RegisterConsoleCommands"/>).
     /// </summary>
     void ConsoleGigachadmode(IReadOnlyList<string> args, DevConsole con)
@@ -989,12 +1000,13 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleFlies(IReadOnlyList<string> args, DevConsole con)
     {
+        var world = host.LocalWorld;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Body is not { Dead: true }) continue;
 
-            var w = host.LocalSession.World.Weather?.At(c.Position.X, c.Position.Z);
-            var died = host.LocalSession.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
+            var w = world?.Weather?.At(c.Position.X, c.Position.Z);
+            var died = world?.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
             con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.CommandTick} flies={c.HasFlies} "
                 + $"shown={host.CorpseFlies.IsShown(c.Id)} weather={(w is { } h ? $"{h.Affect}/{h.Strength:0.##}" : "none")}");
         }

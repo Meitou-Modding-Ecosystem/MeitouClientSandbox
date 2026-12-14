@@ -660,6 +660,7 @@ public sealed class Fixture
         {
             h.Add(RackTimer);
             h.Add(RackBusy);
+            if (!WantsLock) h.Add(false);
         }
 
         Contents?.Hash(ref h);
@@ -735,7 +736,18 @@ public sealed record BuildingDetail(string Instance, IReadOnlyList<DoorDetail> D
 /// <summary>
 /// A selected fixture's lock for the panel: whether it is effectively locked and its level (0..100).
 /// </summary>
-public readonly record struct LockDetail(bool Locked, int Level);
+public readonly record struct LockDetail(bool Locked, int Level)
+{
+    /// <summary>
+    /// Whether the owner can toggle this lock on its building panel (a torture rack such as a Peeler Machine).
+    /// </summary>
+    public bool CanToggle { get; init; }
+
+    /// <summary>
+    /// Whether a toggleable lock (<see cref="CanToggle"/>) locks when someone enters it.
+    /// </summary>
+    public bool WantsLock { get; init; }
+}
 
 /// <summary>
 /// The selected bed's own panel data; cost uses the same faction rules as sleeping (-1 private, 0 free).

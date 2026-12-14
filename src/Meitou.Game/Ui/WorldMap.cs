@@ -241,9 +241,10 @@ sealed class WorldMap(PlayerInterface player)
         player.FaithfulScreens.HitTest(p) is { } hit && hit.Control.Properties.ContainsKey(ScreenControls.OwnerProperty);
 
     /// <summary>
-    /// A press over the map handed to the code mods (<see cref="UiRegistration.AddMapInput"/>): true when one took it.
+    /// A press over the map handed to the code mods (<see cref="UiRegistration.AddMapInput"/>), from the Faithful map's pointer path and the
+    /// Meitou map tab's (<see cref="Hud.OverviewMapTab"/>): true when one took it.
     /// </summary>
-    bool ModMapPress(Vector2 p, MouseButton button)
+    internal bool ModMapPress(Vector2 p, MouseButton button)
     {
         if (!player.HasModMapInput || ModView is not { } view) return false;
 
@@ -362,6 +363,7 @@ sealed class WorldMap(PlayerInterface player)
         {
             MapDrag = null;
             MapRightPressed = false;
+            PlacingPinCursor = false;
             if (!MapPickSticky) MapPick = null;
 
             _mapPickFrom = null;
@@ -973,6 +975,18 @@ sealed class WorldMap(PlayerInterface player)
     #region Market and user pins
 
     /// <summary>
+    /// True while the pointer is hovering the map viewport in custom pin placement mode (drives vanilla <c>green</c> pointer, or system crosshair
+    /// with Enhanced hardware mouse, on Vulkan and Metal).
+    /// </summary>
+    internal bool PlacingPinCursor { get; set; }
+
+    /// <summary>
+    /// Whether the session is multiplayer (connected to a server or running with multiple player seats/factions); singleplayer hides pin sharing controls.
+    /// </summary>
+    internal bool IsMultiplayer(WorldSnapshot snapshot) =>
+        player.Chat.OnServer || snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+
+    /// <summary>
     /// Palette of 5 distinct tints for custom user map pins (<see cref="MapPin.ColourIndex"/>).
     /// </summary>
     internal static readonly Vector4[] PinColours =
@@ -1030,7 +1044,15 @@ sealed class WorldMap(PlayerInterface player)
     internal void FocusMarketOutpost(MarketOutpostListing listing)
     {
         _pinnedMarketOutposts.Add(new(listing.OwnerFaction, listing.OutpostNumber, listing.OutpostName));
-        CenterOnWorld(listing.Position);
+        FocusWorldPosition(listing.Position);
+    }
+
+    /// <summary>
+    /// Switches the Overview to the Map tab and centers the map on <paramref name="position"/>.
+    /// </summary>
+    internal void FocusWorldPosition(Vector3 position)
+    {
+        CenterOnWorld(position);
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", 0);
     }
@@ -1126,6 +1148,7 @@ sealed class WorldMap(PlayerInterface player)
         var pins = snapshot.MapPins;
         if (pins.Count == 0) return;
 
+        bool multiplayer = IsMultiplayer(snapshot);
         float factor = frame.Level == 0 ? 0.72f : 0.92f;
         var size = GroupSize("SmallPlace") * frame.Ui * factor;
         for (int i = 0; i < pins.Count; i++)
@@ -1135,21 +1158,23 @@ sealed class WorldMap(PlayerInterface player)
             var centre = MapScreen(ref frame, new(pin.X, 0f, pin.Z));
             var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
             string id = "map-pin-" + pin.Id.ToString(CultureInfo.InvariantCulture);
-            AddMarker(ref frame, id, "SmallPlace", box, colour, tooltip: UserPinTooltip(pin));
+            AddMarker(ref frame, id, "SmallPlace", box, colour, tooltip: UserPinTooltip(pin, multiplayer));
             AddLabel(ref frame, id + "-label", pin.Name, new(centre.X, box.Y + box.Height + MathF.Round(3.2f * frame.Ui)), colour);
             _userPinHits.Add((box, pin));
         }
     }
 
     /// <summary>
-    /// Builds a tooltip for a custom user map pin showing its name, coordinates, sharing scope, and author.
+    /// Builds a tooltip for a custom user map pin showing its name, coordinates, and (in multiplayer) sharing scope and author.
     /// </summary>
-    static string UserPinTooltip(MapPin pin)
+    static string UserPinTooltip(MapPin pin, bool multiplayer)
     {
+        string text = pin.Name + "\n" + Loc.Tr("Coords:") + "\t" + FormatCoords(pin.X, pin.Z);
+        if (!multiplayer) return text;
+
         string scope = ScopeLabel(pin.Scope);
         string author = string.IsNullOrEmpty(pin.OwnerName) ? "-" : pin.OwnerName;
-        return pin.Name
-            + "\n" + Loc.Tr("Coords:") + "\t" + FormatCoords(pin.X, pin.Z)
+        return text
             + "\n" + Loc.Tr("Shared:") + "\t" + scope
             + "\n" + Loc.Tr("By:") + "\t" + author;
     }
