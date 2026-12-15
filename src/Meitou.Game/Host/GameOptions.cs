@@ -36,6 +36,12 @@ sealed class GameOptions
     public bool ForceCameraLeash { get; set; } = true;
 
     /// <summary>
+    /// A dedicated server leaves its clients' build gizmos to their own Limit building move distance setting (<c>--free-building-moves</c>); without
+    /// it every client's moves are limited (<see cref="Simulation.ServerScaling.LimitBuildingMoves"/>).
+    /// </summary>
+    public bool FreeBuildingMoves { get; set; }
+
+    /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
     /// </summary>
     public bool MutualWar { get; set; }
@@ -52,7 +58,7 @@ sealed class GameOptions
     public bool NoPlayerShops { get; set; }
 
     /// <summary>
-    /// Blueprints are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
+    /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
 
@@ -67,6 +73,12 @@ sealed class GameOptions
     /// with <c>--server</c>; <see cref="Simulation.ServerScaling.DailyRestock"/>).
     /// </summary>
     public bool DailyRestock { get; set; }
+
+    /// <summary>
+    /// Each player faction trades with its own share of an NPC trader's purse (<c>--per-player-vendor-cats</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
+    /// </summary>
+    public bool PerPlayerVendorCats { get; set; }
 
     /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
@@ -115,6 +127,18 @@ sealed class GameOptions
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
     public bool NoLandlords { get; set; }
+
+    /// <summary>
+    /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.MaxHousesPerTown"/>); 0: no cap.
+    /// </summary>
+    public int MaxHousesPerTown { get; set; }
+
+    /// <summary>
+    /// How far a Local chat message carries, in world units (<c>--chat-local-radius</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.Replication.Hub.HubSettings.ChatLocalRadius"/>).
+    /// </summary>
+    public float ChatLocalRadius { get; set; } = Data.World.KenshiCamera.LeashRadius;
 
     /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
@@ -235,7 +259,7 @@ sealed class GameOptions
     public bool PauseWhenEmpty;
     /// <summary>
     /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
-    /// null: the default (on).
+    /// null: the default (off).
     /// </summary>
     public bool? ReleaseNormalSpeed;
     /// <summary>
@@ -516,11 +540,13 @@ sealed class GameOptions
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
+          --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
-          --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
+          --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
+          --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
@@ -529,6 +555,8 @@ sealed class GameOptions
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
+          --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
+          --chat-local-radius <units> with --listen: how far Local chat carries from the speaker, 1-100000 world units (default 2250, the camera leash)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -536,7 +564,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
           --pause-when-empty         with --listen: stop the clock while no player is connected
-          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default on)
+          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -805,6 +833,9 @@ sealed class GameOptions
             case "--no-camera-leash":
                 g.ForceCameraLeash = false;
                 break;
+            case "--free-building-moves":
+                g.FreeBuildingMoves = true;
+                break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
@@ -819,6 +850,9 @@ sealed class GameOptions
                 break;
             case "--daily-restock":
                 g.DailyRestock = true;
+                break;
+            case "--per-player-vendor-cats":
+                g.PerPlayerVendorCats = true;
                 break;
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
@@ -840,6 +874,12 @@ sealed class GameOptions
                 break;
             case "--no-landlords":
                 g.NoLandlords = true;
+                break;
+            case "--max-houses-per-town":
+                g.MaxHousesPerTown = ParseHouseCap(Next());
+                break;
+            case "--chat-local-radius":
+                g.ChatLocalRadius = ParseChatLocalRadius(Next());
                 break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
@@ -970,6 +1010,28 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The house cap of <c>--max-houses-per-town</c> <paramref name="value"/>: from 0 (none) to <see cref="Simulation.ServerScaling.MaxHouseCap"/>.
+    /// </summary>
+    static int ParseHouseCap(string value)
+    {
+        int cap = int.Parse(value, CultureInfo.InvariantCulture);
+        if (cap is >= 0 and <= Simulation.ServerScaling.MaxHouseCap) return cap;
+
+        throw new ArgumentException("--max-houses-per-town must be from 0 to 1000");
+    }
+
+    /// <summary>
+    /// The radius of <c>--chat-local-radius</c> <paramref name="value"/>: from 1 to <see cref="Simulation.Replication.Hub.HubSettings.MostChatLocalRadius"/>.
+    /// </summary>
+    static float ParseChatLocalRadius(string value)
+    {
+        float radius = float.Parse(value, CultureInfo.InvariantCulture);
+        if (radius is >= 1 and <= Simulation.Replication.Hub.HubSettings.MostChatLocalRadius) return radius;
+
+        throw new ArgumentException("--chat-local-radius must be from 1 to 100000");
+    }
+
+    /// <summary>
     /// The game days of <c>--blueprint-recovery</c> <paramref name="value"/>: 0 (never) or from
     /// <see cref="Simulation.Trading.LootRecovery.MinDelayDays"/> to <see cref="Simulation.Trading.LootRecovery.MaxDelayDays"/>.
     /// </summary>
@@ -1005,9 +1067,11 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
+            LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
+            PerPlayerVendorCats = PerPlayerVendorCats,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,
@@ -1016,6 +1080,7 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NoLandlords = NoLandlords,
+            MaxHousesPerTown = MaxHousesPerTown,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,

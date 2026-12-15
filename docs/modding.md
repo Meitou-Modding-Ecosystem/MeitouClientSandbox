@@ -476,6 +476,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   fails is left out with a log line, as are hooks past the 32nd. The files are read at the game's start
   (`GameMods.InstallCharacterSurfaceHooks`), before any character program is compiled. Without an installed hook the character programs
   are the game's own, but for the overlay bit the depth programs test, which no material carries then. An older game ignores the key.
+  A hook reads `vec4 meitouCharacterValue`: the four numbers the mod gave the wearer's slot with
+  `CharacterSurface.SetValue(character, slot, value)` (zero where none, on portraits and icons too unless set), for surfaces that differ from
+  one character to the next, such as dirt up to a water line at a height of `bind`. It may be set every frame, builds no look and is not saved;
+  a new world drops every value. A part carries it in the w of its last-frame matrix rows, which the motion vectors do not read.
   Engine API, not in the original.
   **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
   helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.
@@ -850,8 +854,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   it this time; it is asked again when the rule would take it next. Vetoes run in system order until one keeps it: serially for the corpse kinds
   and `PlatoonDespawned`, on any thread for `PlatoonOrphaned` (the off-screen step is parallel), so a veto is quick, thread-safe and a pure read
   of the ask and of world state the tick has settled. A throw lets the removal go ahead; the veto is still asked for the rest of that tick, not
-  from the next, and the fault enters the state hash. A squad stored off screen takes its dead with it, unasked. Engine API, not in the
-  original. **Observed** by a scratch run (not in the repo) of the roaming town without kept roamers: a veto keeping nothing keeps the hashes on
+  from the next, and the fault enters the state hash. A squad stored off screen takes its dead with it, unasked, as does a server operator's
+  RCON `remove`. Engine API, not in the original.
+  **Observed** by a scratch run (not in the repo) of the roaming town without kept roamers: a veto keeping nothing keeps the hashes on
   1 and 4 threads; keeping `PlatoonDespawned` stores the leaving platoons' characters; keeping both kinds stops the orphan timer, the same
   hashes and asks on 1 and 4 threads; a throwing veto is asked once and hashed.
 - **Part maximum:** a registered system implementing `IPartMaxFilter` (`Meitou.Simulation.Bodies`) is asked `Max(World, in PartMaxAsk)` for each

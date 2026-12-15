@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
@@ -9,7 +10,8 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
 /// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
-/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab complete an <c>@</c> name (<see cref="ChatCompletion"/>) or else change the channel, Esc
+/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab complete an <c>@</c> name (<see cref="ChatCompletion"/>, Down and Up too, the names offered in a
+/// drop-down) or else change the channel, Esc
 /// cancels, the wheel and page keys scroll back. <c>/players</c>, <c>/unstuck</c>, <c>/help</c>, <c>/ignore</c>, <c>/unignore</c> and <c>/ignored</c> are
 /// this player's own and never reach the server as chat; <c>@location</c> is filled in before sending (<see cref="ChatLocation"/>). Both UI styles draw it
 /// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
@@ -60,7 +62,7 @@ sealed class ChatBox(PlayerInterface player)
     public ChatLog Log { get; } = new();
 
     /// <summary>
-    /// The pings: the sound and the panel's flash when a line names this player.
+    /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
     /// </summary>
     public ChatPings Pings { get; } = new();
 
@@ -108,6 +110,11 @@ sealed class ChatBox(PlayerInterface player)
     public bool OnServer => Connection is not null;
 
     /// <summary>
+    /// The <c>@</c> name drop-down over the typing line: closed while not typing.
+    /// </summary>
+    public ChatSuggestions Suggestions => Typing ? _completion.Suggest(_draft, _caret, Connection) : ChatSuggestions.None;
+
+    /// <summary>
     /// What the typing line says while the draft is empty.
     /// </summary>
     public static string Hint => Loc.Tr("Enter sends, Tab changes the channel, Esc cancels.");
@@ -139,13 +146,15 @@ sealed class ChatBox(PlayerInterface player)
 
     /// <summary>
     /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
+    /// Off a server no tab stays unread.
     /// </summary>
     public void Poll()
     {
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
-        Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
+        Pings.Check(Log.Lines, arrived, ViewChannel, player.InterfaceSounds);
+        if (!OnServer) Pings.Read(null);
 
         int arrivedVisible = CountNewMatching(arrived, ViewChannel);
         VisibleReceived += arrivedVisible;
@@ -155,16 +164,23 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Switches the chat window's visible channel (null: All). Picking a specific channel also sets it as the active sending channel.
+    /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel.
     /// </summary>
     public void SetViewChannel(ChatChannel? channel)
     {
         ViewChannel = channel;
         if (channel is { } ch) Channel = ch;
 
+        Pings.Read(channel);
+
         _scroll = 0;
         _scrollLimit = null;
     }
+
+    /// <summary>
+    /// Opens the Overview's map centred on the shared place (x, z) <paramref name="place"/> (a chat line's link, <see cref="ChatLocation"/>).
+    /// </summary>
+    public void ShowPlace(Vector2 place) => player.WorldMap.FocusPlace(new Vector3(place.X, 0f, place.Y));
 
     /// <summary>
     /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="channel"/>.
@@ -191,7 +207,7 @@ sealed class ChatBox(PlayerInterface player)
         if (!Typing) return false;
 
         _swallowChar = false;
-        if (key != EngineKey.Tab) _completion.Reset();
+        if (key is not (EngineKey.Tab or EngineKey.Down or EngineKey.Up)) _completion.Reset();
 
         Edit(key, ctrl, shift);
         return true;
@@ -262,6 +278,9 @@ sealed class ChatBox(PlayerInterface player)
                 break;
             case EngineKey.Tab:
                 if (!_completion.Complete(_draft, ref _caret, shift, Connection)) Cycle(shift);
+                break;
+            case EngineKey.Down or EngineKey.Up:
+                _completion.Complete(_draft, ref _caret, key == EngineKey.Up, Connection);
                 break;
             case EngineKey.PageUp:
                 ScrollBy(ChatLog.ShownLines - 1);

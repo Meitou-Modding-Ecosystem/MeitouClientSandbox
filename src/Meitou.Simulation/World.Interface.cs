@@ -91,6 +91,28 @@ public sealed partial class World
             return;
         }
 
+        ApplyInputsNow(due);
+    }
+
+    /// <summary>
+    /// Applies a server operator's commands (RCON and the web console: the cheats, spawns, buildings, clan restarts) at once between ticks, paused
+    /// or not, as the paused step applies the interface's (<see cref="ApplyPausedInterfaceCommands"/>), without advancing time; each command's
+    /// <see cref="SimCommand.Seat"/> says whose it is. The population takes the session commands and the debug spawns of them.
+    /// </summary>
+    internal void ApplyOperatorCommands(IReadOnlyList<SimCommand> commands)
+    {
+        if (Characters.Phase != TablePhase.Outside)
+            throw new InvalidOperationException("operator commands require a tick boundary");
+
+        ApplyInputsNow(commands);
+    }
+
+    /// <summary>
+    /// The paused step's work on <paramref name="due"/>: the inputs phase without a tick, the order queues' replans, the tick-end bookkeeping and a
+    /// publish.
+    /// </summary>
+    void ApplyInputsNow(IReadOnlyList<SimCommand> due)
+    {
         Characters.BeginTick();
         Characters.Phase = TablePhase.Inputs;
         try
@@ -179,13 +201,15 @@ public sealed partial class World
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
+            or Construction.SetSitePublicUse
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
+            or Items.SetSlotHidden
             or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
             or Carrying.TakeLootItem or Carrying.PutLootItem or Production.PutInMachine or Production.TakeFromMachine or Production.ArrangeMachine
             or Trading.BuyItem or Trading.SellItem or Trading.ReadBlueprint or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
-            or Construction.RenameSite or Construction.MoveBuilding
+            or Construction.RenameSite or Trading.SetShopSign or Construction.MoveBuilding
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened
             or Locks.ToggleDoorsOrder or Locks.ToggleDoorLocksOrder or DebugGiveItem or DebugPlaceItem or DebugAnimalAge
@@ -197,7 +221,8 @@ public sealed partial class World
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
     {
-        // The population takes only the host's session commands here: the rest of its inputs (towns, roamers, the wild) waits for a tick.
+        // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
+        // for a tick.
         foreach (var population in _systems.OfType<Population.PopulationSystem>()) population.ApplySessionCommands(this, due);
 
         // The systems that take these commands: every order's owner, and the others' handlers.
@@ -205,7 +230,7 @@ public sealed partial class World
         {
             var system = _systems[k];
             bool takesCommands = system is IOrderOwner or PlayerSystem or Trading.TradeSystem or Dialogue.DialogueSystem or Combat.CombatSystem
-                or IPausedCommandHandler;
+                or Combat.AttackMoves or IPausedCommandHandler;
             if (!takesCommands) continue;
 
             if (GuardSerial(k))

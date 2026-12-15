@@ -71,6 +71,9 @@ internal sealed class HudBanners
         // 4. Incoming faction invitations (closeable without declining)
         cursorY = DrawFactionInvites(canvas, player, centerX, cursorY, viewportW, s);
 
+        // 5. Player shops of the town the viewer's characters entered (multiplayer)
+        if (player.TownShops.Current is { } shops) cursorY = DrawTownShops(canvas, player.TownShops, shops, centerX, cursorY, s);
+
         // 4. BiomeBanner fade plate, in the Paused banner's stamp font and size
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
         {
@@ -96,6 +99,124 @@ internal sealed class HudBanners
             DrawNotice(canvas, notice, Math.Clamp(player.MessageRoller.NoticeAlpha, 0f, 1f), centerX, cursorY, viewportW, s);
 
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Draws the town's player shops card (<see cref="TownShopsNotice"/>): a brass-rimmed plate with the PLAYER SHOPS caption and count over the
+    /// town's name and its owner; hovering it opens the list of the shops and their owners under them and outlines their buildings.
+    /// </summary>
+    static float DrawTownShops(KitCanvas canvas, TownShopsNotice notice, TownShopsView shops, float centerX, float cursorY, float s)
+    {
+        float pad = 12f * s;
+        float headPx = 10.5f * s, townPx = 14.5f * s, rowPx = 12f * s;
+        float headH = canvas.Renderer.LineHeight(headPx), townH = canvas.Renderer.LineHeight(townPx), rowH = canvas.Renderer.LineHeight(rowPx) + 4f * s;
+        float w = MathF.Max(240f * s, ShopsWidth(canvas, shops, headPx, townPx, rowPx, s) + pad * 2f);
+        float ownerH = shops.Owner is null ? 0f : rowH;
+        float closedH = pad * 2f + headH + 2f * s + townH + ownerH;
+        var closedR = new UiRect(centerX - w * 0.5f, cursorY + 4f * s, w, closedH);
+
+        bool open = closedR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) || notice.ListOpen;
+        float listH = open ? 8f * s + shops.Shops.Count * rowH : 0f;
+        var r = closedR with { Height = closedH + listH };
+        bool hovered = r.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        notice.ListOpen = hovered;
+        if (hovered)
+        {
+            notice.Hovered();
+            canvas.Input.RegisterHitArea(r);
+        }
+
+        DrawShopsPlate(canvas, r, s);
+        DrawShopsHeading(canvas, shops, r, pad, headPx, townPx, s);
+        if (shops.Owner is { } owner) DrawShopsOwner(canvas, owner, r, pad, closedR.Y + closedH - pad - ownerH, rowPx, s);
+        if (open) DrawShopsList(canvas, shops.Shops, new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH), rowPx, rowH, s);
+
+        return cursorY + r.Height + 14f * s;
+    }
+
+    /// <summary>
+    /// The width the card's widest line needs: the heading, the town's name, its owner, or a shop's name and owner.
+    /// </summary>
+    static float ShopsWidth(KitCanvas canvas, TownShopsView shops, float headPx, float townPx, float rowPx, float s)
+    {
+        float widest = MathF.Max(canvas.Renderer.MeasureText(Loc.Tr("Player shops"), headPx, 1f * s, uppercase: true) + 40f * s,
+            canvas.Renderer.MeasureText(shops.Town, townPx));
+        if (shops.Owner is { } owner) widest = MathF.Max(widest, RowWidth(canvas, Loc.Tr("Owner"), owner, rowPx, s));
+        foreach (var shop in shops.Shops)
+            widest = MathF.Max(widest, RowWidth(canvas, shop.Name, shop.OwnerName, rowPx, s));
+
+        return MathF.Min(widest, 460f * s);
+    }
+
+    /// <summary>
+    /// The width a row of <paramref name="left"/> and <paramref name="right"/> needs, with the gap between them.
+    /// </summary>
+    static float RowWidth(KitCanvas canvas, string left, string right, float rowPx, float s) =>
+        canvas.Renderer.MeasureText(left, rowPx) + canvas.Renderer.MeasureText(right, rowPx) + 28f * s;
+
+    /// <summary>
+    /// The card's plate, with the brass inner rim the trade banner has.
+    /// </summary>
+    static void DrawShopsPlate(KitCanvas canvas, UiRect r, float s)
+    {
+        canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f), dropShadow: true);
+
+        var innerR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
+        canvas.Renderer.Rect(innerR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.22f }, 1f);
+    }
+
+    /// <summary>
+    /// The PLAYER SHOPS caption with the shop count at its right, over the town's name.
+    /// </summary>
+    static void DrawShopsHeading(KitCanvas canvas, TownShopsView shops, UiRect r, float pad, float headPx, float townPx, float s)
+    {
+        float x = r.X + pad;
+        float y = r.Y + pad;
+        canvas.Renderer.DrawText(Loc.Tr("Player shops"), x, y, headPx, canvas.Tokens.BrassLight, 1f * s, uppercase: true);
+
+        string count = shops.Shops.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        float countW = canvas.Renderer.MeasureText(count, headPx) + 12f * s;
+        var chipR = new UiRect(r.X + r.Width - pad - countW, y - 1f * s, countW, canvas.Renderer.LineHeight(headPx) + 2f * s);
+        canvas.Renderer.Rect(chipR, UiTokens.Rgba(12, 10, 9, 0.75f), 3f * s, canvas.Tokens.PlateRimSoft, 1f);
+        canvas.DrawCenteredText(count, chipR, headPx, canvas.Tokens.PaperLight);
+
+        float townY = y + canvas.Renderer.LineHeight(headPx) + 2f * s;
+        string town = canvas.Renderer.FitText(shops.Town, r.Width - pad * 2f, townPx);
+        canvas.Renderer.DrawText(town, x, townY, townPx, canvas.Tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// The town's owner under its name at <paramref name="y"/>: the Owner label, the faction right-aligned.
+    /// </summary>
+    static void DrawShopsOwner(KitCanvas canvas, string owner, UiRect r, float pad, float y, float rowPx, float s) =>
+        DrawShopsRow(canvas, Loc.Tr("Owner"), owner, r.X + pad, y, r.Width - pad * 2f, rowPx, canvas.Tokens.GreyedBright, canvas.Tokens.Main, s);
+
+    /// <summary>
+    /// The opened list under a soft rule: each shop's name, its owner right-aligned.
+    /// </summary>
+    static void DrawShopsList(KitCanvas canvas, IReadOnlyList<Simulation.Trading.PlayerShopListing> shops, UiRect listR, float rowPx, float rowH,
+        float s)
+    {
+        canvas.Rule(listR.X, listR.Y + 2f * s, listR.Width, soft: true);
+        float y = listR.Y + 6f * s;
+        foreach (var shop in shops)
+        {
+            DrawShopsRow(canvas, shop.Name, shop.OwnerName, listR.X, y, listR.Width, rowPx, canvas.Tokens.Main, canvas.Tokens.GreyedBright, s);
+            y += rowH;
+        }
+    }
+
+    /// <summary>
+    /// One row of the card <paramref name="width"/> wide at (<paramref name="x"/>, <paramref name="y"/>): <paramref name="left"/> cut to fit,
+    /// <paramref name="right"/> right-aligned.
+    /// </summary>
+    static void DrawShopsRow(KitCanvas canvas, string left, string right, float x, float y, float width, float rowPx, Vector4 leftInk,
+        Vector4 rightInk, float s)
+    {
+        float rightW = canvas.Renderer.MeasureText(right, rowPx);
+        string fitted = canvas.Renderer.FitText(left, MathF.Max(20f * s, width - rightW - 12f * s), rowPx);
+        canvas.Renderer.DrawText(fitted, x, y + 2f * s, rowPx, leftInk);
+        canvas.Renderer.DrawText(right, x + width - rightW, y + 2f * s, rowPx, rightInk);
     }
 
     /// <summary>
@@ -295,7 +416,7 @@ internal sealed class HudBanners
             player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
 
         if (canvas.PaperButton(KitMotion.Id(0xC4F0u, index), acceptR, Loc.Tr("Accept"), fontSize: 11f, uppercase: false))
-            player.Say(new ClanAcceptCommand(invite.From, []) { Tick = player.Session.CommandTick });
+            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
 
         float textX = r.X + padX;
         float textMaxW = MathF.Max(40f, acceptR.X - textX - 10f * s);

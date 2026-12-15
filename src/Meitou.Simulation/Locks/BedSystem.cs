@@ -121,10 +121,28 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     readonly List<BedTrip> _trips = [];
 
     /// <summary>
-    /// Bed id -&gt; the game hour the player's faction last paid its rent (the original's global map is keyed by a name string of the argument and is
-    /// never saved, Verified by references; Meitou saves it as `meitou rent` keys on the CAMERA, engine choice).
+    /// (Bed id, payer faction) -&gt; the game hour that faction last paid its rent (the original's global map is keyed by a name string of the
+    /// argument and is never saved, Verified by references; Meitou saves it as `meitou rent` keys on the CAMERA, engine choice).
     /// </summary>
-    readonly SortedDictionary<string, double> _paid = new(StringComparer.Ordinal);
+    readonly SortedDictionary<(string Bed, int Faction), double> _paid = new(PaidComparer.Instance);
+
+    /// <summary>
+    /// Ordinal comparer for paid-bed keys.
+    /// </summary>
+    sealed class PaidComparer : IComparer<(string Bed, int Faction)>
+    {
+        /// <summary>
+        /// The shared comparer instance.
+        /// </summary>
+        public static readonly PaidComparer Instance = new();
+
+        /// <inheritdoc/>
+        public int Compare((string Bed, int Faction) x, (string Bed, int Faction) y)
+        {
+            int c = StringComparer.Ordinal.Compare(x.Bed, y.Bed);
+            return c != 0 ? c : x.Faction.CompareTo(y.Faction);
+        }
+    }
 
     /// <summary>
     /// The bed trips under way.
@@ -137,14 +155,25 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     public BedRents Rents => field ??= new BedRents(this);
 
     /// <summary>
-    /// The beds whose rent was paid, with the game hour of the payment, in id order (a save keeps them: <see cref="Saving.BedSave"/>).
+    /// The beds whose rent was paid, with the game hour of the payment, in id order (faction 0's entries for API compatibility).
     /// </summary>
-    public IReadOnlyCollection<KeyValuePair<string, double>> RentPaid => _paid;
+    public IReadOnlyCollection<KeyValuePair<string, double>> RentPaid =>
+        [.. _paid.Where(static p => p.Key.Faction == 0).Select(static p => new KeyValuePair<string, double>(p.Key.Bed, p.Value))];
 
     /// <summary>
-    /// Sets the game hour a bed's rent was last paid (a loaded save does this).
+    /// The beds whose rent was paid by any faction, with the game hour of the payment, in key order (a save keeps them: <see cref="Saving.BedSave"/>).
     /// </summary>
-    public void SetRentPaid(string bed, double hours) => _paid[bed] = hours;
+    public IReadOnlyCollection<KeyValuePair<(string Bed, int Faction), double>> RentPaidByFaction => _paid;
+
+    /// <summary>
+    /// Sets the game hour a bed's rent was last paid by faction 0 (a loaded save without faction keys does this).
+    /// </summary>
+    public void SetRentPaid(string bed, double hours) => _paid[(bed, 0)] = hours;
+
+    /// <summary>
+    /// Sets the game hour a bed's rent was last paid by <paramref name="faction"/> (a loaded save does this).
+    /// </summary>
+    public void SetRentPaid(string bed, int faction, double hours) => _paid[(bed, faction)] = hours;
 
 
     /// <summary>
@@ -582,6 +611,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     public int Cost(World world, Fixture bed, int faction)
     {
+        if (world.Players.InnRentals.TenantOfSite(bed.Building) is >= 0 and var tenant)
+            return faction == tenant ? 0 : -1;
+
         int owner = bed.Owner;
         if (owner < 0 || owner == faction || !bed.Indoors) return 0;
         if (owner < data.Factions.Count && data.FactionRecord(owner).NotReal) return 0;
@@ -673,8 +705,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             return false;
         }
 
-        if (_paid.TryGetValue(bed.Id, out double when) && world.GameHours - when < Settings.RentHours) return true;
         var purse = world.Players.OfCharacter(payer)!;
+        if (_paid.TryGetValue((bed.Id, purse.Index), out double when) && world.GameHours - when < Settings.RentHours) return true;
         if (purse.Money < cost)
         {
             world.Post(purse, Loc.Tr("Can't afford c.{1} for bed rental.", cost));
@@ -682,7 +714,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         }
 
         purse.Money -= cost;
-        _paid[bed.Id] = world.GameHours;
+        _paid[(bed.Id, purse.Index)] = world.GameHours;
         world.Post(purse, Loc.Tr("Paid c.{1} for bed rental.", cost));
         return true;
     }
@@ -834,9 +866,10 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         hasher.Add(_trips.Count);
         foreach (var t in _trips) t.Hash(ref hasher);
         hasher.Add(_paid.Count);
-        foreach (var (bed, when) in _paid)
+        foreach (var ((bed, faction), when) in _paid)
         {
             hasher.Add(Rng.StableHash(bed));
+            if (faction != 0) hasher.Add(faction);
             hasher.Add(when);
         }
     }
