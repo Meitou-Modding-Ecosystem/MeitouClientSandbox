@@ -1,55 +1,103 @@
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// One wrapped line of a chat entry in the Meitou UI: its text and the coloured spans it starts with (the time, the channel's tag, an
-/// admin's tag and the sender's name, on an entry's first line).
+/// One wrapped line of a chat entry in the Meitou UI: its text and the coloured spans it starts with (the channel's letter, the time and the
+/// sender's name, on an entry's first line).
 /// </summary>
 /// <param name="Text">The line's text after the spans.</param>
 /// <param name="Ink">The text's colour.</param>
-/// <param name="Tag">The channel's tag (empty: none).</param>
+/// <param name="Tag">The channel's letter (<see cref="ChatInk.Letter"/>; empty: none), in the monospace font.</param>
 /// <param name="TagInk">The tag's colour.</param>
-/// <param name="Admin">The admin's tag (empty: none).</param>
 /// <param name="Name">The sender's name and its colon (empty: none).</param>
+/// <param name="NameInk">The name's colour (<see cref="ChatInk.NameOf"/>: blue for an admin).</param>
 /// <param name="Entry">The index of the entry it is of.</param>
 /// <param name="Mentions">The (parts of) the entry's mentions (<see cref="ChatEntry.Mentions"/>) <paramref name="Text"/> holds, where it holds them, in
 /// order: each drawn in its colour, one of this player also bold and underlined; null: none.</param>
-/// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), before the tag.</param>
-internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Admin, string Name, int Entry,
-    IReadOnlyList<ChatMention>? Mentions = null, string Time = "");
+/// <param name="Time">The entry's time (<see cref="ChatInk.TimePrefix"/>; empty: none), after the tag, in the monospace font.</param>
+/// <param name="Channel">The channel the tag names, in a tooltip while the pointer is on it; null for a notice.</param>
+internal readonly record struct ChatRow(string Text, Vector4 Ink, string Tag, Vector4 TagInk, string Name, Vector4 NameInk, int Entry,
+    IReadOnlyList<ChatMention>? Mentions = null, string Time = "", ChatChannel? Channel = null);
 
 /// <summary>
 /// The chat's lines as the Meitou UI lays them out (docs/replication.md "Chat"): wrapped into <see cref="ChatRow"/>s and drawn with each span in its
-/// colour, each mention in its own and one of this player bold and underlined, the same in the chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history
-/// (<see cref="MeitouChatHistory"/>).
+/// colour, each mention in its own and one of this player bold and underlined, each shared place underlined as a link to the map, the same in the
+/// chat panel (<see cref="MeitouChatPanel"/>) and the Overview's chat history (<see cref="MeitouChatHistory"/>).
 /// </summary>
 internal static class ChatRows
 {
     #region Drawing
 
     /// <summary>
-    /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour.
+    /// The widget id scope of the shared places' links.
     /// </summary>
-    public static void Draw(MeitouUiRenderer renderer, ReadOnlySpan<ChatRow> rows, float x, float y, float rowH, float px)
+    const uint PlaceLinkId = 0xC4D0u;
+
+    /// <summary>
+    /// Draws <paramref name="rows"/> from (<paramref name="x"/>, <paramref name="y"/>) down, each span in its colour; a channel letter under the
+    /// pointer within <paramref name="view"/> (the rows' clip) names its channel in a tooltip, and a click on a shared place there hands it to
+    /// <paramref name="showPlace"/> (null: the places are no links).
+    /// </summary>
+    public static void Draw(KitCanvas canvas, ReadOnlySpan<ChatRow> rows, float x, float y, float rowH, float px, UiRect view,
+        Action<Vector2>? showPlace)
     {
+        var renderer = canvas.Renderer;
         foreach (var row in rows)
         {
-            float at = x;
-            renderer.DrawText(row.Time, at, y, px, Ink(ChatInk.Time));
-            at += renderer.MeasureText(row.Time, px);
-            renderer.DrawText(row.Tag, at, y, px, row.TagInk);
-            at += renderer.MeasureText(row.Tag, px);
-            renderer.DrawText(row.Admin, at, y, px, Ink(ChatInk.AdminTag));
-            at += renderer.MeasureText(row.Admin, px);
-            renderer.DrawText(row.Name, at, y, px, Ink(ChatInk.Name));
+            float at = x + DrawHead(canvas, row, x, y, rowH, px, view);
+            renderer.DrawText(row.Name, at, y, px, row.NameInk);
             at += renderer.MeasureText(row.Name, px);
             DrawText(renderer, row, at, y, px);
+            if (showPlace is not null) LinkPlaces(canvas, row, at, y, rowH, px, view, showPlace);
 
             y += rowH;
         }
+    }
+
+    /// <summary>
+    /// Makes each shared place of <paramref name="row"/>, its text drawn from <paramref name="x"/>, a link within <paramref name="view"/>: it takes the
+    /// mouse, says so in a tooltip and on a click hands its position to <paramref name="showPlace"/>.
+    /// </summary>
+    static void LinkPlaces(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view, Action<Vector2> showPlace)
+    {
+        if (row.Mentions is not { Count: > 0 } spans) return;
+
+        var renderer = canvas.Renderer;
+        foreach (var span in spans)
+        {
+            if (span.Place is not { } place) continue;
+
+            float from = x + renderer.MeasureText(row.Text[..span.Start], px);
+            var link = new UiRect(from, y, renderer.MeasureText(row.Text.Substring(span.Start, span.Length), px), rowH).Intersect(view);
+            if (link.Width <= 0f || link.Height <= 0f) continue;
+
+            canvas.Input.RegisterHitArea(link);
+            var (hovered, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(PlaceLinkId, (int)link.Y, (int)link.X), link);
+            if (hovered) canvas.Input.SetTooltip(link, Loc.Tr("Show on the map"));
+            if (clicked) showPlace(place);
+        }
+    }
+
+    /// <summary>
+    /// Draws <paramref name="row"/>'s channel letter and time in the monospace font from <paramref name="x"/>, and sets the letter's tooltip while
+    /// the pointer is on it inside <paramref name="view"/>; returns their width.
+    /// </summary>
+    static float DrawHead(KitCanvas canvas, ChatRow row, float x, float y, float rowH, float px, UiRect view)
+    {
+        var renderer = canvas.Renderer;
+        float tagW = renderer.DrawMonoText(row.Tag, x, y, px, row.TagInk);
+        float timeW = renderer.DrawMonoText(row.Time, x + tagW, y, px, Ink(ChatInk.Time));
+
+        var tag = new UiRect(x, y, tagW, rowH);
+        if (row.Channel is { } channel && canvas.Input.Hovers(view) && canvas.Input.Hovers(tag))
+            canvas.Input.SetTooltip(tag, ChatLog.ChannelName(channel));
+
+        return tagW + timeW;
     }
 
     /// <summary>
@@ -86,22 +134,23 @@ internal static class ChatRows
 
     /// <summary>
     /// Draws <paramref name="mention"/> of <paramref name="text"/> drawn from <paramref name="x"/> in its colour; one of this player once more a little
-    /// to the right (bold) and underlined.
+    /// to the right (bold) and underlined, a shared place underlined.
     /// </summary>
     static void DrawMention(MeitouUiRenderer renderer, string text, ChatMention mention, float x, float y, float px)
     {
         var ink = Ink(ChatInk.Of(mention));
         int end = mention.Start + mention.Length;
         DrawPart(renderer, text, mention.Start, end, x, y, px, ink);
-        if (!mention.Own) return;
+        if (!mention.Own && mention.Place is null) return;
 
         string part = text[mention.Start..end];
         float from = x + renderer.MeasureText(text[..mention.Start], px);
         float thickness = MathF.Max(1f, px / 13f);
-        renderer.DrawText(part, from + thickness * 0.6f, y, px, ink);
+        float bold = mention.Own ? thickness * 0.6f : 0f;
+        if (mention.Own) renderer.DrawText(part, from + bold, y, px, ink);
 
         float underlineY = y + renderer.LineHeight(px) - thickness;
-        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + thickness * 0.6f, thickness), ink);
+        renderer.Rect(new UiRect(from, underlineY, renderer.MeasureText(part, px) + bold, thickness), ink);
     }
 
     /// <summary>
@@ -125,8 +174,7 @@ internal static class ChatRows
     }
 
     /// <summary>
-    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the time, the channel's tag, an admin's tag and the sender's name when they
-    /// fit on it.
+    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's letter, the time and the sender's name when they fit on it.
     /// </summary>
     static void Add(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, int index, float width, float px)
     {
@@ -137,23 +185,29 @@ internal static class ChatRows
             return;
         }
 
-        string tag = ChatInk.Prefix(channel), admin = ChatInk.AdminPrefix(entry), name = entry.Sender + ": ";
-        string head = time + tag + admin + name;
+        string tag = ChatInk.Letter(channel), name = entry.Sender + ": ";
+        string head = tag + time + name;
         string full = head + entry.Text;
         var mentions = entry.Mentions.Select(m => m with { Start = head.Length + m.Start }).ToList();
-        var lines = renderer.WrapText(full, width, px);
+        var lines = renderer.WrapText(full, width - MonoExcess(renderer, tag + time, px), px);
+        var (tagInk, nameInk) = (Ink(ChatInk.Tag(channel)), Ink(ChatInk.NameOf(entry)));
         int cursor = 0;
         for (int i = 0; i < lines.Count; i++)
         {
             bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
             int cut = spans ? head.Length : 0;
             var rowMentions = Locate(full, ref cursor, lines[i], mentions, cut);
-            string text = lines[i][cut..];
-            var tagInk = Ink(ChatInk.Tag(channel));
-            string rowTime = spans ? time : "";
-            rows.Add(new(text, Ink(ChatInk.Text), spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index, rowMentions, rowTime));
+            var row = new ChatRow(lines[i][cut..], Ink(ChatInk.Text), "", tagInk, "", nameInk, index, rowMentions);
+            rows.Add(spans ? row with { Tag = tag, Name = name, Time = time, Channel = channel } : row);
         }
     }
+
+    /// <summary>
+    /// How much wider <paramref name="head"/> draws in the monospace font than the wrapping measures it in the primary one (0 when narrower): the
+    /// lines are wrapped that much narrower, so the first still fits.
+    /// </summary>
+    static float MonoExcess(MeitouUiRenderer renderer, string head, float px) =>
+        MathF.Max(0f, renderer.MeasureMonoText(head, px) - renderer.MeasureText(head, px));
 
     /// <summary>
     /// Adds the wrapped lines of <paramref name="entry"/>, a notice, in its colour: the first starts with <paramref name="time"/> when it fits on it.
@@ -161,12 +215,12 @@ internal static class ChatRows
     static void AddNotice(MeitouUiRenderer renderer, List<ChatRow> rows, ChatEntry entry, string time, int index, float width, float px)
     {
         var ink = Ink(ChatInk.Notice(entry));
-        var lines = renderer.WrapText(time + entry.Text, width, px);
+        var lines = renderer.WrapText(time + entry.Text, width - MonoExcess(renderer, time, px), px);
         for (int i = 0; i < lines.Count; i++)
         {
             bool timed = i == 0 && lines[0].StartsWith(time, StringComparison.Ordinal);
             int cut = timed ? time.Length : 0;
-            rows.Add(new(lines[i][cut..], ink, "", ink, "", "", index, Time: timed ? time : ""));
+            rows.Add(new(lines[i][cut..], ink, "", ink, "", ink, index, Time: timed ? time : ""));
         }
     }
 
@@ -175,7 +229,7 @@ internal static class ChatRows
     /// on and counted from there: its characters are matched to <paramref name="full"/>'s from <paramref name="cursor"/> on (the spaces wrapping dropped
     /// skipped, a cut-off end left), and the cursor moves past them. Null when it holds none.
     /// </summary>
-    static List<ChatMention>? Locate(string full, ref int cursor, string line, List<ChatMention> spans, int cut)
+    internal static List<ChatMention>? Locate(string full, ref int cursor, string line, List<ChatMention> spans, int cut)
     {
         List<ChatMention>? found = null;
         int last = -1;

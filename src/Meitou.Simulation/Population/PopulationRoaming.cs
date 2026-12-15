@@ -747,6 +747,12 @@ public sealed partial class PopulationSystem
     /// </summary>
     void RemoveWiped(World world, Platoon p, Squad? squad)
     {
+        if (squad is not null && !KeptWiped(p) && ShopVendorRespawn.KeepsEmptied(world, p, squad))
+        {
+            KeepEmptied(world, p, squad);
+            return;
+        }
+
         if (p.Saved is { } gone)
         {
             if (p.Stored is null) Saving.SavedCharacters.Store(world, gone, p.Position, leavingWorld: false);
@@ -756,6 +762,18 @@ public sealed partial class PopulationSystem
 
         if (squad is not null) { world.Squads.Remove(squad.Id); ForgetSquad(squad.Id); }
         world.Platoons.Remove(p.Id, PlatoonGone.NoMembers);
+    }
+
+    /// <summary>
+    /// A wiped shop squad kept for its new vendor whose last dead have left it (<see cref="ShopVendorRespawn.KeepsEmptied"/>): it leaves the world
+    /// as a stand-in, as an unload keeps one, its shop and home with it, so its town's load after the day makes it afresh
+    /// (<see cref="ShopVendorRespawn.Holds"/>). A population-made one gets a stored squad to carry its shop.
+    /// </summary>
+    void KeepEmptied(World world, Platoon p, Squad squad)
+    {
+        if (p.Saved is null) p.Stored ??= new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Pinned = p.Pinned };
+        KeepCharacters(world, p, squad);
+        BecomeStandIn(world, p, squad);
     }
 
     /// <summary>
@@ -878,6 +896,14 @@ public sealed partial class PopulationSystem
         KeepCharacters(world, p, squad);
 
         foreach (var m in squad.Members) { world.Uniques.Left(m); RemoveMember(world, m); }
+        BecomeStandIn(world, p, squad);
+    }
+
+    /// <summary>
+    /// The platoon's squad, its characters gone, is released and the platoon goes on as a stand-in.
+    /// </summary>
+    void BecomeStandIn(World world, Platoon p, Squad squad)
+    {
         world.Squads.Remove(squad.Id);
         ForgetSquad(squad.Id);
         p.State = PlatoonState.Unloaded;
@@ -1350,7 +1376,7 @@ public sealed partial class PopulationSystem
 
         if (squad is null)
         {
-            if (HoldsDead(p) || HoldsAwaited(p)) return;
+            if (HoldsDead(p) || HoldsAwaited(world, p)) return;
 
             // Nobody to spawn: the pool is free to make another (a saved platoon whose members are all dead lies as corpses with no squad; a save
             // keeps it by the declared-dead rule, SaveCapture.DropsDead).
@@ -1398,11 +1424,12 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A wiped pinned town platoon kept for boss respawn whose template cannot make anyone yet (its unique is still alive with a player or waiting
-    /// on its respawn clock): stays unloaded and regenerating instead of being deleted with no members.
+    /// on its respawn clock), or (Meitou) a save's town shop squad saved waiting for its new vendor (<see cref="KeptForVendor"/>), with only its dead
+    /// or no one: stays unloaded and regenerating instead of being deleted with no members.
     /// </summary>
-    bool HoldsAwaited(Platoon p)
+    bool HoldsAwaited(World world, Platoon p)
     {
-        if (!p.Pinned || p.Origin < 0 || !KeptWiped(p)) return false;
+        if (!p.Pinned || p.Origin < 0 || !KeptWiped(p) && !KeptForVendor(world, p)) return false;
 
         p.Regenerate = true;
         p.AwaitsLeave = true;
@@ -1414,7 +1441,7 @@ public sealed partial class PopulationSystem
     /// The repair right after a squad's characters are made (<c>FUN_1404ffad0</c>, <b>Verified</b>): a squad of a faction that is not the player's
     /// whose place is in a player town but in the open (gate code 0 there) has each member that is alive, up, not in a bed or cage and inside walls
     /// (its own code above 0) moved to the place, with a red message "Character &lt;name&gt; of &lt;squad&gt; tried to spawn inside walls!" (the
-    /// message is not coloured here). Nothing where the codes are unknown.
+    /// message is not coloured here), told only to the town's player (the original's one player). Nothing where the codes are unknown.
     /// </summary>
     void MoveOutOfPlayerWalls(World world, Squad squad)
     {
@@ -1422,9 +1449,10 @@ public sealed partial class PopulationSystem
         if (world.SystemOf<Locks.LockSystem>()?.Regions is not { } regions) return;
 
         var place = squad.Position;
-        if (AiSystem.TownAt(_data, world, place) is not { IsNone: false } town || !_data.IsPlayerFaction(world, town.Owner(world, _data))
-            || regions.CodeAt(place) != 0)
-            return;
+        if (AiSystem.TownAt(_data, world, place) is not { IsNone: false } town) return;
+
+        int owner = town.Owner(world, _data);
+        if (!_data.IsPlayerFaction(world, owner) || regions.CodeAt(place) != 0) return;
 
         var table = world.Characters;
         foreach (var id in squad.Members)
@@ -1435,7 +1463,7 @@ public sealed partial class PopulationSystem
                 continue;
 
             table.Next[slot].Position = place;
-            world.PostAbout(c,
+            world.PostAbout(owner,
                 Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c, ShownPlace.Notice), world.ShownName(squad)));
         }
     }

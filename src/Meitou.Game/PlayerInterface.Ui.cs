@@ -56,6 +56,11 @@ sealed partial class PlayerInterface
     /// to <see cref="UiMode.Meitou"/>.
     /// </summary>
     internal UiPainter? UiPainter;
+    /// <summary>
+    /// Gives a native HUD's mod host the code mods' registrations (<see cref="Modding.ModContext.MeitouUi"/>), set by
+    /// <see cref="ConnectModHud"/>; null without code mods.
+    /// </summary>
+    Action<Ui.Hud.ModHudHost>? _connectModHud;
 
     /// <summary>
     /// Shared GPU store for UI textures, async file icons, rendered icons, and mouse pointers (always alive between <see cref="CreateUiPainter"/>
@@ -268,6 +273,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FaithfulScreens.Register(ExchangeWindow.ScreenId, ExchangeWindow.Layout(), modal: false);
+        FaithfulScreens.Register(Building.ShopSignPicker.ScreenId, Multiplayer.MultiplayerLayouts.ShopSignPicker(), modal: false);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
         FaithfulScreens.Follow("bag", "inventory");   // the bag window is married to the inventory, opened and closed by OPEN BAG only
         FaithfulScreens.Follow("loot-bag", "loot");
@@ -360,6 +366,17 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// Gives the native HUD the code mods' registrations through <paramref name="connect"/>: the current one's now, and each one
+    /// <see cref="CreateUiPainter"/> makes later. The mods connect before the HUD exists on the Vulkan loop (<c>GameBoot</c> before
+    /// <c>GameLoop.CreateDebugTools</c>) and after it on Metal, and a new HUD starts with an empty mod host.
+    /// </summary>
+    internal void ConnectModHud(Action<Ui.Hud.ModHudHost> connect)
+    {
+        _connectModHud = connect;
+        if (HudComposer is { } composer) connect(composer.ModHost);
+    }
+
+    /// <summary>
     /// Creates the shared <see cref="UiTextureStore"/> and native <see cref="HudComposer"/> on <paramref name="overlay"/>; creates
     /// <see cref="UiPainter"/> immediately only when starting in <see cref="UiMode.Faithful"/> (otherwise lazily on toggle).
     /// </summary>
@@ -373,6 +390,7 @@ sealed partial class PlayerInterface
         UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
         HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
+        _connectModHud?.Invoke(HudComposer.ModHost);
         CharacterEditor.FindAsset = resolve;
 
         if (UiMode == UiMode.Faithful) EnsureFaithfulPainter();
@@ -1245,6 +1263,7 @@ sealed partial class PlayerInterface
         ItemsWindow.Sync();
         SpawnWindow.Sync();
         ResearchWindow.Sync();
+        RelationsEditor.Sync();
         FaithfulScreens.FocusRing = UiMode == UiMode.Meitou;
     }
 
@@ -1278,7 +1297,10 @@ sealed partial class PlayerInterface
 
         PortraitBar.SquadBarRow = 0;
         if (faithfulHud && FindControl(controls, "SquadPanel") is { } squadPanel)
+        {
             PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
+            PortraitBar.AddOtherSelectorsNote(controls, squadPanel.Bounds);
+        }
         if (faithfulHud) SquadTabAlerts.AddTabImages(controls);
         if (faithfulHud) HudPanels.AddHudText(controls);
         if (faithfulHud) AddSpeedVoteCounts(controls);
@@ -1308,7 +1330,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
-                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
+                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen or Building.ShopSignPicker.ScreenId
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1360,6 +1382,7 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
         if (!NativeMeitouHud) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
+        if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1443,7 +1466,8 @@ sealed partial class PlayerInterface
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
     /// </summary>
     bool UiAnimating => TitleOpen || CharacterEditor.EditorOpen || Frontend.ShowCredits || BiomeBanner.BiomeShown || WorldMap.MapShown
-        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || PortraitBar.PortraitFlashes.Count > 0
+        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || RelationsEditor.Shown
+        || PortraitBar.PortraitFlashes.Count > 0
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
     #endregion

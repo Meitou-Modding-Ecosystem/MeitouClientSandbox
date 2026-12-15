@@ -124,6 +124,10 @@ internal sealed class HudComposer : IDisposable
     /// The players window of the host and the admins, drawn natively.
     /// </summary>
     readonly Multiplayer.MeitouPlayersWindow _playersWindow = new();
+    /// <summary>
+    /// The shop sign picker's panel.
+    /// </summary>
+    readonly MeitouShopSignPicker _shopSignPicker = new();
 
     /// <summary>
     /// The text chat on a server, drawn natively in the dock pass.
@@ -601,9 +605,11 @@ internal sealed class HudComposer : IDisposable
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
-        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
+            ModHost, ctx);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
+        drewExchange |= _shopSignPicker.Draw(_canvas, player, width, height);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
         bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
         bool drewBuild = _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
@@ -647,7 +653,8 @@ internal sealed class HudComposer : IDisposable
                         layout.GetOrCreate(HudLayoutConfig.ChatId), _chatOptions,
                         Resizable: true,
                         MinWidth: Multiplayer.MeitouChatPanel.MinLogicalWidth, MaxWidth: Multiplayer.MeitouChatPanel.MaxLogicalWidth,
-                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight));
+                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight,
+                        HasOpacity: true));
                 }
 
                 for (int i = 0; i < ModHost.Docks.Count; i++)
@@ -1002,6 +1009,14 @@ internal sealed class HudComposer : IDisposable
         float inv = 1f - Math.Clamp(t, 0f, 1f);
         return 1f - inv * inv * inv;
     }
+
+    /// <summary>
+    /// The scale of a floating window that follows the HUD: <paramref name="baseScale"/> (<see cref="ComputeBaseScale"/>), less where the
+    /// viewport is too small for the window (<paramref name="fit"/>: the room over the window's logical size), never below
+    /// <paramref name="floor"/>. No fixed upper limit: the base scale grows with the framebuffer's pixels (a 4K or Retina screen, a larger
+    /// Interface scale), and a window capped at a number comes out smaller than the HUD round it.
+    /// </summary>
+    internal static float WindowScale(float baseScale, float fit, float floor) => MathF.Max(floor, MathF.Min(baseScale, fit));
 
     /// <summary>
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.

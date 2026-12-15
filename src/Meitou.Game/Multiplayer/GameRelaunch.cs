@@ -17,7 +17,7 @@ static class GameRelaunch
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
         "--interaction-time", "--boss-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
-        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed",
+        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--max-houses-per-town", "--chat-local-radius",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 
@@ -27,7 +27,8 @@ static class GameRelaunch
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty",
             "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--learn-in-place",
-            "--vendor-respawn", "--daily-restock", "--no-takeovers", "--no-landlords"];
+            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--no-landlords",
+            "--free-building-moves"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.

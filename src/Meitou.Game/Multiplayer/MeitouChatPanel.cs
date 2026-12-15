@@ -14,7 +14,8 @@ namespace Meitou.Game.Multiplayer;
 /// edge (its top when the dock is anchored to the screen's top, else its bottom), as tall as its lines and capped by the box, with little channel
 /// filter buttons along the top (<c>All</c> by default, plus each channel) and the newest lines that fit (they never fade); while typing it shows the
 /// whole scrollback over a well with the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar
-/// when it overflows. Only the channel buttons take the mouse (the message area and scrollbar pass clicks through); the text is drawn as it is. A ping
+/// when it overflows. Only the channel buttons and the shared places' links (<see cref="ChatLocation"/>) take the mouse (the rest of the message
+/// area and the scrollbar pass clicks through); the text is drawn as it is. A ping
 /// (<see cref="ChatPings"/>) flashes the plate.
 /// </summary>
 internal sealed class MeitouChatPanel
@@ -63,7 +64,8 @@ internal sealed class MeitouChatPanel
 
     /// <summary>
     /// Draws the panel in <paramref name="placement"/>'s box when there is something to show; in HUD Edit Mode
-    /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing.
+    /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing. Drawn at the
+    /// dock's <see cref="HudDockPlacement.Opacity"/>, but whole while typing.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale,
         bool editPreview)
@@ -79,7 +81,11 @@ internal sealed class MeitouChatPanel
         if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !editPreview) return;
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
+
+        // The dock's opacity, but whole while typing so the draft and the scrollback read.
+        canvas.Renderer.PushOpacity(chat.Typing ? 1f : placement.Opacity);
         DrawPanel(canvas, chat, chat.VisibleLines, box, baseScale * placement.Scale, editPreview, fromTop);
+        canvas.Renderer.PopOpacity();
     }
 
     /// <summary>
@@ -119,15 +125,17 @@ internal sealed class MeitouChatPanel
         DrawPlate(canvas, panel, s, chat.Pings.Flash());
 
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
-        if (DrawChannelTabs(canvas, chat.ViewChannel, tabBar, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, out var picked))
-            chat.SetViewChannel(picked);
+        bool clicked = DrawChannelTabs(canvas, chat.ViewChannel, tabBar, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, chat.Pings,
+            out var picked);
+        if (clicked) chat.SetViewChannel(picked);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
         if (rows.Count > 0)
         {
             renderer.PushClip(view);
-            ChatRows.Draw(renderer, CollectionsMarshal.AsSpan(rows), panel.X + pad, view.Y + view.Height - contentH + back, rowH, px);
+            var shownRows = CollectionsMarshal.AsSpan(rows);
+            ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, rowH, px, view, fill ? null : chat.ShowPlace);
             renderer.PopClip();
         }
 
@@ -136,14 +144,16 @@ internal sealed class MeitouChatPanel
         var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
         _scrollback.DrawBar(canvas, view, contentH, pad);
         DrawTyping(canvas, chat, well, px);
+        DrawSuggestions(canvas, chat.Suggestions, well, px, s, below: fromTop);
     }
 
     /// <summary>
     /// Draws the compact row of channel filter buttons (<c>All</c>, <c>Global</c>, <c>Local</c>, <c>Faction</c>) inside <paramref name="bar"/> and
-    /// returns true with the clicked view in <paramref name="clicked"/> when one is pressed.
+    /// returns true with the clicked view in <paramref name="clicked"/> when one is pressed; a tab with an unread ping in <paramref name="pings"/> (none
+    /// when null) is marked.
     /// </summary>
     internal static bool DrawChannelTabs(KitCanvas canvas, ChatChannel? active, UiRect bar, float s, bool interactive, bool registerHitArea,
-        uint idBase, out ChatChannel? clicked)
+        uint idBase, ChatPings? pings, out ChatChannel? clicked)
     {
         clicked = active;
         if (bar.Width <= 0f || bar.Height <= 0f) return false;
@@ -189,9 +199,20 @@ internal sealed class MeitouChatPanel
             }
 
             DrawChannelTab(canvas, r, ChatLog.ViewName(tab), tab, isSelected, hovered, tabPx, s, tokens);
+            if (pings?.Unread(tab) == true) DrawUnread(canvas, r, s);
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// The unread ping mark on the tab <paramref name="r"/>: a dot in the colour of a mention of this player in its top right corner.
+    /// </summary>
+    static void DrawUnread(KitCanvas canvas, UiRect r, float s)
+    {
+        float size = 6f * s, inset = 3f * s;
+        var dot = new UiRect(r.X + r.Width - inset - size, r.Y + inset, size, size);
+        canvas.Renderer.Rect(dot, ChatRows.Ink(ChatInk.Mention), size * 0.5f);
     }
 
     /// <summary>
@@ -244,6 +265,11 @@ internal sealed class MeitouChatPanel
     #region Typing
 
     /// <summary>
+    /// The <c>@</c> name drop-down's layout in logical pixels: its inner padding, a row's height and its least width.
+    /// </summary>
+    const float DropPad = 4f, DropRowHeight = 20f, DropMinWidth = 120f;
+
+    /// <summary>
     /// The typing well: the channel's tag, then the draft (scrolled to keep the caret in view) and the blinking caret, or the hint while it is empty.
     /// </summary>
     static void DrawTyping(KitCanvas canvas, ChatBox chat, UiRect r, float px)
@@ -270,6 +296,57 @@ internal sealed class MeitouChatPanel
 
         renderer.PopClip();
     }
+
+    /// <summary>
+    /// The <c>@</c> name drop-down (<see cref="ChatBox.Suggestions"/>) under the panel's bottom edge (<paramref name="below"/>: a dock anchored to the
+    /// screen's top) or rising from the typing well's top over the scrollback: a plate with a row a name, the selected one (the name Tab puts next, or
+    /// put last) filled and bright.
+    /// </summary>
+    static void DrawSuggestions(KitCanvas canvas, ChatSuggestions suggestions, UiRect well, float px, float s, bool below)
+    {
+        if (suggestions.Names.Count == 0) return;
+
+        var renderer = canvas.Renderer;
+        float pad = DropPad * s, rowH = DropRowHeight * s;
+        float tagW = renderer.MeasureMonoText(OnlineTag(), px);
+        float widest = suggestions.Names.Max(n => renderer.MeasureText("@" + n, px)) + tagW;
+        float width = MathF.Min(well.Width, MathF.Max(DropMinWidth * s, widest + pad * 4f));
+        float height = suggestions.Names.Count * rowH + pad * 2f;
+        float top = below ? well.Y + well.Height + Pad * s + 2f * s : well.Y - height - 2f * s;
+        var plate = new UiRect(well.X, top, width, height);
+        renderer.Rect(plate, canvas.Tokens.Plate with { W = 0.96f }, 4f * s, canvas.Tokens.PlateRim);
+
+        for (int i = 0; i < suggestions.Names.Count; i++)
+        {
+            var row = new UiRect(plate.X + pad, plate.Y + pad + i * rowH, plate.Width - pad * 2f, rowH);
+            DrawSuggestion(canvas, suggestions.Names[i], i == suggestions.Selected, row, px);
+        }
+    }
+
+    /// <summary>
+    /// One name of the drop-down in <paramref name="r"/>: <c>@</c> and the name, then <see cref="OnlineTag"/> in the monospace font (every name offered
+    /// is a held seat, <see cref="ChatPings.HeldSeats"/>), on a filled and rimmed row when <paramref name="selected"/>.
+    /// </summary>
+    static void DrawSuggestion(KitCanvas canvas, string name, bool selected, UiRect r, float px)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        float inset = 4f * canvas.Scale;
+        if (selected) renderer.Rect(r, Vector4.Lerp(tokens.Plate, tokens.Paper, 0.3f) with { W = 0.92f }, 3f * canvas.Scale, tokens.BrassLight);
+
+        string tag = OnlineTag();
+        float tagW = renderer.MeasureMonoText(tag, px);
+        float y = r.Y + (r.Height - renderer.LineHeight(px)) * 0.5f;
+        string text = renderer.FitText("@" + name, r.Width - inset * 2f - tagW, px);
+        float nameW = renderer.DrawText(text, r.X + inset, y, px, selected ? tokens.PaperLight : tokens.GreyedBright);
+
+        renderer.DrawMonoText(tag, r.X + inset + nameW, y, px, ChatRows.Ink(ChatInk.Time));
+    }
+
+    /// <summary>
+    /// The mark after a drop-down name whose player is online, a space before it.
+    /// </summary>
+    static string OnlineTag() => " " + Loc.Tr("[online]");
 
     /// <summary>
     /// Whether the caret shows in this half of its blink (about a second a blink).
