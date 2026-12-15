@@ -1380,7 +1380,7 @@ sealed partial class PlayerInterface
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
-        if (!NativeMeitouHud) ChatPanel.Add(controls);
+        if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
         if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
@@ -1412,6 +1412,7 @@ sealed partial class PlayerInterface
         _dialogLayer.Clear();
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
+        if (!NativeMeitouHud && !Chat.Typing) ChatPanel.Add(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();
@@ -1715,7 +1716,7 @@ sealed partial class PlayerInterface
         else if (action == CharacterModLines.Action) HudPanels.ModLines.Press(argument);
         else if (action == JobModButtons.Action) OrdersPanel.ModButtons.Press(argument);
         else if (action.StartsWith("building-", StringComparison.Ordinal) || action.StartsWith("machine-", StringComparison.Ordinal))
-            BuildingSelection.BuildingAction(action);
+            BuildingSelection.BuildingAction(action, argument);
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
