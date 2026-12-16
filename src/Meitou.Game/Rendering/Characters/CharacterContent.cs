@@ -1199,10 +1199,18 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already.
+    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. A look with bulges has its meshes keyed by the
+    /// bulges placed on its rig, so it is asked only once a mesh of its body was prepared, when <see cref="Start"/> has read the rig already: a
+    /// look that only changed clothes or limbs is built at once instead of waiting on a worker.
     /// </summary>
-    bool AllPrepared(CharacterAppearance c, bool close) =>
-        c.Bulges.Count == 0 && FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+    bool AllPrepared(CharacterAppearance c, bool close)
+    {
+        if (FindMesh(c.BodyMesh) is not { } body) return false;
+        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+        if (!AnyPrepared(body, close) || BodySkeletonName(body) is not { } name || Rig(name) is not { } rig) return false;
+
+        return IsBulgedBodyPrepared(c, body, close, rig) && c.Parts.All(p => IsBulgedPartPrepared(c, p, close, rig));
+    }
 
     /// <summary>
     /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
@@ -1213,6 +1221,52 @@ internal sealed class CharacterContent : IDisposable
         || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
             ? IsFittedPrepared(path, close, new MeshEdits(fit, null))
             : IsPrepared(path, close));
+
+    /// <summary>
+    /// Whether a bulged look's body is prepared with the edits <see cref="Start"/> gives it, found by its whole cache key (no scan, however
+    /// many edited copies there are); its plain mesh when none of the bulges reaches the rig.
+    /// </summary>
+    bool IsBulgedBodyPrepared(CharacterAppearance c, string body, bool close, SkeletonRig rig)
+    {
+        if (MeshEdits.Of(null, c, rig) is not { } edits) return IsPrepared(body, close);
+
+        var key = (body.ToLowerInvariant(), rig.BoneCount, close, PartMapPath(c)?.ToLowerInvariant(), (GearSway.Bake?)null, edits);
+        return IsReady(key);
+    }
+
+    /// <summary>
+    /// Whether part <paramref name="p"/> of a bulged look is prepared with the edits <see cref="Start"/> gives it (its armour fit, and on the
+    /// shared skeleton the bulges placed on <paramref name="rig"/>), found by its whole cache key; true without a mesh.
+    /// </summary>
+    bool IsBulgedPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig rig)
+    {
+        if (FindMesh(p.Mesh) is not { } path) return true;
+
+        bool shared = p.Mode == AttachMode.SharedSkeleton;
+        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
+        if (MeshEdits.Of(fit, shared ? c : null, rig) is not { } edits) return IsPrepared(path, close);
+
+        var sway = PackSways(c, p) ? PackBake(rig) : null;
+        return IsReady((path.ToLowerInvariant(), shared ? rig.BoneCount : -1, close, null, sway, edits));
+    }
+
+    /// <summary>
+    /// Whether the edited mesh of <paramref name="key"/> has been prepared or uploaded.
+    /// </summary>
+    bool IsReady((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) key) =>
+        _fittedPrepared.TryGetValue(key, out var lazy) && lazy.IsValueCreated;
+
+    /// <summary>
+    /// Whether a mesh file has been prepared plain or with any edits, as a close-up or with its levels.
+    /// </summary>
+    bool AnyPrepared(string path, bool close)
+    {
+        if (IsPrepared(path, close)) return true;
+
+        string key = path.ToLowerInvariant();
+        foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && lazy.IsValueCreated) return true;
+        return false;
+    }
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.

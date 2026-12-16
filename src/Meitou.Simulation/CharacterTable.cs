@@ -1023,38 +1023,65 @@ public sealed class CharacterCold
     public Carriers.ModClip? ModClip { get; set; }
 
     /// <summary>
-    /// The bulges a mod pushes the character's drawn look out with (docs/modding.md "Look bulges"; empty: none). Display only: not hashed or
-    /// saved, so the mod sets them again after a load.
+    /// The layers of look bulges on this character (<see cref="ModLookBulges"/>); null while it has none.
     /// </summary>
-    public IReadOnlyList<Meitou.Data.Characters.LookBulge> LookBulges
+    CharacterBulges? _bulges;
+
+    /// <summary>
+    /// The fork's first look bulge list (MeitouClientSandbox only, never upstream): one shared layer drawn before every mod's
+    /// <see cref="ModLookBulges"/>, kept for mods built before the layers. Reading or clearing it leaves the mods' layers alone.
+    /// </summary>
+    public IReadOnlyList<LookBulge> LookBulges
     {
-        get => _lookBulges;
-        set => _lookBulges = value ?? [];
+        get => BulgesOf(CharacterBulges.Shared);
+        set => SetBulges(CharacterBulges.Shared, value);
     }
 
     /// <summary>
-    /// Backing field of <see cref="LookBulges"/>.
+    /// The bulges of layer <paramref name="layer"/>; empty for none.
     /// </summary>
-    IReadOnlyList<Meitou.Data.Characters.LookBulge> _lookBulges = [];
+    internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];
 
     /// <summary>
-    /// The last drawn look made with the bulges, and the look and bulges it was made from.
+    /// Replaces layer <paramref name="layer"/>'s bulges (null or empty: removes it), keeping the bulge state only while a layer has some.
     /// </summary>
-    (Meitou.Data.Characters.CharacterAppearance From, IReadOnlyList<Meitou.Data.Characters.LookBulge> Bulges,
-        Meitou.Data.Characters.CharacterAppearance Drawn)? _bulged;
-
-    /// <summary>
-    /// The look the snapshot draws: <see cref="Appearance"/> with <see cref="LookBulges"/>, made again only when either changed.
-    /// </summary>
-    public Meitou.Data.Characters.CharacterAppearance? DrawnAppearance()
+    internal void SetBulges(int layer, IReadOnlyList<LookBulge>? bulges)
     {
-        if (Appearance is not { } look || _lookBulges.Count == 0) return Appearance;
-        if (_bulged is { } made && ReferenceEquals(made.From, look) && ReferenceEquals(made.Bulges, _lookBulges)) return made.Drawn;
+        if (bulges is not { Count: > 0 })
+        {
+            if (_bulges is not null && _bulges.Remove(layer)) _bulges = null;
+            return;
+        }
 
-        var drawn = look.WithBulges(_lookBulges);
-        _bulged = (look, _lookBulges, drawn);
-        return drawn;
+        (_bulges ??= new()).Set(layer, bulges);
     }
+
+    /// <summary>
+    /// Layer <paramref name="layer"/>'s strength; 1 when none is set.
+    /// </summary>
+    internal float BulgeStrengthOf(int layer) => _bulges?.StrengthOf(layer) ?? 1;
+
+    /// <summary>
+    /// Sets layer <paramref name="layer"/>'s strength (<see cref="ModLookBulges.SetStrength"/>).
+    /// </summary>
+    internal void SetBulgeStrength(int layer, float strength) => (_bulges ??= new()).SetStrength(layer, strength);
+
+    /// <summary>
+    /// Which layers of look bulges are on this character, in drawing order, with their mod, bulge count, strength and whether they are drawn
+    /// (docs/modding.md "Look bulges"); read only, empty for none. Every layer counts as drawn outside a world's publish.
+    /// </summary>
+    public IReadOnlyList<LookBulgeLayer> LookBulgeLayers => _bulges?.Layers(null) ?? [];
+
+    /// <summary>
+    /// The snapshot's look with every layer's bulges, reused until the appearance or a layer changes.
+    /// </summary>
+    public CharacterAppearance? DrawnAppearance() => DrawnAppearance(null);
+
+    /// <summary>
+    /// <see cref="DrawnAppearance()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal CharacterAppearance? DrawnAppearance(ModSystemFaults? faults) =>
+        Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
 
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
