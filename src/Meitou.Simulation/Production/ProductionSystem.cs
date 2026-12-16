@@ -273,14 +273,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (world.Machines.Count == 0) return;
-        List<(Machine, BuildSite)>? swapped = null;
-        foreach (var m in world.Machines.All)
-            if (Site(world, m.Site) is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
+
+        // One pass finds both the swapped and the gone machines; only a rebuild in between makes the gone ones worth finding again.
+        var (swapped, gone) = SwappedAndGone(world);
         if (swapped is not null)
+        {
             foreach (var (m, s) in swapped) Rebuild(world, m, s);
-        List<Machine>? gone = null;
-        foreach (var m in world.Machines.All)
-            if (Site(world, m.Site) is null && !RockAwaited(m.Site)) (gone ??= []).Add(m);
+            gone = GoneMachines(world);
+        }
+
         if (gone is null) return;
         foreach (var m in gone)
         {
@@ -289,6 +290,44 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             _sweep = true;
         }
     }
+
+    /// <summary>
+    /// The machines whose site now stands as another building (not a rock), with that site, and the machines whose site is gone
+    /// (<see cref="Gone"/>), each site resolved once; null for none.
+    /// </summary>
+    (List<(Machine, BuildSite)>? Swapped, List<Machine>? Gone) SwappedAndGone(World world)
+    {
+        List<(Machine, BuildSite)>? swapped = null;
+        List<Machine>? gone = null;
+        foreach (var m in world.Machines.All)
+        {
+            var site = Site(world, m.Site);
+            if (site is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
+            if (Gone(m, site)) (gone ??= []).Add(m);
+        }
+
+        return (swapped, gone);
+    }
+
+    /// <summary>
+    /// The machines whose site is gone (<see cref="Gone"/>); null for none.
+    /// </summary>
+    List<Machine>? GoneMachines(World world)
+    {
+        List<Machine>? gone = null;
+        foreach (var m in world.Machines.All)
+        {
+            if (Gone(m, Site(world, m.Site))) (gone ??= []).Add(m);
+        }
+
+        return gone;
+    }
+
+    /// <summary>
+    /// Whether a machine's site (<paramref name="site"/>, resolved from its id) is gone: none resolves, and it is no rock a save restored that
+    /// waits for the rock source.
+    /// </summary>
+    bool Gone(Machine m, BuildSite? site) => site is null && !RockAwaited(m.Site);
 
     /// <summary>
     /// Whether a site of <paramref name="data"/> gets its machine before it is finished: a fuel generator or battery, whose panel draws its power rows,
@@ -473,9 +512,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
-                        // On a function 2 storage it is one haul trip there (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no
-                        // job; a function 13 one has no 124 (FUN_1407a6bc0 offers it only with the vfunc 0x2f8 cast).
-                        if (machine.Data.IsStorageBuilding && machine.Storage is not null && !machine.Data.Operable)
+                        // On a function 2 storage or item furnace (FurnaceBuilding inherits StorageBuilding, vfunc 0x2f8) it is one haul trip there
+                        // (order 124 without Shift, FUN_1407fa650's one-shot dispatch), no job; a function 13 one has no 124.
+                        if (CanHaulTo(machine) && !machine.Data.Operable)
                         {
                             foreach (var id in world.Ordered(order, order.Characters))
                             {
@@ -616,7 +655,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
         if (order.Row == TaskType.OperateStorage)
         {
-            if (!m.Data.IsStorage || m.Storage is null) return OrderCheck.Gone;
+            if (!(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null || m.Closed) return OrderCheck.Gone;
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
@@ -3040,6 +3079,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
+        if (ModKeeps(world, put.Site, container, item, cold, put.Character, StorageUse.Put)) return;
 
         string section = GroundBags.IsKey(put.Site) ? "backpack_content" : "main";
         if (section == "backpack_content" && !InventoryCommands.FitsInBag(item)) return;
@@ -3048,6 +3088,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// Whether the mods' rule of a mod container's main grid refuses <paramref name="item"/> going in or coming out by a click
+    /// (<see cref="ContainerSections.GridRefusal"/>; never for the game's own containers), its reason posted to the character's faction.
+    /// </summary>
+    static bool ModKeeps(World world, string site, Locks.Fixture container, ItemInstance item, CharacterCold cold, CharacterId who, StorageUse use)
+    {
+        if (ContainerSections.GridRefusal(world, site, container, item, who, use) is not { } why) return false;
+
+        if (why.Length > 0) world.PostAbout(cold, why);
+        return true;
     }
 
     /// <summary>
@@ -3096,6 +3148,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
         var item = storage.Items[take.Index];
         if (Trading.BlueprintReading.Refuses(world, item, take)) return;
+        if (ModKeeps(world, take.Site, container, item, cold, take.Character, StorageUse.Take)) return;
+
         var mark = item.Mark;
         if (container.Owner >= 0 && container.Owner != cold.Faction && Crime.CrimeSystem.IsStealing(world, container)
             && mark == StolenMark.None)

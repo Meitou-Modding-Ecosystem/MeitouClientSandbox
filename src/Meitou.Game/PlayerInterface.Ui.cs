@@ -1308,8 +1308,7 @@ sealed partial class PlayerInterface
         if (faithfulHud) OrdersPanel.AddJobRowParts(controls);
         if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
         if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
-        if (hud) TutorialWindow.AddTutorialPanel(controls);
-        AddScreens(controls);
+        AddScreens(controls, hud);
         if (layers is not null) controls.AddRange(layers[UiOverlayLayer.Popup]);
 
         if (controls.Count == 0) return controls;
@@ -1322,9 +1321,10 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The open screens over <paramref name="controls"/>.
+    /// The open screens over <paramref name="controls"/>, with the tutorial strip and popup (<see cref="Tutorials.TutorialPanel.AddTutorialPanel"/>)
+    /// layered above non-modal screens and below modal dialogs so open inventory or other panels cannot block dismissing tips.
     /// </summary>
-    void AddScreens(List<UiControl> controls)
+    void AddScreens(List<UiControl> controls, bool addTutorials)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
@@ -1335,11 +1335,17 @@ sealed partial class PlayerInterface
         _modalControlsStart = -1;
         _messageControlsStart = -1;
         _nativeSkinnedRanges.Clear();
+        bool tutorialsAdded = false;
         if (NativeMeitouHud && CharacterEditor.EditorOpen)
             controls.AddRange(CharacterEditor.EditorBackdrop());
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
-            if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
+            if (FeedbackPanel.HiddenInShot(screen.Id)) continue;
+            if (addTutorials && !tutorialsAdded && FaithfulScreens.IsModal(screen.Id))
+            {
+                TutorialWindow.AddTutorialPanel(controls);
+                tutorialsAdded = true;
+            }
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
@@ -1352,6 +1358,8 @@ sealed partial class PlayerInterface
                 && controls.Count > rangeStart)
                 _nativeSkinnedRanges.Add((rangeStart, controls.Count));
         }
+
+        if (addTutorials && !tutorialsAdded) TutorialWindow.AddTutorialPanel(controls);
     }
 
     /// <summary>
@@ -1514,6 +1522,13 @@ sealed partial class PlayerInterface
     internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
 
     /// <summary>
+    /// The tutorial tip or tutorial popup control under <paramref name="p"/> when no modal dialog is open; null otherwise.
+    /// </summary>
+    internal UiControl? TutorialOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
+        !ModalOpen && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
+            ? c : null;
+
+    /// <summary>
     /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
     /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
     /// </summary>
@@ -1592,6 +1607,11 @@ sealed partial class PlayerInterface
         if (PopupOverlayAt(controls, p) is { } popup)
         {
             PressHudControl(popup, p);
+            return true;
+        }
+        if (InventoryWindows.Held is null && TutorialOverlayAt(controls, p) is { } tutorial)
+        {
+            PressHudControl(tutorial, p);
             return true;
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
@@ -2248,23 +2268,28 @@ sealed partial class PlayerInterface
     /// The window hotkeys over the world: the next squad, the inventory and stats, the help, the overview tabs; false when none is bound to
     /// <paramref name="key"/> (or the host keeps it).
     /// </summary>
-    bool WindowHotkey(Key key)
+    bool WindowHotkey(Key key) => WindowHotkey(Binding.Of(key), HeldModifiers);
+
+    /// <summary>
+    /// Window and squad hotkeys for a keyboard or mouse-button binding (<paramref name="binding"/>) with <paramref name="held"/> modifiers.
+    /// </summary>
+    bool WindowHotkey(Binding binding, KeyModifiers held)
     {
         // change_squad (Tab by default): the squad bar shows the next squad with members (docs/game/ui-input.md section 6).
-        if (GameHotkeys.Bound(InputAction.ChangeSquad, key) && !TitleOpen && !CharacterEditor.EditorOpen)
+        if (GameHotkeys.Bound(InputAction.ChangeSquad, binding, held) && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             Say(new ActiveSquadCommand(-1) { Tick = Session.CommandTick });
             return true;
         }
-        if (ReservedKeys.Contains(key)) return false;
-        if (GameHotkeys.Bound(InputAction.ToggleInventory, key) || GameHotkeys.Bound(InputAction.ToggleCharacterStats, key))
+        if (!binding.IsMouse && ReservedKeys.Contains(binding.Key)) return false;
+        if (GameHotkeys.Bound(InputAction.ToggleInventory, binding, held) || GameHotkeys.Bound(InputAction.ToggleCharacterStats, binding, held))
         {
-            ExecuteUiAction(GameHotkeys.Bound(InputAction.ToggleInventory, key) ? "inventory" : "stats", "");
+            ExecuteUiAction(GameHotkeys.Bound(InputAction.ToggleInventory, binding, held) ? "inventory" : "stats", "");
             return true;
         }
 
         // toggle_help (F1, event 7): the Tutorials window (docs/game/ui-input.md section 6).
-        if (GameHotkeys.Bound(InputAction.ToggleHelp, key) && !TitleOpen && !CharacterEditor.EditorOpen)
+        if (GameHotkeys.Bound(InputAction.ToggleHelp, binding, held) && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             ToggleHelpWindow();
             return true;
@@ -2273,8 +2298,8 @@ sealed partial class PlayerInterface
         // toggle_map / toggle_faction / toggle_research / toggle_crafting (M / unbound / T / Y) ask for overview tabs 0 / 1 / 2 / 3
         // (docs/game/ui-input.md section 6). Pressing the key of the tab already showing closes the window (engine choice: the original's toggle rule
         // is not traced).
-        int? tab = GameHotkeys.Bound(InputAction.ToggleMap, key) ? 0 : GameHotkeys.Bound(InputAction.ToggleFaction, key) ? 1
-            : GameHotkeys.Bound(InputAction.ToggleResearch, key) ? 2 : GameHotkeys.Bound(InputAction.ToggleCrafting, key) ? 3 : null;
+        int? tab = GameHotkeys.Bound(InputAction.ToggleMap, binding, held) ? 0 : GameHotkeys.Bound(InputAction.ToggleFaction, binding, held) ? 1
+            : GameHotkeys.Bound(InputAction.ToggleResearch, binding, held) ? 2 : GameHotkeys.Bound(InputAction.ToggleCrafting, binding, held) ? 3 : null;
         if (tab is { } t)
         {
             if (FaithfulScreens.IsOpen("overview") && FaithfulScreens.GetTab("overview", "TabsMain") == t)
