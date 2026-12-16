@@ -120,6 +120,12 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
+    /// world, and the form says so before sending.
+    /// </summary>
+    public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.
@@ -289,10 +295,15 @@ public sealed record ServerScaling
     #region Replication
 
     /// <summary>
-    /// How often the replication hub sends the clients the world's state: once in this many ticks (2: 15 Hz at the 30 Hz tick; docs/replication.md
-    /// "Transport and fan-out"). At least 1.
+    /// The sends a second of a server that sets no <see cref="SendRate"/>.
     /// </summary>
-    public int SendTicks { get; init; } = 2;
+    public const int DefaultSendRate = 15;
+
+    /// <summary>
+    /// How often the replication hub sends the clients the world's state: this many times a real second at every game speed, so a send spans more
+    /// ticks the faster the world runs (2 ticks at 1x, 10 at 5x; docs/replication.md "Transport and fan-out"). At least 1.
+    /// </summary>
+    public int SendRate { get; init; } = DefaultSendRate;
 
     #endregion
 
