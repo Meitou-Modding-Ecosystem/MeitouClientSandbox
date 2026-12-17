@@ -33,10 +33,10 @@ public sealed partial class ProductionSystem
     readonly SmithViewCache _smiths;
 
     /// <summary>
-    /// The crafting stations last published to each human faction (<see cref="CraftStationsView(World, PlayerFaction)"/>) by
-    /// <see cref="PlayerFaction.Ordinal"/>, handed out again while unchanged.
+    /// The crafting stations each human faction lists (<see cref="CraftStationsView(World, PlayerFaction)"/>): found once for the factions of a
+    /// send, and a faction's list handed out again while unchanged.
     /// </summary>
-    readonly List<IReadOnlyList<CraftStationView>> _craftStations = [];
+    CraftStationViews CraftStations => field ??= new CraftStationViews(StandingStation, PlayerOrAlly, StationName);
 
     /// <summary>
     /// The crafts some research can unlock; a record no research enables is never offered (<see cref="EverOffered"/>).
@@ -92,7 +92,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The research of the human faction that owns the machine's building, the first's for a machine of none: what its crafts are unlocked by.
     /// </summary>
-    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m.Site)?.Owner ?? -1);
+    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m)?.Owner ?? -1);
 
     /// <summary>
     /// Queues a craft (its count, up to <see cref="MaxCraftQueue"/>) when the bench offers it and the player can craft it, and binds the sections to
@@ -322,9 +322,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// One operator's work on a bench (<b>Observed</b>, <c>CraftingBuilding::vfunc_150</c>): <c>rate x s x option x P x dt / seconds</c> of the first
-    /// craft, clamped to the inputs; the critical is rolled when the craft first gets work; at 0.999 the item is made.
+    /// craft, clamped to the inputs; the critical is rolled when the craft first gets work; at 0.999 the item is made. <paramref name="fast"/>: the
+    /// operator's faction has the debug "1s craft" on (<see cref="PlayerFaction.FastCraft"/>), so the craft takes
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, its inputs still drawn.
     /// </summary>
-    bool CraftStep(World world, Machine m, float skill, float s, float dt)
+    bool CraftStep(World world, Machine m, float skill, float s, float dt, bool fast)
     {
         var state = m.Craft!;
         if (state.Queue.Count == 0)
@@ -360,8 +362,8 @@ public sealed partial class ProductionSystem
             job.Critical = (byte)(roll < chance ? 1 : 0);
         }
 
-        float amount = m.Data.Rate * WorkFactor(world, m) * s * Settings.ProductionOption * _constants.ProductionSpeed * dt
-            / MathF.Max(1e-3f, job.Seconds);
+        float amount = fast ? dt / DebugCheats.FastWorkSeconds
+            : m.Data.Rate * WorkFactor(world, m) * s * Settings.ProductionOption * _constants.ProductionSpeed * dt / MathF.Max(1e-3f, job.Seconds);
         foreach (var input in m.Inputs)
             if (input.Rate > 0 && input.Level + input.Count < input.Rate * amount) amount = (input.Level + input.Count) / input.Rate;
         amount = MathF.Min(amount, 1 - job.Progress);
@@ -507,31 +509,26 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// <see cref="CraftStationsView(World)"/> for <paramref name="faction"/>: its own stations and its allies'.
     /// </summary>
-    public IReadOnlyList<CraftStationView> CraftStationsView(World world, PlayerFaction faction)
-    {
-        var fresh = world.Machines.All
-            .Where(m => m.Craft is not null)
-            .Select(m => CraftStationOf(world, faction, m))
-            .OfType<CraftStationView>()
-            .ToArray();
-        while (_craftStations.Count <= faction.Ordinal) _craftStations.Add([]);
-        if (fresh.SequenceEqual(_craftStations[faction.Ordinal])) return _craftStations[faction.Ordinal];
-
-        return _craftStations[faction.Ordinal] = fresh;
-    }
+    public IReadOnlyList<CraftStationView> CraftStationsView(World world, PlayerFaction faction) => CraftStations.Of(world, faction);
 
     /// <summary>
-    /// A crafting machine's station when its site stands and is the player's faction's or an ally's, or marked for public use
-    /// (<see cref="BuildSite.PublicUse"/>), named by its site, else its record; null for any other.
+    /// The site of a crafting machine's station while it stands: null for a machine whose site is gone and for a town building's that is destroyed.
+    /// Which faction lists it (the site's owner's, its allies', every one for a site marked for public use, <see cref="BuildSite.PublicUse"/>) is
+    /// <see cref="CraftStationViews"/>'s to say.
     /// </summary>
-    CraftStationView? CraftStationOf(World world, PlayerFaction faction, Machine m)
+    BuildSite? StandingStation(World world, Machine m)
     {
-        if (Site(world, m.Site) is not { } site || !site.PublicUse && !PlayerOrAlly(world, faction, site.Owner)) return null;
+        if (Site(world, m) is not { } site) return null;
         if (IsTownWork(m.Site) && TownBuildingOf(m.Site[TownWorkPrefix.Length..]) is { } found && world.Fixtures.IsDestroyed(found.Building))
             return null;
 
-        return new CraftStationView(m.Site, site.Name.Length > 0 ? site.Name : RecordName(site.Record));
+        return site;
     }
+
+    /// <summary>
+    /// The name a station of <paramref name="site"/> shows: its site's, else its record's.
+    /// </summary>
+    string StationName(BuildSite site) => site.Name.Length > 0 ? site.Name : RecordName(site.Record);
 
     /// <summary>
     /// A record's shown name; its id when it is missing.

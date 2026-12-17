@@ -54,6 +54,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--loot-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest's or camp's laid items that are gone are laid again that many game hours after one was first missed, and a town building's containers are filled again (what lies in them cleared) that many game hours after a player first opened one ([loot respawn](simulation.md#loot-respawn-meitou-only)). |
 | `--unique-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a town's artifacts and its homes' special items that are gone from its containers are put back that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)). |
 | `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
+| `--no-meitou-limit` | | off | With `--server`: Meitou-grade weapons of one kind may exist more than once, as in the game; without it a second one the world makes is an Edge Type 3 ([Meitou limit](simulation.md#meitou-limit-meitou-only)). |
 | `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
 | `--reclaim-notice <hours>` | 0-2400 | `24` | With `--server`: the notice a reclaim by [eminent domain](simulation.md#eminent-domain) gives a house's holder, and a landlord a tenant, in game hours (0: at once). |
 | `--max-houses-per-town <n>` | 0-1000 | `0` | With `--server`: the most houses one human faction may own or rent in one town ([house cap](simulation.md#house-cap)); 0: no cap. |
@@ -74,7 +75,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--net-loss <percent>` | percent, up to 90 | `0` | With `--connect`: that share of the messages is held back by a retransmission timeout (the larger of 200 ms and 1.5 round trips), as a reliable link does after a loss; none is dropped. |
 | `--bots <n>` | integer | `0` | With `--connect`: runs `n` bot clients in this process instead of the game (no world, window or sound; the install and its mods are loaded for the game data), until `--quit-after` or a signal. Each joins as player `bot-0000`, `bot-0001`, ... (a restart takes the same seats), keeps its view on its characters and now and then selects and moves them. |
 | `--bot-order <seconds>` | number | `6` | With `--bots`: the mean time between a bot's orders. |
-| `--nav-prebake <set>` | `none`, `towns`, `all` | `towns` | With `--server`: the zones whose navmesh is loaded from the cache or built in the background from boot, behind the zones the players need: `towns` the zones of the level's towns, `all` every zone with land too (about 3,000 zones, 6-7 MB each: ~20 GB), `none` only on demand. A zone loaded stays loaded on a server ([server scaling](simulation.md#server-scaling)). |
+| `--nav-prebake <set>` | `none`, `towns`, `all` | `towns` | With `--server`: the zones whose navmesh is loaded from the cache or built in the background from boot, behind the zones the players need: `towns` the zones of the level's towns, `all` every zone with land too (about 3,000 zones, 2.5 MB each: ~7.5 GB), `none` only on demand. It stops at the server's navmesh zone budget (a third of the memory the process may use), past which the zones unwanted the longest are dropped ([server scaling](simulation.md#server-scaling)). |
 | `--nav-prebake-radius <n>` | integer | `0` | With `--nav-prebake towns`: also the land zones within `n` zones of a town's zones (`1`: ~1,900 zones instead of ~390). |
 | `--ragdoll-proxy <on\|off>` | `on`, `off` | `on` | With `--server`: a whole-body ragdoll is a single root body on the server and a replica runs the articulated ragdolls itself; `off`: the server simulates every ragdoll as a single player's game does ([ragdolls](simulation.md#ragdolls), [on a replica](replication.md#ragdolls-on-a-replica)). |
 | `--utf8-names` | | off | File and mod names as UTF-8 on Windows too, as on Linux and macOS ([name encoding](formats/overview.md#name-encoding)): for multiplayer sessions across systems; a `mods.cfg` with non-ASCII names written in the Windows code page is then misread. |
@@ -129,6 +130,10 @@ run lists none; only their managed wrapper assemblies are mapped).
 - No pictures: `--screenshot` and `--benchmark` are refused (exit `2`); the channel's `screenshot` and `--screenshot-after` fail with
   `--no-gpu draws no picture`; a feedback report is taken without one. `--play-bench` writes its summary with the GPU columns at 0.
 - The pointer moves only through the control channel (`mouse`, `click`, `press`, `release`). The run never writes `meitou.user.json`.
+- A server with a hub (`--listen`) arranges the interface's controls only on frames something may read them: while the agent's orders can run
+  (`--control-dir`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
+  follows the world (`PlayerInterface.SyncUi`: the screens that open and close with it, the town panel), and code mods' interface factories are not
+  called.
 
 ### Graphics and UI
 
@@ -393,7 +398,7 @@ The launcher accepts no command-line options of its own. When launching the game
 Environment variables managed by the launcher:
 
 - Sets `KENSHI_PATH`.
-- On Windows and Linux, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
+- On Windows, Linux and macOS, for a Kenshi install with `steam_api64.dll` and **Launch as Kenshi on Steam** enabled, sets `SteamAppId`, `SteamGameId`, and creates a temporary `steam_appid.txt`.
 - On macOS, clears any inherited `MEITOU_METAL_GPU_BUDGET_MB`, then sets it (when using Metal with a non-Auto budget) or the Vulkan loader path (`DYLD_LIBRARY_PATH`, `MacSupport.cs`). The Benchmark page clears every inherited `MEITOU_METAL_*` variable (the result must not depend on them).
 
 ## Development executables

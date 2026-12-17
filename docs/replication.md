@@ -68,11 +68,26 @@ NPC within its `HighlightReach` (the Highlight range setting) of its `HighlightC
 null), and the world the pointed NPC's verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread between
 ticks, never beside a tick.
 
-A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, called by `ReplicationCapture.Take`) instead of one
+A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
 the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
 its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
 publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
+`PrepareFactions` makes the factions' views one after the other as one batch (`FactionViewBatch`, open while they are made: the world does not change in
+it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
+(`CraftStationViews`), the market's settlements (`MarketListingCache`; every counter of a settlement has its place's visibility, so a faction sees all of
+a settlement or none) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
+single player's publish does. A faction is handed the object it was handed before while it reads the same, which the encode skips by reference: its craft
+stations, its market listings (a settlement that reads the same is the listing made before) and its friendly machines (`FactionPartCache`, the same views
+in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for
+each send and compared, not assumed. The research view is not built again while every value it reads is the same
+([simulation](simulation.md#threading), `RecordResearchInputs`).
+The views stay on the tick thread, in faction order: their makers keep caches of their own and ask the mods' text sources. What is left of a faction runs on
+the world's workers while the tick thread waits (`World.ParallelFor`, a faction on one worker, from `World.ParallelFromJobs` factions; fewer run on the tick
+thread in order): its singled-out characters' fills and its friendly machines (`FinishFaction`), and the capture's reads of it, the sneakers it may see, its
+seats' details and the zones round its characters (`ReplicationCapture.ReadFactions`). A worker reads the tick's state as the publish's own fills do, the
+publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
+faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
 **Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
@@ -84,7 +99,8 @@ Consecutive matching viewers also share the finished character when their lead, 
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
 the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Selected` flag in the batch is reported.
 
-A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
+A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top, from a second cache per machine
+(`Machine.ShownView`): the seats that show one storage, and the sends that find it unchanged, get the same view. `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
 answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host).
 
@@ -242,7 +258,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Held` | Seat | `seat.Held` | neutral null |
 | `HeldSerial` | Seat | `seat.HeldSerial` | neutral 0 |
 | `InventoriesClosed` | Seat | `seat.InventoriesClosed` | neutral 0 |
-| `Buildings` | Public | construction registry |  |
+| `Buildings` | Public | construction registry | looked at again when `BuildingRegistry.Version` moves; a site showing the same keeps its snapshot, and the list is the same while every site kept its own (`SiteSnapshots`) |
 | `CarrierFloors` | Public | carrier spaces |  |
 | `BuildingsRevision` | Public | construction registry |  |
 | `NestBuildings` | Public | nest buildings |  |
@@ -258,7 +274,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `MapSquads` | Public | platoons and contract squads involving any human faction |  |
 | `GroundItems` | Public | ground items |  |
 | `Containers` | Public | fixtures |  |
-| `TheftContainers` | Public | containers whose owner is no human faction's: a take by a human faction steals from them |  |
+| `TheftContainers` | Public | containers whose owner is no human faction's: a take by a human faction steals from them | the containers that may steal are picked again when the fixture lists, a container's owner, the roster or the faction table move; their buildings' residents are asked every publish; the same set while each building answers as before (`TheftContainerView`) |
 | `Beds` | Public | fixtures |  |
 | `Dummies` | Public | fixtures |  |
 | `Seats` | Public | fixtures |  |
@@ -975,7 +991,8 @@ The send must not touch the world once `Encode` returns: its lazy keyframes are 
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
 `ReplicationParts` of the last publish with their lazy parts made (`Freeze`: the characters by zone, the public machines, their sites and zones), the part of each faction and seat in play, the stealth
-masks (`StealthMasks.Find` reads the sneakers' watcher lists), the sneakers each faction may see (copies) and the zones round each faction's characters. The encode reads nothing of the world after
+masks (`StealthMasks.Find` reads the sneakers' watcher lists), the sneakers each faction may see (copies) and the zones round each faction's characters. Within it the world's workers
+fill the characters the seats and the factions single out and make each faction's reads while the tick thread waits ([Per-seat publish](#per-seat-publish)). The encode reads nothing of the world after
 it: the zone, spatial, global and overlay streams, their deltas against the send before and the tables are made from the capture by the job on a worker, through the thread pool on at most
 `HubSettings.EncodeThreads` threads (default half the processors, 1 to 4), beside the next ticks. What the encode reads that a tick changes is the snapshot ring's character objects: a buffer of the ring
 is refilled by the fourth publish after its own (docs/simulation.md "Snapshots"), while `World.PublishSerial` still counts the third, so the job checks `ReplicationCapture.IsIntact` (the counter at
@@ -1123,7 +1140,7 @@ followed (root error 10.0, the slack, at the end of the pull).
 functions but nothing of `ISteamNetworkingSockets` (2016). **Verified** (`nm -D` on the Linux client's `steamclient.so`): the Steam client's own library exports no flat `SteamAPI_*`
 functions; it exports `CreateInterface` and the `Steam_*` pipe calls, and holds every interface version (`SteamNetworkingSockets` 002-013, `SteamMatchMaking`, `SteamFriends` 001-018, ...).
 Meitou ships none of it: `SteamRuntime` loads the client library from the user's Steam folder (`GameInstall.SteamFolders`: `steamclient64.dll` on Windows, `linux64/steamclient.so` on
-Linux; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `CreateInterface("SteamClient023")` (022, 021 as fallbacks), makes a pipe and the global user
+Linux, `Steam.AppBundle/Steam/Contents/MacOS/steamclient.dylib` on macOS, beside the client's `steam_osx`; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `CreateInterface("SteamClient023")` (022, 021 as fallbacks), makes a pipe and the global user
 (`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`,
 `SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011` (`CreateListenSocketP2P` and `ConnectP2P` initialize Steam Datagram Relay access on their own; **Verified** on Windows: `SteamNetworkingUtils004` slot 1 is `GetRelayNetworkStatus`, not `InitRelayNetworkAccess`). The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
 beside each call). It starts only when the process is set up as Kenshi on Steam (`SteamAppId` 233860 in the environment or `steam_appid.txt`, which the launcher's "Launch as Kenshi on
@@ -1439,6 +1456,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
+- `noMeitouLimit` (`--no-meitou-limit`) lets Meitou-grade weapons of one kind exist more than once; without it a server makes a second one an
+  Edge Type 3 ([Meitou limit](simulation.md#meitou-limit-meitou-only)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
 - `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
@@ -1711,6 +1730,6 @@ the server gone for good, the fifth failed attempt went to the title 70 s after 
 ("forcibly closed by the remote host"), which is a loss: the client joined again; a `quit` server ended it with the end of the stream: no attempt. The box's Cancel
 during the waits went to the title. The hosted server killed while its host played: the title, no attempt, no server left. The Meitou UI (`--headless`) drew the
 box with its CANCEL button. Window Join, leave, Host, leave and a new game then ran in one process. A lobby join from the title without a Steam App ID failed in the status
-line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, closing the window while hosting, macOS (the Metal build compiles), a Steam lobby join and a friend's invite
+line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, closing the window while hosting, macOS (the Metal build compiles; the client library's path and lobbies there are untried), a Steam lobby join and a friend's invite
 against a real lobby, Rich Presence, the Linux `execve` restart, a loss
 during the seat wait itself, the hosted Exit and Main menu confirmations on screen.

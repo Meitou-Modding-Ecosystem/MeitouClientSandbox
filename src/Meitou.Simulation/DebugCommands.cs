@@ -120,6 +120,23 @@ public sealed record DebugOnePunch(bool On) : DebugCommand;
 public sealed record DebugNoStumble(bool On) : DebugCommand;
 
 /// <summary>
+/// Turns the debug "1s build" on or off (<see cref="PlayerState.FastBuild"/>): while on, a player character's build work finishes a site in
+/// <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastBuild(bool On) : DebugCommand;
+
+/// <summary>
+/// Turns the debug "1s craft" on or off (<see cref="PlayerState.FastCraft"/>): while on, a player character's work at a crafting bench makes an item
+/// in <see cref="DebugCheats.FastWorkSeconds"/>.
+/// </summary>
+public sealed record DebugFastCraft(bool On) : DebugCommand;
+
+/// <summary>
+/// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
+/// </summary>
+public sealed record DebugDiscoverTowns : DebugCommand;
+
+/// <summary>
 /// The console's gigachad mode: "Set stats to 1000" and "Auto heal" together (<see cref="PlayerState.StatsTo1000"/>,
 /// <see cref="PlayerState.AutoHeal"/>).
 /// </summary>
@@ -212,7 +229,7 @@ public sealed record DebugDamage(IReadOnlyList<CharacterId> Characters, float Cu
 
 /// <summary>
 /// Removes the limb whose template string id is <see cref="Part"/> (or every limb when null) on each character: an original or crushed limb is
-/// severed as a cut-off (<see cref="MedicalState.SeverLimb"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
+/// severed as a cut-off (<see cref="LimbSurgery.Amputate"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
 /// </summary>
 public sealed record DebugRemoveLimb(IReadOnlyList<CharacterId> Characters, string? Part = null) : DebugCommand;
 
@@ -300,6 +317,12 @@ public sealed record DebugGiveItem(CharacterId Character, string Record, int Qua
         var below = models.Where(m => m.Level <= quality).ToList();
         return below.Count > 0 ? below.MaxBy(m => m.Level) : models.MinBy(m => m.Level);
     }
+
+    /// <summary>
+    /// Makes <paramref name="item"/>, a weapon, a <c>PLAYER_WEAPONS</c> one of <paramref name="grade"/>'s model and level, as a weaponsmith makes it.
+    /// </summary>
+    public static void SetGrade(Items.ItemInstance item, (string Model, string Name, int Level) grade) =>
+        (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
 
     /// <summary>
     /// The record types an item can be made from.
@@ -578,6 +601,11 @@ public sealed record DebugClearBuilding(string Key) : DebugCommand
 static class DebugCheats
 {
     /// <summary>
+    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
+    /// </summary>
+    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
+
+    /// <summary>
     /// The value every stat gets with "Set stats to 1000": 10 x the normal maximum of 100.
     /// </summary>
     public const float Stat1000 = 1000;
@@ -594,6 +622,11 @@ static class DebugCheats
     /// killed outright after the hit.
     /// </summary>
     public const float OnePunchDamage = 10000;
+
+    /// <summary>
+    /// How long one player character's work takes with "1s build" (a whole site) or "1s craft" (one item), in seconds.
+    /// </summary>
+    public const float FastWorkSeconds = 1;
 
     /// <summary>
     /// The "Set stats to 1000" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick): raises the stats of each living player character of a
@@ -782,11 +815,6 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// The cut of <see cref="DebugRemoveLimb"/>: the game's, without XP and not told to observers as surgery.
-    /// </summary>
-    static readonly LimbAmputation DebugCut = new() { Cause = LimbCause.Other, Experience = false };
-
-    /// <summary>
     /// Removes the named limb (or every limb when <see cref="DebugRemoveLimb.Part"/> is null) on each target character.
     /// </summary>
     static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
@@ -797,7 +825,8 @@ static class DebugCheats
 
             foreach (var part in medical.Parts)
             {
-                if (command.Part is null || part.Template.StringId == command.Part) RemoveLimb(world, data, id, part.Template.LimbSlot);
+                if (command.Part is null || part.Template.StringId == command.Part)
+                    RemoveLimb(world, data, id, part.Template.LimbSlot);
             }
         }
     }
@@ -958,12 +987,11 @@ static class DebugCheats
                     break;
                 }
 
+                world.MeitouLimit.Admit(world, laid);
                 world.GroundItems.Place(laid, lay.At, lay.Yaw, null, -1);
                 break;
             case DebugPutItem put when data is not null:
-                if (world.Fixtures.Find(put.Container) is not { Contents: { } box }) world.Post(put, $"No container {put.Container}.");
-                else if (data.Items.Create(put.Record, put.Quantity) is not { } stored) world.Post(put, $"No item record {put.Record}.");
-                else if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+                Put(world, data, put);
                 break;
             case DebugMoney money:
                 var payee = FactionOf(world, money);
@@ -1032,6 +1060,9 @@ static class DebugCheats
             case DebugSay say:
                 if (table.TryResolveNext(say.Speaker, out _)) world.Bark(say.Speaker, say.Text);
                 break;
+            case DebugDiscoverTowns discover when data is not null:
+                DiscoverTowns(world, data, discover);
+                break;
             case DebugUnlockResearch unlock when data is not null:
                 world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
                 break;
@@ -1076,6 +1107,12 @@ static class DebugCheats
             case DebugNoStumble noStumble:
                 faction.NoStumble = noStumble.On;
                 break;
+            case DebugFastBuild fastBuild:
+                faction.FastBuild = fastBuild.On;
+                break;
+            case DebugFastCraft fastCraft:
+                faction.FastCraft = fastCraft.On;
+                break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
                 StatsTick(world, force: true);   // on: boosted and healed at once; off: every raised character gets its stats back
@@ -1085,6 +1122,25 @@ static class DebugCheats
                 (faction.Guard, faction.GuardRadius, faction.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The debug menu's Discover all towns row: every placed town the giving seat's faction has not discovered becomes discovered and recently
+    /// discovered (not explored, so walking in still meets its faction), as a map item's do (<see cref="Items.MapItems.Read"/>); nests are left out.
+    /// </summary>
+    static void DiscoverTowns(World world, PopulationData data, DebugDiscoverTowns discover)
+    {
+        var faction = FactionOf(world, discover);
+        int found = 0;
+        foreach (var site in data.Sites)
+        {
+            if (!Items.MapItems.OnMap(site) || Items.MapItems.Discovered(faction.Towns, site)) continue;
+
+            faction.Know(site.Index, TownKnowledge.Discovered | TownKnowledge.Recent);
+            found++;
+        }
+
+        world.Post(discover, $"{found} location(s) added to the map.");
     }
 
     /// <summary>
@@ -1151,7 +1207,8 @@ static class DebugCheats
         var table = world.Characters;
         foreach (var id in command.Characters)
         {
-            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (MedicalBody.Of(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot))
+                continue;
             if (table.Cold(slot) is not { } cold) continue;
 
             bool wasDecapitated = medical.Decapitated;
@@ -1353,6 +1410,27 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// Puts a new item into a registered container, held to the server's Meitou limit (<see cref="Trading.MeitouLimit"/>).
+    /// </summary>
+    static void Put(World world, PopulationData data, DebugPutItem put)
+    {
+        if (world.Fixtures.Find(put.Container) is not { Contents: { } box })
+        {
+            world.Post(put, $"No container {put.Container}.");
+            return;
+        }
+
+        if (data.Items.Create(put.Record, put.Quantity) is not { } stored)
+        {
+            world.Post(put, $"No item record {put.Record}.");
+            return;
+        }
+
+        world.MeitouLimit.Admit(world, stored);
+        if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+    }
+
+    /// <summary>
     /// Gives the character an item at the given quality, worn when asked and its slot allows; the rest goes to the grids, else the ground. A live
     /// animal's shut grid takes none, only its worn bag does (<see cref="Items.InventoryCommands.MainClosed"/>, as every auto-add).
     /// </summary>
@@ -1368,6 +1446,7 @@ static class DebugCheats
 
         if (!SetQuality(world, give, data, give.Exact, give.Quality, item)) return;
 
+        world.MeitouLimit.Admit(world, item);
         var wearer = table.Cold(owner);
         bool shut = Items.InventoryCommands.MainClosed(wearer);
         if (give.Equip && item.Type == FcsRecordType.Container && item.Contents is not null)
@@ -1438,8 +1517,7 @@ static class DebugCheats
 
         if (item.Type == FcsRecordType.Armour)
             (item.Quality, item.Level) = (Math.Clamp(quality, 0, 100), Math.Clamp(quality, 0, 100));
-        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade)
-            (item.CompanyId, item.MaterialId, item.Level) = (CraftBench.PlayerWeapons, grade.Model, grade.Level);
+        else if (item.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(data.Db, quality) is { } grade) DebugGiveItem.SetGrade(item, grade);
         else if (DebugGiveItem.QualityTypes.Contains(item.Type)) item.Level = Math.Clamp(quality, 0, 100);
 
         return true;
