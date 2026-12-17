@@ -397,13 +397,15 @@ public sealed partial class ProductionSystem
     /// The loose stacks of an ITEM in a character's main grid and backpack.
     /// </summary>
     static IEnumerable<ItemInstance> Carried(Inventory inv, string record) =>
-        inv.All().Where(i => i.Record == record && i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null);
+        inv.Searched(carriedBags: false)
+            .Where(i => i.Record == record && i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null);
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
     /// </summary>
     static IEnumerable<ItemInstance> CarriedMade(Inventory inv, Machine m) =>
-        inv.All().Where(i => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null && Makes(m, i.Record));
+        inv.Searched(carriedBags: false)
+            .Where(i => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null && Makes(m, i.Record));
 
     /// <summary>
     /// Whether machine <paramref name="m"/> makes <paramref name="record"/>: its output's item, or one of its bench's crafts.
@@ -631,7 +633,7 @@ public sealed partial class ProductionSystem
         var bestRank = StoragePriority.Forbidden;
         foreach (var s in world.Machines.All)
         {
-            if (s.Site == from.Id || Site(world, s.Site) is not { Complete: true } site || !StoresFor(world, by, site)) continue;
+            if (s.Site == from.Id || Site(world, s) is not { Complete: true } site || !StoresFor(world, by, site)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(s.Site, best) < 0;

@@ -194,6 +194,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     #region Machines
 
     /// <summary>
+    /// The world, site stamp (<see cref="SiteStamp"/>) and machine set (<see cref="MachineRegistry.Revision"/>) of the last pass of
+    /// <see cref="SwappedAndGone"/> that found nothing (no world: none yet). The pass reads only the machines' ids and records, what their ids
+    /// resolve to (a record swapped in place bumps <see cref="BuildingRegistry.Revision"/> too) and the restored rocks, so while all three stand it
+    /// would find nothing again and <see cref="Sync"/> skips it.
+    /// </summary>
+    (World? World, long Sites, long Machines) _settledSites;
+
+    /// <summary>
     /// Makes the machine of a complete site (empty, a farm freshly planted) unless it has one; <paramref name="world"/> seeds the planting.
     /// </summary>
     public Machine? Ensure(World world, BuildSite site)
@@ -272,10 +280,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
         }
 
-        if (world.Machines.Count == 0) return;
+        if (world.Machines.Count == 0 || SitesSettled(world)) return;
 
         // One pass finds both the swapped and the gone machines; only a rebuild in between makes the gone ones worth finding again.
+        long stamp = SiteStamp(world);
         var (swapped, gone) = SwappedAndGone(world);
+        if (swapped is null && gone is null)
+        {
+            Settle(world, stamp);
+            return;
+        }
+
         if (swapped is not null)
         {
             foreach (var (m, s) in swapped) Rebuild(world, m, s);
@@ -301,12 +316,28 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         List<Machine>? gone = null;
         foreach (var m in world.Machines.All)
         {
-            var site = Site(world, m.Site);
+            var site = Site(world, m);
             if (site is { } s && s.Record != m.Data.Id && !IsNatural(s.Id)) (swapped ??= []).Add((m, s));
             if (Gone(m, site)) (gone ??= []).Add(m);
         }
 
         return (swapped, gone);
+    }
+
+    /// <summary>
+    /// Whether the last pass of <see cref="SwappedAndGone"/> found nothing and nothing it reads has changed since (<see cref="_settledSites"/>), so
+    /// it would find nothing again.
+    /// </summary>
+    bool SitesSettled(World world) =>
+        _settledSites.World == world && _settledSites.Sites == SiteStamp(world) && _settledSites.Machines == world.Machines.Revision;
+
+    /// <summary>
+    /// Notes a pass of <see cref="SwappedAndGone"/> that found nothing, taken at site stamp <paramref name="stamp"/>; not when a lookup during the
+    /// pass changed the sources (a rock resolved), which the next tick's pass then sees.
+    /// </summary>
+    void Settle(World world, long stamp)
+    {
+        if (SiteStamp(world) == stamp) _settledSites = (world, stamp, world.Machines.Revision);
     }
 
     /// <summary>
@@ -317,7 +348,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         List<Machine>? gone = null;
         foreach (var m in world.Machines.All)
         {
-            if (Gone(m, Site(world, m.Site))) (gone ??= []).Add(m);
+            if (Gone(m, Site(world, m))) (gone ??= []).Add(m);
         }
 
         return gone;
@@ -1442,7 +1473,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 continue;
             }
 
-            if (m.Farm is not { } farm || Site(world, m.Site) is not { Complete: true } site || !Live(world, m)) continue;
+            if (m.Farm is not { } farm || Site(world, m) is not { Complete: true } site || !Live(world, m)) continue;
 
             // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
             if (!UnloadedProduction && world.GameHours - farm.LiveHours > 1)
@@ -1469,7 +1500,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var m in world.Machines.All)
         {
-            if (!m.Data.IsProducer || m.Data.Unattended || m.Output is not { } held || Site(world, m.Site) is not { Complete: true } || !Live(world, m))
+            if (!m.Data.IsProducer || m.Data.Unattended || m.Output is not { } held || Site(world, m) is not { Complete: true } || !Live(world, m))
                 continue;
 
             if (m.Status == 1 && !held.Full) m.Status = 2;
@@ -1485,13 +1516,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var m in world.Machines.All)
         {
-            if (m.Data.Unattended && m.Data.IsProducer && Site(world, m.Site) is { Complete: true } && Live(world, m))
+            if (m.Data.Unattended && m.Data.IsProducer && Site(world, m) is { Complete: true } && Live(world, m))
             {
                 ProduceStep(world, m, 1, dt);
             }
             else if (m.Data.IsFurnace && m.Storage is { } grid)
             {
-                if (m.Burning && Site(world, m.Site) is { Complete: true } && Live(world, m)) FurnaceStep(world, m, dt);
+                if (m.Burning && Site(world, m) is { Complete: true } && Live(world, m)) FurnaceStep(world, m, dt);
 
                 float metal = FurnaceMetal(grid);
                 if (metal != m.Metal)
@@ -1703,7 +1734,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.IsCrafting)
         {
             m.Smith = world.Characters.IdOf(i);
-            return CraftStep(world, m, skill, s, dt);
+            bool fast = world.Players.OfCharacter(cold) is { FastCraft: true };
+            return CraftStep(world, m, skill, s, dt, fast);
         }
 
         if (m.Farm is null) return ProduceStep(world, m, s, dt);
@@ -2167,6 +2199,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     List<ResearchData>? _allResearch;
 
     /// <summary>
+    /// The <c>requirements</c> ids of every research record, by record id (built on first use, then only read): what <see cref="RequirementsOf"/>
+    /// answers from.
+    /// </summary>
+    Dictionary<string, IReadOnlyList<string>>? _researchRequirements;
+
+    /// <summary>
     /// What each human faction's research view was last built from (<see cref="ResearchView(World, PlayerFaction)"/>), by
     /// <see cref="PlayerFaction.Ordinal"/>.
     /// </summary>
@@ -2291,7 +2329,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// human faction owns.
     /// </summary>
     PlayerFaction? BenchOwner(World world, Machine machine) =>
-        Site(world, machine.Site) is { Complete: true } site ? world.Players.Played(site.Owner) : null;
+        Site(world, machine) is { Complete: true } site ? world.Players.Played(site.Owner) : null;
 
     /// <summary>
     /// The research the bench <paramref name="machine"/> works for (<see cref="BenchOwner"/>'s); null when it works for none.
@@ -2475,10 +2513,36 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             var record = _db.Find(req);
             if (record is null) continue;
             if (RequirementMet(state, record)) continue;
-            if (!lenient || !Met(state, record.GetReferences("requirements").Select(l => l.TargetStringId), lenient: false)) return false;
+            if (!lenient || !Met(state, RequirementsOf(record), lenient: false)) return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The ids of <paramref name="record"/>'s <c>requirements</c>, in the list's order: a research's from the facts read once
+    /// (<see cref="ResearchData.Requirements"/>, the same ids), any other record's from the record. The research list's lenient check asks for every
+    /// unmet requirement of every research, each time the view is built, and <see cref="GameRecord.GetReferences"/> lists the entries anew per call.
+    /// </summary>
+    IEnumerable<string> RequirementsOf(GameRecord record)
+    {
+        var known = _researchRequirements ??= ResearchRequirementIds();
+        if (known.TryGetValue(record.StringId, out var ids)) return ids;
+
+        return record.GetReferences("requirements").Select(static l => l.TargetStringId);
+    }
+
+    /// <summary>
+    /// Every research record's <c>requirements</c> ids, by record id.
+    /// </summary>
+    Dictionary<string, IReadOnlyList<string>> ResearchRequirementIds()
+    {
+        var all = _allResearch ??= ResearchData.LoadAll(_db);
+        var ids = new Dictionary<string, IReadOnlyList<string>>(all.Count, StringComparer.Ordinal);
+
+        foreach (var research in all) ids[research.Id] = research.Requirements;
+
+        return ids;
     }
 
     /// <summary>
@@ -2726,13 +2790,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     public ResearchSnapshot ResearchView(World world, PlayerFaction faction)
     {
         var state = ResearchViewOf(faction);
-        int focusKey = FocusKeyOf(FactionFocusZones(world, faction));
-        int stock = BenchStockKey(world, faction);
-        var machines = (world.Machines.Version, world.Machines.Worked);
         var research = faction.Research;
+        int focusKey = FocusKeyOf(FactionFocusZones(world, faction));
+
+        RecordResearchInputs(research, state);
+        int stock = BenchStockKey(world, faction, state);
+        var machines = (world.Machines.Version, world.Machines.Worked);
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
         if (CurrentResearchView(world, state, research, (focusKey, stock), machines, lists) is { } current) return current;
 
+        state.KeepInputs();
         state.Lists = lists;
         state.Built = state.Published is null ? FirstBuiltAt(world, faction) : world.Tick;
         state.FocusKey = focusKey;
@@ -2747,21 +2814,50 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// A hash of what <paramref name="faction"/>'s research benches hold (<see cref="Benches"/>: each bench's site, then its items' records and
     /// quantities), so <see cref="CurrentResearchView"/> rebuilds at once when a bench or its stock changes and not on the other machines' changes:
     /// <see cref="MachineRegistry.Version"/> moves nearly every tick in a working base (wind, power, growing crops), which built the view every tick (#2528).
+    /// The same pass adds the benches and their stock, value by value, to <paramref name="state"/>'s record of the view's inputs
+    /// (<see cref="RecordResearchInputs"/>): the view reads nothing else of the machines (<see cref="StockOf"/>).
     /// </summary>
-    int BenchStockKey(World world, PlayerFaction faction)
+    int BenchStockKey(World world, PlayerFaction faction, ResearchViewState state)
     {
         var hash = new HashCode();
         foreach (var m in Benches(world, faction))
         {
+            var items = m.Storage!.Items;
             hash.Add(m.Site);
-            foreach (var i in m.Storage!.Items)
+            state.Text(m.Site);
+            state.Number(items.Count);
+
+            foreach (var i in items)
             {
                 hash.Add(i.Record);
                 hash.Add(i.Quantity);
+                state.Text(i.Record);
+                state.Number(i.Quantity);
             }
         }
 
         return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// Starts <paramref name="state"/>'s record of everything <see cref="BuildResearchView"/> reads that can change, with what it reads of
+    /// <paramref name="research"/>: its version (which counts every change to the finished, queued, paid and partly done research, so to the tech
+    /// level and the unlocks made from them), and the three values the tick writes without it, the bench level, the rate and the queue's seconds.
+    /// <see cref="BenchStockKey"/> adds the benches' stock, the only other thing the view reads besides the game data and the shown text (whose
+    /// revision <see cref="CurrentResearchView"/> compares). Keep the three in step with the build: a value it reads and no record holds would
+    /// leave a stale view standing.
+    /// </summary>
+    static void RecordResearchInputs(ResearchState research, ResearchViewState state)
+    {
+        var queue = research.Queue;
+
+        state.BeginInputs(research);
+        state.Number(research.Version);
+        state.Number(research.BenchLevel);
+        state.Real(research.Rate);
+        state.Number(queue.Count);
+
+        for (int i = 0; i < queue.Count; i++) state.Real(queue[i].Seconds);
     }
 
     /// <summary>
@@ -2783,14 +2879,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing changed in the research state, the
-    /// machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>) or the shown text, or only what moves
-    /// often did within a second.
+    /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing the view reads changed
+    /// (<see cref="RecordResearchInputs"/>, whatever the other machines did, so an idle faction's view is not built again), or nothing changed in
+    /// the research state, the machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>) or the shown
+    /// text, or only what moves often did within a second.
     /// </summary>
     ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, (int Focus, int Stock) benches,
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
+        if (state.InputsUnchanged()) return state.Published;
         if (state.FocusKey != benches.Focus || state.Stock != benches.Stock) return null;
         if (state.Version == research.Version && state.Machines == machines) return state.Published;
 

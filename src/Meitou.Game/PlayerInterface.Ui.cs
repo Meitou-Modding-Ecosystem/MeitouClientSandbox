@@ -118,6 +118,11 @@ sealed partial class PlayerInterface
     internal Action<Key>? LuaKeyDown;
 
     /// <summary>
+    /// Code mods' character stats panel content contributors (<see cref="Modding.ModContext.AddStatsContent"/>).
+    /// </summary>
+    internal Modding.ModStatsExtensions? ModStats;
+
+    /// <summary>
     /// The interface style, Faithful (the original's layouts) or Meitou.
     /// </summary>
     public UiMode UiMode { get; set; }
@@ -1223,11 +1228,7 @@ sealed partial class PlayerInterface
     /// </summary>
     internal IReadOnlyList<UiControl> ArrangeUi()
     {
-        SyncScreens();
-        // The conversation panel covers the HUD bar (engine reading of its layout); Graphics settings also hides the HUD for live preview.
-        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown && !HideHudForSettings;
-        TownPanel.SyncTownPanel(hud);
-        if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
+        bool hud = SyncUi();
         var controls = ArrangedBase(hud);
         _topControlsStart = controls.Count;
         AddFrameControls(controls, hud);
@@ -1239,6 +1240,22 @@ sealed partial class PlayerInterface
         TooltipRuntime.AddHoverLabel(controls);
         Inspector.AddInspectorPanel(controls);
         return controls;
+    }
+
+    /// <summary>
+    /// What the interface follows of the world without arranging its controls (the first step of <see cref="ArrangeUi"/>, and the whole of a
+    /// frame nothing reads the arrangement of): the screens that follow the world, the town panel and the title's logo; returns whether the HUD
+    /// shows.
+    /// </summary>
+    internal bool SyncUi()
+    {
+        SyncScreens();
+
+        // The conversation panel covers the HUD bar (engine reading of its layout); Graphics settings also hides the HUD for live preview.
+        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown && !HideHudForSettings;
+        TownPanel.SyncTownPanel(hud);
+        if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
+        return hud;
     }
 
     /// <summary>
@@ -1616,6 +1633,7 @@ sealed partial class PlayerInterface
         }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
         if (InventoryWindows.InventoryPointerDown(p)) return true;
+        if (ScreenThumbDown(p)) return true;
         if (ItemsWindow.PointerDown(p)) return true;
         if (WorldMap.MapPointerDown(p, MouseButton.Left)) return true;
         if (SquadWindows.SquadPointerDown(p)) return true;
@@ -1644,6 +1662,12 @@ sealed partial class PlayerInterface
     /// </summary>
     bool ModScreenPointerDown(Vector2 p, MouseButton button) =>
         _uiHost.HasScreenControls && FaithfulScreens.HitTest(p) is { } hit && _uiHost.PressScreen(hit.Screen, hit.Control.Name, p, button);
+
+    /// <summary>
+    /// A press on a scrollbar thumb of a faithful screen, modal ones too (the message box's text, #2684), which the inventory's press leaves
+    /// while a modal is open (<see cref="Ui.ScrollBars.ScrollThumbDown"/>).
+    /// </summary>
+    bool ScreenThumbDown(Vector2 p) => FaithfulScreens.HitTest(p) is { } hit && ScrollBars.ScrollThumbDown(hit.Screen, hit.Control, p);
 
     /// <summary>
     /// A press of another button than the left on an extension's node asking for it (<see cref="UiPointerEvents.Buttons"/>): on a popup overlay,
