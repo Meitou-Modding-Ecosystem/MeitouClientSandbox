@@ -19,9 +19,9 @@ namespace Meitou.Simulation.Production;
 /// Job lists (Perma-Jobs; docs/simulation.md "Production", the original's rules in docs/game/ai-tasks.md "Perma-jobs"): the decision step takes the
 /// first job of a player character's list that can run (ListJobs here is the production pick's contributor), so a higher job takes over as soon as it
 /// can run and a blocked one passes to the next. Meitou runs Operating machine (87, the operator below), Operating automatic machine (152: an
-/// operator that only hauls for it), Hauling to (124: a machine's output carried to the job's storage, CharacterTask.Haul; on an automatic machine,
-/// carried inputs into it), Engineer (125: ConstructionSystem builds the site or repairs the door its finder picks) and Turret guard (234: manning
-/// the job's turret as an operator). Blocked uses one test for starting and for going on.
+/// operator that only hauls for it), Hauling to (124: a machine's output carried to the job's storage, CharacterTask.Haul; on an automatic machine
+/// or another production building, its inputs fetched and put in, FilledByHauler), Engineer (125: ConstructionSystem builds the site or repairs
+/// the door its finder picks) and Turret guard (234: manning the job's turret as an operator). Blocked uses one test for starting and for going on.
 /// </summary>
 public sealed partial class ProductionSystem
 {
@@ -493,7 +493,7 @@ public sealed partial class ProductionSystem
                 && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, cold, s, m)) is { } free)
+            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
                 return (TaskType.SitAround, free);
         }
 
@@ -512,10 +512,22 @@ public sealed partial class ProductionSystem
     /// cap (<c>output rate</c>: MkI 6, MkII 11, MkIII 16, whose descriptions promise levels 5, 10 and 15, <b>Observed</b>; the field read as the cap
     /// is +0x1a4, not traced to the record). The gain also depends on the raw stat, not the injured one.
     /// </summary>
-    void Train(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
+    void Train(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, WorkSpot? spot)
     {
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
+        if (spot is { } s)
+        {
+            if (AwaitsCoworkers(world, i, ref n, cold, site, m, in s)) return;
+            StandAtWork(world, i, ref n, cold, site, m, in s);
+            cold.OperateClipStart = world.Furniture.ClipClock(world, site.Id, site.Record);
+        }
+        else
+        {
+            if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
+            cold.OperateClipStart = null;
+        }
+
         HoldForTraining(cold, m.Data.Stat);
+        cold.UseSkill((Meitou.Data.Gameplay.Bodies.StatsEnumerated)m.Data.Stat, world.Tick);
         m.Operators++;
         cold.Operating = true;
         TrainingXp(world, cold, m.Data, dt);
@@ -583,14 +595,14 @@ public sealed partial class ProductionSystem
     {
         if (m.Data.IsAutomatic) return false;
 
-        return cold.OperateSite == m.Site || OperatorsOf(world, m.Site) < m.Data.MaxOperators;
+        return OperatesAt(cold, m.Site, m) || OperatorsOf(world, m.Site) < m.Data.MaxOperators;
     }
 
     /// <summary>
-    /// Nobody else lies or sits on it.
+    /// Nobody else lies or sits on it, and a registered shared seat still has an allowed node for <paramref name="slot"/>.
     /// </summary>
-    static bool Free(World world, CharacterCold cold, BuildSite site, Machine m) =>
-        OperatorsOf(world, site.Id) - (cold.OperateSite == site.Id ? 1 : 0) < m.Data.MaxOperators;
+    bool Free(World world, int slot, CharacterCold cold, BuildSite site, Machine m) =>
+        OperatorsOf(world, site.Id) - (cold.OperateSite == site.Id ? 1 : 0) < m.Data.MaxOperators && HasFurnitureSpot(world, slot, site, m);
 
     /// <summary>
     /// The player branch of row 98 Sleeping's desire (<c>FUN_1405a0880</c>, <b>Verified</b>; 153 plans into 98, and a node whose desire is 0 is
@@ -859,13 +871,26 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A sitter or sleeper at its chair or bed: on the seat's origin facing its way, as the original's <c>Task_OperateMachine</c>
-    /// (docs/game/ai-tasks.md "Town goals"); a seat playing a bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
+    /// A sitter or sleeper at its chair or bed: on its reserved node when registered in <see cref="World.Furniture"/>, else on the seat's origin
+    /// facing its way, as the original's <c>Task_OperateMachine</c> (docs/game/ai-tasks.md "Town goals"); a seat playing a bed's clip lies it at its
+    /// nearest use node with <see cref="World.SeatBedFix"/>.
     /// </summary>
-    void Settle(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    void Settle(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, WorkSpot? spot)
     {
-        (n.Position, n.Yaw) = world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie ? lie
+        if (spot is { } s)
+        {
+            (n.Position, n.Yaw) = (s.At, s.Yaw);
+            cold.OperateClip = world.Furniture.ClipOf(world, world.Characters.IdOf(i), site.Id, site.Record, FurnitureKind.Seat, site.Owner, s.Use,
+                s.Node, m.Data.Animation);
+            cold.OperateClipStart = world.Furniture.ClipClock(world, site.Id, site.Record);
+        }
+        else
+        {
+            (n.Position, n.Yaw) = world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie ? lie
                 : (site.Position, SeatFacing(world, site, m));
+            cold.OperateClipStart = null;
+        }
+
         n.Velocity = default;
         m.Operators++;
         cold.Operating = true;
@@ -891,11 +916,12 @@ public sealed partial class ProductionSystem
     int OperatorsOfLook(World world, string site)
     {
         var dummy = DummyAt(world, site);
+        var m = world.Machines.Find(site);
 
         return _operating.Find(world, Operating).Count;
 
         bool Operating(CharacterTable table, int i) =>
-            table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy);
+            table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m);
     }
 
     /// <summary>
@@ -1009,17 +1035,17 @@ public sealed partial class ProductionSystem
         switch (job.Type)
         {
             case TaskType.OperateMachinery:
-                return OperateBlocked(world, site, id, m, cold, job.HaulReach);
+                return OperateBlocked(world, slot, site, id, m, cold, job.HaulReach);
             case TaskType.ManATurretPlayerJob:
                 // Turret guard (234, the job a Shift order to man a turret becomes): the building is a turret no one else mans.
                 if (m.Data.Function != ObjectRanges.TurretFunction) return Nothing;
                 if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
-                return Staffed(world, id, m, cold) ? Stuck(JobStuckKind.InUse) : null;
+                return Staffed(world, slot, site, id, m, cold) ? Stuck(JobStuckKind.InUse) : null;
             case TaskType.UseTrainingDummy:
                 // Training (97): a dummy with a place free for a character with an arm that works (the row's state 38; the rest of its conditions,
                 // 73, is Unknown). It goes on at the cap, as the original's has no end.
                 if (!m.Data.IsTraining) return Nothing;
-                if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+                if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
                 return HasWorkingArm(cold) ? null : Stuck(JobStuckKind.NoArm);
             case TaskType.OperateAutomaticMachinery:
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.
@@ -1037,21 +1063,27 @@ public sealed partial class ProductionSystem
     /// Operating machine (87), as <see cref="Blocked"/>: a seat taken (no cause shown), every operator place taken by others, no working arm, or
     /// no work (<see cref="NoWork"/>).
     /// </summary>
-    JobStuck? OperateBlocked(World world, BuildSite site, string id, Machine m, CharacterCold cold, HaulReach? reach = null)
+    JobStuck? OperateBlocked(World world, int slot, BuildSite site, string id, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
-        if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) ? Nothing : null;
+        if (IsSeat(m))
+        {
+            return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) || !HasFurnitureSpot(world, slot, site, m)
+                ? Nothing
+                : null;
+        }
         if (!m.Data.Operable) return Nothing;
-        if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+        if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
         if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
 
         return NoWork(world, site, m, cold, reach);
     }
 
     /// <summary>
-    /// Whether others take every operator place of machine <paramref name="m"/> at site <paramref name="id"/> (the character itself not counted).
+    /// Whether others take every operator place of machine <paramref name="m"/> at site <paramref name="id"/> (the character itself not counted),
+    /// or a registered shared furniture rule leaves no allowed node for <paramref name="slot"/>.
     /// </summary>
-    bool Staffed(World world, string id, Machine m, CharacterCold cold) =>
-        OperatorsOfLook(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
+    bool Staffed(World world, int slot, BuildSite site, string id, Machine m, CharacterCold cold) =>
+        OperatorsOfLook(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= m.Data.MaxOperators || !HasFurnitureSpot(world, slot, site, m);
 
     /// <summary>
     /// Item function 17 (severed limbs): the only item <c>FurnaceBuilding::canHaveSomeOfThese</c> (<c>FUN_14029cbc0</c>) accepts for hauling.
@@ -1064,15 +1096,24 @@ public sealed partial class ProductionSystem
     static bool CanHaulTo(Machine m) => (m.Data.IsStorageBuilding || m.Data.IsFurnace) && m.Storage is not null;
 
     /// <summary>
+    /// A production building worked by hand, other than a storage or item furnace (a farm, mine, refinery or crafting bench,
+    /// <see cref="MachineData.IsProductionBuilding"/>), whose "Hauling to" job fills its inputs and works nothing: row 124 needs 67
+    /// <c>haveSomeResourcesFor</c> its target, which the fetch (94) gives, and Task_FillMachine puts the carried items into the target's inputs
+    /// (docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    static bool FilledByHauler(Machine m) => m.Data.IsProductionBuilding && !m.Data.IsAutomatic && !CanHaulTo(m);
+
+    /// <summary>
     /// Hauling to (124), as <see cref="Blocked"/>. On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94
-    /// feeds): its inputs (<see cref="AutoWork"/>). On a storage (or item furnace for severed limbs): the character at <paramref name="at"/> carries
-    /// nothing it takes, fetches no loose item for it (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and
-    /// no machine within <see cref="InFinderRange"/> has an output it takes; stuck when an item it carries for the storage finds no room there
-    /// (<see cref="Overflow"/>), else it has nothing to do.
+    /// feeds) or a machine worked by hand that its hauler fills (<see cref="FilledByHauler"/>): its inputs (<see cref="AutoWork"/>). On a storage
+    /// (or item furnace for severed limbs): the character at <paramref name="at"/> carries nothing it takes, fetches no loose item for it
+    /// (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and no machine within <see cref="InFinderRange"/>
+    /// has an output it takes; stuck when an item it carries for the storage finds no room there (<see cref="Overflow"/>), else it has nothing to
+    /// do.
     /// </summary>
     JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at, HaulReach? reach = null)
     {
-        if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold, reach) ? null : Nothing;
+        if (m.Data.IsHauledAutomatic || FilledByHauler(m)) return AutoWork(world, site, m, cold, reach) ? null : Nothing;
         if (!CanHaulTo(m) || m.Closed || cold.Inventory is not { } inv) return Nothing;
         if (inv.Searched(carriedBags: false).Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
         if (FetchesLoose(world, cold, id)) return null;
@@ -1233,10 +1274,13 @@ public sealed partial class ProductionSystem
     {
         if (cold.Inventory is not { } inv || Held(world, m, m.Output?.Recipe.Item)) return false;
         if (cold.HaulSite is not null && cold.OperateSite == site.Id) return true;
+        if (FilledByHauler(m) && m.Craft is { Queue.Count: 0 }) return false;
+
+        // The carried test is the fill's own (PutCarried: room after leftovers, loose stacks), so a job never runs on what it cannot put in.
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0) continue;
-            if (input.Count < input.Recipe.Capacity && Carried(inv, input.Item).Any()) return true;
+            if (input.FillRoom > 0 && Carried(inv, input.Item).Any()) return true;
             if (input.Count == 0 && CanFetch(world, site, m, cold, input.Item, reach)) return true;
         }
 

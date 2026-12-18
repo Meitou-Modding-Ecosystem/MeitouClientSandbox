@@ -31,33 +31,52 @@ public sealed class CharacterHold(CarrierId by)
 public readonly record struct ModClip(string Name, long Until)
 {
     /// <summary>
-    /// The tick the clip started (null: it keeps its own time): the clip's time is then the seconds since this tick times its rate, so two
-    /// characters given the same start play in step, whenever each began playing it.
+    /// The tick the clip started (null: it keeps its own time): the clip's time is then the seconds since this tick times its rate, so characters
+    /// given the same start play in step, whenever each began playing it.
     /// </summary>
     public long? Start { get; init; }
 
     /// <summary>
-    /// The clip's rate, in seconds of clip per second, whatever its record's <c>play speed</c> (null: the task's own; in a bed 0.1). Below 0 counts as 0.
+    /// The clip's flat rate, in seconds of clip per second, replacing the task's rate and the clip's own <c>play speed</c> (null: keep the task's
+    /// rate; in a bed 0.1). Negative or non-finite values count as 0.
     /// </summary>
     public float? Rate { get; init; }
 
     /// <summary>
-    /// Where the character is drawn while the clip plays (null: where it is): display only, its place in the world does not move.
+    /// Display-only root world position and full world rotation while this clip is actively played (null: drawn where the character stands). Does not
+    /// change simulation position, <see cref="CharacterSnapshot.Position"/>, or the state hash.
     /// </summary>
     public ModClipPose? Drawn { get; init; }
 
     /// <summary>
-    /// Whether the clip is set for <paramref name="tick"/>: no later than <see cref="Until"/> + 1.
+    /// Whether the clip is current at <paramref name="tick"/>: no later than <see cref="Until"/> + 1.
     /// </summary>
-    public bool IsCurrent(long tick) => Until >= tick - 1;
+    public bool IsCurrent(long tick) => tick == long.MinValue ? Until == long.MinValue : Until >= tick - 1;
 }
 
 /// <summary>
-/// The drawn root of a character playing a <see cref="ModClip"/>: its place and whole rotation in the world (the clip's root at the origin).
+/// A display-only world root pose for a character playing a <see cref="ModClip"/> (with the clip's root at the origin).
 /// </summary>
-/// <param name="Position">Where its root is drawn, in the world.</param>
-/// <param name="Rotation">Its whole drawn rotation in the world (yaw included).</param>
-public readonly record struct ModClipPose(Vector3 Position, Quaternion Rotation);
+/// <param name="Position">Where its root is drawn, in world coordinates.</param>
+/// <param name="Rotation">Its full drawn world rotation (yaw included).</param>
+public readonly record struct ModClipPose(Vector3 Position, Quaternion Rotation)
+{
+    /// <summary>
+    /// Returns this pose with a unit-length <see cref="Rotation"/>, or null when <see cref="Position"/> or <see cref="Rotation"/> is non-finite or
+    /// degenerate.
+    /// </summary>
+    internal ModClipPose? Normalized()
+    {
+        if (!float.IsFinite(Position.X) || !float.IsFinite(Position.Y) || !float.IsFinite(Position.Z)) return null;
+        if (!float.IsFinite(Rotation.X) || !float.IsFinite(Rotation.Y) || !float.IsFinite(Rotation.Z) || !float.IsFinite(Rotation.W))
+            return null;
+
+        float lenSq = Rotation.LengthSquared();
+        if (!float.IsFinite(lenSq) || !(lenSq > 1e-12f)) return null;
+
+        return new ModClipPose(Position, Quaternion.Normalize(Rotation));
+    }
+}
 
 /// <summary>
 /// A turret a mod has a character man from where it is (<see cref="CharacterCold.CarriedTurret"/>; one no building site holds, a carrier's own):
