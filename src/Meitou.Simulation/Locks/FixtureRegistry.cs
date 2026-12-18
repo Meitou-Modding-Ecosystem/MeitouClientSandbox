@@ -422,7 +422,6 @@ public sealed partial class FixtureRegistry
             ??= [.. _all.Where(f => f.Kind == FixtureKind.Bed).Select(f => new BedSpot(f.Id, f.RecordId, f.Position, f.Owner, f.Yaw)
             {
                 Town = FixtureTown.Of(f),
-                Piece = f.Piece ?? f.Building,
             })];
 
     /// <summary>
@@ -785,7 +784,6 @@ public sealed partial class FixtureRegistry
             {
                 Id = $"{b.Key}@bed{bed.ToString(CultureInfo.InvariantCulture)}",
                 Building = b.Key,
-                Piece = spot.Piece,
                 Kind = FixtureKind.Bed,
                 Site = site,
                 Owner = owner,
