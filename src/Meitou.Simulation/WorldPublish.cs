@@ -516,7 +516,6 @@ public sealed partial class World
             CappedHeads = census.Capped,
             UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
-            RentableBeds = SystemOf<Locks.BedSystem>()?.Rents.Of(this, faction.Index) ?? Locks.BedRents.None,
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
             CraftStations = _production?.CraftStationsView(this, faction) ?? [],
