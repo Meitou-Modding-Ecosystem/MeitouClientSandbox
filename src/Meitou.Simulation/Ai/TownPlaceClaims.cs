@@ -228,6 +228,7 @@ sealed class TownPlaceClaims(PopulationData data)
         _kept.Clear();
         foreach (var (slot, spot) in board.SeatClaims) _kept[slot] = spot;
         board.SeatClaims.Clear();
+        board.StaySeatClaims.Clear();
         board.SeatClaimBuildings.Clear();
         board.UnpoweredSeats.Clear();
         if (board.Home is null && board.OwnHome is null) return;
@@ -290,7 +291,7 @@ sealed class TownPlaceClaims(PopulationData data)
         if (had >= 0 && (relaxes || staying))
         {
             taken.Add(had);
-            Claim(world, board, slot, building, old);
+            Claim(world, board, slot, building, old, !relaxes);
             return;
         }
 
@@ -302,7 +303,7 @@ sealed class TownPlaceClaims(PopulationData data)
         if (seat < 0) return;
 
         taken.Add(seat);
-        Claim(world, board, slot, building, seats.At(seat));
+        Claim(world, board, slot, building, seats.At(seat), !relaxes);
     }
 
     /// <summary>
@@ -327,10 +328,11 @@ sealed class TownPlaceClaims(PopulationData data)
     /// staying home leads to 221, whose list B needs 93 BUILDING_HAS_POWER (<c>FUN_140596ab0</c>) and no row provides it, so the original plans
     /// nothing there and another goal wins (docs/game/ai-tasks.md "Town goals").
     /// </summary>
-    static void Claim(World world, Blackboard board, int slot, TownBuilding building, HomeSpot spot)
+    static void Claim(World world, Blackboard board, int slot, TownBuilding building, HomeSpot spot, bool stays)
     {
         board.SeatClaims[slot] = spot;
         board.SeatClaimBuildings[slot] = building;
+        if (stays) board.StaySeatClaims.Add(slot);
         if (spot is not { Kind: HomeSpotKind.Workstation, Piece: { } piece }) return;
 
         if (world.SystemOf<Production.ProductionSystem>()?.PiecePowered(world, piece) == false) board.UnpoweredSeats.Add(slot);
@@ -1040,19 +1042,6 @@ sealed class TownPlaceClaims(PopulationData data)
     static bool StaysAt(HomeSpotKind kind) => kind is HomeSpotKind.Chair or HomeSpotKind.Training or HomeSpotKind.Workstation;
 
     /// <summary>
-    /// Whether the home holds a piece staying home takes, its nest's pieces round it included (<see cref="SeatsOf"/>); with none the goal is not
-    /// wanted (the finder's factor is 0, <c>FUN_1408cbc00</c>).
-    /// </summary>
-    internal static bool HasStayingFurniture(World world, TownBuilding? home)
-    {
-        if (home is null) return false;
-        var seats = SeatsOf(world, home);
-        for (int i = 0; i < seats.Count; i++)
-            if (StaysAt(seats.At(i).Kind)) return true;
-        return false;
-    }
-
-    /// <summary>
     /// A piece staying home takes, drawn at random from those no one claimed (the finder draws from its list, <c>FUN_1409fb020</c> with
     /// <c>FUN_1409b3b40</c>), a new draw at each pass (the roll keyed by the tick); -1: none free.
     /// </summary>
@@ -1122,6 +1111,7 @@ sealed class TownPlaceClaims(PopulationData data)
                 Release(world, board, spot);
                 board.SeatClaims.Remove(slot);
                 board.SeatClaimBuildings.Remove(slot);
+                board.StaySeatClaims.Remove(slot);
                 board.UnpoweredSeats.Remove(slot);
                 AiSystem.AbandonSeat(world, slot, sitting: false);
             }

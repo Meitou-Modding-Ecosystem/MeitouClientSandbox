@@ -68,6 +68,7 @@ navmesh-gated spawns are retried while loading. Warm-up and the flight hold the 
 Which title shows is the Interface setting Main menu style (`MeitouMainMenu` in `meitou.user.json`, default Meitou), independent of the UI mode; the main-menu sky flight needs the Meitou title.
 The Faithful title does not wait: its picture is opaque, so the start ends with the splash ([ui-screens](game/ui-screens.md#splash)) and the boot.
 While it is up the world is not drawn (`SceneTransitions.TitleHidesWorld`: a black backbuffer, no frame generation; Vulkan host), so its streaming waits for a game's warm-up.
+Only the custom start's character preview is drawn then, alone on its stage (`WorldFrameRunner.DrawTitleStage`); the Metal host draws the world behind the title.
 The Meitou title waits for terrain, scenery, character assets and used textures (including deferred loads), then
 one full second of <40ms frames (max5s of ready content for frame pacing, so slow GPUs reach the menu). Its menu artwork/fonts/pipelines warm under the opaque cover too;
 streaming uploads retire and a compacting GC completes before that final smooth run.
@@ -116,6 +117,9 @@ one point after its last reader, never while anything keeps it; a buffer that is
 These, the terrain levels (`TerrainTextures.Mips`, `Cut`, `CutBlocks`) and the impostor reader's scratch rent from `BoundedBytePool.Streaming`:
 power-of-two arrays (a 4.2 MB file rents 8 MB), at most 256 MB idle; a return over that goes to the GC. `ArrayPool<byte>.Shared` held them per core
 and kept them: **Observed** (#1352, heap dumps, a player save, vanilla, RTX 4070) 581 MB idle in it after warm-up and 673 MB after 30 min of play.
+Navmesh tile building (`NavCompactField`, `NavSpanField`, `NavTileSpans`, `NavTileRegions`, `NavWatershed`) likewise uses `NavTilePool` (128 MB
+shared idle cap, cleared when `NavBuildQueue` empties) instead of `ArrayPool<T>.Shared` and `[ThreadStatic]` scratch: **Observed** (5 built zones,
+vanilla) LOH after disposing meshes/gatherer dropped from 423 MB to 175 MB while building and 45 MB once idle.
 **Observed** A/B (same save, headless, then five `tp` hops to towns 40 s apart at speed 5): RSS after warm-up 5.7-5.8 to 4.7 GB, after the hops
 7.4 to 5.5 GB; warm-up GC counts and pauses about the same (70-71/31-32/11-12, 1.0 s vs 73/35/13, 1.4 s).
 **Observed** (swamp, 1920x1080, 3000-frame flight, 4 alternating pairs, 2026-10-21): allocated 6.2 GB to 4.8 GB (2.1 to 1.6 MB a frame), gen0+gen1

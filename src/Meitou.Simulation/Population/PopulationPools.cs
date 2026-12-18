@@ -428,17 +428,18 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// <see cref="KeptWiped(Platoon)"/> for the platoon of a town squad <paramref name="squad"/> with no one alive: also kept (Meitou, the server's
-    /// vendor respawn) when it is a shop squad waiting for a new vendor (<see cref="ShopVendorRespawn.Awaits"/>, which starts the wait); its remake
-    /// waits for the day (<see cref="ShopVendorRespawn.Holds"/>).
+    /// respawns) when its unique died since the last look (<see cref="BossRespawn.LostUnique"/>, not awaited yet), or when it is a shop squad
+    /// waiting for a new vendor (<see cref="ShopVendorRespawn.Awaits"/>, which starts the wait); that remake waits for the day
+    /// (<see cref="ShopVendorRespawn.Holds"/>).
     /// </summary>
     internal bool KeptWiped(World world, Platoon p, Squad squad) =>
-        KeptWiped(p) || p.Pinned && TownAlive(p.Origin) && _vendors.Awaits(world, squad);
+        KeptWiped(p) || p.Pinned && (_bosses.LostUnique(world, squad) || TownAlive(p.Origin) && _vendors.Awaits(world, squad));
 
     /// <summary>
     /// <see cref="KeptWiped(World, Platoon, Squad)"/> for a town squad of no platoon leaving the world with its town at <paramref name="site"/>.
     /// </summary>
     internal bool KeptWiped(World world, Squad squad, int site) =>
-        KeptWiped(squad.TemplateId, site) || TownAlive(site) && _vendors.Awaits(world, squad);
+        KeptWiped(squad.TemplateId, site) || _bosses.LostUnique(world, squad) || TownAlive(site) && _vendors.Awaits(world, squad);
 
     /// <summary>
     /// The vendor clause of <see cref="KeptWiped(World, Platoon, Squad)"/> for a save's town platoon that comes in with nobody to make
@@ -704,8 +705,10 @@ public sealed partial class PopulationSystem
     /// <paramref name="role"/> (the server's boss respawn, when the unique's solo squad was dropped after recruitment or a save). Placed at a
     /// matching unowned home building when <paramref name="resident"/>, else at a guard node or the town's centre.
     /// </summary>
-    internal CharacterId SpawnTownUnique(World world, TownSite site, string templateId, string recordId, SquadRole role, bool resident)
+    internal CharacterId SpawnTownUnique(World world, TownSite site, string templateId, string recordId, SquadRole role, bool resident,
+        out TownBuilding? homeBuilding)
     {
+        homeBuilding = null;
         if (_data.Db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return CharacterId.None;
 
         var template = SquadTemplate.From(record);
@@ -718,9 +721,13 @@ public sealed partial class PopulationSystem
 
         var next = world.Characters.PeekNextId();
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
+        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
+        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var look = _data.Appearances?.Create(recordId, _data.FactionRecord(faction).Id, lookSeed, templateId);
+        var customizers = CustomizersOf(world);
+        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal,
+            options: null, customizers, world.Tick, out _);
         var plan = new SquadPlan(template, [member], [], []);
         var members = new List<BuiltMember> { new(member, look) };
         var built = TownUniqueBuilt(world, site, faction, plan, members, home, key);
@@ -731,6 +738,7 @@ public sealed partial class PopulationSystem
         setup.Complete();
         if (squad.Members.Count == 0) return CharacterId.None;
 
+        homeBuilding = squad.HomeBuilding;
         _states[site.Index].Squads.Add(squad.Id);
         if (PoolsOf(site.Index) is { Ded: true } pools) pools.Ded = false;
 
@@ -783,12 +791,17 @@ public sealed partial class PopulationSystem
     /// </summary>
     BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role)
     {
+        var template = TemplateOf(squad);
         var next = world.Characters.PeekNextId();
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        var member = new MemberPlan(recordId, role, next.Slot, default, false, 1);
+        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
+        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
+        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var look = _data.Appearances?.Create(recordId, _data.FactionRecord(squad.Faction).Id, lookSeed, squad.TemplateId);
-        var plan = new SquadPlan(TemplateOf(squad), [member], [], []);
+        var customizers = CustomizersOf(world);
+        var look = CreateLook(recordId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, squad.TemplateId, squad.Town,
+            isPlayer: false, isAnimal, options: null, customizers, world.Tick, out _);
+        var plan = new SquadPlan(template, [member], [], []);
         var members = new List<BuiltMember> { new(member, look) };
 
         if (squad.HomeBuilding is not { } home)
@@ -796,6 +809,21 @@ public sealed partial class PopulationSystem
 
         var (at, nearY) = SpotIn(home, world.Seed, key);
         return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
+    }
+
+    /// <summary>
+    /// The rolled age for unique animal <paramref name="recordId"/> from <paramref name="template"/>'s <c>animals</c> / <c>animals2</c> list
+    /// (defaulting to 100% when the template does not name it).
+    /// </summary>
+    static float AnimalAge(SquadTemplate template, string recordId, ulong seed, ulong key)
+    {
+        ulong roll = Rng.Hash(seed, key, RngPurpose.Spawn, 0);
+        foreach (var entry in template.Animals)
+            if (entry.Id == recordId) return SquadFactory.AnimalAge(template, entry.V2, roll);
+        foreach (var entry in template.Animals2)
+            if (entry.Id == recordId) return SquadFactory.AnimalAge(template, entry.V2, roll);
+
+        return SquadFactory.AnimalAge(template, 100, roll);
     }
 
     /// <summary>
@@ -822,8 +850,7 @@ public sealed partial class PopulationSystem
     /// or a save's platoon whose record holds the hand. Never test <see cref="Platoon.SeparatedFrom"/> alone, which a save's platoon does not set.
     /// </summary>
     internal static bool SplitOff(Platoon p) =>
-        p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0
-        || p.Saved is { } sp && !Meitou.Data.Save.Hand.Read(sp.Source.Record, "separated").IsNull;
+        p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0 || p.Saved is { SplitOff: true };
 
     /// <summary>
     /// The living members of a save's platoon: not dead in the save nor since, not gone.
@@ -894,10 +921,13 @@ public sealed partial class PopulationSystem
     /// </summary>
     (BuiltSquad? Built, ulong Key) RollTemplate(World world, Platoon p)
     {
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
         for (int t = 0; t < 8; t++)
         {
             ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24 ^ (ulong)t << 56);
-            if (BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position) is { } built) return (built, key);
+            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick);
+            if (built is not null) return (built, key);
         }
 
         return (null, 0);
@@ -1193,10 +1223,12 @@ public sealed partial class PopulationSystem
         var walk = world.Walkability;
         var regions = RegionsOf(world);
         var spots = players;
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
         if (_work is null)
-            SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, spots, budget));
+            SpawnWild(world, BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick));
         else
-            _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, spots, budget)));
+            _work.Add(() => _builtWild.Enqueue(BuildNest(site, loadId, seed, walk, regions, spots, budget, customizers, tick)));
     }
 
     /// <summary>

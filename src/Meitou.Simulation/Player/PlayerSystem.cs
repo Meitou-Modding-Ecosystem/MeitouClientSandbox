@@ -351,6 +351,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case SquadFormationCommand formation:
                 SquadAiKeys.SetFormation(world, faction.Index, (int)formation.Formation, data?.Factions);
                 break;
+            case HaulReachCommand reach:
+                if (Enum.IsDefined(reach.Reach)) faction.HaulReach = reach.Reach;
+                break;
             case OrdersCommand or RunSpeedCommand or StandUpCommand or ManoeuvreCommand:
                 Orders.Apply(world, command);
                 break;
@@ -572,6 +575,28 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         long cats = (long)(data?.Items.Info(item.Record)?.Value ?? 0) * units;
         faction.Money += cats;
         world.Post(faction, $"{cats} cats added.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> taken by <paramref name="taker"/> becomes cats instead of an item: money (<see cref="MoneyFunction"/>) going
+    /// to a character of a played faction, as a right click's move into a window of the player's faction consumes it (<c>FUN_140713d20</c> calls
+    /// <c>MoneyItem::consume</c> <c>FUN_14075f700</c>, <b>Verified</b>). Such a take needs no room.
+    /// </summary>
+    internal static bool BecomesCats(World world, CharacterCold taker, ItemInstance item) =>
+        item.ItemFunction == MoneyFunction && world.Players.IsPlayed(taker.Faction);
+
+    /// <summary>
+    /// The one way money a character takes out of <paramref name="from"/> turns into cats (<see cref="BecomesCats"/>): the whole stack into the purse
+    /// of the taker's faction (<see cref="Cash"/>) and out of <paramref name="from"/>. False, with nothing done, for any other take and in a world
+    /// without item data (no price to pay). Never test <see cref="MoneyFunction"/> and call <see cref="Cash"/> inline for a take.
+    /// </summary>
+    internal static bool CashTaken(World world, PopulationData? data, CharacterCold taker, Inventory from, ItemInstance item)
+    {
+        if (data is null || !BecomesCats(world, taker, item) || world.Players.Played(taker.Faction) is not { } faction) return false;
+
+        Cash(world, data, faction, item, item.Quantity);
+        from.Remove(item);
+        return true;
     }
 
     /// <summary>

@@ -35,7 +35,12 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - Only the surface painted last under the pointer shows its tooltip (`KitInput.TopSurface`, kept from the last frame). A dock or window registers
   its hit area (`RegisterHitArea`, `RegisterOverlayHitArea`) before drawing its contents, which covers whatever was painted under the pointer
   before it; code painting faithful controls reports them with `KitInput.CoverWith` (a context menu's plate with `Cover`). A frontend dialog
-  covers the whole screen; the HUD edit mode shows no tooltips.
+  covers the whole screen; the HUD edit mode shows no tooltips. A widget naming an item shows that item's full tooltip with
+  `KitInput.SetItemTooltip` (the trade window's rows); it shows only while no widget painted later sets its own.
+- A widget takes the pointer only where it is visible: `KitInput.PointerIn` (under `Hovers`, so every `Interact`, button, scrollbar and wheel)
+  also needs the pointer inside the renderer's current clip (`MeitouUiRenderer.CurrentClip`, bound by `KitCanvas`). A row scrolled out of a
+  clipped list (the jobs queue under the Build button, #2829) takes no hover, click, tooltip or drop; a drop target under a drag tests
+  `PointerIn` alone, without `Hovers`' window and scrollbar-drag checks. The settings menu has its own viewport test (`menu.Viewport`).
 - `MeitouUiRenderer` rounds every rect's edges (rects, plates, wells, 9-slices, sprites; not shadows, lines or rotated icons) to whole framebuffer
   pixels, a non-empty side at least 1px: at a fractional HUD scale an unsnapped edge draws part-transparent and abutting pieces show a seam.
 - One paper (primary) action per screen; everything else is a plate.
@@ -61,13 +66,13 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   `N game data problems, see log.txt` (13, `InkDanger`); log.txt lists a count by kind and the first 20.
 - In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
   - Per-widget options: options relating to a specific HUD widget go next to that widget in HUD Edit Mode (`MeitouDockOption` chips in `HudComposer` / `HudEditOverlay`), not in Settings -> Interface (which only holds global HUD settings such as theme, layout preset, opacity and rust grain).
-  - HUD Edit Mode opens from Settings -> Interface or the Edit HUD key (`InputAction.EditHud`, unbound by default), which pressed again saves the layout and leaves it (`HudComposer.ToggleEditMode`). Its control bar (Normal/Build, Snap, preset, Reset all, Cancel, Save) sits at the top and moves to the bottom when the pointer comes near, where it stays to be clicked; it goes back up only when a dragged or resized dock comes near it (`HudEditOverlay.PlaceControlBar`).
+  - HUD Edit Mode opens from Settings -> Interface or the Edit HUD key (`InputAction.EditHud`, unbound by default), which pressed again saves the layout and leaves it (`HudComposer.ToggleEditMode`). Its control bar (Normal/Build, Snap, preset, Reset all, Cancel, Save) sits at the top and stays there to be clicked; it moves to the other edge (bottom or top) only when the pointer comes near it dragging or resizing a dock (`HudEditOverlay.PlaceControlBar`). It is drawn over the docks and takes the pointer ahead of them: a press on it never grabs a dock under it (`HudEditOverlay.DrawDockHandles`).
   - Inspector (`InspectorDock`): the lead character's panel, or while a building is selected its panel (`BuildingInspector`: the lines of
     `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
-    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default off,
+    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); with `Effective stat values` (`HudEffectiveStats`, default on,
     nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
     modifier, matching the Faithful panel and original Kenshi.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;

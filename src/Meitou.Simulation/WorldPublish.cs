@@ -95,6 +95,12 @@ public sealed partial class World
     readonly SlotArrays<StuckBolt> _publishedBolts = new();
 
     /// <summary>
+    /// The <see cref="Tick"/> at which <see cref="Publish"/> last ran (-1 before the first publish), so far-cadence reuse only skips slots that
+    /// have not stepped since the previous publish.
+    /// </summary>
+    long _lastPublishedTick = -1;
+
+    /// <summary>
     /// The buffers <see cref="Snapshot"/>, <see cref="PreviousSnapshot"/> and the snapshot before that were filled from (null:
     /// <see cref="WorldSnapshot.Empty"/>).
     /// </summary>
@@ -215,9 +221,11 @@ public sealed partial class World
         _publishedFocusZone = _production?.FocusZone(this);
         Movement.LookTargets.Gather(this, _looks);
 
-        // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far
-        // cadence").
+        // A character the far cadence skipped since the last publish has not changed: the last publish's object stands for it again
+        // (docs/simulation.md "Far cadence").
         var kept = farShared ? _shownBuffer?.Slots : null;
+        long lastPublished = _lastPublishedTick;
+        var lastStep = _lastStep;
         ParallelFor((state.Length + PublishChunk - 1) / PublishChunk, chunk =>
         {
             var state = table.Previous;
@@ -226,7 +234,8 @@ public sealed partial class World
             {
                 if (!Shown(state, i)) continue;
 
-                if (kept is not null && !Steps(i) && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
+                if (kept is not null && !Steps(i) && lastPublished >= 0 && i < lastStep.Length && lastStep[i] < lastPublished
+                    && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
                 {
                     slots[i] = last;
                     continue;
@@ -247,6 +256,7 @@ public sealed partial class World
         PreviousSnapshot = Snapshot;
         Snapshot = views ? SnapshotOf(list, in facts, in viewerFacts) : MotionOf(list);
         (_publishedFacts, _publishedParts) = (facts, null);
+        _lastPublishedTick = Tick;
         Volatile.Write(ref _publishSerial, _publishSerial + 1);
         prof?.Part("publish views");
     }
@@ -502,7 +512,7 @@ public sealed partial class World
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,
             CappedHeads = census.Capped,
-            UnlockedBuildings = faction.Research.Offered(CopperDrills),
+            UnlockedBuildings = faction.Research.Offered(CopperDrills, StockBuildings),
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             RentableBeds = SystemOf<Locks.BedSystem>()?.Rents.Of(this, faction.Index) ?? Locks.BedRents.None,
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
@@ -512,6 +522,7 @@ public sealed partial class World
             Standings = standings,
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
+            HaulReach = faction.HaulReach,
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),
@@ -718,8 +729,8 @@ public sealed partial class World
     /// <param name="Cold">Its cold row.</param>
     /// <param name="Sneaking">One of the players', sneaking.</param>
     /// <param name="Watchers">The lookers watching it sneak.</param>
-    /// <param name="FightsPlayer">An NPC fighting one of the human players' characters.</param>
-    readonly record struct PublishedCharacter(CharacterId Id, CharacterCold? Cold, bool Sneaking, WatcherView[] Watchers, bool FightsPlayer);
+    /// <param name="Fought">The human faction whose character the NPC fights (<see cref="FoughtFaction"/>), null for none.</param>
+    readonly record struct PublishedCharacter(CharacterId Id, CharacterCold? Cold, bool Sneaking, WatcherView[] Watchers, PlayerFaction? Fought);
 
     /// <summary>
     /// How a viewer looks at one character this publish (<see cref="ViewedBy"/>).
@@ -744,25 +755,29 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), fighting one of the human
-    /// players' characters.
+    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), the human faction whose
+    /// character it fights.
     /// </summary>
     PublishedCharacter Viewed(int i, in PublishFacts f)
     {
         var table = Characters;
-        var combat = f.Combat;
         var state = table.Previous;
         var id = new CharacterId(i, state[i].Generation);
         var cold = table.Cold(i);
 
         bool sneaking = cold is { IsPlayer: true } && (cold.Orders & CharacterOrders.Sneak) != 0 && cold.Medical is not { Incapacitated: true };
         var watchers = sneaking ? WatchersOf(cold!) : [];
-        bool fightsPlayer = cold is { IsPlayer: false, InCombat: true } && combat?.StateOf(id) is { TargetSlot: >= 0 and var fought } fight
-            && fought < state.Length && state[fought].Alive && state[fought].Generation == fight.TargetGeneration
-            && table.Cold(fought) is { IsPlayer: true };
 
-        return new PublishedCharacter(id, cold, sneaking, watchers, fightsPlayer);
+        return new PublishedCharacter(id, cold, sneaking, watchers, FoughtFaction(i, in f));
     }
+
+    /// <summary>
+    /// The human faction one of whose characters the NPC in <paramref name="i"/> fights as of the publish's tick
+    /// (<see cref="Combat.CombatSystem.FoughtFaction"/>), null for none and for a human character: what
+    /// <see cref="CharacterSnapshot.FightsPlayer"/> is true for, that faction's viewers alone.
+    /// </summary>
+    internal PlayerFaction? FoughtFaction(int i, in PublishFacts f) =>
+        Characters.Cold(i) is { IsPlayer: false } cold ? f.Combat?.FoughtFaction(this, Characters.Previous, i, cold) : null;
 
     /// <summary>
     /// How the viewer looks at the character <paramref name="v"/>: selected, inspected, pointed at.
@@ -802,15 +817,24 @@ public sealed partial class World
         var talk = f.Talk;
 
         s.Id = id;
-        s.Appearance = cold?.DrawnAppearance(ModFaults);
+        s.Appearance = LocalHiddenSlots ? cold?.DrawnAppearance(ModFaults) : cold?.DrawnOwnAppearance(ModFaults);
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
             : cold?.ModHold?.Lean;
         s.Position = DrawnPosition(cold, state[i].Position);
         s.Yaw = state[i].Yaw;
-        s.Animations = cold?.Animation is { } anim && _animations is not null
-            ? _animations.Publish(anim, s.Layers)
-            : AnimationLayers.For(state[i].Animation, state[i].AnimationTime);
+        if (Settings.Server is { AnimationProxy: true })
+        {
+            s.Animations = [];
+            s.AnimationIntent = cold?.AnimationIntent;
+        }
+        else
+        {
+            s.Animations = cold?.Animation is { } anim && _animations is not null
+                ? _animations.Publish(anim, s.Layers)
+                : AnimationLayers.For(state[i].Animation, state[i].AnimationTime);
+            s.AnimationIntent = null;
+        }
         s.DrawYaw = cold?.Animation is { HasDrawYaw: true } drawn ? drawn.DrawYaw : float.NaN;
         DrawModPose(s, cold);
         s.Faction = cold?.Faction ?? -1;
@@ -878,6 +902,7 @@ public sealed partial class World
             ? ShapedBuild(cold, Data.Characters.CharacterShape.BuildFromStats(look.Female, buildStats, static (stats, s) => stats.Stored(s), fed.Hunger))
             : null;
         s.CarriedBy = cold?.CarriedBy ?? CharacterId.None;
+        s.CarriedByConsent = cold?.CarriedByConsent ?? false;
         s.HeldBy = cold?.ModHold?.By ?? default;
         s.Carry = cold is { CarriedBy.IsNone: false } ? cold.CarryAttach ?? Carrying.CarryPose.Fallback : null;
         s.Anchor = cold?.DrawAnchor;
@@ -916,7 +941,6 @@ public sealed partial class World
         s.Threatened = f.Aggro?.SensesOf(i) is { ThreatToMe: > 0 };
         s.Attacking = combat?.Playing(id, Tick) is { IsAttack: true };
         s.CombatMode = cold is not null && combat is not null && CharacterFacts.InCombatMode(combat, table, id, cold, true, true);
-        s.FightsPlayer = v.FightsPlayer;
         s.Shackled = cold?.Inventory is { } worn && WearsLocked(worn);
         s.PortraitSerial = cold?.PortraitSerial ?? 0;
         s.LastingId = cold?.LastingId ?? LastingId.None;
@@ -995,7 +1019,8 @@ public sealed partial class World
 
     /// <summary>
     /// Fills the members that depend on the viewer's faction (<see cref="SnapshotBucket.Faction"/> and the faction part of the derived ones): a
-    /// human character's faction shop, a sleeper in the faction's building and the hostility to the faction.
+    /// human character's faction shop, a sleeper in the faction's building, an NPC fighting one of the faction's characters and the hostility to
+    /// the faction.
     /// </summary>
     void FillFaction(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f, PlayerFaction faction)
     {
@@ -1003,11 +1028,16 @@ public sealed partial class World
         var state = Characters.Previous;
 
         s.IsTrader = s.IsTrader || cold is { IsPlayer: true } && Trading.TradeSystem.KeepsFactionShop(this, i, faction);
+        s.FightsPlayer = v.Fought == faction;
+
         var relations = f.Population?.Relations;
         s.HostileToPlayer = cold is not null
-            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, v.FightsPlayer);
+            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, s.FightsPlayer);
         s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
             && _production?.InPlayerBuilding(this, state[i].Position, faction.Index) == true;
+        s.OwnAppearance = LocalHiddenSlots && cold is { OwnAppearance: not null } && cold.Faction == faction.Index
+            ? cold.DrawnOwnAppearance(ModFaults)
+            : null;
     }
 
     /// <summary>
@@ -1093,10 +1123,10 @@ public sealed partial class World
         s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
         var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
         s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
-            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null)
+            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
-            ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, LocalFaction(cold, state[i].Position, population))
+            ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
             : [];
         s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
@@ -1471,14 +1501,6 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The faction the bounty panel calls local (<c>FUN_140852010</c>, docs/game/ui-screens.md section 4): the cage owner's while imprisoned, else
-    /// (Meitou's reading of the status object's <c>+0x88</c>) the town's the character stands in; -1 when none.
-    /// </summary>
-    int LocalFaction(CharacterCold c, Vector3 at, PopulationData? data) =>
-        c.IsImprisoned ? c.InWhat is { } cage && Fixtures.Find(cage) is { } f ? f.Owner : -1
-        : data is not null && data.TownAt(at) is >= 0 and var site ? data.FactionOfSite(site) : -1;
-
-    /// <summary>
     /// The build a character is drawn with: the normal maps follow the live stats, the bone shape is made once and rebuilt only while the character
     /// is of the player's faction (<c>FUN_140531820</c> calls <c>FUN_14052e6c0</c> only then; <c>FUN_1405338f0</c> made it at creation, here the
     /// first publish; docs/animation.md "Stat-driven body"): the first player's in a single player's world, any human faction's on a server, so
@@ -1531,8 +1553,8 @@ public sealed partial class World
 
         if (c.Pending is { } crime)
         {
-            return new(StatusKind.Crime, Crime.CrimeTable.Name(crime.Code), (int)crime.Timer,
-                c.Bounties is null ? 0 : Crime.CrimeSystem.Lines(c, Tick, TickSeconds, LocalFaction(c, at, data)).FirstOrDefault(b => b.Local).Amount);
+            int local = c.Bounties is null ? 0 : c.Bounties.AmountFor(Crime.CrimeSystem.LocalKey(this, id.Slot, at));
+            return new(StatusKind.Crime, Crime.CrimeTable.Name(crime.Code), (int)crime.Timer, local);
         }
 
         return c.Escaped ? new(StatusKind.EscapedPrisoner) : null;
@@ -1585,15 +1607,18 @@ public sealed partial class World
     /// the original's panel shows its part array (<see cref="BodyPartTemplate.PartOrder"/>: the chest above the stomach, docs/game/character-stats.md
     /// "Part order"), so the rows read in the order bandaging treats them.
     /// </summary>
-    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
+    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats,
+        Combat.Fighter? fighter) =>
         Array.AsReadOnly(health.Parts
-            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
+            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats, fighter))
             .ToArray());
 
     /// <summary>
-    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>.
+    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>, and
+    /// <see cref="HealthPartView.Armour"/> holds its combined worn armour when covered.
     /// </summary>
-    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats)
+    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats,
+        Combat.Fighter? fighter)
     {
         string name = ShownText.Record(p.Template.StringId, p.Template.Name);
         return new HealthPartView(p.Template.StringId, name, p.Flesh, p.Stun, p.Bandage, p.Rig, p.MaxHp, p.IsRobotic(anatomy))
@@ -1603,7 +1628,39 @@ public sealed partial class World
             Limb = p.Limb,
             Wear = p.Wear,
             Severable = !p.IsVital && health.BlowSevers(p, dismemberment, hasStats),
+            Armour = PartArmourOf(fighter, p),
         };
+    }
+
+    /// <summary>
+    /// Combined worn armour protecting <paramref name="part"/> (<see cref="Combat.ArmourStack.ForPart"/>) and the covering pieces in worn order;
+    /// null for a stump, without a fighter or when no worn piece covers the part.
+    /// </summary>
+    static PartArmourView? PartArmourOf(Combat.Fighter? fighter, HealthPart part)
+    {
+        if (fighter is null || part.Limb == LimbState.Stump) return null;
+
+        var armour = fighter.Armour;
+        if (armour.Length == 0) return null;
+
+        string partId = part.Template.StringId;
+        var (coverage, avg, max, efficiency) = Combat.ArmourStack.ForPart(armour, partId);
+        if (coverage <= 0) return null;
+
+        var layers = new List<PartArmourLayer>(armour.Length);
+        var items = fighter.ArmourItems;
+        for (int i = 0; i < armour.Length; i++)
+        {
+            int percent = Math.Clamp(armour[i].Data.CoverageOf(partId), 0, 100);
+            if (percent <= 0) continue;
+
+            string rawName = i < items.Count ? items[i].Name : armour[i].Data.Name;
+            string name = ShownText.Record(armour[i].Data.StringId, rawName);
+            layers.Add(new PartArmourLayer(name, percent));
+        }
+
+        return new PartArmourView(coverage, avg.CutReduction, avg.BluntReduction, avg.PierceFlat, efficiency,
+            max.CutReduction, max.BluntReduction, max.PierceFlat, Array.AsReadOnly(layers.ToArray()));
     }
 
     /// <summary>

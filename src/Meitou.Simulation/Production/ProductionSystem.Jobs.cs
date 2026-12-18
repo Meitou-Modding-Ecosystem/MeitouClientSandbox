@@ -43,15 +43,17 @@ public sealed partial class ProductionSystem
             return;
         }
 
+        string siteId = CanonicalSiteId(world, add.Site);
+
         // A door's repair with Shift gives the engineer job on the door (FUN_1407fc6e0's 95, whose job is 125).
-        bool door = world.Fixtures.Find(add.Site) is { Kind: Locks.FixtureKind.Door };
-        bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, add.Site) is not null;
-        if (!door && !corpseDisposal && (Site(world, add.Site) ?? TownMachineSite(world, add.Site)) is null) return;
+        bool door = world.Fixtures.Find(siteId) is { Kind: Locks.FixtureKind.Door };
+        bool corpseDisposal = add.Type == TaskType.FeedCorpseIntoMachine && OrderedMachine(world, siteId) is not null;
+        if (!door && !corpseDisposal && (Site(world, siteId) ?? TownMachineSite(world, siteId)) is null) return;
         var table = world.Characters;
         foreach (var id in world.Ordered(add, add.Characters))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold)
-                PermaJobs.Give(cold, add.Type, new PermaJob(add.Type, add.Site));
+                PermaJobs.Give(cold, add.Type, new PermaJob(add.Type, siteId));
         }
     }
 
@@ -151,6 +153,31 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Sets the per-job Haul to storage reach (<see cref="PermaJob.HaulReach"/>) of a production or hauling job in the character's list and replans.
+    /// </summary>
+    void SetJobHaulReachAt(World world, SetJobHaulReach set)
+    {
+        if (set.Reach is { } reach && !Enum.IsDefined(reach)) return;
+        if (!world.Characters.TryResolveNext(set.Character, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
+        if ((uint)set.Index >= (uint)cold.Jobs.Count) return;
+
+        var job = cold.Jobs[set.Index];
+        if (!PermaJobs.HasHaulReach(job.Type) || job.HaulReach == set.Reach) return;
+
+        cold.Jobs[set.Index] = job with { HaulReach = set.Reach };
+        DecisionSystem.Replan(cold);
+    }
+
+    /// <summary>
+    /// The per-job Haul to storage override of <paramref name="cold"/>'s currently running list job, or null to follow the faction's
+    /// <see cref="PlayerFaction.HaulReach"/>.
+    /// </summary>
+    static HaulReach? RunningJobReach(CharacterCold cold) =>
+        cold.Running is { Source: TaskSource.Job, Implicit: false, Job: >= 0 } run && run.Job < cold.Jobs.Count
+            ? cold.Jobs[run.Job].HaulReach
+            : null;
+
+    /// <summary>
     /// The production pick's list jobs as the decision step's contributor (<see cref="IJobSource"/>, step 5; 234 also step 3): Operating machine 87,
     /// Operating automatic machine 152, Hauling to 124, Training 97, Turret guard 234, Engineer 125 and the follow jobs 31, 45, 289; and the carrying
     /// jobs 138, 137, 223, 273 (<see cref="ErrandJobs"/>). A job runs while <see cref="Runnable"/> holds; one that no longer does and that nothing
@@ -170,6 +197,7 @@ public sealed partial class ProductionSystem
             decisions.RegisterJob(type, errands);
 
         decisions.Register(new BedCommitment(this));
+        decisions.Register(new SitCommitment(this));
         decisions.Register(new ImplicitJobs(this));
     }
 
@@ -299,6 +327,39 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// The chooser's committed stop above priority 0 (<c>FUN_140510ef0</c>, <b>Verified</b>; docs/game/ai-tasks.md "Perma-jobs"): the implicit 275
+    /// "Sit when idle" job is a priority-1 goal that commits, so while its commitment runs a sitter the implicit pass no longer offers the seat to
+    /// (selected, holding position, the switch or option off) stays seated (#2740). The job list, the implicit jobs and the priority-2 goals are asked
+    /// before it, so any of them still takes the sitter up.
+    /// </summary>
+    sealed class SitCommitment(ProductionSystem owner) : IDecisionSource
+    {
+        /// <summary>
+        /// The trace name.
+        /// </summary>
+        public string Name => "275 Sitting around (committed)";
+        /// <summary>
+        /// Step 6, the fallback.
+        /// </summary>
+        public DecisionStep Step => DecisionStep.Fallback;
+        /// <summary>
+        /// After the priority-2 goals, before the priority-1 ones (<see cref="Ladder.FluffKeys"/>).
+        /// </summary>
+        public int Key => Ladder.FluffKeys - 1;
+
+        /// <summary>
+        /// Runs while the character's seat is committed (<see cref="SitCommitted"/>).
+        /// </summary>
+        public DecisionCheck CanRun(World world, int slot) =>
+            owner.SitCommitted(world, slot) ? DecisionCheck.Runs : DecisionCheck.No("not committed to a seat");
+
+        /// <summary>
+        /// Nothing to start: it only keeps the running job.
+        /// </summary>
+        public void Start(World world, int slot) { }
+    }
+
+    /// <summary>
     /// The implicit jobs (squad AI options) as step 5's source after the list (the original's lowest keys, <c>FUN_14050e5b0</c>): a character idle,
     /// on a standing task or on a job's task (a list job's that could not run on, or an implicit one) takes the one <see cref="ImplicitPick"/> gives;
     /// it runs while that is the one it is on (the same type and site). One on an implicit job that no longer holds ends it (<see cref="Passed"/>:
@@ -353,14 +414,14 @@ public sealed partial class ProductionSystem
         }
 
         /// <summary>
-        /// The step passed over it: a character on an implicit job that no longer holds ends it, and a healed one asleep in a bed for no job
-        /// (one loaded so) gets up (<see cref="GetsUpHealed"/>).
+        /// The step passed over it: a character on an implicit job that no longer holds ends it, unless it sits committed (<see cref="SitCommitment"/>
+        /// keeps it further down), and a healed one asleep in a bed for no job (one loaded so) gets up (<see cref="GetsUpHealed"/>).
         /// </summary>
         public void Passed(World world, int slot, in DecisionCheck check)
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
-            if (!Able(cold)) return;
+            if (!Able(cold) || owner.SitCommitted(world, slot)) return;
 
             var job = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task);
             if (job is { Implicit: true } || job is null && owner.GetsUpHealed(world, slot, cold)) End(world, slot);
@@ -399,10 +460,11 @@ public sealed partial class ProductionSystem
         var on = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is { Implicit: true } running ? running.Row : TaskType.None;
         if ((options & SquadAi.Ditch) != 0)
         {
-            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage still takes
-            // something carried.
+            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage, one the
+            // faction's Haul to storage still takes, still takes something carried.
             if (on == TaskType.DitchAllResources && cold.HaulTo is { } keep && !PlayerOrders.Holds(world, slot) && cold.Inventory is { } held
-                && Site(world, keep) is { Complete: true } keptSite && world.Players.MayUse(cold, keptSite)
+                && Site(world, keep) is { Complete: true } keptSite
+                && world.Players.MayPick(cold, keptSite, world.Players.StoreReachOf(world, cold))
                 && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorageBuilding && keptStore.Storage is not null
                 && Ditchable(world, cold, held).Any(item => Stores(keptStore, item))
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
@@ -450,13 +512,13 @@ public sealed partial class ProductionSystem
     /// cap (<c>output rate</c>: MkI 6, MkII 11, MkIII 16, whose descriptions promise levels 5, 10 and 15, <b>Observed</b>; the field read as the cap
     /// is +0x1a4, not traced to the record). The gain also depends on the raw stat, not the injured one.
     /// </summary>
-    void Train(ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
+    void Train(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
         if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
         HoldForTraining(cold, m.Data.Stat);
         m.Operators++;
         cold.Operating = true;
-        TrainingXp(cold, m.Data, dt);
+        TrainingXp(world, cold, m.Data, dt);
     }
 
     /// <summary>
@@ -480,8 +542,7 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The hold of the weapon <see cref="HoldForTraining"/> draws (AI slot 0x68 <c>FUN_1409991d0</c>: a crossbow, category 6, needs both arms):
-    /// the back crossbow, the back melee weapon, the hip crossbow, the hip melee weapon. Meitou's hand weapon is <see cref="Fighter.Weapon"/>, so a
-    /// back one-arm weapon with the left arm out gives the hip one (engine choice).
+    /// the back crossbow, the back melee weapon, the hip crossbow, the hip melee weapon. Meitou's hand weapon is <see cref="Fighter.Weapon"/>.
     /// </summary>
     static WeaponKinds TrainingWeapon(Fighter f, bool bothArms)
     {
@@ -497,10 +558,10 @@ public sealed partial class ProductionSystem
     /// A training dummy's work step (<c>UseableStuff</c> vfunc 0x4b0, <see cref="Train"/>): <paramref name="data"/>'s <c>stat used</c> rises at
     /// <see cref="TrainingRate"/> up to its cap.
     /// </summary>
-    void TrainingXp(CharacterCold cold, Meitou.Data.Gameplay.Construction.MachineData data, float dt)
+    void TrainingXp(World world, CharacterCold cold, Meitou.Data.Gameplay.Construction.MachineData data, float dt)
     {
         if (cold.Stats is { } stats && cold.Race is { } race)
-            _xp.Capped(stats, race, (Meitou.Data.Gameplay.Bodies.StatsEnumerated)data.Stat, dt, TrainingRate, data.OutputValue);
+            _xp.Capped(stats, race, (Meitou.Data.Gameplay.Bodies.StatsEnumerated)data.Stat, world.FrameSeconds(dt), TrainingRate, data.OutputValue);
     }
 
     /// <summary>
@@ -583,33 +644,82 @@ public sealed partial class ProductionSystem
         && (cold.Orders & CharacterOrders.Sneak) == 0 && !Orders.Holding(cold) && !PlayerOrders.Holds(world, slot) && !Unrested(cold);
 
     /// <summary>
-    /// Whether the character is on the implicit 153 job (walking to its bed or lying in it) and committed to it: its commitment
-    /// (<see cref="CharacterCold.BedCommitUntil"/>) has not passed, the bed is still there, and it is still <see cref="Unrested"/> (row 98 is done
-    /// by state 72, which ends the plan and with it the goal). The switches the implicit pass tests are not asked again, as the original's
-    /// committed chooser returns before that pass.
+    /// Whether the character is on the implicit 153 job (walking to its bed or lying in it) and committed to it (<see cref="ImplicitCommitted"/>) and
+    /// still <see cref="Unrested"/> (row 98 is done by state 72, which ends the plan and with it the goal). The switches the implicit pass tests are
+    /// not asked again, as the original's committed chooser returns before that pass.
     /// </summary>
-    bool BedCommitted(World world, int slot)
+    bool BedCommitted(World world, int slot) =>
+        ImplicitCommitted(world, slot, TaskType.GoHomeAndGoToBed) && Unrested(world.Characters.Cold(slot)!);
+
+    /// <summary>
+    /// Whether the character is on the implicit 275 job (walking to its seat or sitting) and committed to it (<see cref="ImplicitCommitted"/>). The
+    /// selection, the switches and the options the implicit pass tests are not asked again: the original's committed chooser stops before the
+    /// default task whatever they say.
+    /// </summary>
+    bool SitCommitted(World world, int slot) => ImplicitCommitted(world, slot, TaskType.SitAround);
+
+    /// <summary>
+    /// Whether the character is on the implicit job <paramref name="row"/>, able to act, its commitment
+    /// (<see cref="CharacterCold.ImplicitCommitUntil"/>) not passed, and the job's place still there (a bed's fixture, a seat's built site still open
+    /// to the public itself, <see cref="BuildSite.Public"/>: a sitter on a seat closed that way gets up whatever its commitment).
+    /// </summary>
+    bool ImplicitCommitted(World world, int slot, TaskType row)
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
-        var job = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task);
-        if (job is not { Implicit: true, Row: TaskType.GoHomeAndGoToBed }) return false;
-        if (world.GameHours >= cold.BedCommitUntil || !Able(cold) || !Unrested(cold)) return false;
+        if (PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is not { Implicit: true } job || job.Row != row) return false;
+        if (world.GameHours >= cold.ImplicitCommitUntil || !Able(cold) || cold.OperateSite is not { } place) return false;
 
-        return cold.OperateSite is { } bed && world.Fixtures.Find(bed) is not null;
+        return row == TaskType.GoHomeAndGoToBed ? world.Fixtures.Find(place) is not null : Site(world, place) is { Complete: true, Public: true };
     }
 
     /// <summary>
-    /// Starts the commitment of the implicit 153 job (the goal setter <c>FUN_14050caf0</c>, <b>Verified</b>: a new committing goal's expiry is now
-    /// plus the row's 2 + r x 8 game hours, <see cref="TaskProfiles"/>).
+    /// The seated implicit sitter's task timer (<see cref="CharacterCold.ImplicitTaskUntil"/>): row 275 ends with its task's timer (TaskData
+    /// <c>+0x21</c>: the frame step <c>FUN_14050f0b0</c> ends the task and the chooser picks anew, <b>Verified</b>; docs/game/ai-tasks.md "Desire
+    /// and commitment"), rolled when it sits down. When it passes the job is picked here: a sitter still committed (<see cref="SitCommitted"/>, the
+    /// chooser's committed stop, before the implicit pass) sits on; else one still offered the same seat commits again and sits on; any other gets
+    /// up, and the next decision starts what was offered, if anything.
     /// </summary>
-    static void CommitToBed(World world, int slot, CharacterCold cold)
+    void SitTimer(World world, int slot, CharacterCold cold)
     {
-        var profile = TaskProfiles.Of(TaskType.GoHomeAndGoToBed);
-        ulong salt = SeedSalts.AiCommit ^ (ulong)world.Tick << 9 ^ (ulong)TaskType.GoHomeAndGoToBed;
-        ulong roll = Rng.Hash(world.Seed, Rng.Key(world.Characters.IdOf(slot)), RngPurpose.Think, salt);
-        cold.BedCommitUntil = world.GameHours + profile.CommitMin + Rng.Float(roll) * profile.CommitRange;
+        if (cold.Running is not { Implicit: true, Row: TaskType.SitAround }) return;
+
+        if (cold.ImplicitTaskUntil == 0)
+        {
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        if (world.GameHours < cold.ImplicitTaskUntil) return;
+
+        if (SitCommitted(world, slot))
+        {
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        if (ImplicitPick(world, slot) is { Type: TaskType.SitAround } offered && offered.Site == cold.OperateSite)
+        {
+            Commit(world, slot, cold, TaskType.SitAround);
+            RollSitTimer(world, slot, cold);
+            return;
+        }
+
+        End(world, slot);
     }
+
+    /// <summary>
+    /// Starts the sitter's task timer: row 275's commitment from now (the task start <c>FUN_14050d540</c> -> <c>FUN_14050d130</c>, <b>Verified</b>).
+    /// </summary>
+    static void RollSitTimer(World world, int slot, CharacterCold cold) =>
+        cold.ImplicitTaskUntil = TaskProfiles.CommitEnd(world, slot, TaskType.SitAround, SeedSalts.AiTaskCommit);
+
+    /// <summary>
+    /// Starts the commitment of an implicit job, 153 or 275 (the goal setter <c>FUN_14050caf0</c>, <b>Verified</b>: a new committing goal's expiry
+    /// is now plus the row's min + r x range game hours, <see cref="TaskProfiles"/>: 2 + r x 8 for 153, 0.2 + r x 0.8 for 275).
+    /// </summary>
+    static void Commit(World world, int slot, CharacterCold cold, TaskType type) =>
+        cold.ImplicitCommitUntil = TaskProfiles.CommitEnd(world, slot, type, SeedSalts.AiCommit);
 
     /// <summary>
     /// The player's complete building nearest <paramref name="at"/> within <paramref name="range"/> whose machine passes <paramref name="ok"/> (ties:
@@ -644,21 +754,25 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="NearestSite"/> for a storage search: the player's complete building whose machine passes <paramref name="kind"/> and whose
-    /// <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/> for one that fails, else its
-    /// storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest
-    /// (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
+    /// <see cref="NearestSite"/> for a storage search: the player's complete building that <paramref name="by"/>'s faction's Haul to storage
+    /// takes (<see cref="Player.PlayerRoster.MayPick"/> under <see cref="Player.PlayerRoster.StoreReachOf"/>), whose machine passes
+    /// <paramref name="kind"/> and whose <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/>
+    /// for one that fails, else its storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest;
+    /// among equals the nearest (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that
+    /// passes.
     /// </summary>
-    string? BestStore(World world, CharacterCold by, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank)
+    string? BestStore(World world, CharacterCold by, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank,
+        HaulReach? overrideReach = null)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
+        var reach = world.Players.StoreReachOf(world, by, overrideReach);
         var all = world.Machines.All;
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayUse(by, site)) continue;
+            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
@@ -722,7 +836,7 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Starts an implicit job: a bed's sleep, a ditch's haul, else operating the site.
+    /// Starts an implicit job: a bed's sleep, a ditch's haul, else operating the site; a committing row (153, 275) commits.
     /// </summary>
     void StartImplicit(World world, int slot, TaskType type, string siteId)
     {
@@ -734,10 +848,14 @@ public sealed partial class ProductionSystem
         // A bed fixture: the bed system walks it there and lays it in (task Sleep); the job keeps the bed's id.
         if (task == CharacterTask.Sleep && (world.Fixtures.Find(siteId) is null || Beds is null)) return;
         if (TaskStart.Start(world, slot, new TaskRequest(task, type, TaskSource.Job) { Site = siteId, Implicit = true }) != StartResult.Started) return;
-        if (task != CharacterTask.Sleep || table.Next[slot].Task != (byte)CharacterTask.Sleep) return;
+        if (task == CharacterTask.Sleep)
+        {
+            if (table.Next[slot].Task != (byte)CharacterTask.Sleep) return;
 
-        cold.OperateSite = siteId;
-        CommitToBed(world, slot, cold);
+            cold.OperateSite = siteId;
+        }
+
+        if (TaskProfiles.Of(type).Commits) Commit(world, slot, cold, type);
     }
 
     /// <summary>
@@ -823,6 +941,16 @@ public sealed partial class ProductionSystem
                 && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
         }
 
+        if (job.Site is { } rawSite && IsNatural(rawSite))
+        {
+            string canonical = CanonicalSiteId(world, rawSite);
+            if (!ReferenceEquals(canonical, rawSite))
+            {
+                job = job with { Site = canonical };
+                cold.Jobs[k] = job;
+            }
+        }
+
         if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq)
         {
             stuck = Stuck(JobStuckKind.TooFar);
@@ -881,7 +1009,7 @@ public sealed partial class ProductionSystem
         switch (job.Type)
         {
             case TaskType.OperateMachinery:
-                return OperateBlocked(world, site, id, m, cold);
+                return OperateBlocked(world, site, id, m, cold, job.HaulReach);
             case TaskType.ManATurretPlayerJob:
                 // Turret guard (234, the job a Shift order to man a turret becomes): the building is a turret no one else mans.
                 if (m.Data.Function != ObjectRanges.TurretFunction) return Nothing;
@@ -897,9 +1025,9 @@ public sealed partial class ProductionSystem
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.
                 if (!m.Data.IsHauledAutomatic || Held(world, m, m.Output?.Recipe.Item)) return Nothing;
                 if (cold.HaulSite is not null && cold.OperateSite == id) return null;
-                return AutoHaulScore(world, slot, cold, id) <= 0 ? Nothing : null;
+                return AutoHaulScore(world, slot, cold, id, job.HaulReach) <= 0 ? Nothing : null;
             case TaskType.OperateStorage:
-                return HaulBlocked(world, slot, cold, id, site, m, at);
+                return HaulBlocked(world, slot, cold, id, site, m, at, job.HaulReach);
             default:
                 return Nothing;
         }
@@ -909,14 +1037,14 @@ public sealed partial class ProductionSystem
     /// Operating machine (87), as <see cref="Blocked"/>: a seat taken (no cause shown), every operator place taken by others, no working arm, or
     /// no work (<see cref="NoWork"/>).
     /// </summary>
-    JobStuck? OperateBlocked(World world, BuildSite site, string id, Machine m, CharacterCold cold)
+    JobStuck? OperateBlocked(World world, BuildSite site, string id, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) ? Nothing : null;
         if (!m.Data.Operable) return Nothing;
         if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
         if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
 
-        return NoWork(world, site, m, cold);
+        return NoWork(world, site, m, cold, reach);
     }
 
     /// <summary>
@@ -942,13 +1070,13 @@ public sealed partial class ProductionSystem
     /// no machine within <see cref="InFinderRange"/> has an output it takes; stuck when an item it carries for the storage finds no room there
     /// (<see cref="Overflow"/>), else it has nothing to do.
     /// </summary>
-    JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at)
+    JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at, HaulReach? reach = null)
     {
-        if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold) ? null : Nothing;
+        if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold, reach) ? null : Nothing;
         if (!CanHaulTo(m) || m.Closed || cold.Inventory is not { } inv) return Nothing;
         if (inv.Searched(carriedBags: false).Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
         if (FetchesLoose(world, cold, id)) return null;
-        if (LooseFor(world, cold, at, m) is not null || (!m.Data.IsFurnace && HaulSource(world, cold, site, m, inv) is not null)) return null;
+        if (LooseFor(world, cold, at, m) is not null || (!m.Data.IsFurnace && HaulSource(world, cold, site, m, inv, reach) is not null)) return null;
 
         return Overflow(world, slot, m, inv) is { } full ? Stuck(JobStuckKind.StorageFull, ShownItemName(full.Record)) : Nothing;
     }
@@ -995,26 +1123,26 @@ public sealed partial class ProductionSystem
     /// (<see cref="Unsupplied"/>); a bench with leftovers in a drawn section, with AutoHaul, room to carry its first listed record
     /// (<see cref="LeftoversBlock"/>); and room in the output or, with AutoHaul, a storage that takes it (<see cref="NoRoom"/>).
     /// </summary>
-    JobStuck? NoWork(World world, BuildSite site, Machine m, CharacterCold cold)
+    JobStuck? NoWork(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         // Power is state 93 (the town's supply), not the granted share: a machine nobody works draws nothing and reads full power, so the share
         // started the job and ended it as the operator arrived, over and over (#546).
         if (!Powered(world, site, m)) return Stuck(JobStuckKind.NoPower);
         if (m.Health * m.ProductionMult <= 0) return m.Health <= 0 ? Stuck(JobStuckKind.Broken) : Nothing;
         if (m.Data.IsResearch) return world.Players.ResearchOf(site.Owner).Queue.Count > 0 ? null : Stuck(JobStuckKind.QueueEmpty);
-        if (m.Farm is { } f) return FarmNoWork(world, site, m, f, cold);
+        if (m.Farm is { } f) return FarmNoWork(world, site, m, f, cold, reach);
 
         // A held output is no work: the operator goes on to the next job (a code mod's production hold). A bench's front craft is held only when
         // every queued item is (FrontUnheld brings a free one forward).
         if (m.Craft is not { } craft)
         {
             if (Held(world, m, m.Output?.Recipe.Item)) return Nothing;
-            return NoSupply(world, site, m, cold) ?? NoRoom(world, site, m, cold);
+            return NoSupply(world, site, m, cold, reach) ?? NoRoom(world, site, m, cold, reach);
         }
 
         if (craft.Queue.Count == 0) return Stuck(JobStuckKind.QueueEmpty);
         if (Held(world, m, craft.Queue[0].Option.Item)) return Nothing;
-        if (NoSupply(world, site, m, cold) is { } lacking) return lacking;
+        if (NoSupply(world, site, m, cold, reach) is { } lacking) return lacking;
 
         // Leftovers in a drawn section (state 169): row 92's desire (FUN_1405a6860) needs room for the bench's first listed record.
         if (Array.Exists(m.Inputs, i => i.Invalid)) return LeftoversBlock(m, cold);
@@ -1023,32 +1151,32 @@ public sealed partial class ProductionSystem
         // storage (#762).
         if (!CraftFull(craft)) return null;
 
-        return Unhauled(world, site, cold, craft.Done is [var done, ..] ? done : null);
+        return Unhauled(world, site, cold, craft.Done is [var done, ..] ? done : null, reach);
     }
 
     /// <summary>
     /// <see cref="NoWork"/> of a farm <paramref name="f"/>: a dead crop to clear, a ripe one to harvest with room for it, or a growing one with an
     /// empty input the operator can fill.
     /// </summary>
-    JobStuck? FarmNoWork(World world, BuildSite site, Machine m, FarmState f, CharacterCold cold)
+    JobStuck? FarmNoWork(World world, BuildSite site, Machine m, FarmState f, CharacterCold cold, HaulReach? reach = null)
     {
         bool unharvested = f.Harvested < f.Plants.Length;
         if (f.Death >= m.Data.Farm!.DeathThreshold) return unharvested ? null : Nothing;
-        if (f.Growth >= 1) return unharvested ? NoRoom(world, site, m, cold) : Nothing;
+        if (f.Growth >= 1) return unharvested ? NoRoom(world, site, m, cold, reach) : Nothing;
 
         // A growing crop is no work while it holds water: the original's operate row needs a free operator place, false while the farm's
         // status is 3 (growing), so a farmer goes on to his next job (#913). Its status is 0 once an input runs empty (state 62), and he
         // fills it.
         if (!m.HasEmptyInputs) return Nothing;
 
-        return NoSupply(world, site, m, cold);
+        return NoSupply(world, site, m, cold, reach);
     }
 
     /// <summary>
     /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied.
     /// </summary>
-    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold) =>
-        Unsupplied(world, site, m, cold) is { } missing ? Stuck(JobStuckKind.NoSupply, ShownItemName(missing)) : null;
+    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null) =>
+        Unsupplied(world, site, m, cold, reach) is { } missing ? Stuck(JobStuckKind.NoSupply, ShownItemName(missing)) : null;
 
     /// <summary>
     /// Leftovers in a drawn section of a bench (state 169): hauled away only with AutoHaul and room to carry the first listed record
@@ -1065,19 +1193,20 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Every input holds something or the operator can fill it: it carries the item or, with AutoHaul, <see cref="CanFetch"/> holds.
     /// </summary>
-    bool Supplied(World world, BuildSite site, Machine m, CharacterCold cold) => Unsupplied(world, site, m, cold) is null;
+    bool Supplied(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null) =>
+        Unsupplied(world, site, m, cold, reach) is null;
 
     /// <summary>
     /// The item of the first input that is empty and that the operator can neither fill from what it carries nor, with AutoHaul, fetch
     /// (<see cref="CanFetch"/>); null when every input is supplied.
     /// </summary>
-    string? Unsupplied(World world, BuildSite site, Machine m, CharacterCold cold)
+    string? Unsupplied(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0 || input.Level + input.Count > 0) continue;
             if (cold.Inventory is { } inv && Carried(inv, input.Item).Any()) continue;
-            if (Settings.AutoHaul && CanFetch(world, site, m, cold, input.Item)) continue;
+            if (Settings.AutoHaul && CanFetch(world, site, m, cold, input.Item, reach)) continue;
             return input.Item;
         }
 
@@ -1089,18 +1218,18 @@ public sealed partial class ProductionSystem
     /// either a unit fits in its inventory or backpack (state 82) or it carries output of <paramref name="m"/> that a storage takes
     /// (<see cref="OutputStorage"/>, which <see cref="StartHaul"/> unloads first to make room).
     /// </summary>
-    bool CanFetch(World world, BuildSite site, Machine m, CharacterCold cold, string record)
+    bool CanFetch(World world, BuildSite site, Machine m, CharacterCold cold, string record, HaulReach? reach = null)
     {
         if (cold.Inventory is not { } inv) return false;
-        if (NearestSource(world, site, record, cold) is null) return false;
-        return CanFit(inv, record) || OutputStorage(world, site, m, cold) is not null;
+        if (NearestSource(world, site, record, cold, reach) is null) return false;
+        return CanFit(inv, record) || OutputStorage(world, site, m, cold, reach: reach) is not null;
     }
 
     /// <summary>
     /// Hauling to (124) at an automatic machine: the character is on a trip for it, carries an item an input has room for, or an empty input can be
     /// fetched (<see cref="CanFetch"/>, the trip <see cref="StartHaul"/> makes).
     /// </summary>
-    bool AutoWork(World world, BuildSite site, Machine m, CharacterCold cold)
+    bool AutoWork(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         if (cold.Inventory is not { } inv || Held(world, m, m.Output?.Recipe.Item)) return false;
         if (cold.HaulSite is not null && cold.OperateSite == site.Id) return true;
@@ -1108,47 +1237,36 @@ public sealed partial class ProductionSystem
         {
             if (input.Rate <= 0) continue;
             if (input.Count < input.Recipe.Capacity && Carried(inv, input.Item).Any()) return true;
-            if (input.Count == 0 && CanFetch(world, site, m, cold, input.Item)) return true;
+            if (input.Count == 0 && CanFetch(world, site, m, cold, input.Item, reach)) return true;
         }
 
         return false;
     }
 
     /// <summary>
-    /// Why the output has no room for the operator's work (null: it has room, the operator can haul it away, <see cref="Unhauled"/>, or carry it
-    /// with no storage, <see cref="CarriesUnstored"/>).
+    /// Why the output has no room for the operator's work (null: it has room, or the operator can haul it away, <see cref="Unhauled"/>). The game's
+    /// take moves only what the town's storages take, so with none its operator stands idle at the full machine (#2428).
     /// </summary>
-    JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold)
+    JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         if (m.Output is not { } o) return Nothing;
         if (!o.Full) return null;
 
-        var one = _items.Create(o.Recipe.Item, 1);
-        if (CarriesUnstored(world, cold, one)) return null;
-
-        return Unhauled(world, site, cold, one);
+        return Unhauled(world, site, cold, _items.Create(o.Recipe.Item, 1), reach);
     }
-
-    /// <summary>
-    /// Whether an operator takes a unit <paramref name="one"/> of a full output into its own inventory whether or not a storage takes it
-    /// (<see cref="World.CarryUnstoredOutput"/>, Meitou, with AutoHaul): a unit fits its inventory or backpack. The game's take moves only what
-    /// the town's storages take, so its operator stands idle at the full machine (#2428).
-    /// </summary>
-    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one) =>
-        world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one);
 
     /// <summary>
     /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the
     /// machine is full, state 63), when it can take some (<see cref="CanTake"/>) and a storage or machine it uses takes it
     /// (<see cref="StorageFor"/>, which does not tell a full storage from none).
     /// </summary>
-    JobStuck? Unhauled(World world, BuildSite site, CharacterCold cold, ItemInstance? one)
+    JobStuck? Unhauled(World world, BuildSite site, CharacterCold cold, ItemInstance? one, HaulReach? reach = null)
     {
         if (!Settings.AutoHaul) return Stuck(JobStuckKind.MachineFull);
         if (one is null) return Nothing;
         if (!CanTake(cold, one)) return Stuck(JobStuckKind.NoRoomToCarry, ShownItemName(one.Record));
 
-        return StorageFor(world, site, one, cold) is null ? Stuck(JobStuckKind.NowhereToStore, ShownItemName(one.Record)) : null;
+        return StorageFor(world, site, one, cold, reach: reach) is null ? Stuck(JobStuckKind.NowhereToStore, ShownItemName(one.Record)) : null;
     }
 
     /// <summary>
@@ -1296,18 +1414,20 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The player's complete machine (not a storage) nearest a storage within <see cref="InFinderRange"/> whose output (a bench's:
-    /// its finished items) holds items the storage takes and <paramref name="inv"/> has room to carry (ties: the lower site id).
+    /// its finished items) holds items the storage takes and <paramref name="inv"/> has room to carry (ties: the lower site id); another faction's
+    /// public one only as <paramref name="by"/>'s faction's Haul to storage takes it (<see cref="Player.PlayerRoster.StoreReachOf"/>).
     /// </summary>
-    string? HaulSource(World world, CharacterCold by, BuildSite storage, Machine store, Inventory inv)
+    string? HaulSource(World world, CharacterCold by, BuildSite storage, Machine store, Inventory inv, HaulReach? overrideReach = null)
     {
         if (store.Data.IsFurnace) return null;
 
         string? best = null;
         float bestGap = float.MaxValue;
+        var reach = world.Players.StoreReachOf(world, by, overrideReach);
         foreach (var s in world.Machines.All)
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
-            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayUse(by, site))
+            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach))
                 continue;
 
             float gap = Gap(site.Position, storage.Position);
@@ -1397,7 +1517,7 @@ public sealed partial class ProductionSystem
         cold.HaulSite = carries
             ? storage.Id
             : cold.Inventory is { } bag
-                ? HaulSource(world, cold, storage, store, bag)
+                ? HaulSource(world, cold, storage, store, bag, RunningJobReach(cold))
                 : null;
         _sweep = true;
     }
