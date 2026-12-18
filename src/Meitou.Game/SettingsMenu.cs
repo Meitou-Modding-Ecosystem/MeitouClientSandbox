@@ -727,6 +727,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action? AudioDeviceChanged { get; set; }
 
     /// <summary>
+    /// The Input device row's choices: microphones available for proximity voice chat (<see cref="Audio.AudioSystem.InputDevices"/>); null or empty
+    /// hides the row (a host without sound or capture devices).
+    /// </summary>
+    public Func<IReadOnlyList<string>>? AudioInputDevices { get; set; }
+
+    /// <summary>
+    /// Reopens proximity voice capture on the newly chosen microphone (<see cref="UserConfig.VoiceInputDevice"/>).
+    /// </summary>
+    public Action? AudioInputDeviceChanged { get; set; }
+
+    /// <summary>
     /// The registered settings; read each time the page is drawn, since mods load after the menu may be made.
     /// </summary>
     public Func<IReadOnlyList<ModSettingsGroup>> ModSettings { get; set; } = () => [];
@@ -2211,7 +2222,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.MeitouMainMenu = Config.MeitouMainMenu = true;
         Player.SpeedUnit = Config.SpeedUnit = SpeedUnit.Mph;
         Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
-        Config.HudEffectiveStats = false;
+        Config.HudEffectiveStats = true;
         Player.Floaters = Config.Floaters = FloaterMode.Simple;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs = true;
         Player.InterfaceScale = Config.InterfaceScale = 1;

@@ -101,6 +101,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     public virtual bool Predicts => false;
 
     /// <summary>
+    /// A purely visual world-space offset added to <paramref name="id"/> while it stands free on its feet (a replica's start-of-walk prediction);
+    /// zero for a session that runs its world.
+    /// </summary>
+    public virtual Vector3 VisualOffset(CharacterId id) => Vector3.Zero;
+
+    /// <summary>
     /// How long the interface waits for the world to apply a held-item command before it shows the world's held item again, in seconds.
     /// </summary>
     public virtual double HeldWaitSeconds => 1;
@@ -308,6 +314,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// made the connection an admin's (docs/replication.md "Host and join").
     /// </summary>
     public virtual bool MayCheat => true;
+
+    /// <summary>
+    /// Whether the last <see cref="Enqueue"/> call updated a local inventory grid echo (so <c>InventoryWindows</c> does not also hide/draw a
+    /// duplicate lift or placement ghost).
+    /// </summary>
+    internal virtual bool EchoedLastInventory => false;
 
     /// <inheritdoc/>
     public abstract ISessionEvents Events { get; }

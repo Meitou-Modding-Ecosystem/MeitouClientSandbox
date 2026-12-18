@@ -1408,6 +1408,17 @@ and the Alt 207 (call sites `1407fc7c1`, `1407fc9ea`, `1407fcdb0`, `1407fd066`),
 straight to `FUN_1407f9e20` with 1 and is appended, as is 235 Shoot At (`FUN_1407fb410`). `FUN_1405c95b0` (would push 1
 Moving) is dead code: its only reference is a thunk nothing calls.
 
+A carried character's order is its carrier's. **Verified** (decompile of both givers): `FUN_1407f9e20` and `FUN_1407fae70` swap each selected
+character whose carried byte `+0x3d4` is set for the character its carrier handle `+0x380` names (`FUN_140798090`) when that one passes the giver's
+faction test (`+0x250`), before the getting-up test and the order; `FUN_1407fae70` then measures from the carrier. The quick right click's lead
+(`FUN_1407f4ba0`, the selected character nearest the target) takes no such swap. So with only a carried body selected a ground click walks its
+carrier there with it (**Observed** in the original 1.0.68: one squad member carrying another, the carried one selected alone). With the carrier
+selected as well the original gives the carrier the order twice; Meitou once (engine choice). Meitou: `PlayerRoster.Ordered` swaps for every giver's
+order (`OrderGiver.ToCarriers`, a carrier the order's seat may order), and the interface's picks read the same swap on the snapshot
+(`PlayerInterface.OrderTakers`): the nearest character a one-character order goes to, formation places, the medic, shackle and lockpick rows, and a
+bed or cage click while a selected character's carrier carries it lays the body in (Put in Bed, Put in Cage; [ui-input](ui-input.md) "Building hover
+and click").
+
 ### What clears the queue
 
 **Verified**. The order queue and the second list are emptied (the job list is kept in every case) by:
@@ -1863,7 +1874,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   `Squatters` of signal 17, stay at their ruins' campfires and stools, within 120 of where they started), and the furniture its residents' nest stood round it counts
   ([zones](../formats/zones.md#nest-debris-and-loot); a ruin has no interior of its own). Meitou: `HomeSpotKind.Chair` (spots), `Training` and `Workstation`
   (MINE, RESEARCH, REFINERY, CRAFTING pieces of the interior layout; `TownBuilding.Furniture`), then the nest's pieces (`NestBuildings.FurnitureOf`), of `Blackboard.OwnHome`
-  are the candidates; `TownPlaceClaims.HasStayingFurniture` is the desire (0 without any), members draw a free
+  are the candidates; the desire is 1 for a member that claimed a free piece and can reach it (`Blackboard.StaySeatClaims`), else 0, so
+  squadmates left without one take another goal rather than stand idle on the home's origin (#2498; an engine choice beside the distinct claims), members draw a free
   piece at random (`FreeFurniture`; distinct pieces per member is the engine's claim, **Observed**), sit on a chair, stand at a dummy, or stand at a workstation facing it at the machine's work clip and
   hunger rate (`PretendOperate`: 221's look). At a dummy or workstation it stands as 87's town workers do ([work
   distance](buildings-production.md#work-distance), `AiSystem.AtPiece`, and `PlanContext.At` uses the same reach for a claimed pretended piece so
@@ -2048,6 +2060,14 @@ A character's job list (the Orders menu's "Perma-Jobs"; class `OrdersReceiver`, 
   the plan ends (98 is done by state 72 at a rested level above 0.9), and a list job that turns runnable does not get the sleeper up. The commitment is not saved: the save keeps the job list and the order queue, not the current goal ([save](../formats/save.md#order-queue)), so after a load the chooser picks anew. The order
   step, the urgent job pass and the priority-3 goals come before the stop. 153 plans into 98, so it is wanted by
   [row 98 Sleeping's desire](#slave-work-shout-and-capture) (its player-faction branch). Meitou: `ProductionSystem.BedCommitment` / `BedCommitted`, `WantsBed`, `GetsUpHealed`.
+  Row 275 commits as well (goal timer 0.2 + r x 0.8 h from the pick; with `+0x21` its task ends at its own timer, rolled when it sits, and the chooser
+  picks anew). At priority 1 its committed stop comes after the full job pass and the priority-2 tier, so a sitter the implicit pass no longer
+  offers its seat (selected, holding position, the switch or an option off, sneaking) stays seated until the goal timer passes, while a list job,
+  a ditch trip or a priority-2 goal still takes it up. **Observed** (1.0.68,
+  a player outpost with a seat in an outhouse): a squad member sitting on the implicit job since the load, selected through its portrait, kept
+  the goal Sitting around and stayed seated for about 20 game minutes, about 0.7 h after it sat, then stood with the goal Aimless and stayed
+  standing while selected; once another member was selected it sat on the same seat again. Meitou:
+  `ProductionSystem.SitCommitment` / `SitCommitted`, `SitTimer`.
   The other options of the panel: [Squad AI options](#squad-ai-options). Feed and share: [eating](character-stats.md#eating).
 - **Save** (**Verified**, `OrdersReceiver` vfunc 1 / 2; 4122 GAMESTATE_AI records of the owner's saves, 199 jobs, types 187 and 57 only): record
   `ai` (GAMESTATE_AI); bool `jobs` = the switch; per job i from 0, int `pjob<i>` (type) and handle `pjobT<i>`. The loader re-adds each job
@@ -2194,11 +2214,17 @@ feed, eject on; heal, help off (on in 4), rescue, stay, shootfirst off. Meitou: 
 place of these (`SquadAiRules.For`, [modding](../modding.md#registration-surface)); a squad without them reads these, as every character does in the original. Readers (**Verified** by decompile):
 - **Heal Allies** (+0x110): the medic finder's other-faction test, pass 1 only ([Medic jobs](#medic-jobs)); "Characters with the medic job will also heal characters of allied factions".
 - Meitou-only lines after the nine (not in the original): **Heal Neutrals**, a player medic's pass 2 takes any free downed stranger that is no enemy and not carried by one, without the
-  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
+  `heals strangers`, class and `FUN_14059a670` tests; **Heal All**, the same with enemies too; **Heal Players**, the same for a stranger of another
+  player faction only (a clan's or the host's, started and not dissolved, never the medic's own: other players' characters without random ones);
+  **Heal Carried**, on by default (the original's pass 4, [Medic jobs](#medic-jobs)):
   unticked (`SquadAi.SkipCarried`), a player medic's pass 4 skips a carried patient of a faction neither its own nor allied (#1562). CAMERA bools
-  `meitou heal neutrals` / `meitou heal all` / `meitou skip carried`, written only while on; the
+  `meitou heal neutrals` / `meitou heal all` / `meitou heal players` / `meitou skip carried`, written only while on; the
   tab's lines shrink to fit the original panel. Code mods' tick buttons come after these ([modding](../modding.md#registration-surface), squad AI tab options) and shrink
   the lines the same way.
+- Meitou-only **Haul to storage** line under Follow Formation, only while the world has more than one human faction: Private, Ally or Public, the
+  faction default for which other factions' public storages characters pick on their own ([public use](../simulation.md#public-use)); a three-way
+  switch in the Meitou UI, a button stepping to the next choice in the faithful one. Production and hauling job rows (`PermaJobs.HasHaulReach`: 87,
+  152, 124) also show a per-job reach cycle button that overrides the faction default (`SetJobHaulReach`).
 - **Help Allies** (+0x111): the protect-allies finder `FUN_14099ca10` (goals 15, 288; its same-town twin `FUN_14099cf80` is never registered) (sensed (1, 0x208), seen or heard): for a
   player-faction looker each fighting candidate's threat (`FUN_14099a190`) is × `FUN_1409b2380`(d², 10, 1000, 0.1); one of another faction is
   skipped with the option off and squared with it on. Result capped at 1.2.

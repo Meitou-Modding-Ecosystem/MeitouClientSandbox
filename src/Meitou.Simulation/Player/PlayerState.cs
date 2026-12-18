@@ -210,6 +210,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The faction's <see cref="PlayerFaction.FreeBuild"/>.
+    /// </summary>
+    public bool FreeBuild
+    {
+        get => Seat.Faction.FreeBuild;
+        set => Seat.Faction.FreeBuild = value;
+    }
+
+    /// <summary>
     /// The faction's <see cref="PlayerFaction.Guard"/>.
     /// </summary>
     public bool Guard
@@ -523,7 +532,7 @@ public sealed class PlayerState
     #region State hash
 
     /// <summary>
-    /// Adds the hashed state: faction, money, squad, a changed squad AI, the rename, the home, the held item and the selection.
+    /// Adds the hashed state: faction, money, squad, a changed squad AI, the rename, the home, the maps read, the held item and the selection.
     /// </summary>
     internal void Hash(ref StateHasher h) => Hash(ref h, Seat);
 

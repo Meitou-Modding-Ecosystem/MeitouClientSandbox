@@ -581,6 +581,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     float _discoverClock;
 
     /// <summary>
+    /// The player characters of a <see cref="Discover"/> check, grouped by human faction ordinal in one pass over the character table.
+    /// </summary>
+    List<(Vector2 At, ZoneCoordinate Zone)>[] _viewersByFaction = [];
+
+    /// <summary>
     /// Towns and camps a player character comes within <see cref="ExploreRange"/> of become discovered and explored, and their faction known; ones
     /// not yet discovered within <see cref="DiscoverRangeOf"/> become discovered, with a "Discovered" message for a town (none for nests and camps).
     /// A character counts only for places within one zone of it: a place's own zone or, for a town, one of its <see cref="TownSite.Coverage"/> zones
@@ -588,21 +593,63 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Discover(World world)
     {
-        foreach (var player in world.Players.Factions) Discover(world, player);
+        var factions = world.Players.Factions;
+        if (factions.Count == 1)
+        {
+            Discover(world, factions[0], null);
+            return;
+        }
+
+        GatherAllViewers(world, factions.Count);
+        foreach (var player in factions) Discover(world, player, _viewersByFaction[player.Ordinal]);
+    }
+
+    /// <summary>
+    /// Fills <see cref="_viewersByFaction"/> for every human faction in one pass over <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    void GatherAllViewers(World world, int count)
+    {
+        if (_viewersByFaction.Length < count)
+        {
+            int old = _viewersByFaction.Length;
+            Array.Resize(ref _viewersByFaction, count);
+            for (int k = old; k < count; k++) _viewersByFaction[k] = [];
+        }
+
+        for (int k = 0; k < count; k++) _viewersByFaction[k].Clear();
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        for (int i = 0; i < table.HighWater; i++)
+        {
+            if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) is { } player)
+                _viewersByFaction[player.Ordinal].Add(Viewer(prev[i].Position));
+        }
     }
 
     /// <summary>
     /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters find (the camera focus counts for the
     /// first player's only).
     /// </summary>
-    void Discover(World world, PlayerFaction player)
+    void Discover(World world, PlayerFaction player, List<(Vector2 At, ZoneCoordinate Zone)>? preGathered)
     {
         // Not during the new game's character creation: the original's "Discovered" messages come after CONFIRM (its world waits for the editor).
         if (!player.Exists || player.InCreation) return;
 
-        GatherViewers(world, player);
-        DiscoverTowns(world, player);
-        DiscoverNests(world, player);
+        if (preGathered is not null)
+        {
+            _viewers.Clear();
+            _viewers.AddRange(preGathered);
+            if (player == world.Players.Factions[0]) AddFocusViewer(world);
+        }
+        else
+            GatherViewers(world, player);
+
+        if (_viewers.Count > 0)
+        {
+            DiscoverTowns(world, player);
+            DiscoverNests(world, player);
+        }
 
         // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
         foreach (var camp in player.Camps)
@@ -872,9 +919,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     HashSet<ZoneCoordinate> Ready(World world, IEnumerable<ZoneCoordinate> requested) => [.. requested.Where(z => Accepted(world, z))];
 
     /// <summary>
-    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings' collision is
-    /// read (<see cref="Buildings"/>), as the original builds a zone's building collision before it flags the zone loaded (docs/game/game-loop.md
-    /// "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
+    /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings', map
+    /// features' and foliage's collision is read (<see cref="Buildings"/>), as the original builds a zone's collision before it flags the zone
+    /// loaded (docs/game/game-loop.md "Zone loading and collision"); a zone loaded already stays so whatever its collision does.
     /// </summary>
     bool Accepted(World world, ZoneCoordinate zone)
     {
@@ -1095,13 +1142,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
         var owned = _data.PlayerOwnedIn(world, site.Index);
         var admit = _data.ResidentAdmit(site.Index, _data.PlayerFactionAt(world, site.Index));
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
         if (_work is null)
         {
-            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit), state);
+            CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick), state);
         }
         else
         {
-            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit)));
+            _work.Add(() => _built.Enqueue(BuildTown(site, loadId, seed, walk, held, owned, admit, customizers, tick)));
         }
     }
 
@@ -1856,7 +1905,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(squad.Faction) : null;
         ulong key = Rng.Mix(SeedSalts.PrisonerSquad ^ homeKey ^ (ulong)entry << 48);
-        var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position);
+        var customizers = CustomizersOf(world);
+        var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position,
+            siteIndex: squad.Town, customizers: customizers, tick: world.Tick);
         return built is null ? null : built with { NearY = owner.NearY };
     }
 
@@ -1995,11 +2046,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             int faction = plan.Template.Faction is { } tf && _data.FactionIndex(tf) is var fi and >= 0 ? fi : squad.Faction;
             string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.FactionRecord(faction).Id : null;
             var members = new List<BuiltMember>();
+            var customizers = CustomizersOf(world);
+            int siteIndex = site?.Index ?? -1;
             foreach (var m in plan.Members)
             {
-                var look = _data.Appearances?.Create(m.RecordId, lookFaction,
-                    (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF), plan.Template.Id);
-                members.Add(new BuiltMember(m, look));
+                var initial = customizers is { Active: true } && m.IsAnimal && m.Age != 1 ? SpawnOptions.Default with { Age = m.Age } : null;
+                int lookSeed = (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF);
+                members.Add(BuildMember(m, lookFaction, faction, lookSeed, plan.Template.Id, siteIndex, initial, customizers, world.Tick));
             }
 
             int platoonId = withPlatoon ? world.Platoons.NextId() : -1;
@@ -2062,7 +2115,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             world.Fixtures.NoteAssigned(residence0.Key, built.Plan.Template);
         }
 
-        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, gated);
+        var builtMembers = idle || player && gated is null ? built.Members : GateUniques(world, built, squad.Id, site?.Index ?? -1, gated);
         var leaderPlan = builtMembers.FirstOrDefault(m => m.Plan.Role == SquadRole.Leader)?.Plan;
         bool hasLeader = leaderPlan is not null;
         for (int i = 0; i < builtMembers.Count; i++)
@@ -2136,8 +2189,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // start CHARACTER entry, so not IsAnimal); every person's plan carries 1.
         _assembly.Attach(table.PeekNextId(), cold, ref hot, record, race, world.Seed, plan.Age);
 
-        // A new pack animal's bag takes its squad's goods (FUN_14062a130, Verified).
-        if (plan.IsAnimal && record is not null && cold.Inventory is { } carried)
+        // A new animal's bag takes its squad's goods (FUN_14062a130, Verified): every ANIMAL_CHARACTER, a template's animal slot, a start squad's
+        // or a town's animal member alike.
+        if (record is { Type: FcsRecordType.AnimalCharacter } && cold.Inventory is { } carried)
         {
             ulong key = Rng.Key(table.PeekNextId());
             Items.PackLoad.Fill(_data, world.VendorTables, carried, record, built.Plan.Template, built.Home is null, squad.Faction, world.Seed, key);
@@ -2151,10 +2205,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // A new character's bounties, the player's start characters too (economy.md 11.2; engine: not the sandbox's idle spawns).
         if (!idle) cold.Bounties = Crime.SpawnBounties.Roll(_data, record, world.Seed, table.PeekNextId(), world.Tick);
         var id = table.Spawn(hot, cold, world.Tick);
-
-        // A weapon the server's Meitou limit made an Edge Type 3 fights as one (docs/simulation.md "Meitou limit").
-        if (cold.Inventory is { } kit && Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id))
-            _assembly.RefreshEquipment(cold);
+        if (cold.Inventory is { } kit) Items.ItemCreatedObservers.ReportAll(world, Items.ItemCreatedKind.SpawnEquipment, kit.Items, id);
 
         // The name's text tokens, once the character exists (FUN_14062b210 end): a mod's "Trader /GENNAME/".
         if (cold.Name.Contains('/') && world.SystemOf<Dialogue.DialogueSystem>() is { } talk) cold.Name = talk.ExpandName(world, id, cold.Name);
@@ -2289,7 +2340,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// nobody. The <c>animals</c> lists go through the same gate (<c>FUN_140583a10</c>). When the leader is gone the first member left leads.
     /// <paramref name="only"/>: the member indexes to gate, the rest pass (a new game's squad: only what its templates made).
     /// </summary>
-    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, HashSet<int>? only = null)
+    List<BuiltMember> GateUniques(World world, BuiltSquad built, int squadId, int siteIndex = -1, HashSet<int>? only = null)
     {
         List<BuiltMember>? gated = null;
         for (int i = 0; i < built.Members.Count; i++)
@@ -2308,11 +2359,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
             string replacement = replacements[0].TargetStringId;
             string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
+            var customizers = CustomizersOf(world);
+            int repSeed = (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
+                SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF);
             var look = member.Plan.IsAnimal
                 ? member.Appearance
-                : _data.Appearances?.Create(replacement, faction,
-                    (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
-                        SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF), built.Plan.Template.Id);
+                : CreateLook(replacement, faction, built.Faction, repSeed, built.Plan.Template.Id, siteIndex, isPlayer: false, isAnimal: false,
+                    options: null, customizers, world.Tick, out _);
             gated.Add(new BuiltMember(member.Plan with { RecordId = replacement }, look));
         }
 

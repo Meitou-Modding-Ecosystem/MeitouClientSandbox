@@ -202,6 +202,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     (World? World, long Sites, long Machines) _settledSites;
 
     /// <summary>
+    /// The world, building registry revision, machine revision and human faction count of the last pass of <see cref="Sync"/>'s site creation scan
+    /// (no world: none yet). While all four stand, no site can newly qualify for a machine.
+    /// </summary>
+    (World? World, long Buildings, long Machines, int Factions) _syncedBuildings;
+
+    /// <summary>
+    /// Per-slot cache of <see cref="AtSite"/> within a tick, so an operator that did not move between <see cref="Schedule"/> and
+    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="SameRoom"/> twice.
+    /// </summary>
+    (long Tick, Vector3 Position, ushort MoveFlag, string? Site, bool Result)[] _atSiteCache = [];
+
+    /// <summary>
     /// Makes the machine of a complete site (empty, a farm freshly planted) unless it has one; <paramref name="world"/> seeds the planting.
     /// </summary>
     public Machine? Ensure(World world, BuildSite site)
@@ -270,14 +282,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Sync(World world)
     {
         var reg = world.Buildings;
-        foreach (var site in reg.All)
+        int factions = world.Players.Factions.Count;
+        if (_syncedBuildings != (world, reg.Revision, world.Machines.Revision, factions))
         {
-            if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
-                && Data(site.Record) is { } data)
+            foreach (var site in reg.All)
             {
-                if (site.Complete) Ensure(world, site);
-                else if (PanelsUnfinished(data)) Unfinished(world, site);
+                if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
+                    && Data(site.Record) is { } data)
+                {
+                    if (site.Complete) Ensure(world, site);
+                    else if (PanelsUnfinished(data)) Unfinished(world, site);
+                }
             }
+
+            _syncedBuildings = (world, reg.Revision, world.Machines.Revision, factions);
         }
 
         if (world.Machines.Count == 0 || SitesSettled(world)) return;
@@ -435,7 +453,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         (m.PowerOn, m.GetsBattery, m.Charge, m.Broken) = (old.PowerOn, old.GetsBattery, old.Charge, old.Broken);
-        if (m.Data.IsStorage) (m.PutPriority, m.TakePriority) = (old.PutPriority, old.TakePriority);
+        if (m.Data.IsStorage) (m.PutPriority, m.TakePriority, m.ShopStock) = (old.PutPriority, old.TakePriority, old.ShopStock);
         world.Machines.Replace(m);
         _sweep = true;
     }
@@ -539,7 +557,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case OperateOrder order:
                     {
-                        var site = Site(world, order.Site) ?? TownMachineSite(world, order.Site);
+                        string siteId = CanonicalSiteId(world, order.Site);
+                        var site = Site(world, siteId) ?? TownMachineSite(world, siteId);
                         if (site is not { Complete: true } || (Ensure(world, site) is not { } machine)) break;
                         var table = world.Characters;
 
@@ -574,6 +593,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 case DisposeCorpseOrder dispose: GiveDisposal(world, dispose); break;
                 case RemoveJob remove: RemoveJobAt(world, remove); break;
                 case MoveJob move: MoveJobTo(world, move); break;
+                case SetJobHaulReach reach: SetJobHaulReachAt(world, reach); break;
                 case PutInMachine put: Put(world, put); break;
                 case TakeFromMachine take: Take(world, take); break;
                 case ArrangeMachine arrange when world.Machines.Find(arrange.Site) is { Storage: { } grid, Closed: false }:
@@ -617,6 +637,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     break;
                 case SetStoragePriority set:
                     SetStoragePriority(world, set);
+                    break;
+                case SetStorageShopStock set:
+                    SetStorageShopStock(world, set);
                     break;
                 case IncinerateFurnace burn when world.Machines.Find(burn.Site) is { Data.IsFurnace: true } furnace
                     && Site(world, burn.Site) is { Complete: true } lit && lit.Owner == world.Players.FactionIndexOf(burn):
@@ -682,7 +705,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var cold = world.Characters.Cold(slot)!;
         if (order.Row == TaskType.Prospecting) return Able(cold) && cold.WaterState != 3 ? OrderCheck.Run : OrderCheck.Blocked();
-        if (order.Site is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
+        if (order.Site is not { } rawId) return OrderCheck.Gone;
+        string id = CanonicalSiteId(world, rawId);
+        if (Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m
             || order.Row == TaskType.UseTurret && TurretPostOf(site) is null) return OrderCheck.Gone;
         if (order.Row == TaskType.OperateStorage)
         {
@@ -705,8 +730,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// and it neither carries the item nor, with AutoHaul, can fetch it (<see cref="Supplied"/>, the engine reading of the plan's 93 Filling
     /// machine). The plan step ends a running 87 when its list B fails (row 87 has no <c>+0x16</c>; docs/game/buildings-production.md "Blocked output").
     /// </summary>
-    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold) =>
-        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold);
+    bool EmptyUnfilled(World world, BuildSite site, Machine m, CharacterCold cold, Player.HaulReach? reach = null) =>
+        m.Farm is null && m.HasEmptyInputs && !Supplied(world, site, m, cold, reach);
 
     /// <summary>
     /// Whether the order operates or mans a machine (rows 87 and 146, which need state 93) that has no power (<see cref="Powered"/>).
@@ -720,7 +745,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void IOrderOwner.Restored(World world, OrderEntry order)
     {
-        if (order.Site is { } id && Site(world, id) is { Complete: true } site) Ensure(world, site);
+        if (order.Site is { } rawId && Site(world, CanonicalSiteId(world, rawId)) is { Complete: true } site) Ensure(world, site);
     }
 
     /// <summary>
@@ -738,15 +763,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                 break;
             case TaskType.OperateStorage:
-                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = order.Site });
+                string? haulSite = CanonicalSiteOf(world, order.Site);
+                TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Haul, TaskType.OperateStorage, TaskSource.Order) { Site = haulSite });
                 break;
             default:
-                if (table.Cold(slot)!.OperateSite != order.Site)
-                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = order.Site });
+                string? targetSite = CanonicalSiteOf(world, order.Site);
+                if (table.Cold(slot)!.OperateSite != targetSite)
+                    TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
 
                 break;
         }
     }
+
+    /// <summary>
+    /// <see cref="CanonicalSiteId"/> of an order's site; null when the order names none.
+    /// </summary>
+    string? CanonicalSiteOf(World world, string? id) => id is null ? null : CanonicalSiteId(world, id);
 
     /// <summary>
     /// A turret site's post (its functionality's <c>use range</c> and <c>gun turret</c>): a town turret's own (its level state's floor and mount,
@@ -972,6 +1004,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool IsIndoors(MachineData data, BuildSite? site) => data.InteriorFurniture && site is { Parent: not null, Outside: false };
 
     /// <summary>
+    /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
+    /// site have not changed since <see cref="Schedule"/> checked it.
+    /// </summary>
+    bool AtSiteCached(World world, int slot, in CharacterHot n, BuildSite site, Machine m)
+    {
+        ushort moveFlag = (ushort)(n.Flags & (ushort)MoveFlags.AnyPath);
+        if (slot < _atSiteCache.Length)
+        {
+            ref readonly var cached = ref _atSiteCache[slot];
+            if (cached.Tick == world.Tick && cached.Position == n.Position && cached.MoveFlag == moveFlag && ReferenceEquals(cached.Site, site.Id))
+                return cached.Result;
+        }
+
+        bool at = AtSite(world, n, site, m);
+        if (slot >= _atSiteCache.Length) Array.Resize(ref _atSiteCache, Math.Max(slot + 1, _atSiteCache.Length * 2));
+        _atSiteCache[slot] = (world.Tick, n.Position, moveFlag, site.Id, at);
+        return at;
+    }
+
+    /// <summary>
     /// Whether the operator is at the machine: a turret's gunner at its spot or within the turret's reach (<see cref="TurretReach"/>), a rock's
     /// within <see cref="RockReach"/> of its footprint or stopped at its walk's end (<see cref="AtRockWalkEnd"/>), else within reach of the site; a
     /// gunner also on the turret's floor, a machine's operator at the site's height.
@@ -1115,6 +1167,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        // A new operate or haul start (an order, a list job, the same handler's task again, which ends nothing) drops the last implicit job's timers.
+        var cold = world.Characters.Cold(slot)!;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
+
         var site = Site(world, request.Site!)!;
         var m = Ensure(world, site)!;
         if (request.Task == CharacterTask.Haul) StartHaulTrip(world, slot, site, m, ditch: request.Row == TaskType.DitchAllResources);
@@ -1135,6 +1192,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         cold.OperateSite = null;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1172,7 +1231,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
         // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
         bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
-        if (autoHaul && OutputStorage(world, site, m, cold, n.Position) is { } carryInto) Go(cold, carryInto, null);
+        if (autoHaul && OutputStorage(world, site, m, cold, n.Position, RunningJobReach(cold)) is { } carryInto) Go(cold, carryInto, null);
         else if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
 
         _sweep = true;
@@ -1191,7 +1250,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (followJob) cold.FollowOrder = CharacterId.None;
         if (followJob || task is CharacterTask.Operate or CharacterTask.Haul or CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Done);
         cold.OperateSite = null;
-        cold.BedCommitUntil = 0;
+        cold.ImplicitCommitUntil = 0;
+        cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
@@ -1247,9 +1307,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 continue;
             }
 
+            id = CanonicalOperateSite(world, cold, id);
             if (n.Task != (byte)CharacterTask.Operate)
             {
                 cold.OperateSite = null;
+                cold.ImplicitCommitUntil = 0;
+                cold.ImplicitTaskUntil = 0;
                 cold.HaulSite = null;
                 cold.HaulFetch = null;
                 cold.Operating = false;
@@ -1274,6 +1337,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
+    /// Moves an operator's natural rock site onto the zone-saved building standing at that rock (<see cref="CanonicalSiteId"/>); the site id it
+    /// works at.
+    /// </summary>
+    string CanonicalOperateSite(World world, CharacterCold cold, string id)
+    {
+        if (!IsNatural(id)) return id;
+
+        string canonical = CanonicalSiteId(world, id);
+        if (!ReferenceEquals(canonical, id)) cold.OperateSite = canonical;
+        return canonical;
+    }
+
+    /// <summary>
     /// Walks a character to a building: at it, its path is dropped; else a path is asked for, again every <see cref="PursuitSystem.RepathSeconds"/>
     /// while it has none. A walk with no way there is the task's end (<see cref="Impossible"/>).
     /// </summary>
@@ -1281,7 +1357,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtSite(world, n, site, m))
+        if (AtSiteCached(world, i, n, site, m))
         {
             StopWalk(ref n, cold);
             return;
@@ -1588,7 +1664,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 return;
             }
 
-            if (!AtSite(world, n, haul.Site, haul.Machine)) return;
+            if (!AtSiteCached(world, i, n, haul.Site, haul.Machine)) return;
 
             // The walk stops at the storage, as a hauler's does (StopWalk), so the walk back starts after the beat.
             HaulAt(world, cold, n.Position, m, haul.Machine);
@@ -1596,7 +1672,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        if (!AtSite(world, n, site, m))
+        if (!AtSiteCached(world, i, n, site, m))
         {
             if (FarmNeedsNoWork(m)) End(world, i);
             return;
@@ -1617,7 +1693,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
         // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
-        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold))
+        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
         {
             End(world, i);
             return;
@@ -1653,7 +1729,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (m.Data.IsTraining)
         {
             cold.UseSkill((StatsEnumerated)m.Data.Stat, world.Tick);
-            Train(ref n, cold, site, m, dt);
+            Train(world, ref n, cold, site, m, dt);
             return true;
         }
 
@@ -1668,6 +1744,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
             Settle(world, ref n, cold, site, m);
             OperatingXp(world, cold, m.Data.Stat, dt);
+            SitTimer(world, i, cold);
             return true;
         }
 
@@ -1754,7 +1831,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (stat <= 0) return;
         cold.UseSkill((StatsEnumerated)stat, world.Tick);
         if (cold.Stats is { } stats && cold.Race is { } race)
-            _xp.Continuous(stats, race, (StatsEnumerated)stat, dt, OperateXp(stat), ExperienceSource.Work);
+            _xp.Continuous(stats, race, (StatsEnumerated)stat, world.FrameSeconds(dt), OperateXp(stat), ExperienceSource.Work);
     }
 
     /// <summary>
@@ -2807,6 +2884,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         state.Version = research.Version;
         state.Machines = machines;
         state.ShownRevision = ShownText.Revision;
+        state.Switches = (world.CopperDrills, world.StockBuildings);
         return state.Published = BuildResearchView(world, faction);
     }
 
@@ -2881,13 +2959,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing the view reads changed
     /// (<see cref="RecordResearchInputs"/>, whatever the other machines did, so an idle faction's view is not built again), or nothing changed in
-    /// the research state, the machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>) or the shown
-    /// text, or only what moves often did within a second.
+    /// the research state, the machines, the benches (<paramref name="benches"/>: the focus zone key and <see cref="BenchStockKey"/>), the shown
+    /// text or the switches that hold back buildings Meitou added (<see cref="ResearchViewState.Switches"/>), or only what moves often did within a
+    /// second.
     /// </summary>
     ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, (int Focus, int Stock) benches,
         (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
         if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
+        if (state.Switches != (world.CopperDrills, world.StockBuildings)) return null;
         if (state.InputsUnchanged()) return state.Published;
         if (state.FocusKey != benches.Focus || state.Stock != benches.Stock) return null;
         if (state.Version == research.Version && state.Machines == machines) return state.Published;
@@ -2910,8 +2990,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var state = faction.Research;
         var queue = state.Queue.Select(q => QueueEntry(state, q.Id, q.Seconds)).ToArray();
         var stock = StockOf(world, faction);
-        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(stock, faction, r)).ToArray();
-        var tree = BuildResearchTree(stock, faction, all);
+        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(world, stock, faction, r)).ToArray();
+        var tree = BuildResearchTree(world, stock, faction, all);
         return new ResearchSnapshot(state.TechLevel, state.BenchLevel, queue, state.Rate, available)
         {
             Finished = state.Completed.Count,
@@ -2938,7 +3018,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Builds the full tech tree nodes for every non-blueprint-only research plus any blueprint-only research that is either learned or required by
     /// a non-blueprint-only research.
     /// </summary>
-    ResearchTreeNode[] BuildResearchTree(BenchStock stock, PlayerFaction faction, List<ResearchData> all)
+    ResearchTreeNode[] BuildResearchTree(World world, BenchStock stock, PlayerFaction faction, List<ResearchData> all)
     {
         var state = faction.Research;
         var requiredByVisible = new HashSet<string>(StringComparer.Ordinal);
@@ -2955,7 +3035,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (r.BlueprintOnly && !state.IsDone(r.Id) && !requiredByVisible.Contains(r.Id)) continue;
             if (r.Name.StartsWith('_') && !requiredByVisible.Contains(r.Id)) continue;
 
-            nodes.Add(ResearchTreeNodeOf(stock, faction, r));
+            nodes.Add(ResearchTreeNodeOf(world, stock, faction, r));
         }
 
         return [.. nodes];
@@ -2964,7 +3044,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Builds a single <see cref="ResearchTreeNode"/> describing <paramref name="r"/>'s current repetition, state, prerequisites, costs, and unlocks.
     /// </summary>
-    ResearchTreeNode ResearchTreeNodeOf(BenchStock stock, PlayerFaction faction, ResearchData r)
+    ResearchTreeNode ResearchTreeNodeOf(World world, BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         var state = faction.Research;
         int maxRepeats = Math.Max(1, r.Repeats);
@@ -3001,10 +3081,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             .Where(req => _db.Find(req) is { Type: FcsRecordType.Research })
             .ToArray();
 
-        var rawUnlocks = r.UnlocksAt(shownTimes)
-            .Select(u => (u.Field, u.Id, Name: _db.Find(u.Id)?.ShownName()))
-            .Where(u => u.Name is not null)
-            .ToArray();
+        var rawUnlocks = ShownUnlocks(world, r, shownTimes);
 
         return new ResearchTreeNode(r.Id, name, category, level, hours, timesDone, maxRepeats, progress, nodeState,
             r.IsLevelUpgrade, r.BlueprintOnly, affordable, benchTooLow, reqsUnmet)
@@ -3014,11 +3091,28 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Paid = paid,
             Cost = exhausted || paid ? [] : ResearchCost(stock, r, shownTimes),
             Requirements = ResearchRequirements(state, r, shownTimes),
-            Unlocks = [.. rawUnlocks.Select(u => (u.Field, u.Name!))],
+            Unlocks = [.. rawUnlocks.Select(u => (u.Field, u.Name))],
             UnlockPreviews = [.. rawUnlocks.Select(u => u.Field == "enable weapon model"
-                ? new ResearchUnlockPreview(u.Field, u.Name!, WeaponModelGrade(u.Id), SampleWeaponId(), u.Id)
-                : new ResearchUnlockPreview(u.Field, u.Name!, null, u.Id))],
+                ? new ResearchUnlockPreview(u.Field, u.Name, WeaponModelGrade(u.Id), SampleWeaponId(), u.Id)
+                : new ResearchUnlockPreview(u.Field, u.Name, null, u.Id))],
         };
+    }
+
+    /// <summary>
+    /// What research <paramref name="r"/>'s repetition <paramref name="times"/> unlocks as the research screen lists it: each record with a name,
+    /// as the mods' text sources show it, without the buildings Meitou added that <paramref name="world"/>'s switches hold back
+    /// (<see cref="BuiltInBuildings.Withheld"/>).
+    /// </summary>
+    (string Field, string Id, string Name)[] ShownUnlocks(World world, ResearchData r, int times)
+    {
+        var shown = new List<(string Field, string Id, string Name)>();
+        foreach (var (field, id) in r.UnlocksAt(times))
+        {
+            if (BuiltInBuildings.HiddenUnlock(_db, field, id, world.CopperDrills, world.StockBuildings)) continue;
+            if (_db.Find(id)?.ShownName() is { } name) shown.Add((field, id, name));
+        }
+
+        return [.. shown];
     }
 
     /// <summary>
@@ -3070,7 +3164,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Research <paramref name="r"/> as the host offers it: its level and hours at the current repeat, whether the benches hold its cost, its progress
     /// and its texts as the mods' text sources show them.
     /// </summary>
-    ResearchOption ResearchOptionOf(BenchStock stock, PlayerFaction faction, ResearchData r)
+    ResearchOption ResearchOptionOf(World world, BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         var state = faction.Research;
         int times = state.Times(r.Id);
@@ -3088,9 +3182,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             Cost = paid ? [] : ResearchCost(stock, r, times),
             Requirements = ResearchRequirements(state, r, times),
             RequirementsUnmet = !MetForQueue(state, r),
-            Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
-                .Where(u => u.Name is not null)
-                .Select(u => (u.Field, u.Name!))],
+            Unlocks = [.. ShownUnlocks(world, r, times).Select(u => (u.Field, u.Name))],
         };
     }
 
@@ -3171,10 +3263,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         var root = cold.Inventory!;
         var storage = container.Contents!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn ||
             !InventoryCommands.IsMovableSection(item.Section) || item.Contents is not null && item.Section == "backpack_attach") return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
@@ -3240,7 +3331,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Take an item (<see cref="TakeFromMachine.Count"/> units) out of a container into the character's inventory
-    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container. Taken from another faction's container it is stolen from
+    /// (<see cref="InventoryCommands.MoveInto"/>); what does not fit stays in the container, and money a player's character takes becomes cats
+    /// (<see cref="PlayerSystem.CashTaken"/>). Taken from another faction's container it is stolen from
     /// its resident (<see cref="Crime.CrimeSystem.GoodsMark"/>; unmarked with nobody living there): a Theft and the steal roll
     /// (<see cref="Crime.CrimeSystem.Steal"/>), caught, nothing moves.
     /// </summary>
@@ -3261,7 +3353,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         bool bagFirst = BagFirst(world, cold, take);
         int wanted = InventoryCommands.ClickCount(item, take.Count);
-        if (Caught(world, container, take.Character, InventoryCommands.HasRoomFor(cold.Inventory!, item, bagFirst, cold)))
+        bool room = PlayerSystem.BecomesCats(world, cold, item) || InventoryCommands.HasRoomFor(cold.Inventory!, item, bagFirst, cold);
+        if (Caught(world, container, take.Character, room))
         {
             item.Mark = mark;
             Crime.GoodsTakenObservers.Report(world, take.Character, container.Owner, CharacterId.None, take.Site, item.Record, wanted, caught: true);
@@ -3269,7 +3362,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         string record = item.Record;
-        int moved = InventoryCommands.MoveInto(storage, item, wanted, cold.Inventory!, bagFirst, out bool worn, cold);
+        int moved = TakeInto(world, storage, item, wanted, cold, bagFirst, out bool worn);
         Crime.GoodsTakenObservers.Report(world, take.Character, container.Owner, CharacterId.None, take.Site, record, moved, caught: false);
         if (storage.Items.Contains(item)) item.Mark = mark;   // what stayed keeps its mark
         if (worn) Assembly?.RefreshEquipment(cold);
@@ -3323,11 +3416,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
 
         var root = cold.Inventory!;
-        var item = root.All().ElementAtOrDefault(put.Item.Index);
         var token = put.Item;
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-            || item.Quantity != token.Quantity || item.LockedOn ||
-            !InventoryCommands.IsMovableSection(item.Section)) return;
+        var item = Player.HeldItems.Find(root.All(), token, checkQuality: false);
+        if (item is null || item.LockedOn || !InventoryCommands.IsMovableSection(item.Section)) return;
         var owner = root.Items.Contains(item) ? root : root.Backpack?.Contents;
         if (owner is null || Trading.BlueprintReading.Refuses(world, item, put)) return;
 
@@ -3368,6 +3459,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             world.Post(put, refused);
             return false;
         }
+
         if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type))
         {
             world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
@@ -3503,6 +3595,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (m.Storage is not { } storage || take.Index < 0 || take.Index >= storage.Items.Count) return true;
 
             var item = storage.Items[take.Index];
+            if (PlayerSystem.BecomesCats(world, cold, item)) return true;
+
             var kept = item.Mark;
             if (mark != StolenMark.None && kept == StolenMark.None) item.Mark = mark;
             bool room = InventoryCommands.HasRoomFor(cold.Inventory!, item, BagFirst(world, cold, take), cold);
@@ -3521,8 +3615,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage); the units taken get
-    /// <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
+    /// Takes an item out of a machine's storage grid into the character's inventory (what does not fit stays in the storage, money a player's
+    /// character takes becomes cats); the units taken get <paramref name="mark"/> when it is a theft (<see cref="CaughtTaking"/>).
     /// </summary>
     void TakeStored(World world, Machine m, CharacterCold cold, TakeFromMachine take, StolenMark mark)
     {
@@ -3533,11 +3627,24 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var kept = item.Mark;
         if (mark != StolenMark.None && kept == StolenMark.None) item.Mark = mark;
 
-        int moved = InventoryCommands.MoveInto(storage, item, InventoryCommands.ClickCount(item, take.Count), cold.Inventory!,
-            BagFirst(world, cold, take), out bool worn, cold);
+        int moved = TakeInto(world, storage, item, InventoryCommands.ClickCount(item, take.Count), cold, BagFirst(world, cold, take), out bool worn);
         if (storage.Items.Contains(item)) item.Mark = kept;   // what stayed keeps its mark
         if (moved > 0) world.Machines.Touch();
         if (worn) Assembly?.RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// A right click's take of <paramref name="units"/> of <paramref name="item"/> out of <paramref name="from"/> into the taker's inventory
+    /// (<see cref="InventoryCommands.MoveInto"/>), or into its faction's purse as cats when it is money a player's character takes
+    /// (<see cref="PlayerSystem.CashTaken"/>, the whole stack); the units taken.
+    /// </summary>
+    int TakeInto(World world, Inventory from, ItemInstance item, int units, CharacterCold cold, bool bagFirst, out bool worn)
+    {
+        worn = false;
+        int stack = item.Quantity;
+        if (PlayerSystem.CashTaken(world, _towns, cold, from, item)) return stack;
+
+        return InventoryCommands.MoveInto(from, item, units, cold.Inventory!, bagFirst, out worn, cold);
     }
 
     #endregion

@@ -65,10 +65,11 @@ scaled by −render size; inputs need sampled use, the output storage use, all l
 K for Quality, M for Performance, L for Ultra Performance: each headless screenshot is byte-identical to the one with
 that preset set and differs from K's (repeat runs are identical).
 The Display page's "DLSS preset" (under Anti-aliasing/upscaling, shown only while that is DLSS) picks Default, J, K, L or M (Streamline/NGX 0, 10..13; `UpscaleOptions.DlssPresets`), applied at once
-(Streamline: options set again; NGX: feature remade); `MEITOU_DLSS_PRESET` overrides it. DLSS gets our exposure, not its own measure: a 1 x 1
-R32F (`UpscaleExposure.cs`) holding the composite's scale, `Exposure` x 0.55 / last frame's adapted luminance (the adaptation runs
-after the upscaler), tagged as Streamline's exposure buffer (13) / NGX's `ExposureTexture`, auto exposure off. NVIDIA's guide names auto exposure
-as a cause of ghosting in high-contrast scenes.
+(Streamline: options set again; NGX: feature remade); `MEITOU_DLSS_PRESET` overrides it. DLSS measures its own exposure (`UseAutoExposure = 1`
+on Streamline, `FlagAutoExposure` on NGX, matching FSR's `EnableAutoExposure`). **Verified** (2026-12-10, RTX 4090, title screen, 2560×1440,
+DLSS 310 Preset K): passing Meitou's arithmetic-mean HDR exposure (`0.55 / adapted`, ~0.72 under a bright sky) under-exposed dark surfaces and
+made Preset K/J accumulate static 1-pixel white dots over 15–60 s (lower scales worsened it monotonically), while DLSS auto-exposure stayed clean
+over 60 s.
 
 ## Frame generation
 
@@ -95,6 +96,12 @@ swapchain code needs Vulkan headers 1.3.237+, so the script uses Khronos' 1.3.29
   (-render width, +render height), jitter y negated, view-space-to-metres 0.1 as for the upscalers.
 - **Frame id:** steps by 1 per rendered frame; any other step restarts the interpolation (`ffx_framegeneration.h`), so it skips one
   after a cut, after frames without frame generation and on a new context. Off under the loading screen and for screenshots.
+- **Pacing:** AMD's swapchain spaces each rendered frame's two presents by half the running average of the last 10 frame intervals, and the
+  game's present waits on them, so the rate holds itself; the average starts afresh only after a gap over 0.1 s or when frame generation is
+  turned on (a new pacing thread; FFX 1.1.4 `FrameInterpolationSwapchainVK.cpp`, `interpolationThread`, **Verified** by reading the source).
+  Slow frames while the window is in the background (10-60 fps) so kept the rate low after the return (**Observed**, #2762, Linux, RTX
+  5060 Ti: about 15 fps after 10 s away, until frame generation was turned off and on). When the window gets the focus back, one frame goes
+  out without it, which turns AMD's off and on (`GameLoop.PrepareTargets`).
 - **Generation rect:** left zero, which the SDK's provider turns into the whole display (**Verified**, SDK 1.1.4
   `ffx_provider_framegeneration.cpp`).
 - **Layouts:** at the end of the present the replacement back buffer is left in shader-read layout, which AMD's UI composition
@@ -115,7 +122,12 @@ swapchain code needs Vulkan headers 1.3.237+, so the script uses Khronos' 1.3.29
   working (**Observed**, 2026-11-17: the picture at the same-state floor, no growth over 96 s). Before the runtime switch, FSR 3 took NGX and
   left Streamline out.
 - **AMD SDK bugs** the validation layer reports, fixed in the Linux patch only (AMD's Windows DLL keeps them): line width 0 in the
-  swapchain's pipelines, a descriptor pool size list that drops `STORAGE_BUFFER` (**Observed**, PR #133).
+  swapchain's pipelines, a descriptor pool size list that drops `STORAGE_BUFFER` (**Observed**, PR #133). Also fixed there only: while no frame
+  is generated, `queuePresent` (FFX 1.1.4 `FrameInterpolationSwapchainVK.cpp`) shadows its result, so a suboptimal or out-of-date swapchain is
+  reported as success and never made again, and a frame whose real image cannot be acquired leaves the present semaphore behind, so
+  `waitForPresents` (turning frame generation on, destroying the swapchain) waits forever (**Verified** by reading the source). **Observed**
+  (#2777's logs, Linux, RTX 2080 Super, full screen): the plain swapchain was made a second time at the same size after the load, the layer's
+  never, and the run hung at its first frame with frame generation on, the loading screen still shown.
 - **Performance** (**Observed**, single runs, RTX 3070, PR #133): about 1.4 ms more per rendered frame (Proton, TAA),
   presented fps 1.5-1.75x that without it; for about 8 s after it starts the present is slow (31-60 fps).
 - **Memory:** FSR 3's images are not the VRAM guard's to shed: at 1920x1080 the context about 63-72 MB (AMD's SDK 1.1.4

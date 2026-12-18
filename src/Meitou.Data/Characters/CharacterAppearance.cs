@@ -261,6 +261,12 @@ public sealed record CharacterOptions
     public IReadOnlyList<GameReference>? RaceOverride { get; init; }
 
     /// <summary>
+    /// With <see cref="Seed"/>: optional set of allowed RACE string ids that narrows the candidate pool (race override, CHARACTER races, or faction
+    /// races) while preserving relative weights; falls back to the normal race roll when no candidate matches.
+    /// </summary>
+    public IReadOnlySet<string>? AllowedRaces { get; init; }
+
+    /// <summary>
     /// With <see cref="Seed"/>: the squad template's <c>crossbow levels</c>, around which a rolled crossbow's grade spreads (1 with no template,
     /// <see cref="SquadTemplate.CrossbowLevelsOf"/>).
     /// </summary>
@@ -311,6 +317,29 @@ public sealed class CharacterAppearance
     /// Whether it uses the race's female meshes and textures.
     /// </summary>
     public bool Female { get; private init; }
+
+    /// <summary>
+    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read. Not on the wire (a receiver computes
+    /// it).
+    /// </summary>
+    [NonSerialized]
+    float _movementScale = float.NaN;
+
+    /// <summary>
+    /// Cached movement scale from <see cref="Body"/> (<see cref="CharacterShape.MovementScaleOf"/>).
+    /// </summary>
+    internal float MovementScale
+    {
+        get
+        {
+            if (!float.IsNaN(_movementScale)) return _movementScale;
+            if (Body is not { } body) return _movementScale = 1;
+
+            float h = body.Floats.TryGetValue("Height", out var height) ? height : 100;
+            float l = body.Floats.TryGetValue("Leg length", out var leg) ? leg : 100;
+            return _movementScale = h * 0.01f + l * 0.01f - 1;
+        }
+    }
 
     /// <summary>
     /// Its appearance: the loadout's, else the body file (.bod2) read for it; null when none.
@@ -544,7 +573,8 @@ public sealed class CharacterAppearance
     static Loadout? RollLoadout(GameDatabase db, string installRoot, GameRecord record, CharacterOptions options, GameRecord? faction)
     {
         return options.Loadout ?? (options.Seed is { } seed
-            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels)
+            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels,
+                options.AllowedRaces)
             : null);
     }
 

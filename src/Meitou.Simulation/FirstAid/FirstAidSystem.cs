@@ -180,7 +180,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     void PressMedic(World world, MedicJobCommand job)
     {
         var table = world.Characters;
-        bool robotics = SquadNeedsRobotics(world);
+        bool robotics = SquadNeedsRobotics(world, world.Players.SeatOf(job));
         foreach (var id in world.Ordered(job, job.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
@@ -201,13 +201,13 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// Whether the Medic button gives Robotics 57 too (<c>FUN_1407fac20</c>, <b>Verified</b>): a member of the player's active squad
-    /// (<see cref="Dialogue.DialogueSystem.ActiveSquad"/>) is of a robot race or holds an item of function 12 (a robot repair kit) in its own
-    /// inventory, the backpack's contents not searched (<c>FUN_14004b84e</c> on the flat item list).
+    /// Whether the Medic button gives Robotics 57 too (<c>FUN_1407fac20</c>, <b>Verified</b>): a member of the commanding seat's active squad
+    /// (<see cref="Dialogue.DialogueSystem.ActiveSquad(World, PlayerSeat)"/>) is of a robot race or holds an item of function 12 (a robot repair
+    /// kit) in its own inventory, the backpack's contents not searched (<c>FUN_14004b84e</c> on the flat item list).
     /// </summary>
-    static bool SquadNeedsRobotics(World world)
+    static bool SquadNeedsRobotics(World world, PlayerSeat? seat)
     {
-        if (Dialogue.DialogueSystem.ActiveSquad(world) is not { } squad) return false;
+        if (seat is null || Dialogue.DialogueSystem.ActiveSquad(world, seat) is not { } squad) return false;
         var table = world.Characters;
         foreach (var member in squad.Members)
         {
@@ -511,10 +511,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (!table.TryResolveNext(patient, out int p) || table.Cold(p) is not { Medical: { } med, Race: { } race } other) return 0;
 
         var cold = table.Cold(medic)!;
-        if (cold.Medical is not { Incapacitated: false } own || other.InCombat || cold.Stats is not { } stats) return 0;
+        if (cold.Medical is not { Incapacitated: false } || other.InCombat || cold.Stats is not { } stats) return 0;
         if (SplintKit(cold) is not { } kit) return 0;
 
-        float skill = MathF.Min(stats[StatsEnumerated.Medic] * own.StatMultiplier(StatsEnumerated.Medic), Items.Info(kit.Record)?.Quality ?? 0);
+        float skill = MathF.Min(stats[StatsEnumerated.Medic], Items.Info(kit.Record)?.Quality ?? 0);
         if (!med.NeedsSplint(race, skill)) return 0;
         if (cold.Faction == other.Faction) return SplintWeight;
 
@@ -820,7 +820,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         // once per part bandaged; only the player's medics use up kits here (FUN_140649a00: faction +0x250)
         if (medicCold.IsPlayer) Drain(world, m, kit, skill, dt, robot, touched);
         medicCold.UseSkill(StatOf(robot), world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatOf(robot));
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatOf(robot));
 
         // An unconscious patient's faction is grateful to the medic's (engine choice: every update that bandages; the original's update fires it only
         // when its loop got past the wounds).
@@ -872,7 +872,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         body.CloseWound(dt, woundSkill, woundKit is { } wk ? Items.Info(wk.Item.Record)?.Quality ?? 0 : KitlessQuality, Constants);
         if (woundKit is { } used) Drain(world, m, used, woundSkill, dt, race.IsRobot, 1);
         medicCold.UseSkill(StatOf(race.IsRobot && !kitless), world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatOf(race.IsRobot && !kitless));
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatOf(race.IsRobot && !kitless));
     }
 
     /// <summary>
@@ -895,7 +895,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         }
 
         medicCold.UseSkill(StatsEnumerated.Medic, world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatsEnumerated.Medic);
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatsEnumerated.Medic);
         Deeds?.FirstAid(world, m, p, dt);
     }
 
@@ -949,7 +949,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
         Drain(world, m, kit, skill, dt, false, 1);
         medicCold.UseSkill(StatsEnumerated.Medic, world.Tick);
-        _xp.Medic(stats, race, medicRace, dt, StatsEnumerated.Medic);
+        _xp.Medic(stats, race, medicRace, world.FrameSeconds(dt), StatsEnumerated.Medic);
     }
 
     #endregion

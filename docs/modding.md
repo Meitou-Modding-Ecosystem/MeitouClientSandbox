@@ -767,7 +767,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   culprit with another crime pending only raises that crime's timer. So every `Pending` is followed by one `Lapsed` unless the character leaves the
   world first (a body that decays or is unloaded, a squad despawned: its crime goes with it; a dead character's crime otherwise stays frozen), and
   every bounty raised in the world is `Booked` before it is `Expired` or `Cleared`; an ending is per faction entry, so several bookings may precede
-  one. A character brings the bounties it has when it enters the world (a save's, a squad loaded again, an NPC's rolled spawn bounty) with no event,
+  one. A bounty no faction books (`BountyLedger.NoFaction`, the original's null key: a crime, spawn bounty or dialogue line of a faction with no
+  booking faction) has no events at all. A character brings the bounties it has when it enters the world (a save's, a squad loaded again, an NPC's rolled spawn bounty) with no event,
   and character ids are given anew at every load, so a mod reads `CharacterCold.Bounties` and `CharacterCold.Pending` for a character it has not
   followed (new characters since its last look by `CharacterCold.SpawnedTick`), and ignores an end it never saw begin. The event names the tick, the
   culprit, the `CrimeCode` (none for an expiry or a clearing, whose entry holds several), the faction (the victim's, the witness's, the booking
@@ -1184,7 +1185,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     only: not hashed or saved; set them again after a load. Engine API, not in the original.
   - MeitouClientSandbox only (not upstream): `CharacterCold.LookBulges`, the fork's first list, is one shared layer drawn before every mod's.
   - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round, stretched and along a bone, normals, falloff, layers in load order
-    with strengths and steps, faulted mods, the mesh cache key); not yet seen in a running game.
+    with strengths and steps, faulted mods, the mesh cache key).
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to
@@ -1551,6 +1552,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   runs). Several mods may each use their own files at once. A source that throws or gives a marker with a group the marker set lacks (with an
   image: a group neither empty nor in the set), a point, tint or size not finite, a size not above 0 or a zoom level outside 0 to 2 is logged
   once and dropped.
+- **Overhead name tags:** `registration.AddNameTagOverrides(context => override)` controls and customises overhead character name tags in both
+  UI styles (`StealthView.AddNameTags` and `StealthView.TagClearance`, so speech bubbles adjust clearance to match). The source runs on the host
+  thread each frame for each living, on-screen character within tag range (skipping characters hidden by stealth or undrawn non-viewer
+  characters), so it must be cheap and must not touch the world. `UiNameTagContext` gives `Character` (`CharacterSnapshot`), `DefaultVisible`
+  (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
+  `SubtitleColour` after earlier sources. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
+  player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
+  (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
+  previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong
+  text or non-finite colour is logged once and dropped. Without a source nothing is asked.
 - **Map marker filter:** `UiRegistration.AddMapMarkerFilter(filter)` filters the game's own world map markers: `filter` gets a
   `UiMapMarkerAsk` for each place (towns, villages, camps, nests, ruins, the player's outposts; their New Discovered mark and label go with
   them), tracked squad, player character, another clan's character on a server host's or admin's map and the camera each frame the map is
@@ -2437,8 +2448,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   owner mod running counts the squad again, with a notice. Engine API, not in the original.
 - **Squad AI options per squad** (`Meitou.Simulation.Factions`): `SetSquadOptions(squadId, options, Owner: context.Id)` gives a squad of the
   player's faction its own squad AI options (`Squad.OwnOptions`, the `SquadAi` flags: sit when idle, sleep when injured, ditch items, share
-  food, feed animals, heal, help and rescue allies, shoot first, heal neutrals, heal all, skip carried, the AI tab's Heal Carried unticked),
-  which its members follow in place of the player's
+  food, feed animals, heal, help and rescue allies, shoot first, heal neutrals, heal all, heal players, skip carried, the AI tab's Heal Carried
+  unticked), which its members follow in place of the player's
   faction-wide ones (the AI tab still shows and sets the player's, so a led squad given its own no longer follows the tab); `null` gives it the
   player's again. Guards that should not sit, sleep in other people's beds or haul goods away, for
   example: `SquadAi.Feed | SquadAi.Share`. Every system that reads the options asks `SquadAiRules.For(world, cold)` (the character's squad's,
@@ -2478,11 +2489,22 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   so their place unloads when nothing else keeps it, and while the far cadence runs they stand still away from the camera and the led
   characters (a town that sleeps while the player is away; the mod catches it up itself when it wakes, for example in `IWorldReady` or when
   the player comes near). Saved with the squad; a load without the owner mod running wakes it, with a notice. Engine API, not in the original.
+- **Spawn customization** (`Meitou.Simulation.Population`, engine API, not in the original): a registered tick system implementing
+  `ISpawnCustomizer` is asked `Customize(in SpawnContext context, SpawnOptions current)` before a fresh character's race, gender, appearance, and
+  animal age are rolled across town residents, bar squads, roaming and mod platoons, wild squads, campaigns, slave squads, vendor and unique
+  respawns, sandbox template spawns, and `SpawnIntoPlayerSquad` (player-configured new-game starts and single-record sandbox debug spawns are
+  excluded). Called on spawn events only (not per tick), potentially from background population
+  build threads, so implementations must be thread-safe and pure (read immutable snapshots updated during a serial phase). Customizers stack in
+  registration order; returning null or `current` leaves the spawn unchanged with zero allocation. A customizer that throws or returns a non-finite
+  or negative `Age` is disabled from the next tick and its fault enters the state hash. Zero allocation and skipped with a single check when no
+  customizer is registered.
 - **World hooks** (engine API, not in the original; serial phases): `PopulationSystem.RequestCampaign` queues a
   FACTION_CAMPAIGN against a town as a dialogue trigger does (the request pass then applies the game's gates); `PopulationSystem.SpawnPlatoon`
   adds an unloaded platoon of a SQUAD_TEMPLATE at a walkable point in a ring round a point, with a purse (and, with `maxMembers` above 0, at most that
   many members: the plan's first members, leader first, then whole slave squads that fit, kept whenever its squad is made again, saved and
-  hashed), that loads like a roaming one, is
+  hashed); the `SpawnPlatoon(..., SpawnOptions)` overload takes the shared `SpawnOptions` record (`Money`, `MaxMembers`, `Female`, `AllowedRaces`,
+  `RaceOverrides`), persisting its look overrides on `Platoon.SpawnOverrides` (saved and hashed only when set) so unloaded or regenerated mod
+  platoons keep them; it loads like a roaming one, is
   kept off screen whatever the keep switches say (and stays loaded while a member lies knocked out in the loaded zones,
   [roaming](simulation.md#off-screen-tier)), is saved also before it first loads and loads back as the same roaming squad (-1 and nothing
   added when no walkable point is found); platoon ids are given anew at every load, so `Platoon.ModTags[context.Id]` holds one tag per mod
@@ -2493,14 +2515,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `PlayerTown.ModTags[context.Id]` hold one tag per mod the same way, saved with the squad and on the outpost's town state; `PopulationSystem.SpawnIntoPlayerSquad` makes one
   character of a CHARACTER or ANIMAL_CHARACTER record as a new game makes the player's (a look rolled for the player's faction, body,
   starting items, name; a unique claimed as any spawn claims it) and adds it, standing idle on the ground at a walkable point, to a living
-  player squad, leading it when it has no leader. Only player squads: an NPC squad loaded from a save keeps only the save's members, so an
+  squad of any player faction (the host's or a multiplayer clan's, `SquadManagement.IsPlayerSquad`), leading it when it has no leader. Only player squads: an NPC squad loaded from a save keeps only the save's members, so an
   added NPC would be lost at the next save or unload (`SpawnPlatoon` adds NPCs). `SpawnIntoPlayerSquad(world, squadId, recordId, at, age)`
   makes an ANIMAL_CHARACTER at that age, its stats multiplier and size ([animals](game/animals.md#ageing)), where the four-argument call
   makes the adult of age 1; a CHARACTER ignores the age; `SpawnIntoPlayerSquad(world, squadId, recordId, at, new SpawnOptions(Age, IgnoreCaps))`
-  with `IgnoreCaps` skips the squad and faction size caps, as the original's birth through `createRandomCharacter` checks none. It returns the character's id, or none and adds nothing for another squad, another
+  with `IgnoreCaps` skips the squad and faction size caps, as the original's birth through `createRandomCharacter` checks none, and also honors
+  `SpawnOptions`'s look overrides (`Female`, `AllowedRaces`, `RaceOverrides`: `AllowedRaces` narrows the candidate race pools while preserving
+  relative weights and falls back to the normal race roll when no candidate matches; `RaceOverrides` supplies explicit `RaceWeight(RaceId, Weight)`
+  entries). It returns the character's id, or none and adds nothing for another squad, another
   record type, a point that is not finite or not walkable, an age that is not finite or below 0, a unique already claimed, or the recruit's caps
   (`max squad size`, `max faction size`); `PopulationSystem.JoinPlayerSquad(world, character, squadId)` moves a living character that is not the
-  player's (a traveller who settles) into a living player squad as a recruit joins (the player's faction, orders and class; no AI, jobs or uniform
+  player's (a traveller who settles) into such a squad as a recruit joins (that squad's player faction, orders and class; no AI, jobs or uniform
   marks; written as a new member at the next save), leading it when it has no leader, and returns false, changing nothing, for another squad or
   character or at the same caps; a squad kept out of the faction size count (`SetSquadUncounted`) has only the squad cap for both;
   `PopulationSystem.Defect(world, character, faction, squadId)` moves a living, free NPC (not caged, not a slave) to another NPC faction

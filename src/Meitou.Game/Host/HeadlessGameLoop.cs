@@ -121,6 +121,8 @@ sealed class HeadlessGameLoop(GameHost host)
             if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
         }
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
+        if (host.Nav is not null) host.Nav.Covered = false;
+        WorldFrame.FinishLoadingGc();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
 
@@ -151,7 +153,9 @@ sealed class HeadlessGameLoop(GameHost host)
 
         // The whole heightmap under the patches is the ground the picks and the session stand on (the renderers stream a window of it).
         var weather = host.Scene.Database is { } db ? WorldWeather.Create(db, host.Install, host.WorldOptions) : null;
-        var effects = host.WorldOptions.NoParticles ? null : HeadlessEffects.Create(host.Install, host.Assets, host.Scene, host.Scene.GroundAt, weather);
+        var effects = host.WorldOptions.NoParticles
+            ? null
+            : HeadlessEffects.Create(host.Install, host.Assets, host.Scene, host.Scene.GroundAt, weather, hazardsOnly: host.GameOptions.Server);
         var objects = host.Scene.Objects is { } placed ? new HeadlessObjects(placed) : null;
         host.KeepCpuWorld(weather, host.Scene.GroundAt, effects, objects);
         (_effects, _objects) = (effects, objects);
@@ -324,6 +328,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
 
+        if (host.Session is WorldSession local) local.PublishPrevious = false;
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);

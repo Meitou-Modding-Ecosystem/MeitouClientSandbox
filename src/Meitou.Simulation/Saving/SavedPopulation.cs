@@ -123,6 +123,21 @@ public sealed class SavedPlatoon
     /// </summary>
     public required SavePlatoon Source { get; init; }
     /// <summary>
+    /// Cached result of checking <see cref="Source"/>'s <c>separated</c> hand (0: unknown, 1: false, 2: true).
+    /// </summary>
+    byte _splitOff;
+    /// <summary>
+    /// Whether <see cref="Source"/>'s record holds a non-null <c>separated</c> hand (cached on first read).
+    /// </summary>
+    internal bool SplitOff
+    {
+        get
+        {
+            if (_splitOff == 0) _splitOff = Meitou.Data.Save.Hand.Read(Source.Record, "separated").IsNull ? (byte)1 : (byte)2;
+            return _splitOff == 2;
+        }
+    }
+    /// <summary>
     /// The save's platoon name.
     /// </summary>
     public string Name => Source.Name;
@@ -300,6 +315,10 @@ public sealed class SavedPopulation
     /// What squads remember of the clans, by platoon record id, from the clans' sidecar: the rows are merged into the memory read from the platoon.
     /// </summary>
     public Dictionary<string, List<Dialogue.SquadMemoryData.FactionItem>> ClanMemory { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// Per-clan dialogue locks held on NPCs, by character handle (container and slot), from the clans' sidecar.
+    /// </summary>
+    public Dictionary<(int C, int I), List<(int Ordinal, string Dialogue, bool Locked)>> ClanDialogueLocks { get; } = [];
 
     /// <summary>
     /// The character a handle of the save names, when it is in the world (null otherwise).
@@ -357,6 +376,17 @@ public sealed class SavedPopulation
         // As SlaveSave.Read does for an owner it knows: the owner character when the row names one, else it is looked for among the squads.
         link.SlaverLost = owned.Slaver.IsNull && cold.SlaveState == 1;
         if (!owned.Slaver.IsNull) link.Slaver = owned.Slaver;
+    }
+
+    /// <summary>
+    /// Applies the per-clan dialogue locks saved in the clans' sidecar for <paramref name="sc"/> onto <paramref name="cold"/>.
+    /// </summary>
+    public void ApplyClanDialogueLocks(SaveCharacter sc, CharacterCold cold)
+    {
+        if (!ClanDialogueLocks.TryGetValue((sc.Handle.C, sc.Handle.I), out var locks)) return;
+
+        var map = cold.ClanDialogueLocks ??= new(Dialogue.DialogueSystem.ClanKeyComparer);
+        foreach (var (ordinal, dialogue, locked) in locks) map[(ordinal, dialogue)] = locked;
     }
 
     /// <summary>
@@ -531,12 +561,11 @@ internal static class SavedCharacters
 
         // The shave the character will have (SlaveSave.Read): the saved one, else the record's when it has no state record.
         bool? shaved = sc.GameState is { } state ? state.Bools.GetValueOrDefault(SlaveSave.ShavedKey) : null;
-        var hiddenSlots = SavedKit.ReadHiddenSlots(sc.GameState);
 
         if (sc.Inventory is not null && appearances is { } source
-            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, hiddenSlots) is { } kit)
+            && SavedKit.LoadoutOf(sc.Appearance, savedItems, data.Db, serial, null, null) is { } kit)
         {
-            SavedKit.SetLimbs(kit, medical, data.Db, hiddenSlots);
+            SavedKit.SetLimbs(kit, medical, data.Db, null);
             look = source.Create(sc.RecordId, kit, shaved);
         }
 
@@ -551,7 +580,7 @@ internal static class SavedCharacters
 
             if (worn is not null)
             {
-                SavedKit.SetLimbs(worn, medical, data.Db, hiddenSlots);
+                SavedKit.SetLimbs(worn, medical, data.Db, null);
                 look = again.Create(sc.RecordId, worn, shaved) ?? look;
             }
         }
@@ -628,6 +657,7 @@ internal static class SavedCharacters
 
         // A look kept from before (a platoon back in the world) or rolled without a saved appearance shows the shave the character has.
         assembly.MatchShave(cold);
+        if (cold.HiddenSlots is { Count: > 0 }) assembly.RefreshLook(cold);
 
         // What it holds that was stolen (the save's `ownedby`).
         if (cold.Inventory is { } carried) context.NoteOwners(carried, faction, data);
@@ -692,6 +722,7 @@ internal static class SavedCharacters
             cold.Shaved = made.GetBool("shaved");
 
         DialogueSave.Read(sc.GameState, cold);
+        context.ApplyClanDialogueLocks(sc, cold);
         if (cold.IsPlayer && sc.GameState is { } orders) Orders.Read(orders, cold);
 
         // The loader turns the saved toggles back on through setStandingOrder, and Hold's sets the hold point to where the character stands.

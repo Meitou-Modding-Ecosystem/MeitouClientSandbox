@@ -1114,12 +1114,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     {
         if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
         if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
-        if (world.Buildings.Find(f.Building) is not { } site) return CampaignTown.None;
-
-        int key = Construction.TownLookup.KeyOf(world, site);
-        if (key > 0) return CampaignTown.OfPlayer(key);
-
-        return key is < 0 and not Construction.TownLookup.LevelOwned ? CampaignTown.OfSite(-key - 1) : CampaignTown.None;
+        return world.Buildings.Find(f.Building) is { } site ? Construction.TownLookup.TownOf(world, site) : CampaignTown.None;
     }
 
     /// <summary>
@@ -1671,7 +1666,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         // Observed). Engine choice: "awake" for the
         // original's unnamed conscious test (vfunc 0x358).
         if (cc.Stats is { } stats && !medical.Incapacitated)
-            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, dt, EatToughnessXp, ExperienceSource.Injury);
+            _xp.Continuous(stats, cc.Race!, StatsEnumerated.Toughness, world.FrameSeconds(dt), EatToughnessXp, ExperienceSource.Injury);
 
         float rate = MedicalState.EatRate(cc.Stats?.Toughness ?? 0, cc.Stats?.Scale ?? 1);
         bool vampiric = table.TryResolveNext(j.Worker, out int w) && table.Cold(w)?.Race is { Vampiric: true };

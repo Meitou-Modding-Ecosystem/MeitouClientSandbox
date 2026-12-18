@@ -56,6 +56,12 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// The visual start-of-walk offset for <paramref name="c"/> while it stands free on its feet; zero while down, carried or in bed.
+    /// </summary>
+    Vector3 VisualOffset(CharacterSnapshot c) =>
+        !c.Down && c.CarriedBy.IsNone && !c.InBed ? host.Session.VisualOffset(c.Id) : Vector3.Zero;
+
+    /// <summary>
     /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder).
     /// </summary>
     internal Vector3 DrawnPosition(CharacterSnapshot c)
@@ -64,7 +70,7 @@ sealed class CharacterFeed(GameHost host)
         var at = PreviousById.TryGetValue(c.Id, out var before)
             ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
             : c.Position;
-        return at + (c.Carry is { } carry
+        return at + VisualOffset(c) + (c.Carry is { } carry
             ? CharacterPoseBlending.MixCarry(before?.Carry, carry, host.Session.SimulationAlpha).World(Vector3.Zero, c.Yaw).Position
             : Vector3.Zero);
     }
@@ -290,6 +296,7 @@ sealed class CharacterFeed(GameHost host)
             }
             else
             {
+                position += VisualOffset(c);
                 rotation = CharacterPoseBlending.Leaning(c, yaw);
             }
             var head = HeadPose(c, before, position, yaw, alpha);
@@ -317,7 +324,7 @@ sealed class CharacterFeed(GameHost host)
         foreach (var c in current.Characters)
         {
             // No look, or one the renderer could not build.
-            if (c.Appearance is not null && host.ActiveCharacters?.AssetState(c.Appearance) != "FAILED") continue;
+            if (c.DrawnLook() is { } drawn && host.ActiveCharacters?.AssetState(drawn) != "FAILED") continue;
 
             var clip = Vector4.Transform(new Vector4(c.Position + new Vector3(0, 10, 0), 1), view);
             if (clip.W <= 0.1f) continue;
@@ -523,9 +530,9 @@ sealed class CharacterFeed(GameHost host)
         if (photoPosed && c.Carry is null) rotation = CharacterPoseBlending.Leaning(c, yaw);
         // The editor shows the character as it is dressed; elsewhere the Hide hats setting may leave its hat out.
         CharacterAppearance? hatless = null;
-        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.Appearance!;
+        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.DrawnLook()!;
         var held = HeldLooks.HeldLook(worn, c.HeldTool, out var heldPending);
-        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.Appearance) ?? held;
+        var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
         if (editing is null) host.Decapitation.CutHead(c, look);
         var glide = host.Player.CharacterEditor.Previews.EditorBlend(c.Id);   // after the preview, which may just have swapped the look
         // A posed character plays its pose, not its ragdoll.
@@ -577,6 +584,7 @@ sealed class CharacterFeed(GameHost host)
         }
         else
         {
+            position += VisualOffset(c);
             rotation = CharacterPoseBlending.Leaning(c, yaw);
         }
         return (position, yaw, rotation, before);

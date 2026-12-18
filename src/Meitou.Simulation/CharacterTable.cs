@@ -138,6 +138,12 @@ public sealed class CharacterCold
     public CharacterAppearance? Appearance { get; set; }
 
     /// <summary>
+    /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): sent only to the owning faction when the server
+    /// keeps hidden slots local (<see cref="World.LocalHiddenSlots"/>), or used as the public look otherwise.
+    /// </summary>
+    public CharacterAppearance? OwnAppearance { get; set; }
+
+    /// <summary>
     /// The tick the character appeared at.
     /// </summary>
     public long SpawnedTick { get; set; }
@@ -367,6 +373,12 @@ public sealed class CharacterCold
     /// Animation layers in play (made by <see cref="AnimationSystem"/>; null before the first tick it runs).
     /// </summary>
     public CharacterAnimation? Animation { get; set; }
+
+    /// <summary>
+    /// Compact animation intent published when a dedicated server runs the animation proxy (<see cref="ServerScaling.AnimationProxy"/>); null
+    /// otherwise. Runtime-only: not hashed, not saved.
+    /// </summary>
+    public Movement.AnimationIntent? AnimationIntent { get; set; }
 
     /// <summary>
     /// The backing value of <see cref="DrawnWeapon"/>.
@@ -716,8 +728,8 @@ public sealed class CharacterCold
     public float PeriodicSeconds { get; set; }
 
     /// <summary>
-    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP.
-    /// Derived, not hashed or saved.
+    /// Whether a periodic update turn (<see cref="Bodies.MedicalTimeBudget"/>) has come since the last body step; that step trains the movement XP,
+    /// and a knockout ends or its character gets up only on one (<see cref="Bodies.MedicalContext.PeriodicTurn"/>). Derived, not hashed or saved.
     /// </summary>
     public bool PeriodicDue { get; set; }
 
@@ -1028,16 +1040,6 @@ public sealed class CharacterCold
     CharacterBulges? _bulges;
 
     /// <summary>
-    /// The fork's first look bulge list (MeitouClientSandbox only, never upstream): one shared layer drawn before every mod's
-    /// <see cref="ModLookBulges"/>, kept for mods built before the layers. Reading or clearing it leaves the mods' layers alone.
-    /// </summary>
-    public IReadOnlyList<LookBulge> LookBulges
-    {
-        get => BulgesOf(CharacterBulges.Shared);
-        set => SetBulges(CharacterBulges.Shared, value);
-    }
-
-    /// <summary>
     /// The bulges of layer <paramref name="layer"/>; empty for none.
     /// </summary>
     internal IReadOnlyList<LookBulge> BulgesOf(int layer) => _bulges?.Get(layer) ?? [];
@@ -1082,6 +1084,16 @@ public sealed class CharacterCold
     /// </summary>
     internal CharacterAppearance? DrawnAppearance(ModSystemFaults? faults) =>
         Appearance is { } look && _bulges is not null ? _bulges.Draw(look, faults) : Appearance;
+
+    /// <summary>
+    /// <see cref="OwnAppearance"/> (falling back to <see cref="Appearance"/>) with every layer's bulges, leaving out mods that have faulted in
+    /// <paramref name="faults"/>.
+    /// </summary>
+    internal CharacterAppearance? DrawnOwnAppearance(ModSystemFaults? faults)
+    {
+        var look = OwnAppearance ?? Appearance;
+        return look is not null && _bulges is not null ? _bulges.Draw(look, faults, own: OwnAppearance is not null) : look;
+    }
 
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
@@ -1130,6 +1142,12 @@ public sealed class CharacterCold
     /// While carried: awake on the shoulder (lifted awake by a friendly carrier, or come round there); it rides until put down.
     /// </summary>
     public bool CarriedAwake { get; set; }
+
+    /// <summary>
+    /// While carried: lifted following an accepted pick-up offer from another human faction (<see cref="Carrying.CarryOffers"/>): put-down does not
+    /// knock the character out, and the carried player may release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    public bool CarriedByConsent { get; set; }
 
     /// <summary>
     /// While carried: where the body hangs on its carrier's shoulder, from the carrier's pose (<see cref="Ragdolls.RagdollSystem"/>, each tick); null
@@ -1216,6 +1234,13 @@ public sealed class CharacterCold
     /// any state, including out of a locked cage or while standing, hostile or carrying someone. Runtime only; hashed while set.
     /// </summary>
     public bool AdminLift { get; set; }
+
+    /// <summary>
+    /// The <see cref="CharacterTask.PickUp"/> follows an accepted pick-up offer for another player's character
+    /// (<see cref="Carrying.AcceptPickUpOfferCommand"/>): lifts awake without snatching and marks <see cref="CarriedByConsent"/>. Runtime only;
+    /// hashed while set.
+    /// </summary>
+    public bool ConsentedLift { get; set; }
 
     /// <summary>
     /// The <see cref="CharacterTask.Loot"/> is the foraging job's (Task_Loot_ResourcesWeHaveStorageFor, row 241): it takes only what the faction's
@@ -1370,10 +1395,36 @@ public sealed class CharacterCold
     public Crime.PendingCrime? Pending { get; set; }
 
     /// <summary>
-    /// What the AI decided for it (null: a character the AI does not run: the player's, or one whose squad has no AI packages);
-    /// <see cref="Ai.AiSystem"/>.
+    /// The mind behind <see cref="Ai"/>.
     /// </summary>
-    public AiMind? Ai { get; set; }
+    AiMind? _ai;
+
+    /// <summary>
+    /// What the AI decided for it (null: a character the AI does not run: the player's, or one whose squad has no AI packages);
+    /// <see cref="Ai.AiSystem"/>. Taking the mind away or giving it another ends the standing work the old one had it doing
+    /// (<see cref="EndStandingWork"/>): a freed slave split off from its squad, a recruit or a bought slave puts its tool down (#2772).
+    /// </summary>
+    public AiMind? Ai
+    {
+        get => _ai;
+        set
+        {
+            if (_ai is { } old && !ReferenceEquals(old, value)) EndStandingWork(old);
+            _ai = value;
+        }
+    }
+
+    /// <summary>
+    /// The one way to end the machine work <paramref name="mind"/> had the character doing standing: its work clip (<see cref="ActionClip"/>) and
+    /// that clip's events and tool (<see cref="ActionWork"/>) go, unless another clip has replaced it since. Never clear them directly for work.
+    /// </summary>
+    public void EndStandingWork(AiMind mind)
+    {
+        if (mind.WorkClip is null || ActionClip != mind.WorkClip) return;
+
+        ActionClip = null;
+        ActionWork = null;
+    }
 
     /// <summary>
     /// A hunger level a code mod keeps the character at for free (engine API; null: the game's rule alone, <c>BodySystem.HungerFloor</c>), so one
@@ -1393,6 +1444,12 @@ public sealed class CharacterCold
     /// <see cref="Dialogue.DialogueSystem"/>; hashed only while set.
     /// </summary>
     public SortedDictionary<string, bool>? DialogueLocks { get; set; }
+
+    /// <summary>
+    /// The dialogues this character has locked or unlocked for clans after the first in <see cref="Player.PlayerMode.FreeClans"/>
+    /// ((human faction ordinal, DIALOGUE string id) → locked; saved in the clans' sidecar); null: none changed. Hashed only while set.
+    /// </summary>
+    public SortedDictionary<(int Faction, string Dialogue), bool>? ClanDialogueLocks { get; set; }
 
     /// <summary>
     /// The original's <c>Character+0x2f8</c> (save key <c>in something</c>): in a bed or imprisoned in a cage or restraint, with <see cref="InWhat"/>
@@ -1808,11 +1865,36 @@ public sealed class CharacterCold
     public string? OperateSite { get; set; }
 
     /// <summary>
-    /// The game hours (<see cref="World.GameHours"/>) until which the implicit "Sleep when injured" job (153) it is on holds against its job list
-    /// (<see cref="Production.ProductionSystem"/>, docs/game/ai-tasks.md "Perma-jobs"; 0: none). Serial phases only; not saved. Hashed
-    /// only while set.
+    /// The game hours (<see cref="World.GameHours"/>) until which the implicit job it is on is committed (<see cref="Production.ProductionSystem"/>,
+    /// docs/game/ai-tasks.md "Perma-jobs"; 0: none): "Sleep when injured" (153) holds against its job list, "Sit when idle" (275) against the
+    /// selection and the switches. Serial phases only; not saved. Hashed only while set.
     /// </summary>
-    public double BedCommitUntil { get; set; }
+    public double ImplicitCommitUntil { get; set; }
+
+    /// <summary>
+    /// The game hours until which the implicit "Sit when idle" job's (275) sitting runs before the job is picked anew (its task's timer, rolled when
+    /// it sits down; docs/game/ai-tasks.md "Desire and commitment"; 0: not seated yet, or none). Serial phases only; not saved. Hashed only while set.
+    /// </summary>
+    public double ImplicitTaskUntil { get; set; }
+
+    /// <summary>
+    /// The bed's commitment as it read before the seat's shared <see cref="ImplicitCommitUntil"/>: that value while the implicit 153 job runs,
+    /// else 0; set only while that job runs. Kept for built mods.
+    /// </summary>
+    [Obsolete("The seat's commitment shares the field now: read ImplicitCommitUntil with Running.")]
+    public double BedCommitUntil
+    {
+        get => OnImplicitBed ? ImplicitCommitUntil : 0;
+        set
+        {
+            if (OnImplicitBed) ImplicitCommitUntil = value;
+        }
+    }
+
+    /// <summary>
+    /// Whether the implicit 153 job runs (<see cref="BedCommitUntil"/>'s view).
+    /// </summary>
+    bool OnImplicitBed => Running is { Implicit: true, Row: Meitou.Data.Gameplay.Ai.TaskType.GoHomeAndGoToBed };
 
     /// <summary>
     /// The progress (0 to 1) of the <see cref="CharacterTask.Prospect"/> task (null: not prospecting). Serial phases only; not saved. Hashed only
@@ -2561,6 +2643,7 @@ public sealed class CharacterTable
         }
 
         if (k.CarriedAwake) hasher.Add(0x4177616B);
+        if (k.CarriedByConsent) hasher.Add(0x436F6E73);
         if (c.Task is (byte)CharacterTask.PickUp or (byte)CharacterTask.PutDown or (byte)CharacterTask.Loot or (byte)CharacterTask.StealthKo)
         {
             hasher.Add(k.CarryTarget);
@@ -2570,6 +2653,7 @@ public sealed class CharacterTable
             if (k.Kidnapping) hasher.Add(0x4B69646E);
             if (k.Snatching) hasher.Add(0x536E6174);
             if (k.AdminLift) hasher.Add(0x41646D4C);
+            if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
         }
@@ -2647,6 +2731,17 @@ public sealed class CharacterTable
             hasher.Add(0x4C6F6B73);
             foreach (var (dialogue, locked) in locks)
             {
+                hasher.Add(Rng.StableHash(dialogue));
+                hasher.Add(locked);
+            }
+        }
+
+        if (k.ClanDialogueLocks is { Count: > 0 } clanLocks)
+        {
+            hasher.Add(0x434C6F6B);
+            foreach (var ((faction, dialogue), locked) in clanLocks)
+            {
+                hasher.Add(faction);
                 hasher.Add(Rng.StableHash(dialogue));
                 hasher.Add(locked);
             }
@@ -2831,10 +2926,16 @@ public sealed class CharacterTable
             hasher.Add(Rng.StableHash(machine));
         }
 
-        if (k.BedCommitUntil != 0)
+        if (k.ImplicitCommitUntil != 0)
         {
             hasher.Add(0x42436F6D);
-            hasher.Add(k.BedCommitUntil);
+            hasher.Add(k.ImplicitCommitUntil);
+        }
+
+        if (k.ImplicitTaskUntil != 0)
+        {
+            hasher.Add(0x49547369);
+            hasher.Add(k.ImplicitTaskUntil);
         }
 
         if (k.Prospecting is { } prospected)
@@ -2884,6 +2985,7 @@ public sealed class CharacterTable
                 hasher.Add((int)perma.Type);
                 hasher.Add(Rng.StableHash(perma.Site ?? ""));
                 if (!perma.Character.IsNone) hasher.Add(perma.Character);
+                if (perma.HaulReach is { } reach) hasher.Add(0x4A485200 + (int)reach);
             }
         }
     }

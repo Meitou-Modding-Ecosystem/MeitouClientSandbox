@@ -19,18 +19,19 @@ internal readonly record struct UniquePost(string Record, SquadRole Role);
 /// <list type="bullet">
 /// <item>Its clock is its entry's (<see cref="UniqueEntry.AwaySince"/>, saved): it starts at the population look that first finds it away and
 /// ends when it is alive again. Never timed while imprisoned: a unique that belongs to a human player (<see cref="UniqueEntry.PlayersOwn"/>) and
-/// the data's own prisoners (<see cref="UniqueCharacters.IsSeededPrisoner"/>); once dead, both are timed too. Never timed at all: an animal, and
-/// a unique whose replacement is itself (it is copied already).</item>
+/// the data's own prisoners (<see cref="UniqueCharacters.IsSeededPrisoner"/>); once dead, both are timed too. Never timed at all: a unique whose
+/// replacement is itself (it is copied already).</item>
 /// <item>Once due, with a town's own squad of a template that names it in the world (<see cref="HomeInWorld"/>), it is made there as a resident
-/// is (<see cref="PopulationSystem.SpawnResident"/>), leading the squad when its post is the leader's. With such a squad out of the world it
-/// waits for it to come in, as a loose-item slot waits for its zone (a regenerating empty squad releases its due uniques before rebuilding,
+/// is (<see cref="PopulationSystem.SpawnResident"/>), leading the squad when its post is the leader's; with no one alive in any such squad, it
+/// waits for the squad to be made afresh instead of coming back alone. With such a squad out of the world it waits for it to come in, as a
+/// loose-item slot waits for its zone (a regenerating empty squad releases its due uniques before rebuilding,
 /// <see cref="BeforeRegenerate"/>). With no squad left, a started non-player town whose current resident or bar templates name it gets a fresh
 /// squad for it once loaded (<see cref="TownHome"/>); with none left (roaming and campaign squads, unvisited or taken-over towns) its entry is
 /// erased, so the next squad made from a template naming it makes it.</item>
 /// <item>The old body, dead or held, in the world or out of it, is a unique no more (<see cref="CharacterCold.FormerUnique"/>): it stays where
 /// it is and the unique table does not follow it.</item>
-/// <item>While one of its uniques is away and timed, a wiped town squad is kept to be made afresh as a <c>regenerates</c> one is
-/// (<see cref="Awaits"/>), so the unique has a squad to come back to.</item>
+/// <item>While one of its uniques is away and timed, or dead among it since the last look, a wiped town squad is kept to be made afresh as a
+/// <c>regenerates</c> one is (<see cref="Awaits"/>, <see cref="LostUnique"/>), so the unique has a squad to come back to.</item>
 /// </list>
 /// Runs on the population look, serial.
 /// </summary>
@@ -135,14 +136,14 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Whether a record is a unique the boss respawn brings back: a CHARACTER (not an animal) whose <c>unique replacement spawn</c> is not
+    /// Whether a record is a unique the boss respawn brings back: a CHARACTER or ANIMAL_CHARACTER whose <c>unique replacement spawn</c> is not
     /// itself (the base game's Protector Of The Flame, which the squad factory copies already).
     /// </summary>
     bool Returns(string recordId)
     {
         if (_returns.TryGetValue(recordId, out bool known)) return known;
 
-        bool returns = data.Db.Find(recordId) is { Type: FcsRecordType.Character } record && !NamesItself(record);
+        bool returns = data.Db.Find(recordId) is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter } record && !NamesItself(record);
         _returns[recordId] = returns;
         return returns;
     }
@@ -177,13 +178,42 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Releases any due unique named by a regenerating home platoon's template right before the platoon is built afresh, so a solo unique squad
-    /// rebuilds with its unique in one step.
+    /// Whether a town squad with no one alive holds the body of a unique its template names (option on), dead since the last look and so not
+    /// awaited yet (<see cref="Awaits"/>): the next look starts its clock, so the squad is kept to be made afresh as an awaited one is.
     /// </summary>
-    internal void BeforeRegenerate(World world, Platoon p)
+    internal bool LostUnique(World world, Squad squad)
     {
-        if (_due.Count == 0 || world.BossRespawnHours <= 0 || !HomePlatoon(world, p)) return;
+        if (world.BossRespawnHours <= 0) return false;
 
+        var posts = PostsOf(squad.TemplateId);
+        if (posts.Count == 0) return false;
+
+        var table = world.Characters;
+        foreach (var id in squad.Members)
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { FormerUnique: false } cold) continue;
+            foreach (var post in posts)
+                if (post.Record == cold.RecordId) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a platoon marked to be made afresh is a home of a unique that is awaited (<see cref="HomePlatoon"/>, <see cref="Awaits"/>): once
+    /// its last dead have left it, it is kept out of the world for the unique to come back with it rather than dropped.
+    /// </summary>
+    internal bool AwaitsHome(World world, Platoon p) => p.Regenerate && HomePlatoon(world, p) && Awaits(p.TemplateId);
+
+    /// <summary>
+    /// Releases any due unique named by a regenerating home platoon's template right before the platoon is built afresh, so a solo unique squad
+    /// rebuilds with its unique in one step. Returns true when at least one due unique was released.
+    /// </summary>
+    internal bool BeforeRegenerate(World world, Platoon p)
+    {
+        if (_due.Count == 0 || world.BossRespawnHours <= 0 || !HomePlatoon(world, p)) return false;
+
+        bool released = false;
         foreach (var post in PostsOf(p.TemplateId))
         {
             if (!_due.Contains(post.Record)) continue;
@@ -191,7 +221,10 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
             Retire(world, post.Record);
             world.Uniques.Return(post.Record);
             _due.Remove(post.Record);
+            released = true;
         }
+
+        return released;
     }
 
     /// <summary>
@@ -207,8 +240,8 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
 
     /// <summary>
     /// Where a squad template's returning uniques stand: its <c>leader</c> as the leader, its <c>choosefrom</c> as the leader when it names none,
-    /// else as squad members, its <c>squad</c> and <c>squad2</c>, each record once, in that order. The same walk of the template as
-    /// <see cref="ShopVendorRespawn"/>'s vendor posts, which keeps the traders instead.
+    /// else as squad members, its <c>squad</c> and <c>squad2</c>, and its <c>animals</c> (leading when nothing precedes them) and <c>animals2</c>,
+    /// each record once, in that order.
     /// </summary>
     IReadOnlyList<UniquePost> PostsOf(string templateId)
     {
@@ -224,6 +257,12 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
             foreach (var entry in template.ChooseFrom) AddPost(posts, entry.Id, chosen);
             foreach (var entry in template.Squad) AddPost(posts, entry.Id, SquadRole.Squad1);
             foreach (var entry in template.Squad2) AddPost(posts, entry.Id, SquadRole.Squad2);
+
+            bool animalLeads = template.Leader is null && template.ChooseFrom.Count == 0
+                && template.Squad.Count == 0 && template.Squad2.Count == 0;
+            for (int i = 0; i < template.Animals.Count; i++)
+                AddPost(posts, template.Animals[i].Id, animalLeads && i == 0 ? SquadRole.Leader : SquadRole.Squad1);
+            foreach (var entry in template.Animals2) AddPost(posts, entry.Id, SquadRole.Squad2);
         }
 
         _posts[templateId] = posts;
@@ -246,8 +285,9 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     #region Return
 
     /// <summary>
-    /// A due unique comes back: made in its home squad in the world (<see cref="HomeInWorld"/>); else it waits while a home squad is out of the
-    /// world (<see cref="HomeOutOfWorld"/>); else, if a started non-player town's current resident or bar templates name it (<see cref="TownHome"/>),
+    /// A due unique comes back: made in its home squad in the world (<see cref="HomeInWorld"/>), or, with no one alive there, it waits for that
+    /// squad to be made afresh with it (<see cref="PopulationSystem.AllDead"/>); else it waits while a home squad is out of the world
+    /// (<see cref="HomeOutOfWorld"/>); else, if a started non-player town's current resident or bar templates name it (<see cref="TownHome"/>),
     /// made there in a fresh squad once that town is loaded; else, with no home left, its entry is erased for the next squad that names it. Its old
     /// body is retired either way (<see cref="Retire"/>).
     /// </summary>
@@ -255,7 +295,8 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     {
         if (HomeInWorld(world, recordId) is { } home)
         {
-            MakeAt(world, recordId, home.Squad, home.Role);
+            // A home with no one alive is kept to be made afresh (Awaits): the unique comes back with it (BeforeRegenerate), not alone.
+            if (!home.Wiped) MakeAt(world, recordId, home.Squad, home.Role);
             return;
         }
 
@@ -289,6 +330,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
 
         var id = population.SpawnResident(world, squad, recordId, role);
         if (role == SquadRole.Leader) squad.Leader = id;
+        ResetLoot(world, squad.Town, squad.HomeBuilding);
     }
 
     /// <summary>
@@ -299,7 +341,27 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
         Retire(world, recordId);
         world.Uniques.Return(recordId);
         _due.Remove(recordId);
-        population.SpawnTownUnique(world, site, templateId, recordId, role, resident);
+        population.SpawnTownUnique(world, site, templateId, recordId, role, resident, out var home);
+        ResetLoot(world, site.Index, home);
+    }
+
+    /// <summary>
+    /// Despawns and respawns the placed loot (<see cref="Items.ItemSlots.ResetBuilding"/>) and stock containers
+    /// (<see cref="Trading.TradeSystem.ResetBossHome"/>) of a respawned boss's home building, skipping player-owned, ruined, emptied or active
+    /// shop buildings and buildings a player is inside or has a container open in.
+    /// </summary>
+    internal void ResetLoot(World world, int site, TownBuilding? home)
+    {
+        if (site < 0 || site >= data.Sites.Count || home is null) return;
+        if (world.Fixtures.IsEmptied(home.Key) || world.Fixtures.IsDestroyed(home)) return;
+        if (world.Fixtures.PropertyOwner(home.Key) is { } owner && data.IsPlayerFaction(world, owner)) return;
+        if (world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return;
+
+        var trade = world.SystemOf<Trading.TradeSystem>();
+        if (trade?.PlayerAt(world, home.Key) == true) return;
+
+        world.ItemSlots.ResetBuilding(world, data, home);
+        trade?.ResetBossHome(world, site, home);
     }
 
     /// <summary>
@@ -347,19 +409,22 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// The first squad in the world that is a home of the unique: a town's own NPC squad (<see cref="IsHome"/>) of a template that names it, with
-    /// the role it has there; null: none.
+    /// The first squad in the world that is a home of the unique, a town's own NPC squad (<see cref="IsHome"/>) of a template that names it, with
+    /// someone alive in it, else the first such squad with no one alive (<see cref="PopulationSystem.AllDead"/>, Wiped), with the role it has
+    /// there; null: none.
     /// </summary>
-    (Squad Squad, SquadRole Role)? HomeInWorld(World world, string recordId)
+    (Squad Squad, SquadRole Role, bool Wiped)? HomeInWorld(World world, string recordId)
     {
+        (Squad Squad, SquadRole Role, bool Wiped)? wiped = null;
         foreach (var squad in world.Squads.All)
         {
             if (!IsHome(world, squad) || RoleIn(squad.TemplateId, recordId) is not { } role) continue;
+            if (!PopulationSystem.AllDead(world, squad)) return (squad, role, false);
 
-            return (squad, role);
+            wiped ??= (squad, role, true);
         }
 
-        return null;
+        return wiped;
     }
 
     /// <summary>
@@ -381,7 +446,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     {
         foreach (var p in world.Platoons.All)
         {
-            if (p.State == PlatoonState.Loaded || !HomePlatoon(world, p) || RoleIn(p.TemplateId, recordId) is null) continue;
+            if (p.State == PlatoonState.Loaded || RoleIn(p.TemplateId, recordId) is null || !HomePlatoon(world, p)) continue;
 
             if (p.Regenerate) p.AwaitsLeave = false;
             return true;
@@ -398,7 +463,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     {
         if (p is not { Origin: >= 0, Pinned: true, Dead: false, Guest: false, Campaign: null, Faction: >= 0 }) return false;
 
-        return !PopulationSystem.SplitOff(p) && !data.IsPlayerFaction(world, p.Faction);
+        return !data.IsPlayerFaction(world, p.Faction) && !PopulationSystem.SplitOff(p);
     }
 
     #endregion

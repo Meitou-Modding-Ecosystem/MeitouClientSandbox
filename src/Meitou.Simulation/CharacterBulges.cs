@@ -3,16 +3,11 @@ using Meitou.Data.Characters;
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order; the fork-only <see cref="CharacterCold.LookBulges"/>
-/// first), each with its strength. No list already published to a rendering worker is ever changed.
+/// A character's display-only look edits by layer (<see cref="ModLookBulges.Order"/>, load order), each with its strength. No list already
+/// published to a rendering worker is ever changed.
 /// </summary>
 internal sealed class CharacterBulges
 {
-    /// <summary>
-    /// The place of the fork-only <see cref="CharacterCold.LookBulges"/> list, before every mod's layer.
-    /// </summary>
-    public const int Shared = -1;
-
     /// <summary>
     /// One layer on this character: its bulges as set and its strength.
     /// </summary>
@@ -40,6 +35,11 @@ internal sealed class CharacterBulges
     (CharacterAppearance From, int Faults, CharacterAppearance Drawn)? _cached;
 
     /// <summary>
+    /// Separate cache slot for <see cref="CharacterCold.OwnAppearance"/> so publishing both looks in one tick does not thrash <see cref="_cached"/>.
+    /// </summary>
+    (CharacterAppearance From, int Faults, CharacterAppearance Drawn)? _cachedOwn;
+
+    /// <summary>
     /// One layer's bulges, without the others'.
     /// </summary>
     public IReadOnlyList<LookBulge> Get(int layer) => _layers.TryGetValue(layer, out var entry) ? entry.Bulges : [];
@@ -59,6 +59,7 @@ internal sealed class CharacterBulges
 
         entry.Bulges = Array.AsReadOnly(bulges.ToArray());
         _cached = null;
+        _cachedOwn = null;
     }
 
     /// <summary>
@@ -71,6 +72,7 @@ internal sealed class CharacterBulges
 
         entry.Strength = strength;
         _cached = null;
+        _cachedOwn = null;
     }
 
     /// <summary>
@@ -78,7 +80,11 @@ internal sealed class CharacterBulges
     /// </summary>
     public bool Remove(int layer)
     {
-        if (_layers.Remove(layer)) _cached = null;
+        if (_layers.Remove(layer))
+        {
+            _cached = null;
+            _cachedOwn = null;
+        }
         return _layers.Count == 0;
     }
 
@@ -103,14 +109,15 @@ internal sealed class CharacterBulges
     /// its order. A layer of a mod that has faulted (<paramref name="faults"/>, the world's; null: none) and a bulge that pushes nothing are left
     /// out, and with none left the look itself is drawn. Made again only when the look, a layer or the fault count changed.
     /// </summary>
-    public CharacterAppearance Draw(CharacterAppearance look, ModSystemFaults? faults)
+    public CharacterAppearance Draw(CharacterAppearance look, ModSystemFaults? faults, bool own = false)
     {
         int count = faults?.Count ?? 0;
-        if (_cached is { } made && ReferenceEquals(made.From, look) && made.Faults == count) return made.Drawn;
+        ref var slot = ref (own ? ref _cachedOwn : ref _cached);
+        if (slot is { } made && ReferenceEquals(made.From, look) && made.Faults == count) return made.Drawn;
 
         var bulges = Combined(faults);
         var drawn = bulges.Count == 0 ? look : look.WithBulges(bulges);
-        _cached = (look, count, drawn);
+        slot = (look, count, drawn);
         return drawn;
     }
 
@@ -137,7 +144,7 @@ internal sealed class CharacterBulges
     /// <summary>
     /// Whether a layer of <paramref name="mod"/> is left out: its mod has faulted in this world.
     /// </summary>
-    static bool Dropped(string mod, ModSystemFaults? faults) => mod.Length > 0 && faults is not null && faults.HasFaulted(mod);
+    static bool Dropped(string mod, ModSystemFaults? faults) => faults is not null && faults.HasFaulted(mod);
 
     /// <summary>
     /// The entry of <paramref name="layer"/>, made when missing.

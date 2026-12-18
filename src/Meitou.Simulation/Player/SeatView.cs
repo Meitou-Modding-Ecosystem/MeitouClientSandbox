@@ -66,6 +66,12 @@ public sealed record SeatView
     public IReadOnlyList<Factions.PeaceOffer> PeaceOffers { get; init; } = [];
 
     /// <summary>
+    /// The pending pick-up offers involving the seat's faction (<see cref="Carrying.CarryOffers.Involving"/>), oldest first; made again only when
+    /// they change.
+    /// </summary>
+    public IReadOnlyList<Carrying.CarryOffer> CarryOffers { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -137,6 +143,11 @@ public sealed record SeatView
     public bool FastCraft { get; init; }
 
     /// <summary>
+    /// Debug: building needs no materials (<see cref="PlayerFaction.FreeBuild"/>).
+    /// </summary>
+    public bool FreeBuild { get; init; }
+
+    /// <summary>
     /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
     /// </summary>
     public bool Guard { get; init; }
@@ -157,6 +168,11 @@ public sealed record SeatView
     public bool BanditsLoot { get; init; } = true;
 
     /// <summary>
+    /// The maps the faction has read under Learn in place (<see cref="PlayerFaction.MapsRead"/>), for the map's tooltip.
+    /// </summary>
+    public IReadOnlyList<string> MapsRead { get; init; } = [];
+
+    /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
     internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster)
@@ -175,6 +191,7 @@ public sealed record SeatView
             Exchange = roster.Exchange.View(seat),
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
+            CarryOffers = roster.CarryOffers.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
@@ -189,10 +206,12 @@ public sealed record SeatView
             NoStumble = faction.NoStumble,
             FastBuild = faction.FastBuild,
             FastCraft = faction.FastCraft,
+            FreeBuild = faction.FreeBuild,
             Guard = faction.Guard,
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,
             BanditsLoot = faction.BanditsLoot,
+            MapsRead = faction.MapsRead,
         };
     }
 }

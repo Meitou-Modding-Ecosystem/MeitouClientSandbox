@@ -251,6 +251,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _frameGenTried;
     /// <summary>
+    /// The window got the focus back: the next frame goes out without AMD's frame generation, which restarts its frame pacing.
+    /// </summary>
+    bool _frameGenPacingRestart;
+    /// <summary>
     /// The headless run's backbuffer.
     /// </summary>
     GpuTexture? _headlessTarget;
@@ -792,6 +796,7 @@ sealed class GameLoop(GameHost host)
         host.Player.ScreenAction += OnScreenAction;
         if (_window is not null) _window.FocusChanged += focused =>
         {
+            if (focused && !_windowFocused) _frameGenPacingRestart = true;
             _windowFocused = focused;
             if (!focused)
             {
@@ -1982,7 +1987,11 @@ sealed class GameLoop(GameHost host)
         bool frameGenWanted = _frameGenerationLoaded != FrameGenerationMethod.Off
             && !host.Transitions.Covered && !host.Transitions.TitleHidesWorld && !host.ScreenshotRequested && !host.FeedbackCapture.FeedbackShotRequested && takeFile is null
             && !_photo.WorldMarksShown;   // photo mode's marks and gizmos follow the real frames only (PhotoMode.WorldMarksShown)
-        _frameGen?.BeginFrame(frameGenWanted, size.X, size.Y);
+
+        // Back from another window, one frame without AMD's frame generation restarts its pacing (docs/render-post.md, "Frame generation").
+        bool pacingRestart = _frameGenPacingRestart && _frameGen is FrameGeneration;
+        _frameGenPacingRestart = false;
+        _frameGen?.BeginFrame(frameGenWanted && !pacingRestart, size.X, size.Y);
         host.Gpu.Post!.FrameGen = _frameGen;
         // The interface draws into a transparent layer of its own, laid over the backbuffer just before the present.
         _uiLayer ??= new UiLayer(_display.Context);
@@ -2013,7 +2022,11 @@ sealed class GameLoop(GameHost host)
         if (sceneLoading && host.Transitions.SkyArrival is { AtStars: true })
             WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, size.X, size.Y, host.Transitions.PresentationHour ?? 0, (float)host.AnimSeconds,
                 host.WorldOptions.FogDistance);
-        else if (host.Transitions.TitleHidesWorld) ClearBackbuffer(size);
+        else if (host.Transitions.TitleHidesWorld)
+        {
+            ClearBackbuffer(size);
+            host.FrameRunner.DrawTitleStage(size.X, size.Y);
+        }
         else if (!sceneLoading || host.Transitions.SkyArrival is not null)
         {
             // The duel's laps and recorded flights replay exactly, and the play benchmark is deterministic from its save: their ticks stay in step
@@ -2080,7 +2093,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The markers, the steering, the HUD (or the speech alone with the interface hidden), and the sandbox's and the battle's own panels.
+    /// The markers, the steering, the HUD (or what stays visible with the interface hidden), and the sandbox's and the battle's own panels.
     /// </summary>
     void DrawHud(Vector2D<int> size, bool ui, bool covered, bool take)
     {
@@ -2093,7 +2106,7 @@ sealed class GameLoop(GameHost host)
         host.Player.MoveMarker.FadeMarker();
         if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.Player.Draw(_overlay, size.X, size.Y);
         else if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && !covered && _overlay is not null && !host.GameOptions.NoPopulation)
-            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y);
+            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y, speech: _photo.Active);
         if (ui && _overlay is not null && host.Sandbox.IsSandbox) host.Sandbox.DrawSandbox(_overlay, size.X, size.Y);
         if (ui && _overlay is not null && host.Battle.IsBattle) host.Battle.DrawBattleCounter(_overlay, size.X, size.Y);
         StageClock.UiPart(StageClock.UiHud);
@@ -2376,7 +2389,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Saves a picture as the next screenshot in the install's <c>_screens</c> folder.
+    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Next"/>).
     /// </summary>
     void SaveScreenshot(GpuContext context, GpuTexture picture, int width, int height, bool topDown = false)
     {

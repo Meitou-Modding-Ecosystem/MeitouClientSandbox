@@ -114,6 +114,20 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// How many remote player seats (1 and up; seat 0 belongs to the server and never counts) play <paramref name="faction"/>.
+    /// </summary>
+    public int HumanSeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0 && seat.Faction == faction) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
     /// Whether any remote seat (1 and up) is not <see cref="PlayerSeat.Away"/>: a player is connected to the server.
     /// </summary>
     public bool AnyPresent() => _seats.Any(seat => seat.Id > 0 && !seat.Away);
@@ -145,20 +159,26 @@ public sealed class PlayerRoster
 
     /// <summary>
     /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else its seat's selection (a copy, so the
-    /// order may change the selection). Seat 0 (the host's and the world's own commands) orders anybody but another human faction's characters (a
-    /// single player's game: anybody); another seat only its faction's characters (<see cref="PlayerSeat.MayOrder"/>). None for a seat not at the
-    /// world.
+    /// order may change the selection), a carried one's carrier in its place for the interface's orders (<see cref="OrderGiver.ToCarriers"/>). Seat 0
+    /// (the host's and the world's own commands) orders anybody but another human faction's characters (a single player's game: anybody); another
+    /// seat only its faction's characters (<see cref="PlayerSeat.MayOrder"/>). None for a seat not at the world.
     /// </summary>
     internal IReadOnlyList<CharacterId> Ordered(CharacterTable table, SimCommand command, IReadOnlyList<CharacterId> named)
     {
         if (SeatOf(command) is not { } seat) return [];
 
         var who = named.Count > 0 ? named : seat.Selection.ToArray();
-        if (seat.Id != 0) return [.. who.Where(id => seat.MayOrder(table, id))];
-        if (_factions.Count == 1) return who;
+        if (OrderGiver.Ordered(command) is not null) who = OrderGiver.ToCarriers(table, who, id => Orders(table, seat, id));
+        if (seat.Id == 0 && _factions.Count == 1) return who;
 
-        return [.. who.Where(id => !OfOtherHuman(table, seat, id))];
+        return [.. who.Where(id => Orders(table, seat, id))];
     }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/> may order the character in <paramref name="id"/>'s slot: seat 0 anybody but another human faction's
+    /// characters, another seat its own (<see cref="PlayerSeat.MayOrder"/>).
+    /// </summary>
+    bool Orders(CharacterTable table, PlayerSeat seat, CharacterId id) => seat.Id != 0 ? seat.MayOrder(table, id) : !OfOtherHuman(table, seat, id);
 
     /// <summary>
     /// Whether the character in <paramref name="id"/>'s slot is of a human faction other than <paramref name="seat"/>'s: seat 0, the host and the
@@ -286,11 +306,33 @@ public sealed class PlayerRoster
 
     /// <summary>
     /// Whether <paramref name="c"/> may use the production building or storage <paramref name="site"/> (work it, haul to and from it, move items in
-    /// and out): when leased as an inn rental, only the tenant faction; else one its side owns (<see cref="SideOwns"/>), or one marked for public
-    /// use (<see cref="Construction.BuildSite.PublicUse"/>), whatever the character's faction.
+    /// and out): <see cref="MayPick"/> with <see cref="StoreReach.Any"/>, so one marked for public use whatever the character's faction.
     /// </summary>
-    internal bool MayUse(CharacterCold c, Construction.BuildSite site) =>
-        InnRentals.TenantOfSite(site.Id) is >= 0 and var tenant ? OfCharacter(c)?.Index == tenant : site.PublicUse || SideOwns(c, site.Owner);
+    internal bool MayUse(CharacterCold c, Construction.BuildSite site) => MayPick(c, site, StoreReach.Any);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> may take the production building or storage <paramref name="site"/> under <paramref name="reach"/>: when leased
+    /// as an inn rental, only the tenant faction; else one its side owns (<see cref="SideOwns"/>), or one marked for public use that the reach takes
+    /// (<see cref="StoreReach.TakesPublic"/>). An automatic storage pick passes <see cref="StoreReachOf"/>.
+    /// </summary>
+    internal bool MayPick(CharacterCold c, Construction.BuildSite site, StoreReach reach) =>
+        InnRentals.TenantOfSite(site.Id) is >= 0 and var tenant
+            ? OfCharacter(c)?.Index == tenant
+            : reach.TakesPublic(site) || SideOwns(c, site.Owner);
+
+    /// <summary>
+    /// The reach of <paramref name="c"/>'s automatic storage picks: <paramref name="overrideReach"/> when set (a per-job override), else its human
+    /// faction's <see cref="PlayerFaction.HaulReach"/>, or <see cref="StoreReach.Any"/> for a character of none or in a world of one human faction
+    /// (nobody else's storage to tell apart). Asked once per search.
+    /// </summary>
+    internal StoreReach StoreReachOf(World world, CharacterCold c, HaulReach? overrideReach = null)
+    {
+        if (_factions.Count < 2 || OfCharacter(c) is not { } own) return StoreReach.Any;
+
+        var effective = overrideReach ?? own.HaulReach;
+        var relations = effective == HaulReach.Ally ? world.SystemOf<Population.PopulationSystem>()?.Data.Relations : null;
+        return new StoreReach(effective, own.Index, relations);
+    }
 
     /// <summary>
     /// The faction index of the seat that gave <paramref name="command"/>, or <see cref="int.MinValue"/> (matching no owner) for a seat not at the
@@ -537,6 +579,12 @@ public sealed class PlayerRoster
     /// "War and peace"): runtime only, not saved.
     /// </summary>
     public Factions.PeaceOffers Peace { get; } = new();
+
+    /// <summary>
+    /// The pending offers by characters of one human faction to pick up characters of another (docs/simulation.md "Carrying, rescue and looting"):
+    /// runtime only, not saved.
+    /// </summary>
+    public Carrying.CarryOffers CarryOffers { get; } = new();
 
     /// <summary>
     /// Seats <paramref name="seat"/> on <paramref name="faction"/>, which it did not play (a clan it founded, or the one it accepted): its

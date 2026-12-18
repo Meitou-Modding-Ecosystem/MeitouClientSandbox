@@ -440,11 +440,17 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// <summary>
     /// A movement pick on this building's collision at or below the viewed floor.
     /// </summary>
-    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        FloorMoveHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Distance, hit.Position) : null;
+
+    /// <summary>
+    /// <see cref="MoveHit"/> with the floor of the part the destination lies on (<see cref="FloorSurfaces.FloorMoveHit"/>).
+    /// </summary>
+    public (float Distance, Vector3 Position, int Floor)? FloorMoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
         if (_floors is null || !RayMeetsBounds(origin, direction, maxDistance)) return null;
 
-        return _floors.Value.MoveHit(origin, direction, floor, maxDistance);
+        return _floors.Value.FloorMoveHit(origin, direction, floor, maxDistance);
     }
 
     /// <summary>
@@ -457,15 +463,29 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// Where the ray first meets this building's collision at or below the viewed floor, when that is a face nobody stands on
     /// (<see cref="FloorSurfaces.FaceHit"/>). The footprint is not limited in height: a foundation reaches below the rooms.
     /// </summary>
-    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
+    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        RayMeetsCollision(origin, direction, maxDistance) ? _floors!.Value.FaceHit(origin, direction, floor, maxDistance) : null;
+
+    /// <summary>
+    /// Where the ray first meets any shown collision part of this building on floors up to <paramref name="floor"/> within
+    /// <paramref name="maxDistance"/> (<see cref="FloorSurfaces.FirstHit(Vector3, Vector3, int, float)"/>): walls, floors, stairs, roofs and slab
+    /// undersides. Null when none is met.
+    /// </summary>
+    public float? ShownHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        RayMeetsCollision(origin, direction, maxDistance) ? _floors!.Value.FirstHit(origin, direction, floor, maxDistance) : null;
+
+    /// <summary>
+    /// Whether this building has floor collision and the ray meets its footprint widened by <see cref="CollisionReach"/> within
+    /// <paramref name="maxDistance"/> (unbounded in height: foundations and outer walls reach outside the interior mask).
+    /// </summary>
+    bool RayMeetsCollision(Vector3 origin, Vector3 direction, float maxDistance)
     {
-        if (Footprint.Length < 3 || _floors is null) return null;
+        if (Footprint.Length < 3 || _floors is null) return false;
 
         var e = _edges;
         var min = new Vector3(e.Min.X - CollisionReach, float.MinValue, e.Min.Y - CollisionReach);
         var max = new Vector3(e.Max.X + CollisionReach, float.MaxValue, e.Max.Y + CollisionReach);
-        return FloorSurfaces.RayBox(origin, direction, min, max, maxDistance)
-            ? _floors.Value.FaceHit(origin, direction, floor, maxDistance) : null;
+        return FloorSurfaces.RayBox(origin, direction, min, max, maxDistance);
     }
 
     /// <summary>
