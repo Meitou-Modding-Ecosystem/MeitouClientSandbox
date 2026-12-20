@@ -741,9 +741,15 @@ static class AtmosphereShaders
         {
             // Metalness (deferred.hlsl): the specular colour runs from 0.04 to the albedo, the diffuse albedo to black; diffuse light x (1 - the specular colour's mean).
             // atmoMetalDiffuse (Meitou's estimated metal on buildings; 0 is the game): the reflections come on top of the texture's own light instead of replacing it, and are not as dark as it.
-            vec3 specColour = mix(vec3(0.04), mix(albedo, pow(max(albedo, vec3(0.0)), vec3(0.85)), atmoMetalDiffuse), atmoMetalness);
-            albedo *= 1.0 - atmoMetalness * (1.0 - atmoMetalDiffuse);
-            float fresnelDiffuse = clamp(1.0 - dot(mix(specColour, vec3(0.04), atmoMetalDiffuse), vec3(1.0 / 3.0)), 0.0, 1.0);
+            vec3 specColour = vec3(0.04);
+            float fresnelDiffuse = 0.96;
+            if (atmoMetalness > 0.0)
+            {
+                vec3 metalBase = atmoMetalDiffuse > 0.0 ? mix(albedo, pow(max(albedo, vec3(0.0)), vec3(0.85)), atmoMetalDiffuse) : albedo;
+                specColour = mix(vec3(0.04), metalBase, atmoMetalness);
+                albedo *= 1.0 - atmoMetalness * (1.0 - atmoMetalDiffuse);
+                fresnelDiffuse = clamp(1.0 - dot(mix(specColour, vec3(0.04), atmoMetalDiffuse), vec3(1.0 / 3.0)), 0.0, 1.0);
+            }
             vec4 am = atmoAmbientMapAt(world);
             vec3 l = uAtmoLight.xyz;
             vec3 sunBase = uAtmoSunLight * am.a * 2.0 * atmoCloudShadow(world);
@@ -767,34 +773,50 @@ static class AtmosphereShaders
             bool sunFaced = max(max(nl, max(diffuseNl.x, max(diffuseNl.y, diffuseNl.z))), 0.0) > 0.0;
             bool sunReaches = sunFaced && max(sunBase.x, max(sunBase.y, sunBase.z)) > 0.0 && atmoSelfShadow > 0.0;
             // The sun shadow term (deferred.hlsl: lightColor * shadow); what the traced sun takes over leaves the colour, shadowed by the characters' layers alone.
-            msCascadesOnly = tracedShare > 0.0;   // the rays' handoff band: its other share is the cascades'
             #ifdef LIGHTING_LEAN
-            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);   // the shadow pass is off: its receivers' term is 1
+            bool sunShadowed = false;   // the shadow pass is off: its receivers' term is 1
             #else
-            vec3 sun = tracedShare < 1.0 && sunReaches ? sunBase * kenshiShadow(shadowPoint, n) * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
+            bool sunShadowed = tracedShare < 1.0 && sunReaches;
             #endif
-            msCascadesOnly = false;
-            vec3 tracedSun = vec3(0.0);
-            if (tracedShare > 0.0)
+            bool tracedShadowed = tracedShare > 0.0 && sunReaches;
+            // Both lookups through one call of kenshiShadow, a pass each: two call sites made the NVIDIA driver compile the Meitou receiver
+            // twice (docs/renderer-native.md "Pipeline creation time").
+            float sunShadow = 1.0, tracedShadow = 1.0;
+            for (int pass = 0; pass < 2; pass++)
             {
-                msTraced = (GI_BITS & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
-                tracedSun = sunBase * kenshiShadow(shadowPoint, n) * atmoSelfShadow * tracedShare;
-                msTraced = false;
+                if (pass == 0 ? !sunShadowed : !tracedShadowed) continue;
+                msCascadesOnly = pass == 0 && tracedShare > 0.0;   // the rays' handoff band: its other share is the cascades'
+                msTraced = pass == 1 && (GI_BITS & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
+                float shadow = kenshiShadow(shadowPoint, n);
+                if (pass == 0) sunShadow = shadow;
+                else tracedShadow = shadow;
             }
+            msCascadesOnly = false;
+            msTraced = false;
+            #ifdef LIGHTING_LEAN
+            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);
+            #else
+            vec3 sun = sunShadowed ? sunBase * sunShadow * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
+            #endif
+            vec3 tracedSun = tracedShadowed ? sunBase * tracedShadow * atmoSelfShadow * tracedShare : vec3(0.0);
             msPlaneSet = false;
             gloss = clamp(gloss, 0.0, 1.0);
             float roughness = 1.0 - gloss * 0.99, a = roughness * roughness, a2 = a * a;
             vec3 diffuse = ATMO_PI * diffuseNl * sun * fresnelDiffuse;
-            vec3 h = normalize(v + l);
-            float nh = clamp(dot(ns, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
-            float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
-            float D = a2 / (ATMO_PI * denom * denom);
-            float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
-            float k = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
-            vec3 sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
-            // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation)
-            // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter).
-            if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM * lightPunctualMultiScatter(specColour, a, dot(ns, v));
+            vec3 sunGlint = vec3(0.0);
+            if (nl > 0.0 && sunReaches)
+            {
+                vec3 h = normalize(v + l);
+                float nh = clamp(dot(ns, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
+                float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
+                float D = a2 / (ATMO_PI * denom * denom);
+                float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
+                float k = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
+                sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
+                // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation)
+                // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter).
+                if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM * lightPunctualMultiScatter(specColour, a, dot(ns, v));
+            }
             vec3 sunSpecular = sun * sunGlint / ATMO_PI;
             if (tracedShare > 0.0)
             {
@@ -923,11 +945,14 @@ static class AtmosphereShaders
                 lampModel = linear ? uLightModel : vec4(uLightModel.x, 0.0, 0.0, 0.0);
                 lampLight(world, n, v, a, a2, specColour, fresnelDiffuse, lampDiffuse, lampSpecular);
                 lampModel = vec4(0.0);
-                vec3 lampAlbedo = linear ? lightDecode(albedo) : albedo;
-                if (linear) lampLinear = lampAlbedo * lampDiffuse + lampSpecular;
-                else { lit += albedo * lampDiffuse + lampSpecular; }
-                lampDiffuseOut = dot(lampAlbedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
-                lampSpecularOut = dot(lampSpecular, vec3(0.2126, 0.7152, 0.0722));
+                if (max(lampDiffuse.r, max(lampDiffuse.g, lampDiffuse.b)) > 0.0 || max(lampSpecular.r, max(lampSpecular.g, lampSpecular.b)) > 0.0)
+                {
+                    vec3 lampAlbedo = linear ? lightDecode(albedo) : albedo;
+                    if (linear) lampLinear = lampAlbedo * lampDiffuse + lampSpecular;
+                    else { lit += albedo * lampDiffuse + lampSpecular; }
+                    lampDiffuseOut = dot(lampAlbedo * lampDiffuse, vec3(1.0 / 3.0));   // the channels' mean, not the luminance: LampShadowShaders.Apply
+                    lampSpecularOut = dot(lampSpecular, vec3(0.2126, 0.7152, 0.0722));
+                }
             }
             lit = atmoLinearLamps(lit, lampLinear);
             return lit;
@@ -995,9 +1020,15 @@ static class AtmosphereShaders
         // The game's haze: AtmosphereFogMaterial (post/fog.hlsl), the in-scattered colour blended in by a linear ramp between 0.06 D
         // and 0.6 D; the weather's fog (colour, density) by an ease-in-out curve over it. uAtmoAltitude.y (the viewer's haze strength,
         // 1 = the game's) scales the ramp.
-        vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist)
+        // given: the medium's transform of this ray (atmoVolume) is volMul, volAdd, worked out beforehand (atmoHazeVolume).
+        vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist, bool given, vec3 volMul, vec3 volAdd)
         {
-            if (uAtmoVolume.x > 0.5) { vec3 volMul, volAdd; atmoVolume(ray, dist, volMul, volAdd); return colour * volMul + volAdd; }
+            if (uAtmoVolume.x > 0.5)
+            {
+                if (!given) atmoVolume(ray, dist, volMul, volAdd);
+                return colour * volMul + volAdd;
+            }
+
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             // Nearer than the ramp's start, without the weather's fog, nothing is blended in: the in-scattered colour (a march) is not worked out.
@@ -1027,7 +1058,7 @@ static class AtmosphereShaders
         // The colour of a lit surface point seen from the eye through the air. With the game's haze, an eye above the game's camera
         // heights (uAtmoAltitude.x > 0, a viewer choice: the game's haze measures from a fixed eye near the ground) blends towards the
         // physical haze; the weight is the same for the whole frame, so only the branch in use is evaluated.
-        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position)
+        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position, bool given, vec3 volMul, vec3 volAdd)
         {
             vec3 ray = position - eye;
             float dist = length(ray);
@@ -1040,11 +1071,22 @@ static class AtmosphereShaders
             }
             if (uAtmoHaze.x > 0.5 && uAtmoAltitude.x < 1.0)
             {
-                vec3 kenshi = atmoKenshiHaze(colour, ray, dist);
+                vec3 kenshi = atmoKenshiHaze(colour, ray, dist, given, volMul, volAdd);
                 if (uAtmoAltitude.x <= 0.0) return kenshi;
                 return mix(kenshi, atmoPhysicalHaze(colour, eye, d, dist), uAtmoAltitude.x);
             }
             return atmoPhysicalHaze(colour, eye, d, dist);
+        }
+        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position) { return atmoApplyHaze(colour, eye, position, false, vec3(1.0), vec3(0.0)); }
+        // atmoApplyHaze's medium lookup for the ray from eye to position, ahead of the call (given): a shader runs it where few of its own values
+        // are alive. mul, add stay 1, 0 where atmoApplyHaze would not read the medium.
+        void atmoHazeVolume(vec3 eye, vec3 position, out vec3 mul, out vec3 add)
+        {
+            mul = vec3(1.0);
+            add = vec3(0.0);
+            vec3 ray = position - eye;
+            float dist = length(ray);
+            if (uAtmoParams.x >= 0.5 && uAtmoHaze.x > 0.5 && uAtmoAltitude.x < 1.0 && uAtmoVolume.x > 0.5 && dist >= 1.0) atmoVolume(ray, dist, mul, add);
         }
         // The haze (and the weather's fog) every world shader ends with. The placed fog volumes are not here: the game draws them over the finished,
         // hazed scene, so Meitou does in one full-screen pass (FogVolumeShaders, PostProcessShaders.FogVolumes), not once per fragment.

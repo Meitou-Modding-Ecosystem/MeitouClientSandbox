@@ -107,9 +107,17 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly BossRespawn _bosses;
     /// <summary>
+    /// The server's boss guards (<see cref="World.BossGuardFactor"/>): a living boss's guards at home are multiplied and made again.
+    /// </summary>
+    readonly BossGuards _guards;
+    /// <summary>
     /// The server's nest respawn (<see cref="World.NestRespawnHours"/>): nests wiped out for that long stand again.
     /// </summary>
     readonly NestRespawn _nestRespawn;
+    /// <summary>
+    /// The server's bar recruit respawn (<see cref="World.BarRecruitRespawnHours"/>): depleted generic bar squads are replenished.
+    /// </summary>
+    readonly BarRecruitRespawn _barRecruits;
     /// <summary>
     /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
     /// </summary>
@@ -230,7 +238,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _live = new WorldStates(data.Db, data.Relations);
         _vendors = new ShopVendorRespawn(this, data);
         _bosses = new BossRespawn(this, data);
+        _guards = new BossGuards(this, data, _bosses, _vendors);
         _nestRespawn = new NestRespawn(this, data, this._settings);
+        _barRecruits = new BarRecruitRespawn(this, data);
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
@@ -319,6 +329,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// The zones active as of the last look: the loaded zones (<see cref="RefreshLoaded"/>), where the squads, the items and the navmesh are kept.
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> ActiveZones => _active;
+    /// <summary>
+    /// The zones of the player's boxes as of the last look (<see cref="AskPlayerBoxes"/>): where the player's characters and platoons stand and are
+    /// about to walk into. May hold zones off the grid, which are never asked for. Refilled at each look: read between ticks only.
+    /// </summary>
+    internal IReadOnlyCollection<ZoneCoordinate> PlayerZones => _boxZones;
     /// <summary>
     /// The camera's focus of the last <see cref="FocusCommand"/> (null: none yet).
     /// </summary>
@@ -482,11 +497,19 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
-        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck)) { if (_wars is not null) StepWarManager(world); return; }
+        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
+        {
+            StartWildBuilds(world);
+            if (_wars is not null) StepWarManager(world);
+
+            return;
+        }
+
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         _bosses.Step(world);
+        _guards.Step(world);
         RefreshStates(world);
         if (world.Settings.Server is { } server)
         {
@@ -627,7 +650,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var table = world.Characters;
         var prev = table.Previous;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) is { } player)
                 _viewersByFaction[player.Ordinal].Add(Viewer(prev[i].Position));
@@ -674,7 +697,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var prev = world.Characters.Previous;
         _viewers.Clear();
-        for (int i = 0; i < prev.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) == player)
                 _viewers.Add(Viewer(prev[i].Position));
@@ -1030,7 +1053,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var prev = world.Characters.Previous;
         bool server = world.Settings.Server is not null;
-        for (int i = 0; i < prev.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true } cold || world.Squads.IsDormant(cold.SquadId)) continue;
 
@@ -1169,6 +1192,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Spawn(world, town);
         state.Status = SiteStatus.Loaded;
         state.UnloadAtTick = -1;
+        _vendors.RestoreQueued(world, _data.Sites[town.Site]);
         world.TownSwitchObservers.Lifecycle?.Loaded(world, town.Site);
     }
 
@@ -1787,9 +1811,25 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     bool HoldsSquads(World world, int site)
     {
         foreach (var p in world.Platoons.All)
-            if (p.Pinned && p.Origin == site && !p.Unmade && !p.Guest) return true;
+            if (HeldSquad(p) && p.Origin == site) return true;
         return false;
     }
+
+    /// <summary>
+    /// Fills <paramref name="sites"/> with every site that holds squads (<see cref="HoldsSquads"/>), from one pass over the platoons.
+    /// </summary>
+    internal static void SitesHoldingSquads(World world, HashSet<int> sites)
+    {
+        sites.Clear();
+        foreach (var p in world.Platoons.All)
+            if (HeldSquad(p)) sites.Add(p.Origin);
+    }
+
+    /// <summary>
+    /// Whether a platoon is one of the save's squads of its <see cref="Platoon.Origin"/> town (<see cref="HoldsSquads"/>): pinned, neither a
+    /// never-made stand-in nor a mod's guest.
+    /// </summary>
+    static bool HeldSquad(Platoon p) => p.Pinned && !p.Unmade && !p.Guest;
 
     /// <summary>
     /// A town that makes its own residents at its load (not held: its pool not <c>started</c> and no other squad of the save's) drops its never-made

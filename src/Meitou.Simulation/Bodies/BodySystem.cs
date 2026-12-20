@@ -105,7 +105,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The bed a character lies in (character state 1; <c>FUN_140652000</c>, character-stats.md "Beds"): the one it is held in (the player's beds,
     /// <see cref="Locks.BedSystem"/>), else for an AI asleep at its home's bed spot the bed fixture there. Its kind is the functionality's
     /// <c>function</c> (6 BF_BED, 25 BF_SKELETON_BED) and its factor the Building's <c>+0x3c0</c>: <c>output rate</c> x <c>production mult</c> x the
-    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>). None outside a bed.
+    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>), for a BF_BED times the
+    /// server's bed or bedroll heal rate (<see cref="World.BedHealRate"/>). None outside a bed.
     /// </summary>
     (BedKind Kind, float Factor) BedOf(World world, CharacterCold cold, in CharacterHot n)
     {
@@ -113,6 +114,17 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var fixture = cold.InSomething == Locks.HeldState.Bed && cold.InWhat is { } id ? world.Fixtures.Find(id)
             : n.Task == (byte)CharacterTask.Rest && cold.Ai?.Behaviour == AiBehaviour.Sleep ? world.Fixtures.BedAt(n.Position, BedReach) : null;
         if (fixture is null) return cold.InSomething == Locks.HeldState.Bed ? (BedKind.Bed, 1) : (BedKind.None, 1);
+
+        return BedEffect(world, fixture);
+    }
+
+    /// <summary>
+    /// The same effective multiplier for a sleeper and the selected bed's panel, including research and server rules.
+    /// </summary>
+    internal (BedKind Kind, float Factor) BedEffect(World world, Locks.Fixture fixture)
+    {
+        if (db is null) return (BedKind.None, 1);
+
         var (kind, factor) = _beds.GetOrAdd(fixture.RecordId, rid =>
         {
             if (db.Find(rid) is not { } bed) return (BedKind.Bed, 1);
@@ -123,6 +135,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         });
         factor *= world.Players.UpgradeOf(fixture.RecordId, fixture.Owner).ProductionMult;
         if (kind == BedKind.RepairBed) factor *= RepairShare(world, fixture);
+        else factor *= world.BedHealRate(fixture.Bed.OnFloor);
+
         return (kind, factor);
     }
 
@@ -184,6 +198,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// pass takes its next sensed character then.
     /// </summary>
     public bool UpdateTurn(int slot) => _medicalBudget.HadTurn(slot);
+
+    /// <summary>
+    /// Slots whose medical turn permits a sight reaction, in the order the dialogue system consumes them.
+    /// </summary>
+    internal List<int> SightTurns => _medicalBudget.Observers;
 
     /// <summary>
     /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's update pass set it
@@ -283,7 +302,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public void Act(World world, Partition part, EffectBuffer effects)
     {
         List<MedicalEvent>? events = null;
-        for (int i = part.Start; i < part.End; i++) ActOn(world, i, ref events, effects);
+        foreach (int i in world.Awake(part)) ActOn(world, i, ref events, effects);
     }
 
     /// <summary>
@@ -312,7 +331,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     {
         var table = world.Characters;
         var prev = table.Previous;
-        if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) return;
         var cold = table.Cold(i)!;
         if (cold.Medical is not { } medical || cold.Race is not { } race || cold.Stats is not { } stats) return;
         ref var n = ref table.Next[i];

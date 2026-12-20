@@ -25,6 +25,11 @@ internal sealed class HudBanners
     readonly HashSet<(int From, long Expires)> _dismissedInvites = [];
 
     /// <summary>
+    /// Faction invitations whose banner has chimed (keyed as <see cref="_dismissedInvites"/>), so each chimes once.
+    /// </summary>
+    readonly HashSet<(int From, long Expires)> _announcedInvites = [];
+
+    /// <summary>
     /// Diplomacy offers locally dismissed with the close button (keyed by offering faction and expiry tick, so a new offer shows again).
     /// </summary>
     readonly HashSet<(int From, long Expires)> _dismissedOffers = [];
@@ -37,12 +42,12 @@ internal sealed class HudBanners
     /// <summary>
     /// Pick-up offers locally dismissed with the close button (keyed by carrier, target and expiry tick so a fresh offer shows again).
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _dismissedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _dismissedCarryOffers = [];
 
     /// <summary>
     /// Pick-up offers whose banner has chimed (keyed as <see cref="_dismissedCarryOffers"/>), so each chimes once.
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announcedCarryOffers = [];
 
     /// <summary>
     /// Coalition / N-to-N war alerts locally dismissed with the close button.
@@ -93,7 +98,7 @@ internal sealed class HudBanners
     /// <summary>
     /// What an offer banner shows: its title, the line under it, its Accept button's caption (null: no Accept button) and whether it has Decline.
     /// </summary>
-    readonly record struct OfferBanner(string Title, string Detail, string? Accept, bool Decline = true);
+    readonly record struct OfferBanner(string Title, string Detail, string? Accept, bool Decline, float Remaining);
 
     /// <summary>
     /// Draws the fading top-center vignette behind the biome banner (drawn before docks, mirroring the bottom squad vignette).
@@ -520,14 +525,17 @@ internal sealed class HudBanners
         var snap = player.Session.CurrentSnapshot;
         var viewer = snap.Viewer;
         if (_dismissedInvites.Count > 0) _dismissedInvites.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedInvites.Count > 0) _announcedInvites.RemoveWhere(k => k.Expires <= snap.Tick);
 
         int shown = 0;
         for (int i = 0; i < viewer.Invites.Count && shown < 3; i++)
         {
             var invite = viewer.Invites[i];
             if (invite.To != viewer.SeatId || invite.Expires <= snap.Tick) continue;
-            if (_dismissedInvites.Contains((invite.From, invite.Expires))) continue;
+            var key = (invite.From, invite.Expires);
+            if (_dismissedInvites.Contains(key)) continue;
 
+            if (_announcedInvites.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
             cursorY = DrawFactionInviteBanner(canvas, player, snap, invite, shown, centerX, cursorY, viewportW, s);
             shown++;
         }
@@ -543,13 +551,13 @@ internal sealed class HudBanners
     {
         string factionName = ResolveInviteFactionName(player, snap, invite.Faction);
         string senderName = ResolveInviteSenderName(snap, invite.From);
-        var banner = new OfferBanner(Loc.Tr("Faction invite") + ": " + factionName, Loc.Tr("Invited by {1}", senderName), Loc.Tr("Accept"));
+        var banner = new OfferBanner(Loc.Tr("Faction invite") + ": " + factionName, Loc.Tr("Invited by {1}", senderName), Loc.Tr("Accept"),
+            true, OfferCountdown.Remaining(player, invite.Expires, Simulation.Player.ClanInvites.LifeSeconds));
         var press = DrawOfferBanner(canvas, banner, InviteScope, index, centerX, cursorY, viewportW, s);
 
         if (press == OfferPress.Close) _dismissedInvites.Add((invite.From, invite.Expires));
         else if (press == OfferPress.Decline) player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
-        else if (press == OfferPress.Accept)
-            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
+        else if (press == OfferPress.Accept) player.FactionWindow.Clans.AcceptInvite(snap, invite, player.Session.CommandTick);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
     }
@@ -587,7 +595,8 @@ internal sealed class HudBanners
     float DrawDiplomacyOffer(KitCanvas canvas, PlayerInterface player, DiplomacySection.OfferAlert alert, int index, float centerX, float cursorY,
         float viewportW, float s)
     {
-        var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, Decline: alert.DeclineAction is not null);
+        var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, alert.DeclineAction is not null,
+            OfferCountdown.Remaining(player, alert.Offer.Expires, PeaceOffers.LifeSeconds));
         var press = DrawOfferBanner(canvas, banner, DiplomacyScope, index, centerX, cursorY, viewportW, s);
 
         if (press == OfferPress.Close) _dismissedOffers.Add((alert.Offer.From, alert.Offer.Expires));
@@ -615,7 +624,8 @@ internal sealed class HudBanners
             if (shown == 3) break;
 
             if (_announcedBlocAlerts.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
-            var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, Decline: alert.DeclineAction is not null);
+            var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, alert.DeclineAction is not null,
+                OfferCountdown.Remaining(player, alert.Expires, alert.LifeSeconds));
             var press = DrawOfferBanner(canvas, banner, BlocAlertScope, shown, centerX, cursorY, viewportW, s);
             if (press == OfferPress.Close) _dismissedBlocAlerts.Add(key);
             else if (press == OfferPress.Decline && alert.DeclineAction is { } decline) diplomacy.Press(decline);
@@ -629,7 +639,7 @@ internal sealed class HudBanners
     }
 
     /// <summary>
-    /// Draws a closeable banner for each incoming player pick-up offer to the viewer's faction not dismissed locally, at most three, chiming once per
+    /// Draws a closeable banner for each pick-up or sparring offer not dismissed locally, at most three, chiming once per
     /// new offer; returns the stack's next top.
     /// </summary>
     float DrawCarryOffers(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
@@ -639,9 +649,9 @@ internal sealed class HudBanners
         if (_announcedCarryOffers.Count > 0) _announcedCarryOffers.RemoveWhere(k => k.Expires <= snap.Tick);
 
         int shown = 0;
-        foreach (var offer in player.CarryOffers.Incoming(snap))
+        foreach (var offer in player.CarryOffers.Visible(snap))
         {
-            var key = (offer.Carrier, offer.Target, offer.Expires);
+            var key = (offer.Carrier, offer.Target, offer.Expires, offer.Sparring);
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
@@ -654,18 +664,19 @@ internal sealed class HudBanners
     }
 
     /// <summary>
-    /// Draws one pick-up offer banner with Accept, Decline and close buttons.
+    /// Draws an invitation with Accept and Decline or a pending challenge with Withdraw.
     /// </summary>
     float DrawCarryOffer(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Carrying.CarryOffer offer, int index,
         float centerX, float cursorY, float viewportW, float s)
     {
         var (title, detail) = player.CarryOffers.Describe(snap, offer);
-        var banner = new OfferBanner(title, detail, Loc.Tr("Accept"));
+        var (action, canDecline) = CarryOfferBanner.Actions(snap, offer);
+        var banner = new OfferBanner(title, detail, action, canDecline, player.CarryOffers.Remaining(snap, offer));
         var press = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s);
 
-        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires));
+        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring));
         else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
-        else if (press == OfferPress.Accept) player.CarryOffers.Accept(offer);
+        else if (press == OfferPress.Accept) player.CarryOffers.Primary(offer);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
     }
@@ -686,6 +697,8 @@ internal sealed class HudBanners
         canvas.Plate(r, 4f, tileOffset: new Vector2(-24f, 18f));
         var innerRimR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 3f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
+
+        OfferCountdown.Draw(canvas, r, banner.Remaining);
 
         float padX = 12f * s;
         float gap = 6f * s;

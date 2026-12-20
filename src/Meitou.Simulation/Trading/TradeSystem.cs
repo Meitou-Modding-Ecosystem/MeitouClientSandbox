@@ -133,6 +133,11 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// The COLOR_DATA it is dyed with (<see cref="Items.ItemInstance.ColourId"/>), which picks its icon.
     /// </summary>
     public string Colour { get; init; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
     /// <summary>
     /// How full the item is (0 to 1); null: no charge bar.
     /// </summary>
@@ -364,10 +369,20 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The seats' trade sessions, by <see cref="PlayerSeat.Id"/> (made when a seat is first asked for). A session is a customer, a trader, buy-back
-    /// receipts and, for seat 0 only, the view published with the snapshot. A trader's shop is in one session at a time: while one seat trades with it
-    /// the others' opens are refused (<see cref="Busy"/>), so its stock is never in two sessions.
+    /// receipts and, for seat 0 only, the view published with the snapshot. Several seats may trade with one shop at once and share its live window.
     /// </summary>
     readonly List<TradeWindow> _windows = [];
+
+    /// <summary>
+    /// Keep a trader at full speed during the approach and while the window is open.
+    /// </summary>
+    internal void GatherTraders(HashSet<CharacterId> participants)
+    {
+        foreach (var window in _windows)
+        {
+            if (!window.Trader.IsNone) participants.Add(window.Trader);
+        }
+    }
 
     /// <summary>
     /// The trade session of <paramref name="seat"/>.
@@ -422,7 +437,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 OpenAt(world, w, now.Customer, now.Trader);
                 break;
             case CloseTrade:
-                w.Close();
+                EndTrade(world, w);
                 break;
             case SelectCommand select when w.Open:
                 if (SelectsPlayerCharacter(world, w.Seat, select)) w.HoldsCustomer = false;
@@ -490,7 +505,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!w.Open) return;
 
         FollowSelection(world, w);
-        if (!Resolve(world, w, out _, out _, out _)) w.Close();
+        if (Resolve(world, w, out _, out _, out _)) return;
+
+        if (w.Seat.Held?.From.Holder == ItemHolder.Stock)
+            world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, w.Seat);
+
+        w.Close();
     }
 
     /// <summary>
@@ -504,7 +524,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var seat = w.Seat;
         if (seat.Id != 0 && !seat.MayOrder(world.Characters, order.Customer)) return;
 
-        w.Close();
+        EndTrade(world, w);
         bool trades = Accepts(world, w, order.Customer, order.Trader, out int c);
         w.Close();
 
@@ -531,22 +551,22 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The trade of <paramref name="seat"/> opens between <paramref name="customer"/> and <paramref name="trader"/> where they stand (a Trade order's
-    /// arrival): the seat's open trade closes first, and nothing opens when the two may not trade or the trader's shop is busy.
+    /// arrival): the seat's open trade closes first, and nothing opens when the two may not trade.
     /// </summary>
     internal void OpenAt(World world, PlayerSeat seat, CharacterId customer, CharacterId trader) =>
         OpenAt(world, WindowOf(world, seat), customer, trader);
 
     /// <summary>
     /// The trade of the window's seat opens between <paramref name="customer"/> and <paramref name="trader"/> where they stand (a Trade order's
-    /// arrival, DA_TRADE): its open trade closes first, and nothing opens when the two may not trade or another seat is trading with the trader's
-    /// shop (<see cref="Busy"/>).
+    /// arrival, DA_TRADE): its open trade closes first, and nothing opens when the two may not trade. Several seats may open one shop at once and
+    /// share its live window.
     /// </summary>
     void OpenAt(World world, TradeWindow w, CharacterId customer, CharacterId trader)
     {
         if (!MayOpenFor(world, w.Seat, customer)) return;
 
-        w.Close();
-        if (!Accepts(world, w, customer, trader, out int c) || Busy(world, w))
+        EndTrade(world, w);
+        if (!Accepts(world, w, customer, trader, out int c))
         {
             w.Close();
             return;
@@ -562,12 +582,6 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         !world.Characters.TryResolveNext(customer, out int c)
         || world.Players.OfCharacter(world.Characters.Cold(c)) is not { } side
         || side == seat.Faction;
-
-    /// <summary>
-    /// Whether the shop of <paramref name="w"/>'s trader is in the open trade of another seat.
-    /// </summary>
-    bool Busy(World world, TradeWindow w) =>
-        Resolve(world, w, out _, out _, out var shop) && _windows.Any(other => other != w && Shows(world, other, shop!));
 
     /// <summary>
     /// Makes <paramref name="customer"/> and <paramref name="trader"/> the window's parties, the trader's squad stocked when it has no shop yet
@@ -739,14 +753,19 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Ends the open trade of one session with every inventory window: its view is written back, then it closes.
+    /// Ends the open trade of one session: any stock item held by its seat goes back first, then the session closes and the shop's view settles
+    /// (writing changes back and dropping the window once no other seat shows it or holds its stock).
     /// </summary>
     void EndTrade(World world, TradeWindow w)
     {
         if (!w.Open) return;
 
-        WriteOpenView(world, w);
+        Resolve(world, w, out _, out _, out var shop);
+        if (w.Seat.Held is { From.Holder: ItemHolder.Stock, Grid: var grid } && shop is not null && ReferenceEquals(grid, shop.Window))
+            world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, w.Seat);
+
         w.Close();
+        if (shop is not null) SettleView(world, shop);
     }
 
     #endregion
@@ -930,7 +949,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         _playerBuildings.Clear();
         var table = world.Characters;
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true }) continue;
 
@@ -1282,7 +1301,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     bool RefillSquad(World world, Squad squad, Shop shop, SquadTemplate template)
     {
-        if (shop.View.Live && StockHeld(world)) return false;
+        if (shop.View.Live && StockHeld(world, shop)) return false;
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
         ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
@@ -1307,7 +1326,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool RefillBuilding(World world, Squad squad, Shop shop, SquadTemplate template)
     {
         // Not while an item lifted from the window is held (it goes back to the grid it came from), nor before a save's goods are handed over.
-        bool held = shop.View.Live && StockHeld(world);
+        bool held = shop.View.Live && StockHeld(world, shop);
         var boxes = BoxesOf(world, shop, out _);
         if (squad.HomeBuilding is null || boxes.Count == 0 || held || shop.View.Pending) return false;
 
@@ -1782,14 +1801,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     #region The trader window (ShopView)
 
     /// <summary>
-    /// The trade window opens: the shop's grid is built from its goods (a building shop's containers, a squad shop's stock).
+    /// The trade window opens: the shop's grid is built from its goods (a building shop's containers, a squad shop's stock) when not already live
+    /// for another seat's open trade or a held stock item.
     /// </summary>
     void BuildView(World world, TradeWindow w)
     {
         if (!Resolve(world, w, out _, out _, out var shop) || shop is null) return;
 
         SettleView(world, shop);
-        if (!shop.View.Pending) shop.View.Build(world, shop, BoxesOf(world, shop, out _));
+        if (!shop.View.Live && !shop.View.Pending) shop.View.Build(world, shop, BoxesOf(world, shop, out _));
     }
 
     /// <summary>
@@ -1823,7 +1843,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!all && shop.View.Pending) return;
 
         shop.View.Write(shop, boxes);
-        if (!Shows(world, shop) && !StockHeld(world)) shop.View.Drop(shop);
+        if (!Shows(world, shop) && !StockHeld(world, shop)) shop.View.Drop(shop);
     }
 
     /// <summary>
@@ -1847,9 +1867,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         w.Open && Resolve(world, w, out _, out _, out var open) && ReferenceEquals(open, shop);
 
     /// <summary>
-    /// Whether any seat holds an item lifted from a stock (it goes back to the window it came from).
+    /// Whether any seat holds an item lifted from <paramref name="shop"/>'s window (it goes back to the window it came from).
     /// </summary>
-    static bool StockHeld(World world) => world.Players.Seats.Any(seat => seat.Held?.From.Holder == ItemHolder.Stock);
+    static bool StockHeld(World world, Shop shop) =>
+        world.Players.Seats.Any(seat => seat.Held is { From.Holder: ItemHolder.Stock, Grid: var grid } && ReferenceEquals(grid, shop.Window));
 
     #endregion
 
@@ -2044,7 +2065,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         purse.Money -= paid;
         PayShop(world, squad, shop, purse, paid);
 
-        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, back) : null;
+        _heldDeal = new HeldDeal(seat.Id, c, t, sell, item.Record, units, price, back);
         return receipt;
     }
 
@@ -2056,14 +2077,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (_heldDeal is not { } d) return;
 
         _heldDeal = null;
-        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
+        ReportDeal(world, d.Seat, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
     }
 
     /// <summary>
     /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and its
     /// buy-back share (<see cref="BuybackPart"/>).
     /// </summary>
-    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, (int Units, long Price) Back);
+    readonly record struct HeldDeal(int Seat, int Customer, int Trader, bool Sell, string Record, int Units, long Price,
+        (int Units, long Price) Back);
 
     #endregion
 
@@ -2124,7 +2146,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var purse = PurseOf(world, w, cold);
         purse.Money -= price;
         PayShop(world, squad, shop, purse, price);
-        ReportDeal(world, c, t, false, item.Record, placed, price, back);
+        ReportDeal(world, w.Seat.Id, c, t, false, item.Record, placed, price, back);
     }
 
     /// <summary>
@@ -2163,14 +2185,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var into = cold.Inventory!;
         bool shut = InventoryCommands.MainClosed(cold);
 
-        if (item.Contents is not null)
-        {
-            // An empty bag moves itself with its contents inventory; its receipt is replaced (none: this undid a sale).
-            int moved = TransferContainer(stock, buy.Item, into, buy.Section, buy.X, buy.Y, buy.Equip, cold);
-            if (moved > 0) item.Buyback = receipt;
-            if (moved > 0 && InventoryCommands.IsEquipmentSection(item.Section)) _assembly.RefreshEquipment(cold);
-            return moved;
-        }
+        if (item.Contents is not null) return PutBoughtBag(buy, stock, item, receipt, cold);
 
         if (buy.Section == "backpack_attach") return 0;
         if (buy.Section is { } section) return PlaceAt(into, bought, units, section, buy.X, buy.Y, shut);
@@ -2179,6 +2194,28 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (inBag == units) return units;
 
         return inBag + PutRest(buy, into, bought, units - inBag, shut, cold);
+    }
+
+    /// <summary>
+    /// An empty bag moves whole with its contents inventory. A right click tries the open worn bag first, as for other goods,
+    /// then the usual bag slot and main grid. Replace its receipt on success (none when undoing a sale).
+    /// </summary>
+    int PutBoughtBag(BuyItem buy, Inventory stock, ItemInstance item, TradeReceipt? receipt, CharacterCold cold)
+    {
+        var into = cold.Inventory!;
+        if (item.LockedOn) return 0;
+
+        int moved = 0;
+        if (buy.Equip && buy.IntoBag && buy.Section is null)
+            moved = InventoryCommands.MoveInto(stock, item, 1, into, true, out _, cold, bagOnly: true);
+
+        if (moved == 0) moved = TransferContainer(stock, buy.Item, into, buy.Section, buy.X, buy.Y, buy.Equip, cold);
+        if (moved == 0) return 0;
+
+        item.Buyback = receipt;
+        if (InventoryCommands.IsEquipmentSection(item.Section)) _assembly.RefreshEquipment(cold);
+
+        return moved;
     }
 
     /// <summary>
@@ -2291,7 +2328,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         PayShop(world, squad, shop, purse, -price);
         purse.Money += price;
-        ReportDeal(world, c, t, true, item.Record, placed, price, back);
+        ReportDeal(world, w.Seat.Id, c, t, true, item.Record, placed, price, back);
         world.LootRecovery.NoteSold(item);
     }
 
@@ -2333,8 +2370,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// earlier one (<paramref name="back"/>: its buy-back units and their coins, <see cref="BuybackPart"/>) is told as two sales, the buy-back and
     /// the rest.
     /// </summary>
-    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
+    static void ReportDeal(World world, int seat, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
     {
+        world.Sounds?.Enqueue(new SoundEvent(SoundKind.Traded, world.Characters.IdOf(c), CharacterId.None, default, Item: record)
+        {
+            TradingSeat = seat,
+        });
+
         if (!world.TradeObservers.Active) return;
 
         var customer = TradeObservers.Party(world, c);
@@ -2646,6 +2688,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 Material = item.MaterialId,
                 Rotated = item.Rotated,
                 Colour = item.ColourId,
+                DyeEnabled = item.DyeEnabled,
                 Charge = item.ChargeFraction,
                 Value = value,
                 SellValue = sellValue,

@@ -62,6 +62,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     {
         var table = world.Characters;
         int count = table.HighWater;
+        world.BossLeash.Recall(world, combat);
         combat.IndexAttackers(world);   // for FightersAt: this schedule runs before combat's
 
         // Each attacker writes only its own slot and reads its target's place and the combat state of the last tick, so the slots run in parallel in
@@ -665,6 +666,8 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
                 continue;
             }
 
+            if (world.Players.Sparring.Opponent(a) == t) continue;
+
             Track(world, a, t);
             if (_alerted[a]) continue;
 
@@ -786,6 +789,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
         world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, t, a);
         if (world.Characters.Cold(t) is not { } tc) return;
 
+        world.BossLeash.UnderAttack(tc, world.Characters.Next[t].Position, world.Characters.Next[a].Position);
         tc.Orders &= ~CharacterOrders.Sneak;
         bool gettingUp = CharacterFacts.GettingUp(tc, world.Tick);
         if (melee)

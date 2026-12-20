@@ -513,7 +513,7 @@ sealed class TradeWindows(PlayerInterface player)
                 new(area.X + item.X * area.Width / columns, area.Y + item.Y * area.Height / rows, item.Width * area.Width / columns,
                     item.Height * area.Height / rows),
                 item.Record, item.Material, item.Name, item.Quantity, TooltipRuntime.ItemTip.Of(item), "TradeItem", item.Index, slot.Clip,
-                charge: item.Charge, colour: item.Colour, rotated: item.Rotated);
+                charge: item.Charge, colour: item.Colour, rotated: item.Rotated, dyeEnabled: item.DyeEnabled);
         }
     }
 
@@ -1025,7 +1025,8 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The loot window's (or its bag's) bindings: the caption (the body's or its bag's name), OPEN BAG with a bag and LIMBS with a limb window.
+    /// The loot window's (or its bag's) bindings: the caption (the body's or its bag's name), ARRANGE on a body of the viewer's own (a Trade with a
+    /// squad mate), OPEN BAG with a bag and LIMBS with a limb window.
     /// </summary>
     internal void BindLootScreen(string id, UiBindings b)
     {
@@ -1034,6 +1035,7 @@ sealed class TradeWindows(PlayerInterface player)
             ? player.ShownBackpackName(body) ?? "BACKPACK"
             : player.ShownLeadName(body, ShownPlace.Window) ?? "INVENTORY";
         b.Text["Root"] = caption.ToUpperInvariant();
+        player.InventoryWindows.BindArrangeButton(b, body);
 
         if (id == "loot-bag")
         {

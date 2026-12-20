@@ -25,7 +25,7 @@ static class Program
     internal const string HardwareProbeFlag = "--recommend-preset";
 
     /// <summary>
-    /// The saved water grid and FFT size before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-ocean</c>
+    /// The saved water grid and wave resolution before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-waves</c> (or its old name <c>--water-ocean</c>)
     /// choose them for this run instead.
     /// </summary>
     static void ReadSavedWaterSizes(WorldOptions world, UserConfig config, string[] args)
@@ -33,8 +33,11 @@ static class Program
         if (!args.Contains("--water-grid") && config.Graphics.TryGetValue(WorldFrame.WaterGridSlider, out float grid))
             world.WaterGrid = Math.Clamp((int)MathF.Round(grid / 64) * 64, 64, 1024);
 
-        if (!args.Contains("--water-ocean") && config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean))
-            world.WaterOcean = 64 << Math.Clamp((int)MathF.Round(ocean), 0, 2);
+        if (args.Contains("--water-waves") || args.Contains("--water-ocean")) return;
+
+        // The key saved before the wind waves counted 64, 128 and 256 as 0 to 2: only its 256 stays 256.
+        if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean)) world.WaterOcean = ocean >= 0.5f ? 256 : 128;
+        else if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSliderBefore, out float before)) world.WaterOcean = before >= 1.5f ? 256 : 128;
     }
 
     /// <summary>
@@ -72,7 +75,8 @@ static class Program
         WorldOptions? world;
         try
         {
-            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args));
+            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args, out var secrets));
+            secrets.ApplyTo(game);
             world = WorldOptions.Parse(rest);
         }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
@@ -105,10 +109,11 @@ static class Program
         // A native splash at once, until the game window draws (docs/engine.md "Loading"); not for pictures, a listing or a hidden window.
         bool showSplash = world.Screenshot is null && !game.ListStarts && !world.HiddenWindow && !world.Headless;
         using var splash = showSplash ? SplashWindow.Show(install.DataDirectory) : null;
-        var config = game.Benchmark is null ? UserConfig.Load() : UserConfig.ForBenchmark();
+        // A play bench reads the saved settings but never writes them: what it changes for the run is not the player's.
+        var config = game.Benchmark is null ? UserConfig.Load(readOnly: game.PlayBench is not null) : UserConfig.ForBenchmark();
         Data.World.HeightmapRepair.Configure(install, config.FixGround);
         Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
-        Data.Gameplay.ItemColours.ColouriseAll = config.DyeAllPlayerGear;
+        Data.Gameplay.ItemColours.ApplyMode(config.LocalGearDyeMode());
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);

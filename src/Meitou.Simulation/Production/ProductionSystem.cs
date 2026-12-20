@@ -715,7 +715,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
-        if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
+        if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
             || !HasFurnitureSpot(world, slot, site, m))
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
         return Unpowered(world, order, site, m) ? OrderCheck.Blocked(Loc.Tr("It needs electricity.")) : OrderCheck.Run;
@@ -938,7 +938,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var dummy = DummyAt(world, site);
         var m = world.Machines.Find(site);
         int n = 0;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m)) n++;
         }
@@ -991,7 +991,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var table = world.Characters;
         var m = world.Machines.Find(site);
         int n = 0;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
             if (table.Next[i].Alive && table.Cold(i) is { } cold && OnOperateTask(in table.Next[i], cold, site, m)) n++;
         return n;
     }
@@ -1710,7 +1710,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var cold = world.Characters.Cold(i)!;
         if (cold.OperateSite is not { } id || Site(world, id) is not { Complete: true } site
-            || world.Offline.Frozen(site.Owner) || world.Machines.Find(id) is not { } m || !Able(cold))
+            || WorkFrozen(world, site) || world.Machines.Find(id) is not { } m || !Able(cold))
         {
             End(world, i);
             return;
@@ -1760,13 +1760,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // Task_OperateMachine's start (slot 1, FUN_14035b430) attaches the special tool, its end (slot 3, FUN_140347350) takes it off.
         cold.OperateToolHeld = true;
 
-        // A rock (an "is foliage" building) becomes the operator's faction's once a player character works it, and joins a player town whose area
-        // holds it (Task_OperateMachine slot 1, FUN_14035b430; the town by its radius here).
-        if (world.Players.IsPlayed(cold.Faction) && site.Owner != cold.Faction && IsNatural(site.Id))
-        {
-            site.Owner = cold.Faction;
-            site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
-        }
+        ClaimRock(world, cold, site);
 
         if (UseSpecial(world, i, ref n, cold, site, m, dt, spot)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
@@ -1781,6 +1775,24 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (hasSpot && AwaitsCoworkers(world, i, ref n, cold, site, m, in ownSpot)) return;
 
         WorkMachine(world, i, ref n, cold, site, m, dt, contributions, spot);
+    }
+
+    /// <summary>
+    /// A rock outside a player town records its last miner's faction, but is not part of that faction's frozen base.
+    /// </summary>
+    static bool WorkFrozen(World world, BuildSite site) =>
+        world.Offline.Frozen(site.Owner) && (site.Town != 0 || !IsNatural(site.Id));
+
+    /// <summary>
+    /// A rock (an "is foliage" building) becomes the operator's faction's once a player character works it, and joins a player town whose area
+    /// holds it (Task_OperateMachine slot 1, FUN_14035b430, the town by its radius here).
+    /// </summary>
+    static void ClaimRock(World world, CharacterCold cold, BuildSite site)
+    {
+        if (!world.Players.IsPlayed(cold.Faction) || site.Owner == cold.Faction || !IsNatural(site.Id)) return;
+
+        site.Owner = cold.Faction;
+        site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
     }
 
     /// <summary>
@@ -1824,7 +1836,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // A chair or throne (an order or an implicit job): sat on, no work; its stat used trains as at any machine (mods' gym seats).
         if (!m.Data.Operable)
         {
-            if (IsSeat(m) && SeatOccupied(world, site))
+            if (IsSeat(m) && spot is null && SeatOccupied(world, site))
             {
                 End(world, i);
                 return true;

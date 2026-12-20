@@ -109,7 +109,7 @@ public sealed class ReplicationHub : IDisposable
         _chat = new HubChat(_settings, _moderation);
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat, _voice);
-        _joiner = new SeatJoiner(_settings, _replies);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
 
@@ -186,7 +186,7 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
-        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
+        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, sendRate);
@@ -236,10 +236,16 @@ public sealed class ReplicationHub : IDisposable
     /// </summary>
     public HostResult Announce(string text)
     {
-        if (_world is not { } world) return HostResult.Busy;
+        if (_world is null) return HostResult.Busy;
 
-        return _chat.Announce(world, _clients, text) ? HostResult.Ok : HostResult.BadText;
+        return _chat.Announce(_clients, text) ? HostResult.Ok : HostResult.BadText;
     }
+
+    /// <summary>
+    /// Tells the hosted game's player alone <paramref name="text"/> in the chat, as the server (what a server has to say of itself: its public
+    /// listing), on the tick thread. False while no host is seated to read it.
+    /// </summary>
+    public bool TellHost(string text) => _chat.TellHost(_clients, text);
 
     /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).
@@ -266,6 +272,11 @@ public sealed class ReplicationHub : IDisposable
     /// The bans in force, the newest first.
     /// </summary>
     public IReadOnlyList<HostBan> Bans => _moderation.Bans();
+
+    /// <summary>
+    /// Every warning, the newest first.
+    /// </summary>
+    public IReadOnlyList<HostWarning> Warnings => _moderation.Warnings();
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.

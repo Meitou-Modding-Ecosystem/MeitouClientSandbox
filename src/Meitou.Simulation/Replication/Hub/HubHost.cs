@@ -91,6 +91,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     HostResult Carry(World world, HostRequestKind kind, string text) => kind switch
     {
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
+        HostRequestKind.Import => Import(text),
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
@@ -99,12 +100,24 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     };
 
     /// <summary>
-    /// Enqueues the host's own mode command (as the host's seat 0, as the host's menu does in a single game).
+    /// Parses a <see cref="HostRequestKind.Import"/> request (<see cref="HubProtocol.TryParseImportRequest"/>) and queues the save import.
+    /// </summary>
+    HostResult Import(string text)
+    {
+        if (!HubProtocol.TryParseImportRequest(text, out string name, out var options)) return HostResult.BadText;
+
+        return Actions?.Import(name, options) ?? HostResult.Busy;
+    }
+
+    /// <summary>
+    /// Enqueues the host's own mode command (as the host's seat 0, as the host's menu does in a single game); a mode the world may not change to
+    /// is refused here, since the command would be dropped without a word.
     /// </summary>
     static HostResult SetMode(World world, string text)
     {
         PlayerMode? mode = text switch { "coop" => PlayerMode.SharedCoop, "clans" => PlayerMode.FreeClans, _ => null };
         if (mode is null) return HostResult.BadText;
+        if (!world.Players.Mode.MayBecome(mode.Value)) return HostResult.ModeKept;
 
         world.Commands.Enqueue(new PlayerModeCommand(mode.Value) { Tick = world.Tick });
         return HostResult.Ok;
@@ -190,7 +203,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         Actions?.Save(name.Trim(), done => _savesDone.Enqueue((client, HostRequestKind.Save, done))) ?? HostResult.Busy;
 
     /// <summary>
-    /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Reports <c>Feedback.ValidToken</c>): 32
+    /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Services <c>Feedback.ValidToken</c>): 32
     /// lower-case hex digits.
     /// </summary>
     static bool IsUploadToken(string token) => token.Length == 32 && token.All(char.IsAsciiHexDigitLower);
@@ -211,8 +224,8 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Answers
 
     /// <summary>
-    /// Answers a host query to <paramref name="client"/>: the players, the bans and the map of the other clans to an admin's connection (the
-    /// host's is one), the saves to the host's; nothing to another.
+    /// Answers a host query to <paramref name="client"/>: the players, the bans, the warnings and the map of the other clans to an admin's connection
+    /// (the host's is one), the saves to the host's; nothing to another.
     /// </summary>
     public bool Answer(World world, HubClient client, IReadOnlyList<HubClient> clients, QueryKind kind, WireWriter writer)
     {
@@ -223,6 +236,9 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
                 return true;
             case QueryKind.HostBans when client.IsAdmin:
                 HostAnswers.WriteBans(writer, moderation.Bans());
+                return true;
+            case QueryKind.HostWarnings when client.IsAdmin:
+                HostAnswers.WriteWarnings(writer, moderation.Warnings());
                 return true;
             case QueryKind.HostSaves when client.IsHost:
                 HostAnswers.WriteSaves(writer, Actions?.Saves() ?? []);

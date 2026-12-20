@@ -231,7 +231,20 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The action waiting for a key or button to bind; null when none.
     /// </summary>
-    internal InputAction? Rebinding;
+    internal InputAction? Rebinding
+    {
+        get;
+        set
+        {
+            _highlightAlt = null;
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// An Alt press while rebinding Highlight. Releasing it alone restores the original binding, another key makes a chord.
+    /// </summary>
+    Key? _highlightAlt;
     /// <summary>
     /// The open drop-down; null when none.
     /// </summary>
@@ -641,6 +654,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? IndoorShotsChanged { get; set; }
 
     /// <summary>
+    /// Applies the gate shots option (<see cref="UserConfig.FixGateShots"/>) to the running combat system.
+    /// </summary>
+    public Action<bool>? GateShotsChanged { get; set; }
+
+    /// <summary>
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
     public Action<bool>? AnimalMovesChanged { get; set; }
@@ -867,7 +885,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (label is "Time of day" or "Time speed") return "Advanced";
         if (label is "VSync" or "Full screen" or MetalUseUpscalingSlider or MetalPresetSlider or MetalRenderScaleSlider or MetalRenderResolutionSlider
                 or MetalRetinaResolutionSlider or MetalUiResolutionSlider
-            || WorldFrame.UpscalerSliders.Contains(label) || label is WorldFrame.DlssPresetSlider or WorldFrame.SmaaQualitySlider
+            || WorldFrame.UpscalerSliders.Contains(label)
+            || label is WorldFrame.DlssPresetSlider or WorldFrame.FsrVersionSlider or WorldFrame.SmaaQualitySlider
             || label == WorldFrame.FilteringSlider
             || label is WorldFrame.TextureQualitySlider or WorldFrame.CharacterTextureQualitySlider
                 or WorldFrame.TerrainTextureQualitySlider or WorldFrame.ObjectTextureQualitySlider) return "Display";
@@ -908,7 +927,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or "Reflections" => "Water & reflections",
             "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or "Ground normal maps" or "Ground blend" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
-            "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch => "Vegetation",
+            "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
+                or "Interactive grass" => "Vegetation",
             "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
@@ -930,7 +950,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
 
-        if (label == WorldFrame.SunShadowsChoice || S("Shadow")) return "Lighting";
+        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || S("Shadow")) return "Lighting";
         if (WorldFrame.ChoiceSliders.Contains(label) || S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine"))
             return "Lighting";
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
@@ -1036,8 +1056,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 && d.Min > 0, Reversed = d.Reversed, Text = d.Text, Scale = d.Scale };
         }
 
-        // An on / off setting in the catalogue (full screen, VSync; colour grading's two choices) is a switch, whatever the panel's slider.
-        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels.Length: 2 })
+        // An on / off setting in the catalogue (full screen, VSync; colour grading's Off / On) is a switch, whatever the panel's slider; two
+        // other named values (the wave resolution's 128 and 256) are a choice like any named values.
+        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels: ["Off", "On"] })
         {
             return new(d?.Name ?? Label(key), SettingHints.SliderHint(slider),
                 Toggle: new(key, () => slider.Get() >= 0.5f, v => slider.Set(v ? 1 : 0)), Raw: CatalogueKey(key));
@@ -1112,7 +1133,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.ShaftQualitySlider => SwitchOn("Light shafts"),
             WorldFrame.PlanetshineStrengthSlider => SwitchOn("Planetshine"),
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
-            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider => SwitchOn("Water"),
+            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
+                or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
             WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
@@ -1531,8 +1553,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : v.ToString("0", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, SMAA's quality, the
-    /// upscalers' render scale and sharpness) and that one is not.
+    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, the FSR version, SMAA's
+    /// quality, the upscalers' render scale and sharpness) and that one is not.
     /// </summary>
     bool ShownNow(Entry entry) => entry.Raw is not { } key || (DisplayRowShown?.Invoke(key) ?? true)
         && (LauncherSchema.Find(key)?.ShownWhen is not { } when || when.Holds(SliderValue));
@@ -1588,7 +1610,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal Entry PageSidesEntry(List<Entry> entries, string label, string hint, string what) => SidesEntry(label, hint, what,
         entries.Where(e => !e.Locked).Select(e => e.Toggle).OfType<Toggle>().Where(t => t.Remaster).ToList(),
-        entries.Select(e => e.Slider).OfType<Slider>().Where(s => s.Faithful is not null && s.Meitou is not null).ToList());
+        entries.Where(e => !e.Locked).Select(e => e.Slider).OfType<Slider>().Where(s => s.Faithful is not null && s.Meitou is not null).ToList());
 
     #endregion
 
@@ -2034,6 +2056,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void RebindKey(InputAction action, Key key)
     {
+        bool altAlone = (_heldModifiers & ~KeyModifiers.Alt) == 0 && IsHighlightAlt(action, key);
+        _highlightAlt = altAlone ? key : null;
+
         if (key == Key.Escape) Rebinding = null;
         else if (key == Key.Delete || key == Key.Backspace)
         {
@@ -2043,6 +2068,20 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
         else if (IsModifier(key)) return;
         else SetBinding(action, _heldModifiers != KeyModifiers.None ? Binding.Of(key).With(_heldModifiers) : key);
+    }
+
+    /// <summary>
+    /// The original Highlight binding can use either Alt key on its own.
+    /// </summary>
+    static bool IsHighlightAlt(InputAction action, Key key) =>
+        action == InputAction.Highlight && key is Key.LeftAlt or Key.RightAlt;
+
+    /// <summary>
+    /// Complete a standalone Alt binding only if no chord key followed its press in this capture.
+    /// </summary>
+    internal void KeyUp(Key key)
+    {
+        if (Modal && Rebinding is { } action && _highlightAlt == key) SetBinding(action, key);
     }
 
     /// <summary>
@@ -2098,6 +2137,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         if (binding.IsMouse && InputBindings.IsBuildMap(action)) return "Build keys take a key, not a mouse button. Choose a key, or Esc to cancel.";
         if (binding.IsMouse) return null;
+
+        if (!binding.IsChord && IsHighlightAlt(action, binding.Key)) return null;
 
         bool reserved = InputBindings.Reserved(binding)
             || (binding.IsChord && InputBindings.HostChord(binding))
@@ -2165,13 +2206,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         PunchReachChanged?.Invoke(true);
         Config.FixIndoorShots = true;
         IndoorShotsChanged?.Invoke(true);
+        Config.FixGateShots = false;
+        GateShotsChanged?.Invoke(false);
         Config.FixAnimalMoves = true;
         AnimalMovesChanged?.Invoke(true);
         Config.FixArmOutKick = true;
         ArmOutKickChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
-        Config.FixHeadTurnBack = false;
+        Config.FixHeadTurnBack = true;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
@@ -2235,6 +2278,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.GraphicsWindowDock = GraphicsDockMode.Normal;
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
+        Player.ShowModInformation = Config.ShowModInformation = true;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;

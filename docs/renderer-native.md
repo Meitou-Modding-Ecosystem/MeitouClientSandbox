@@ -41,7 +41,8 @@ program, or a pipeline by its name when its program is shared (`IGpuContext.Guar
 the next start that finds it logs each, records them as faulted for that device and driver in `pipeline-faults.txt` (a made one is recorded as
 made, once) and the renderer does without them (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` /
 `objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback; `CharacterRenderer` dithers its
-see-through items when `characters see-through` faulted, #2596). Deleting `pipeline-faults.txt` tries again; a
+see-through items when `characters see-through` faulted, #2596). Foliage mesh colour variants and debris switch independently to
+[lean lighting](render-objects.md#lean-lighting) after a fault, keeping geometry, cut-outs and texture feedback. Deleting `pipeline-faults.txt` tries again; a
 new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
@@ -182,6 +183,18 @@ Debug aid (`ShaderOverrides`): with `MEITOU_SHADER_DIR=<dir>` every GLSL source 
 `<dir>/<hash>.<stage>.glsl` (first 16 hex digits of its SHA-256; stages `vertex`, `fragment`, `compute`, `tess-control`, `tess-evaluation`),
 and a file there whose text differs from the source is compiled instead, before the SPIR-V caches are keyed. Grep the folder for a
 function, edit the file, start the game again: no rebuild. A changed C# source gets a new hash (a new file); delete the folder to start clean.
+
+### Pipeline creation time
+
+A pipeline missing from `pipeline-cache.bin` (the first start after an update or a driver change) is made on the main thread under the loading
+screen's "the view". The NVIDIA driver's time to make one grows much faster than the number of inlined copies of the Meitou shadow receiver
+(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so two groups of call sites were merged: `msCascades` reads a
+cascade and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
+`kenshiShadow` call, a loop pass each. Other `kenshiShadow` calls are not merged: the character programs keep one more for the skin light
+entry (`CharacterSurface`) and the water shader has four (`WaterRenderer`). **Observed** (RTX 5070 Ti, Linux driver 620.85.02, no pipeline
+cache): the first start's "the view" took 248 s before and 73 s after, with the same pictures and 8-10 % less GPU time in the launcher benchmark.
+The SPIR-V `DontInline` control on the receiver (one body, real calls) is no alternative: it made those pipelines fast but the drawn frames hit
+GPU exceptions (Xid 13, warp PC overflow, device lost).
 
 ## Render origin
 

@@ -124,8 +124,20 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     internal void Look(World world, int every)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+        _looking = true;
+        try
+        {
+            for (int s = 0; s < table.HighWater; s++)
+            {
+                if (world.RoutineTurn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+            }
+        }
+        finally
+        {
+            _looking = false;
+            _bodies = null;
+            _mouthfuls = null;
+        }
 
         foreach (var picks in _picks) Prune(table, picks);
     }
@@ -401,6 +413,31 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     readonly Items.GroundItemView _limbs = new(Items.FeedSystem.FreeLimb);
 
     /// <summary>
+    /// Whether a pass of looks is in progress. A standalone <see cref="LookAt"/> uses live slots.
+    /// </summary>
+    bool _looking;
+
+    /// <summary>
+    /// Gathers loose bodies in slot order when the first eater asks.
+    /// </summary>
+    readonly SlotFinder _bodyFinder = new();
+
+    /// <summary>
+    /// Gathers awake animals carrying something in their mouths in slot order when the first chaser asks.
+    /// </summary>
+    readonly SlotFinder _mouthFinder = new();
+
+    /// <summary>
+    /// The loose bodies for rows 230 and 233. Nothing in the look changes what makes a body loose.
+    /// </summary>
+    IReadOnlyList<int>? _bodies;
+
+    /// <summary>
+    /// The animals for row 279. Their mouths and consciousness do not change during the look.
+    /// </summary>
+    IReadOnlyList<int>? _mouthfuls;
+
+    /// <summary>
     /// The finder of <paramref name="type"/> for the member (serial; null: nothing found). 192 has none: its pick only names the shipping town.
     /// </summary>
     Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, int site) => type switch
@@ -408,13 +445,13 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate or TaskType.EatARandomCageOccupant =>
             FateCage(world, s, cold, board, site),
         TaskType.EatARandomDeadBody or TaskType.EatARandomKoBody =>
-            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody)),
+            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody, Bodies(world))),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
         TaskType.FogmanWorshipVictim => captives.WorshipTarget(world, s) is { } shrine ? OfCage(shrine) : null,
         TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold, _limbs) is { } limb ? OfItem(limb) : null,
         TaskType.EatFoodOnGround => Items.FeedSystem.GroundFood(world, data, s, cold) is { } food ? OfItem(food)
             : OfCharacter(world, Items.FeedSystem.FoodBody(world, s, cold)),
-        TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold)),
+        TaskType.ChaseAllyDogsWithMouthLimbs => OfCharacter(world, captives.MouthfulAlly(world, s, cold, Mouthfuls(world))),
         TaskType.NewSlaveProcessing or TaskType.SlaveWatching => ToProcess(world, s, cold, board, type),
         TaskType.CaptureNewSlaves => OfCharacter(world, captives.NearestDown(world, s, cold, capture: true)),
         TaskType.CarryWoundedSlaves => captives.Kidnap is null ? null : OfCharacter(world, captives.NearestDown(world, s, cold, capture: false)),
@@ -428,6 +465,17 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.LiberateAllThePrisoners => captives.LiberateTarget(world, s, cold) is { } freed ? Occupant(freed) : null,
         _ => null,
     };
+
+    /// <summary>
+    /// The slots a meal search tests, null (every slot) outside a look.
+    /// </summary>
+    IReadOnlyList<int>? Bodies(World world) => _looking ? _bodies ??= _bodyFinder.Find(world, CaptiveSystem.LooseBody) : null;
+
+    /// <summary>
+    /// The slots a dog's chase finder tests, null (every slot) outside a look.
+    /// </summary>
+    IReadOnlyList<int>? Mouthfuls(World world) =>
+        _looking ? _mouthfuls ??= _mouthFinder.Find(world, ColdColumn.Mouth, CaptiveSystem.HasMouthful) : null;
 
     /// <summary>
     /// The finder of 135, 139 and 282 (<see cref="CaptiveSystem.FateTarget"/>, its memory written here): the cage's occupant, at the cage. A fresh
