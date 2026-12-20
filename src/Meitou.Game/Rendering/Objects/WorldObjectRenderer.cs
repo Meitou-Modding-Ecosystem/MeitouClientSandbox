@@ -1690,17 +1690,28 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// picks only drawn ones, #1750), else an object of its own drawn while it is closed (<see cref="DrawnFurnitureAt"/>: a bed on its roof, #1376).
     /// Null when none is in the way.
     /// </summary>
-    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn)
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn) =>
+        ClosedBuildingHit(origin, direction, maxDistance, drawn, false);
+
+    /// <summary>
+    /// <see cref="ClosedBuildingHit(Vector3, Vector3, float, bool)"/>, where with <paramref name="ownInside"/> a building that holds the target at
+    /// <paramref name="maxDistance"/> does not hide it: the player's site inside a closed house, as the original takes what stands inside a
+    /// whole-shown interior of the player's though it is not visible (docs/game/ui-input.md "Building picking and selection", #3042).
+    /// </summary>
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn, bool ownInside)
     {
         if (HiddenSurfaceBuilding is not null) return null;
+
+        var at = origin + direction * maxDistance;
         float? best = null;
         foreach (var zone in _streamer.AllZones)
         {
             foreach (var room in zone.Interiors)
             {
                 if (InteriorView.ContainsKey(room.PlacementId) || RoomCutAway(room)) continue;
+                if (ownInside && room.Contains(at)) continue;
                 if (room.MaskHit(origin, direction, best ?? maxDistance) is not { } t) continue;
-                if (room.InTheOpen(origin, direction, maxDistance) && (drawn || DrawnFurnitureAt(room, origin + direction * maxDistance))) continue;
+                if (room.InTheOpen(origin, direction, maxDistance) && (drawn || DrawnFurnitureAt(room, at))) continue;
 
                 best = t;
             }
@@ -1846,6 +1857,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     internal InteriorVolume? ContainerFor(string parent, Vector3 near) => _streamer.Rooms.ContainerFor(parent, near);
 
+    /// <inheritdoc/>
+    InteriorVolume? IObjectSpace.ContainerFor(string parent, Vector3 near) => ContainerFor(parent, near);
+
     /// <summary>
     /// Whether a building's mask meshes cut: it has some, they do not hold its own ground while <see cref="KeepHeldGround"/>, and the building is
     /// drawn (one still streaming in would open a hole in the ground with no floor over it, <see cref="Arriving"/>).
@@ -1981,7 +1995,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     ObjectStreamer.InteriorAnswer InteriorOf(ObjectStreamer.Instance inst)
     {
-        var at = inst.Transform.Translation;
+        // A raised gate can reach the floor above. Testing that pose hides the leaf before DrawReal can pose it closed again.
+        var at = inst.Placed.DoorIndex >= 0 ? inst.Placed.Transform.Translation : inst.Transform.Translation;
         if (inst.Interior is { } known && known.Version == _streamer.InteriorVersion && known.At == at) return known;
 
         return inst.Interior = InteriorAnswerAt(at, inst.Placed.ContainerId, inst.Placed.OutsideWhenUncovered);

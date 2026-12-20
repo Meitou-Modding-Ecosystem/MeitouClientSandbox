@@ -106,6 +106,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.SleepersStayFix, (w, on) => w.SleepersStayFix = on);
 
     /// <summary>
+    /// Prefer repair beds for rescued robots.
+    /// </summary>
+    internal static readonly WorldSwitch RepairBeds = new(c => c.FixRepairBeds, (c, on) => c.FixRepairBeds = on,
+        w => w.RepairBedsFix, (w, on) => w.RepairBedsFix = on);
+
+    /// <summary>
     /// "Reorder research freely" (<see cref="UserConfig.FixResearchOrder"/>, <see cref="World.ResearchOrderFix"/>).
     /// </summary>
     internal static readonly WorldSwitch ResearchOrder = new(c => c.FixResearchOrder, (c, on) => c.FixResearchOrder = on,
@@ -190,6 +196,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FullHaulLoads, (w, on) => w.FullHaulLoads = on);
 
     /// <summary>
+    /// "Workers carry what no storage takes" (<see cref="UserConfig.CarryUnstoredOutput"/>, <see cref="World.CarryUnstoredOutput"/>).
+    /// </summary>
+    internal static readonly WorldSwitch CarryUnstoredOutput = new(c => c.CarryUnstoredOutput, (c, on) => c.CarryUnstoredOutput = on,
+        w => w.CarryUnstoredOutput, (w, on) => w.CarryUnstoredOutput = on);
+
+    /// <summary>
     /// "Copper drills" (<see cref="UserConfig.CopperDrills"/>, <see cref="World.CopperDrills"/>).
     /// </summary>
     internal static readonly WorldSwitch CopperDrills = new(c => c.CopperDrills, (c, on) => c.CopperDrills = on,
@@ -200,6 +212,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch StockBuildings = new(c => c.StockBuildings, (c, on) => c.StockBuildings = on,
         w => w.StockBuildings, (w, on) => w.StockBuildings = on);
+
+    /// <summary>
+    /// The Advanced setting for retaining group speed in combat.
+    /// </summary>
+    internal static readonly WorldSwitch KeepGroupSpeedInCombat = new(c => c.KeepGroupSpeedInCombat, (c, on) => c.KeepGroupSpeedInCombat = on,
+        w => w.KeepGroupSpeedInCombat, (w, on) => w.KeepGroupSpeedInCombat = on);
 
     /// <summary>
     /// "Loot into backpack" (<see cref="UserConfig.TakeIntoBackpack"/>, <see cref="World.TakeIntoBackpack"/>).
@@ -214,15 +232,22 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.DropFromLoot, (w, on) => w.DropFromLoot = on);
 
     /// <summary>
+    /// "Item rotation" (<see cref="UserConfig.RotateItems"/>, <see cref="World.RotateItems"/>).
+    /// </summary>
+    internal static readonly WorldSwitch RotateItems = new(c => c.RotateItems, (c, on) => c.RotateItems = on,
+        w => w.RotateItems, (w, on) => w.RotateItems = on);
+
+    /// <summary>
     /// Every switch.
     /// </summary>
     internal static readonly WorldSwitch[] All =
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
-        CopperDrills, StockBuildings,
+        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, KeepGroupSpeedInCombat,
+        TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
+        CarryUnstoredOutput, CopperDrills, StockBuildings,
     ];
 
     /// <summary>

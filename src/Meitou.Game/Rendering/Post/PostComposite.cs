@@ -106,11 +106,7 @@ sealed class PostComposite : IDisposable
     /// </summary>
     readonly ShaftScatterPass _shaftScatterP;
     /// <summary>
-    /// The sky's ambient radiance for the light shafts' scan kernel (<see cref="LightShaftShaders.ScanSky"/>).
-    /// </summary>
-    readonly LegacyProgram _shaftSkyP;
-    /// <summary>
-    /// The shafts' integrate and scatter as one compute kernel (<see cref="LightShaftShaders.ScanImages"/>, as the Vulkan chain's <c>shafts-scan</c>):
+    /// The shafts' integrate and scatter as one compute kernel (<see cref="LightShaftShaders.Scan"/>, as the Vulkan chain's <c>shafts-scan</c>):
     /// each cell column walks its slices once, where the fragment passes looped from the eye to every slice in every cell (slices squared reads).
     /// <c>MEITOU_METAL_SHAFT_SCAN=0</c>: the fragment passes.
     /// </summary>
@@ -119,10 +115,6 @@ sealed class PostComposite : IDisposable
     /// The scan kernel's program and pipeline, made the first time it runs.
     /// </summary>
     (GpuProgram Program, GpuComputePipeline Pipeline)? _shaftScan;
-    /// <summary>
-    /// The sky's ambient radiance from above for the scan kernel (1 × 1), made with the kernel.
-    /// </summary>
-    GpuTexture? _shaftSky;
     /// <summary>
     /// The merged scene layers at half the render size (fog volumes, and the shafts' apply while fog is in view).
     /// </summary>
@@ -171,6 +163,11 @@ sealed class PostComposite : IDisposable
     /// The pass pipelines made so far, by program, target format and state.
     /// </summary>
     readonly Dictionary<(GpuProgram Program, InternalFormat Format, DrawState State), GraphicsPipelineDesc> _pipelines = [];
+
+    /// <summary>
+    /// Cached two-colour-target fullscreen pipelines (e.g. GTAO gather writing both occlusion and guide).
+    /// </summary>
+    readonly Dictionary<(GpuProgram Program, InternalFormat Format, InternalFormat Extra, DrawState State), GraphicsPipelineDesc> _pipelinesBoth = [];
     /// <summary>
     /// The clamped samplers: linear (the scene), mipmapped nearest (the luminance), linear, nearest and trilinear.
     /// </summary>
@@ -262,7 +259,6 @@ sealed class PostComposite : IDisposable
         _shaftInjectP = new ShaftInjectPass(ctx, vertex);
         _shaftIntegrateP = new ShaftIntegratePass(ctx, vertex);
         _shaftScatterP = new ShaftScatterPass(ctx, vertex);
-        _shaftSkyP = LegacyProgram.Create(ctx, vertex, LightShaftShaders.ScanSky, "post shafts sky");
         _layersHalfP = new LayersHalfPass(ctx, vertex);
         _sceneLayersP = new SceneLayersPass(ctx, vertex);
         _ssaoMaskP = new SsaoMaskPass(ctx, vertex);
@@ -694,7 +690,7 @@ sealed class PostComposite : IDisposable
         {
             var scan = ShaftScanParams.For(_ctx.Globals, grid, range, i.Eye, new Vector3(r.M11, r.M21, r.M31), UpAxis(r),
                 new Vector3(r.M13, r.M23, r.M33), tan, air.X > 0 ? air : default);
-            RunShaftScan(cmd, in scan, across, down, air.X > 0);
+            RunShaftScan(cmd, in scan, across, down);
             return;
         }
 
@@ -716,25 +712,22 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The light atlas and, with the air layer on (<paramref name="withAir"/>), the scatter atlas from the injected one, in one dispatch over the
-    /// <paramref name="across"/> × <paramref name="down"/> cell columns.
+    /// The light atlas and, with the air layer on (the block's <c>uShaftAir</c>), the scatter atlas from the injected one, in one dispatch over
+    /// the <paramref name="across"/> × <paramref name="down"/> cell columns.
     /// </summary>
-    void RunShaftScan(IGpuCommandList cmd, in ShaftScanParams scan, int across, int down, bool withAir)
+    void RunShaftScan(IGpuCommandList cmd, in ShaftScanParams scan, int across, int down)
     {
         var (program, pipeline) = _shaftScan ??= MakeShaftScan();
-        if (withAir)
-        {
-            _shaftSkyP.ApplyGlobals();   // the sky's irradiance and the environment light's factor
-            Fullscreen(cmd, _shaftSkyP, _shaftSky!, 1, 1);
-        }
+        var cube = _ctx.Globals.Texture("uAtmoIrradiance")?.Invoke() ?? default;
+        if (cube.IsNull) cube = _ctx.Dummy(FrameGlobals.Sampler2D("uAtmoIrradiance", cube: true));
 
         var data = _ctx.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<ShaftScanParams>(in scan)), 256);
         Span<GpuBinding> bindings =
         [
-            GpuBinding.StorageImage(0, new SampledTexture(default, _shaftInjected!.View())),
+            GpuBinding.Sampled(0, _pointSampler with { View = _shaftInjected!.View() }),
             GpuBinding.StorageImage(1, new SampledTexture(default, _shaftLight!.View())),
             GpuBinding.StorageImage(2, new SampledTexture(default, _shaftScatter!.View())),
-            GpuBinding.StorageImage(3, new SampledTexture(default, _shaftSky!.View())),
+            GpuBinding.Sampled(3, cube),
             GpuBinding.Uniform(4, new GpuBufferBinding(data.Handle, data.Offset, (ulong)Marshal.SizeOf<ShaftScanParams>())),
         ];
         cmd.Order();
@@ -745,13 +738,11 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
-    /// The scan kernel's program and pipeline, and its sky target.
+    /// The scan kernel's program and pipeline.
     /// </summary>
     (GpuProgram, GpuComputePipeline) MakeShaftScan()
     {
-        _shaftSky = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba32F, 1, 1, Use: TextureUse.ColourTarget | TextureUse.Sampled,
-            Name: "post shafts sky"));
-        var program = _ctx.Shaders.Compute(LightShaftShaders.ScanImages, "post shafts scan");
+        var program = _ctx.Shaders.Compute(LightShaftShaders.Scan, "post shafts scan");
         return (program, _ctx.Pipelines.Get(new ComputePipelineDesc(program, "post shafts scan")));
     }
 
@@ -816,9 +807,7 @@ sealed class PostComposite : IDisposable
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
         _gtao.Blur(this, cmd, scene, _aoA!, _aoB!, i, f, UpAxis(i.View));
-        f.KeepSun?.Invoke(cmd, true);
-        _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
-        f.KeepSun?.Invoke(cmd, false);
+        if (f.ApplyKeepingSun?.Invoke(cmd, _aoA!) != true) _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
     }
 
     /// <summary>
@@ -1148,6 +1137,32 @@ sealed class PostComposite : IDisposable
     }
 
     /// <summary>
+    /// One fullscreen triangle of <paramref name="program"/> writing into two colour targets (<paramref name="first"/> and <paramref name="second"/>).
+    /// </summary>
+    internal void FullscreenBoth(IGpuCommandList cmd, LegacyProgram program, GpuTexture first, GpuTexture second, int w, int h)
+    {
+        var formats = new AttachmentFormats(first.Desc.Format, InternalFormat.None, Extra: second.Desc.Format);
+        var s = DrawState.For(formats, false);
+        if (!_pipelinesBoth.TryGetValue((program.Program, formats.Colour, formats.Extra, s), out var desc))
+        {
+            _pipelinesBoth[(program.Program, formats.Colour, formats.Extra, s)] = desc = s.Pipeline(program.Program, program.VertexLayout([]),
+                PrimitiveType.Triangles, formats, program.Name);
+        }
+        cmd.BeginRendering(new RenderingDesc(new RenderTarget(first.Attachment(), LoadOp.DontCare, default), default, w, h,
+            Extra: new RenderTarget(second.Attachment(), LoadOp.DontCare, default)));
+        cmd.SetViewport(new PixelViewport(0, 0, w, h, 0, 1));
+        cmd.SetScissor(new PixelRect(0, 0, (uint)w, (uint)h));
+        cmd.SetRaster(CullMode.None, FrontFaceDirection.Ccw);
+        cmd.SetDepth(false, false, DepthFunction.Always);
+        cmd.SetDepthBias(false, 0, 0);
+        cmd.BindPipeline(_ctx.Pipelines.Get(desc));
+        program.Flush(cmd);
+        cmd.Draw(3);
+        cmd.EndRendering();
+        cmd.Order();
+    }
+
+    /// <summary>
     /// The low-resolution particles' depth pass: the scene's depth reduced to the target's size, each block's nearest (<paramref name="layer"/> 1) or
     /// farthest (2) depth (<see cref="PostProcessShaders.ParticleDepth"/>). The caller opens the native segment and gives the target; this draws a
     /// fullscreen triangle with no colour attachment.
@@ -1300,9 +1315,7 @@ sealed class PostComposite : IDisposable
         _shaftInjected?.Dispose();
         _shaftLight?.Dispose();
         _shaftScatter?.Dispose();
-        _shaftSky?.Dispose();
         if (_shaftScan is { } scan) _ctx.Shaders.Dispose(scan.Program);
-        _shaftSkyP.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
         _composite.Dispose();

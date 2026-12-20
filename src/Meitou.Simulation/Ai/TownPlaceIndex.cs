@@ -40,6 +40,16 @@ sealed class TownPlaceIndex(PopulationData data)
     readonly Dictionary<int, TownPlaces> _places = [];
 
     /// <summary>
+    /// Structural inputs to the last classification, in placement order. Replaced building records invalidate even when their ids match.
+    /// </summary>
+    readonly Dictionary<int, PlaceState[]> _layouts = [];
+
+    /// <summary>
+    /// Per-building inputs that can change without replacing the placement.
+    /// </summary>
+    readonly record struct PlaceState(TownBuilding Building, bool Open, bool Shop, bool Bar, bool Standing, bool Furnished, bool Outdoor);
+
+    /// <summary>
     /// The workplaces of each town 189 can really work at (<see cref="AiSystem.RealWork"/>), by site: rebuilt with the places (derived, not hashed).
     /// </summary>
     readonly Dictionary<int, IReadOnlyList<TownBuilding>> _realWork = [];
@@ -184,11 +194,12 @@ sealed class TownPlaceIndex(PopulationData data)
     public void Refresh(World world, AiSystem ai)
     {
         _places.Clear();
+        _layouts.Clear();
         _realWork.Clear();
         var refresh = Begin(world, ai);
 
         refresh.AddTowns();
-        AddOutpostsAndStandIns(world, ai);
+        AddOutpostsAndStandIns(world, ai, refresh.Shops);
     }
 
     /// <summary>
@@ -221,11 +232,12 @@ sealed class TownPlaceIndex(PopulationData data)
     void StartPass(World world, AiSystem ai)
     {
         _pass = Begin(world, ai);
-        AddOutpostsAndStandIns(world, ai);
+        AddOutpostsAndStandIns(world, ai, _pass.Shops);
     }
 
     /// <summary>
-    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters and the homes of the squads noted.
+    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters (one pass over the buildings) and the homes
+    /// of the squads noted.
     /// </summary>
     Refresher Begin(World world, AiSystem ai)
     {
@@ -233,20 +245,22 @@ sealed class TownPlaceIndex(PopulationData data)
         _outpostShops.Clear();
         _outpostPlaces.Clear();
         _outpostGates.Clear();
-        var refresh = new Refresher(this, world, ai, data);
+        var shops = new Trading.PlayerShopSites(world, data.PlayerFactionsOf(world));
+        var refresh = new Refresher(this, world, ai, data, shops);
 
         refresh.NoteHomes();
         return refresh;
     }
 
     /// <summary>
-    /// The outposts' places, workplaces, shops and gates, then the stand-ins and seat pieces of what no outpost has any more dropped.
+    /// The outposts' places, workplaces, shops (from the shop counters the refresh found, <paramref name="shops"/>) and gates, then the stand-ins
+    /// and seat pieces of what no outpost has any more dropped.
     /// </summary>
-    void AddOutpostsAndStandIns(World world, AiSystem ai)
+    void AddOutpostsAndStandIns(World world, AiSystem ai, Trading.PlayerShopSites shops)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         AddOutposts(world, ai, seen);
-        AddOutpostShops(world, ai, seen);
+        AddOutpostShops(world, ai, seen, shops);
 
         foreach (string gone in _standIns.Keys.Where(id => !seen.Contains(id)).ToList()) _standIns.Remove(gone);
         _outpostSeats.Prune(seen);
@@ -347,13 +361,14 @@ sealed class TownPlaceIndex(PopulationData data)
     /// building of the player's faction with an interior, a function 9 piece in it and public, no residents needed (<c>FUN_1409986e0</c>,
     /// <b>Observed</b>, disassembly), and its list finder takes the shops of the shopper's status town, an outpost when it stands in one
     /// (<c>FUN_1409997f0</c>, <b>Verified</b>, disassembly). So a complete, standing building the player built in an outpost, set public, with a shop counter the player built
-    /// inside (which gives it the interior), is a shop of that outpost; it sells what its counters hold.
+    /// inside (which gives it the interior), is a shop of that outpost; it sells what its counters hold. The counters are those the refresh found
+    /// (<paramref name="sites"/>), for every human faction in its order.
     /// </summary>
-    void AddOutpostShops(World world, AiSystem ai, HashSet<string> seen)
+    void AddOutpostShops(World world, AiSystem ai, HashSet<string> seen, Trading.PlayerShopSites sites)
     {
         var shops = new Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)>();
 
-        foreach (int player in data.PlayerFactionsOf(world)) AddOutpostShopsOf(world, ai, seen, player, shops);
+        foreach (int player in sites.Players) AddOutpostShopsOf(world, ai, seen, sites, player, shops);
 
         foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
     }
@@ -361,10 +376,10 @@ sealed class TownPlaceIndex(PopulationData data)
     /// <summary>
     /// The shops of faction <paramref name="player"/>'s outposts' buildings, added to <paramref name="shops"/> by outpost number.
     /// </summary>
-    void AddOutpostShopsOf(World world, AiSystem ai, HashSet<string> seen, int player,
+    void AddOutpostShopsOf(World world, AiSystem ai, HashSet<string> seen, Trading.PlayerShopSites sites, int player,
         Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)> shops)
     {
-        foreach (var (id, counters) in Trading.PlayerShops.InBuiltBuildings(world, player))
+        foreach (var (id, counters) in Trading.PlayerShops.InBuiltBuildings(world, sites, player))
         {
             if (world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Public: true } site || site.Owner != player)
                 continue;
@@ -406,9 +421,10 @@ sealed class TownPlaceIndex(PopulationData data)
 
     /// <summary>
     /// One <see cref="Refresh"/>: the shops, bars and public flags noted from the buildings' records and residents, then the places of the squads'
-    /// towns.
+    /// towns; <paramref name="shops"/> are the shop counters and shop-stock storages of every faction a human plays, found in one pass over the
+    /// buildings as the refresh starts.
     /// </summary>
-    sealed class Refresher(TownPlaceIndex index, World world, AiSystem ai, PopulationData data)
+    sealed class Refresher(TownPlaceIndex index, World world, AiSystem ai, PopulationData data, Trading.PlayerShopSites shops)
     {
         /// <summary>
         /// The buildings whose residents trade.
@@ -416,10 +432,20 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly HashSet<TownBuilding> _shops = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
+        /// Sites in this slice, reused across slices of a refresh.
+        /// </summary>
+        readonly HashSet<int> _looked = [];
+
+        /// <summary>
+        /// Sites to drop after enumerating the index.
+        /// </summary>
+        readonly List<int> _gone = [];
+
+        /// <summary>
         /// The shop counters the players built, by the key of the building each stands in (<see cref="Trading.PlayerShops.ByBuilding"/>, every
         /// faction a human plays, the first player's first).
         /// </summary>
-        readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, data);
+        readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, shops);
 
         /// <summary>
         /// The buildings designated bars.
@@ -437,14 +463,19 @@ sealed class TownPlaceIndex(PopulationData data)
         int[]? _humans;
 
         /// <summary>
+        /// The shop counters and shop-stock storages the refresh found, which the outposts' shops are read from too (<see cref="AddOutpostShops"/>).
+        /// </summary>
+        public Trading.PlayerShopSites Shops => shops;
+
+        /// <summary>
         /// The shop counters every human faction built (<see cref="Trading.PlayerShops.ByBuilding"/>), merged by building key.
         /// </summary>
-        static Dictionary<string, List<Items.Inventory>> CountersOf(World world, PopulationData data)
+        static Dictionary<string, List<Items.Inventory>> CountersOf(World world, Trading.PlayerShopSites shops)
         {
             var merged = new Dictionary<string, List<Items.Inventory>>(StringComparer.Ordinal);
-            foreach (int player in data.PlayerFactionsOf(world))
+            foreach (int player in shops.Players)
             {
-                foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, player))
+                foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, shops, player))
                 {
                     if (merged.TryGetValue(key, out var held)) held.AddRange(list);
                     else merged[key] = list;
@@ -485,7 +516,8 @@ sealed class TownPlaceIndex(PopulationData data)
         /// </summary>
         public void AddTowns(int slice, int slices)
         {
-            var looked = new HashSet<int>();
+            var looked = _looked;
+            looked.Clear();
             foreach (var squad in world.Squads.All)
             {
                 NoteLooked(squad.Ai?.Town ?? -1, slice, slices, looked);
@@ -494,9 +526,14 @@ sealed class TownPlaceIndex(PopulationData data)
 
             foreach (int site in looked) AddPlaces(site);
 
-            foreach (int site in index._places.Keys.Where(site => site % slices == slice && !looked.Contains(site)).ToList())
+            _gone.Clear();
+            foreach (int site in index._places.Keys)
+                if (site % slices == slice && !looked.Contains(site)) _gone.Add(site);
+
+            foreach (int site in _gone)
             {
                 index._places.Remove(site);
+                index._layouts.Remove(site);
                 index._realWork.Remove(site);
             }
         }
@@ -540,38 +577,78 @@ sealed class TownPlaceIndex(PopulationData data)
             foreach (var b in buildings)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
-            var wander = buildings.Where(b => IsPublic(b)).GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-            var shopList = buildings.Where(b => (IsTownShop(b) || OwnedShop(site, b)) && IsPublic(b)).ToArray();
+            var layout = Layout(site, buildings);
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
-            foreach (var b in shopList) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
+            foreach (var b in layout.Shops) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
 
-            // The town's furniture to sit around at (chairs, thrones, dummies) and the faction owning each building: its property owner, else its
-            // level owner, else the town's.
+            // Property transfers, stock, walkability and machine availability can change without a layout change.
             int townFaction = data.FactionOfSite(site);
-            var seats = new List<SeatClaim>();
-            var seatOwners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
-
-            foreach (var b in buildings)
+            var owners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
+            foreach (var seat in layout.Seats)
             {
-                if (world.Fixtures.IsEmptied(b.Key)) continue;   // a bought house's furniture is gone
-
-                for (int i = 0; i < b.SeatCount; i++)
-                {
-                    if (TownPlaceClaims.Sittable(b.SeatAt(i).Kind, dummies: true))
-                    {
-                        seats.Add(new SeatClaim(b, i));
-                        if (!seatOwners.ContainsKey(b)) seatOwners[b] = ai.BuildingOwner(world, b, townFaction);
-                    }
-                }
+                var b = seat.Building;
+                if (!owners.ContainsKey(b)) owners[b] = ai.BuildingOwner(world, b, townFaction);
             }
 
-            index._places[site] = new(wander, shopList, [.. buildings.Where(b => (b.IsBar || _bars.Contains(b)) && IsPublic(b))],
-                [.. buildings.Where(b => b.IsOutdoorTable)],
-                [.. buildings.Where(b => !world.Fixtures.IsDestroyed(b) && b.Function is >= 0 and var fn && (WorkFunctions >> fn & 1) != 0)],
-                stock, seats, seatOwners,
-                [.. buildings.Where(b => b.HasInterior && !b.IsWall && !world.Fixtures.IsDestroyed(b) && IsPublic(b))],
-                TownPosts(buildings));
-            index._realWork[site] = [.. index._places[site].Workplaces.Where(b => AiSystem.RealWork(world, b))];
+            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = TownPosts(buildings) };
+            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b))];
+        }
+
+        /// <summary>
+        /// Keep the public zone groups, seat indices and building lists while their ordered inputs match exactly.
+        /// </summary>
+        TownPlaces Layout(int site, IReadOnlyList<TownBuilding> buildings)
+        {
+            bool changed = !index._layouts.TryGetValue(site, out var states) || states.Length != buildings.Count;
+            if (changed) index._layouts[site] = states = new PlaceState[buildings.Count];
+
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                bool open = IsPublic(b);
+                var state = new PlaceState(b, open, open && (IsTownShop(b) || OwnedShop(site, b)), open && (b.IsBar || _bars.Contains(b)),
+                    !world.Fixtures.IsDestroyed(b), !world.Fixtures.IsEmptied(b.Key), b.IsOutdoorTable);
+                if (!changed && (!ReferenceEquals(states![i].Building, b) || states[i] != state)) changed = true;
+
+                states![i] = state;
+            }
+
+            if (!changed && index._places.TryGetValue(site, out var previous)) return previous;
+
+            return Classify(states!);
+        }
+
+        /// <summary>
+        /// Derive the structural lists in building and furniture order. Occupied or emptied homes follow the current fixture state.
+        /// </summary>
+        static TownPlaces Classify(PlaceState[] states)
+        {
+            var seats = new List<SeatClaim>();
+            foreach (var state in states)
+            {
+                if (!state.Furnished) continue;
+
+                var b = state.Building;
+                for (int i = 0; i < b.SeatCount; i++)
+                    if (TownPlaceClaims.Sittable(b.SeatAt(i).Kind, dummies: true)) seats.Add(new SeatClaim(b, i));
+            }
+
+            var wander = states.Where(s => s.Open)
+                .Select(s => s.Building)
+                .GroupBy(b => b.Zone)
+                .ToDictionary(g => g.Key, g => g.ToArray());
+
+            return None with
+            {
+                Wander = wander,
+                Seats = seats,
+                Shops = [.. states.Where(s => s.Shop).Select(s => s.Building)],
+                Bars = [.. states.Where(s => s.Bar).Select(s => s.Building)],
+                OutdoorTables = [.. states.Where(s => s.Outdoor).Select(s => s.Building)],
+                Workplaces = [.. states.Where(s => s.Standing && s.Building.Function is >= 0 and var fn && (WorkFunctions >> fn & 1) != 0)
+                    .Select(s => s.Building)],
+                Public = [.. states.Where(s => s.Open && s.Standing && s.Building.HasInterior && !s.Building.IsWall).Select(s => s.Building)],
+            };
         }
 
         /// <summary>

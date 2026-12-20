@@ -99,6 +99,10 @@ drop-in replacement that runs original content and mods unchanged.
 - A change to what is drawn (a new effect, pass, shader, particle use, setting or preset entry) is implemented for Metal too, where
   Metal can do it, even when nobody can test on a Mac: then something that misbehaves on Metal gets noticed, where something missing
   does not. At least check that the `-p:MeitouMetal=true` build passes, and say in the change that the Metal side is untested.
+- That build does not check shaders: Metal's are translated from the GLSL when the game runs, and one spirv-cross cannot translate ends the
+  game on a Mac when its feature first runs. A new or changed compute kernel passes `MetalComputeKernelTests` (it runs on every platform:
+  `dotnet test --filter "FullyQualifiedName~MetalComputeKernelTests"`); keep a kernel as a static string so the test finds it, or add the
+  kernel a method builds to the test. What the translation cannot take is listed in [the Metal backend](docs/metal-backend.md).
 - Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark.
 - macOS serves a window's events only from the main thread, the one that loads and draws, and shows the game as not responding after about
   2 s without them. Code that can hold that thread for over a second (a load step, a wait loop, a first-use build in the frame) follows
@@ -144,8 +148,10 @@ drop-in replacement that runs original content and mods unchanged.
 ## Changelogs
 
 - A release's section in `CHANGELOG.md` or `launcher/CHANGELOG.md` is exhaustive: every player- or modder-visible change since the previous
-  full release (go through `git log <last tag>..HEAD`), grouped into short lines with their issue numbers. Leave out only internal work
-  (CI, probes, control-channel tooling, docs, refactors) and changes reverted in the same range.
+  full release (go through `git log <last tag>..HEAD`), grouped under `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`,
+  `### Gameplay and controls`, `### Graphics and loading`) with short `- ` bullets and issue numbers, rather than inline `Category:` prefixes
+  (omit subheadings only for tiny single-topic releases). Leave out only internal work (CI, probes, control-channel tooling, docs,
+  refactors) and changes reverted in the same range.
 - Keep each `- ` bullet short (1-2 lines, ~120-160 chars at most): split a crowded area into separate bullets rather than packing many
   clauses into one long line, and state each change briefly without implementation details.
 

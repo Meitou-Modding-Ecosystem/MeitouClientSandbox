@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -194,10 +194,17 @@ sealed class UserConfig
     /// </summary>
     public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000, DefaultPlayerTagRange = 3000;
     /// <summary>
-    /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
+    /// The Advanced settings' player squad and faction cap sliders: the server caps' range (<see cref="Simulation.ServerScaling.MaxCharacterCap"/>), with
+    /// the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
-    public const int MinSquadLimit = 1, MaxSquadLimit = 256,
+    public const int MinSquadLimit = Simulation.ServerScaling.MinCharacterCap, MaxSquadLimit = Simulation.ServerScaling.MaxCharacterCap,
         DefaultMaxFactionSize = 30, DefaultMaxSquadSize = 20, DefaultMaxSquads = 10;
+
+    /// <summary>
+    /// The cap the covered "256 Squad Limit" mods set, the sliders' top before they reached
+    /// <see cref="MaxSquadLimit"/>: marked with a hairline on their tracks.
+    /// </summary>
+    public const int ModSquadLimit = 256;
 
     /// <summary>
     /// The file's layout: <see cref="CurrentVersion"/>, or the newer one of a later release whose file this is (kept, so that release does not
@@ -506,6 +513,10 @@ sealed class UserConfig
     /// </summary>
     public bool ShowNames { get; set; } = true;
     /// <summary>
+    /// The mods line at the bottom of an item tooltip and a building description (Interface settings, on by default).
+    /// </summary>
+    public bool ShowModInformation { get; set; } = true;
+    /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
     /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).
     /// </summary>
@@ -527,6 +538,12 @@ sealed class UserConfig
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
+
+    /// <summary>
+    /// Share the current activity with the local Discord desktop client.
+    /// </summary>
+    public bool DiscordPresence { get; set; } = true;
+
     /// <summary>
     /// The low video memory warning at the top left during play (Interface settings, default on); off, the memory guard still acts, unannounced.
     /// </summary>
@@ -871,6 +888,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixIndoorShots { get; set; } = true;
     /// <summary>
+    /// A closed gate stops the lines of fire and bolts (Fixes settings; off by default: shots pass it, as the game's do; docs/game/combat.md "Line
+    /// of fire and the hit shape").
+    /// </summary>
+    public bool FixGateShots { get; set; }
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) attacks with the elephant creature moves (Fixes settings;
     /// off: its weapon's moves, which its body cannot play, as the game does).
     /// </summary>
@@ -965,6 +987,11 @@ sealed class UserConfig
     /// reign").
     /// </summary>
     public bool FixSleepersStay { get; set; } = true;
+
+    /// <summary>
+    /// Prefer free repair beds for rescued robots on the Fixes page.
+    /// </summary>
+    public bool FixRepairBeds { get; set; } = true;
     /// <summary>
     /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued, or stands ahead of the one it
     /// needs (Fixes settings, <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does;
@@ -1045,6 +1072,11 @@ sealed class UserConfig
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
+    /// <summary>
     /// The copper drills Meitou adds are offered once the Ore Drill research is done (Advanced settings, a Faithful / Meitou switch; Faithful: not
     /// offered, as in the game; <c>World.CopperDrills</c>).
     /// </summary>
@@ -1071,10 +1103,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixRuinGround { get; set; } = true;
     /// <summary>
-    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; off by default: it stays turned
+    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; on by default; off: it stays turned
     /// until the next look, as the game does; docs/animation.md "Head turning").
     /// </summary>
-    public bool FixHeadTurnBack { get; set; }
+    public bool FixHeadTurnBack { get; set; } = true;
     /// <summary>
     /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
     /// supplied (Fixes settings; on by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
@@ -1139,7 +1171,12 @@ sealed class UserConfig
     /// </summary>
     public bool ShiftPanBoost { get; set; } = true;
     /// <summary>
-    /// Picked-up and looted items go into the backpack first (Controls settings, an on / off switch; off by default, as in the game;
+    /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
+    /// </summary>
+    public bool KeepGroupSpeedInCombat { get; set; } = true;
+
+    /// <summary>
+    /// Picked-up and looted items go into the backpack first (Advanced settings, an on / off switch; off by default, as in the game;
     /// <c>World.TakeIntoBackpack</c>).
     /// </summary>
     public bool TakeIntoBackpack { get; set; }
@@ -1309,6 +1346,19 @@ sealed class UserConfig
     /// docs/optional-fixes.md).
     /// </summary>
     public bool DyeAllPlayerGear { get; set; }
+
+    /// <summary>
+    /// Allow extra player gear to be dyed individually, starting undyed.
+    /// </summary>
+    public bool DyeGearPerItem { get; set; }
+
+    /// <summary>
+    /// The local player's equipment dye mode (<see cref="DyeAllPlayerGear"/>, <see cref="DyeGearPerItem"/>).
+    /// </summary>
+    internal Data.Gameplay.GearDyeMode LocalGearDyeMode() =>
+        DyeAllPlayerGear ? Data.Gameplay.GearDyeMode.On
+        : DyeGearPerItem ? Data.Gameplay.GearDyeMode.PerItem
+        : Data.Gameplay.GearDyeMode.Off;
     /// <summary>
     /// The second and third speed buttons' (and keys') game speeds (Advanced settings; the game's 2 and 5 by default; <see
     /// cref="Meitou.Simulation.Session.SimulationClock.SetFastSpeeds"/>).
@@ -1807,6 +1857,15 @@ sealed class UserConfig
         if (from < 8) MigrateArmourClipping(json);
         if (from < 9) MigrateDyeAllGear(json);
         if (from < 10) MigrateEffectiveStats(json);
+        if (from < 11) MigrateHeadTurnBack(json);
+    }
+
+    /// <summary>
+    /// Layout 11 turns the head-turn-back fix on by default (#3038): a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateHeadTurnBack(JsonObject json)
+    {
+        if (json["fixHeadTurnBack"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["fixHeadTurnBack"] = true;
     }
 
     /// <summary>
@@ -2009,7 +2068,7 @@ sealed class UserConfig
         if (!Enum.IsDefined(MetalUpscaler) || MetalUpscaler == MetalUpscalerMode.Disabled) MetalUpscaler = MetalUpscalerMode.Temporal;
         if (MetalUpscaler is MetalUpscalerMode.Temporal or MetalUpscalerMode.Spatial) MetalRenderScale = Math.Clamp(MetalRenderScale, 0.4f, 1f);
         if (!float.IsFinite(HudRustOpacity)) HudRustOpacity = 0.65f;
-        HudRustOpacity = Math.Clamp(HudRustOpacity, 0.25f, 0.90f);
+        HudRustOpacity = Math.Clamp(HudRustOpacity, 0f, 0.90f);
         if (!float.IsFinite(HudPlateOpacity)) HudPlateOpacity = 1.00f;
         HudPlateOpacity = Math.Clamp(HudPlateOpacity, 0.50f, 1.00f);
         if (HudBarStyle is not ("cage" or "clean")) HudBarStyle = "cage";

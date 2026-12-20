@@ -59,7 +59,7 @@ sealed class ChatBox(PlayerInterface player)
     /// <summary>
     /// The lines.
     /// </summary>
-    public ChatLog Log { get; } = new();
+    public ChatLog Log { get; } = new(text => player.MessageRoller.QueueNotice(text, false, null, announcement: true));
 
     /// <summary>
     /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
@@ -242,14 +242,16 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Starts typing when <paramref name="key"/> is the open chat key and nothing before the chat in the interface took it (asked after the windows'
-    /// own keys: Enter still presses a window's button). True when taken.
+    /// Starts typing when <paramref name="binding"/> (a key or a mouse button) is the open chat key and nothing before the chat in the interface took
+    /// it (asked after the windows' own keys: Enter still presses a window's button). True when taken.
     /// </summary>
-    public bool Open(EngineKey key)
+    public bool Open(Binding binding)
     {
-        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, key)) return false;
+        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, binding)) return false;
 
-        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, key != EngineKey.Enter, null);
+        // A printable key's character follows its key-down and is dropped; Enter and a mouse button send none.
+        bool swallow = !binding.IsMouse && binding.Key != EngineKey.Enter;
+        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, swallow, null);
         return true;
     }
 
@@ -364,6 +366,9 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/players":
                 player.Players.Open();
+                return true;
+            case "/motd":
+                if (!player.Motd.OpenFromChat()) Log.Notice(Loc.Tr("This server has no message of the day."));
                 return true;
             case "/unstuck":
                 player.Frontend.RequestUnstuck();

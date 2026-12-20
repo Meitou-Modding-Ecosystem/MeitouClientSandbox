@@ -39,7 +39,7 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         """;
 
     /// <summary>
-    /// The lamps' linear light at the render size (RGBA16F; null while linear lighting is off).
+    /// The lamps' linear light at the render size (R11G11B10F; null while linear lighting is off).
     /// </summary>
     GpuTexture? _light;
 
@@ -60,11 +60,13 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
 
     /// <summary>
     /// The lamps' light target of this frame's scene passes: made at <paramref name="width"/> x <paramref name="height"/> while
-    /// <see cref="LightModel.Linear"/> is on, freed (null) while it is off.
+    /// <see cref="LightModel.Linear"/> is on and a pass reads the lamps' light before the merge (<paramref name="read"/>: the GI resolve, the
+    /// lamps' traced shadows and the characters' gathered light, which all need the frame's GI resolve), freed (null) otherwise. Without it the
+    /// lit fragments add their lamps themselves, the same sum (docs/render-lights.md "Linear lighting"), and no merge runs.
     /// </summary>
-    public GpuTexture? Light(int width, int height)
+    public GpuTexture? Light(int width, int height, bool read)
     {
-        if (!LightModel.Linear)
+        if (!LightModel.Linear || !read)
         {
             Free();
             return null;
@@ -72,8 +74,11 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         if (_light is { } l && l.Desc.Width == width && l.Desc.Height == height) return l;
 
         Free();
-        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "linear lamps"));
+        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.R11FG11FB10F, width, height,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "linear lamps")
+        {
+            Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.FogAndAo),
+        });
         return _light;
     }
 

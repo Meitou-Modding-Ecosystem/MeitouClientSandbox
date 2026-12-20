@@ -200,6 +200,13 @@ public sealed class CameraRig
     public CameraLeash Leash { get; } = new();
 
     /// <summary>
+    /// Whether <paramref name="point"/> is within the camera's reachable range (the camera leash and any active <see cref="Bounds"/>).
+    /// </summary>
+    public bool InRange(Vector3 point) =>
+        Leash.InRange(point)
+        && (Bounds is not { Valid: true } b || Vector2.DistanceSquared(new(point.X, point.Z), b.Centre) <= b.Radius * b.Radius);
+
+    /// <summary>
     /// One simulation tick of <paramref name="dt"/> seconds; the leash pulls the camera back before the tick's state is kept.
     /// </summary>
     public void Update(float dt, ActionState actions)
@@ -215,7 +222,7 @@ public sealed class CameraRig
         else
             Strategy.Update(dt, actions);
 
-        Leash.Apply(this);
+        Leash.Apply(this, dt);
         var next = IsFree ? Free.State : Strategy.State;
         if (cut) _states.Snap(next); else _states.Push(next);
     }

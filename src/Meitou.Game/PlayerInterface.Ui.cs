@@ -133,9 +133,10 @@ sealed partial class PlayerInterface
     internal UiPainter? SettingsPainter => UiPainter;
 
     /// <summary>
-    /// The viewed floor of the interior view (the host's): read for the HUD's floor text, stepped by its arrows.
+    /// The viewed floor of the interior view (the host's): read for the HUD's floor text, stepped by its arrows, and bounded by the active open
+    /// buildings' floor range.
     /// </summary>
-    public (Func<int> Get, Action<int> Step)? Floor { get; set; }
+    public (Func<int> Get, Action<int> Step, Func<(int Min, int Max)> Bounds)? Floor { get; set; }
 
     /// <summary>
     /// The interface is drawn and takes input (F7 and the cinema's clean picture hide it).
@@ -282,6 +283,8 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen, Multiplayer.MultiplayerLayouts.Dialog(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);
         FaithfulScreens.Register(ExchangeWindow.ScreenId, ExchangeWindow.Layout(), modal: false);
         FaithfulScreens.Register(Building.ShopSignPicker.ScreenId, Multiplayer.MultiplayerLayouts.ShopSignPicker(), modal: false);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
@@ -1221,7 +1224,7 @@ sealed partial class PlayerInterface
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen);
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1358,7 +1361,8 @@ sealed partial class PlayerInterface
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
-                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen or Building.ShopSignPicker.ScreenId
+                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
+                or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen or Building.ShopSignPicker.ScreenId
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1888,6 +1892,7 @@ sealed partial class PlayerInterface
             pass?.Flush();
 
             HudComposer!.BeginGameFrame(width, height, UiTextures);
+            HudComposer.DrawWorldPings(this, width, height);
             if (_underHudLayer.Count > 0)
             {
                 HudComposer.DrawControlSlice(this, null, width, height, _underHudLayer, Mouse, SpeedButtonAction,
@@ -1912,12 +1917,14 @@ sealed partial class PlayerInterface
         }
         else
         {
+            // Queued before the painter, which draws what the overlay holds first: the pings go under the interface.
+            TacticalPings.DrawFaithfulWorld(overlay, width, height);
             if (_underHudLayer.Count > 0)
                 UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
             if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
                 controls = [.. controls, .. bar.Controls(UiResources, width, height)];
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
-            TacticalPings.DrawFaithful(overlay, width, height);
+            TacticalPings.DrawFaithfulMenu(overlay);
             overlay.Flush(width, height, null, pass);
         }
     }
@@ -2132,6 +2139,12 @@ sealed partial class PlayerInterface
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
+
+        if (Motd.IsOpen && key is Key.Left or Key.Right)
+        {
+            Motd.StepSlide(key == Key.Right ? 1 : -1);
+            return true;
+        }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
@@ -2157,12 +2170,12 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The players key (<see cref="InputAction.TogglePlayers"/>) on a server: closes the players window when it is the top one, else opens it; false
-    /// when not taken (no server, a text box has the keys, the title or another modal window is open).
+    /// The players key (<see cref="InputAction.TogglePlayers"/>, a key or a mouse button) on a server: closes the players window when it is the top
+    /// one, else opens it; false when not taken (no server, a text box has the keys, the title or another modal window is open).
     /// </summary>
-    bool PlayersKey(Key key)
+    bool PlayersKey(Binding binding)
     {
-        if (!GameHotkeys.Bound(InputAction.TogglePlayers, key) || UiEditing || HostMenu.Connection is null) return false;
+        if (!GameHotkeys.Bound(InputAction.TogglePlayers, binding) || UiEditing || HostMenu.Connection is null) return false;
 
         if (FaithfulScreens.OpenScreens is [.., Multiplayer.MultiplayerLayouts.PlayersScreen])
         {
@@ -2210,6 +2223,13 @@ sealed partial class PlayerInterface
         {
             if (UiMode == UiMode.Meitou && OpenOptions is not null) OpenOptions();
             else FaithfulScreens.Open("menu");
+            UpdateMenuPause();
+            return true;
+        }
+
+        if (Motd.IsOpen)
+        {
+            Motd.Close();
             UpdateMenuPause();
             return true;
         }

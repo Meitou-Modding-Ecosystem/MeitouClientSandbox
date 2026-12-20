@@ -35,6 +35,8 @@ GUI executable attaches a caller's console; folder prompt creates its own when n
 Native splash precedes Vulkan (Windows only); worker loading and render-thread GPU steps keep the window
 responsive. Both backends draw the start's loading frames through `ILoadingCanvas` (`LoadingHost.LoadingFrame`): Vulkan's swapchain, or
 Metal's context frame until its boot ends (docs/metal-backend.md).
+Windows full screen on AMD shows the window before creating the first swapchain, avoiding presentation while hidden. **Observed** (#3135,
+RX 5500 XT): four startup crashes in `vkQueuePresentKHR` during the initial loading frames.
 On Wayland the window is shown and its first configure taken before the first loading frame is presented: a buffer attached before the shell role makes the compositor drop the client (**Verified** natively on KDE Wayland, GLFW 3.4). Full screen at start shows the window before going full screen there: GLFW ignores showing a full-screen window, and on Wayland (unlike X11) going full screen while hidden never maps it (**Verified** KDE Plasma, GLFW 3.4, PR #77). Scene transitions draw loading between stages, wait on asynchronous results, and
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
 assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame
@@ -51,6 +53,7 @@ cache ([character-renderer](character-renderer.md#content-lod-and-memory)). **Ob
 The warm-up (title and game) waits for grass only within the range of the default grass distance (`FoliageRenderer.LoadingPending`, `DefaultGrassRange`);
 pages a longer setting reaches grow in, nearest first, after the screen lifts. **Observed** (a test save, the Ultra tier's grass distance x 2): the title waited
 107 s and the game about as long for 16 000 and 27 000 grass pages made at about 400 a second, everything else ready.
+Before `"view"`, the `"shaders"` step (`WorldShaderPrecompile`, `GlslProgramCompiler.PrecompileBatch`) compiles the active settings' cold SPIR-V shaders (terrain, sky/clouds, GI, traced sun, lamps and post-processing) in parallel on worker threads while `LoadingHost.AwaitLoading` pumps the loading screen with live `(done / total)` progress; warm caches skip it immediately. During the warm-up (`WarmProgress`, `LoadingScreen.Report`) the bar follows the pending content queues (terrain, buildings, foliage, characters, people) and then the smooth-frame run instead of easing by time alone; `ShaderWork` counts GLSL compiles and Vulkan pipeline builds, shows the `shaders` label while frames compile remaining shaders, and writes a per-build `primed` marker in the shader cache once a warm-up completes.
 The objects count the same way (`WorldObjectRenderer.LoadingPending`): the remakes that coarsen a resident mesh are housekeeping and not waited for. **Observed** (a save with 655 mods, RTX 4090, 2026-11-12): with the camera at rest two such remakes at a time kept the warm-up waiting 20+ s after everything else was ready.
 Phase timing of a start or a load: `MEITOU_LOG_TIMES=1` stamps every log line with the seconds since the process started; the warm-up report prints the GC counts, pause total and CPU seconds so far, the "still preparing" line the streaming queue and the VRAM guard, and each scene-load stage prints when it starts. **Observed** (the 655 mods, hidden 2560x1440, 160 fps cap, warm caches, 2026-11-17): menu shown at 17.5-18 s (was 22.4), the warm-up 7 s; a save of a town at night loaded from the Load window: click to view ready 13-13.5 s (was 26.5): read 1.3 s, the sky's climb to 5.7 s, build 1.6 s, finishing 0.7 s, warm-up 5 s. Another GPU load (a second game instance) stretches the warm-up to 20-40 s: the render thread then waits in the frame fence.
 The game data's mod files (`GameDatabase.Load`) and the world's level files (`WorldLevelData.ApplyLayers`) are read and decoded on workers, up to twice the core count
@@ -201,7 +204,14 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   animation systems with zero damage and no medical tick. Real time advances them while gameplay is paused; their pair centres
   stay at the authored road points despite animation root motion. Bodies and pair spacing render at 2.5× scale for visibility,
   grounded on the road; combat keeps its normal dimensions. Their poses update every frame, exempt from distance throttling.
-  They start three seconds into combat. The world has no fight footwork (pursuit/movement), so `TitleSpacing` holds each pair
+  They start three seconds into combat. Both sides carry a back melee weapon: Paladin's Cross is 10×2 and misses the hip 7×1, so
+  the generator hangs it on the back; Dust Bandits list Horse Chopper in the back pool (**Verified**, `gamedata.base` weapon refs
+  and footprints, and a 90-tick title-fight world: every fighter's snapshot has `WeaponDrawn` and `BackDrawn`). `TitleBattle` copies
+  those flags onto the draw instance, so the back blade shows in the hands and the sheathed back mesh hides. A parry throws `kenshi_sparks`
+  at the fighter's posed `Bip01 Prop2` on the title's own particle scene, as gameplay does ([block sparks](game/combat.md#block-sparks)).
+  The fight centres are 1444-1806 units from the title eye (**Verified**, the title camera and `fullmap.tif`); a gameplay spark is 0.3 units
+  (`all_particle_dimensions` 0.6 × system scale 0.5) and under a pixel there, so the title burst uses size 2. The world has no fight
+  footwork (pursuit/movement), so `TitleSpacing` holds each pair
   at least both radii + 1 apart at the end of every tick; without it they overlapped and face-the-target turned them round each
   tick. Easter egg (`TitleTornado`, display only, off for `--screenshot`): one landed melee blow in 10,000, every blow on 1 April and
   25 October, throws its victim (one fighter at a time) 210 up (fast rise, bobbing hover, falling back), spinning six turns over 4.5 s, inside a funnel of
@@ -247,8 +257,9 @@ secondary jobs. [Native API](renderer-native.md).
 Single-sample jittered HDR reconstruction, separate near/far depth, unjittered reflection/shadows.
 **Observed** (RTX 4090, shared with other processes): Streamline returns result 39 (`eWarnOutOfVRAM`, with the log line "Exceeded VRAM budget") from `slEvaluateFeature` when the card runs short of memory; the call still records and runs. Meitou took it for a failure, freed DLSS under the recorded frame and the next fence wait said `ErrorDeviceLost` (seen after 30 DLSS/off toggles with other games on the card). Now result 39 counts as success (logged once), and a real failure retires the upscaler at the start of the next frame, not under the frame that holds its commands. 60 toggles with enough memory never failed and did not grow the memory in use (the `vram` control command).
 FSR Vulkan SDK1.1.4 runtime DLL; Streamline2.14.16 manual hook, initialize before Vulkan, request
-features and proxy present; when it reports DLSS unsupported (any non-NVIDIA GPU) it is shut down at
-once. **Observed** (#55, RX 6600): on AMD `slInit` still loads `sl.common`, whose Vulkan hooks warn
+features and proxy present. Both NGX and Streamline check the selected Vulkan driver's ID before attaching.
+On other drivers Streamline shuts down before `slSetVulkanInfo` can install hooks. On NVIDIA's proprietary driver
+it shuts down if the DLSS support check fails. **Observed** (#55, RX 6600): on AMD `slInit` still loads `sl.common`, whose Vulkan hooks warn
 "NOT supported". On Linux DLSS goes through NVIDIA's NGX client library and the DLSS model, beside the
 executable or in `MEITOU_DLSS_PATH` ([post](render-post.md)). Bottom-up images require matching clip matrices/presentation.
 Vendor DLLs are not committed; paths/packaging/licensing: [notices](../THIRD_PARTY_NOTICES.md).

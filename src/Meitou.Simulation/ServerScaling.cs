@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Navigation;
 
 namespace Meitou.Simulation;
@@ -37,9 +38,20 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
-    /// see the worn gear normally (on by default on a server, off with <c>--shared-hidden-slots</c>).
+    /// see the worn gear normally (<c>--local-hidden-slots</c>).
     /// </summary>
-    public bool LocalHiddenSlots { get; init; } = true;
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
+    /// Honour hidden slots even for hostile viewers and in PvP zones (<c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool SharedHiddenSlots { get; init; }
+
+    /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>):
+    /// <see cref="GearDyeMode.PerItem"/> by default (all colourable gear can be dyed when enabled per item).
+    /// </summary>
+    public GearDyeMode DyeAllGear { get; init; } = GearDyeMode.PerItem;
 
     /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
@@ -60,6 +72,21 @@ public sealed record ServerScaling
     public bool DailyRestock { get; init; }
 
     /// <summary>
+    /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
+    /// </summary>
+    public bool TraderTimeLimit { get; init; }
+
+    /// <summary>
+    /// Former trading allowance in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderTimeSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// Former trading window in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderWindowSeconds { get; init; } = 300;
+
+    /// <summary>
     /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;
@@ -71,6 +98,11 @@ public sealed record ServerScaling
     public bool PerPlayerVendorCats { get; init; }
 
     /// <summary>
+    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots.
+    /// </summary>
+    public int BossAttackSlots { get; init; } = 1;
+
+    /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
     /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
     /// </summary>
@@ -80,6 +112,33 @@ public sealed record ServerScaling
     /// The most <see cref="BossRespawnHours"/> may be (engine choice: 100 game days).
     /// </summary>
     public const float MaxBossRespawnHours = 2400;
+
+    /// <summary>
+    /// Maximum pursuit distance from the boss's building in metres, also the server default.
+    /// </summary>
+    public const float MaxBossLeash = 500;
+
+    /// <summary>
+    /// Pursuit radius in metres for resident bosses and their guards. Zero allows unrestricted pursuit.
+    /// </summary>
+    public float BossLeash { get; init; } = MaxBossLeash;
+
+    /// <summary>
+    /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
+    /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
+    /// </summary>
+    public float BossGuardFactor { get; init; } = 1;
+
+    /// <summary>
+    /// The most <see cref="BossGuardFactor"/> may be (engine choice).
+    /// </summary>
+    public const float MaxBossGuardFactor = 10;
+
+    /// <summary>
+    /// Boosted guards under their size for this many game hours are made again up to it (<c>--boss-guard-respawn</c>; docs/simulation.md "Boss
+    /// guards"); 0, the default: never, the boost is given once. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossGuardRespawnHours { get; init; }
 
     /// <summary>
     /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
@@ -100,6 +159,13 @@ public sealed record ServerScaling
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
+    /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitRespawnHours { get; init; } = 24;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
@@ -124,6 +190,18 @@ public sealed record ServerScaling
     /// takeovers"): a boss's death leaves its town as it is.
     /// </summary>
     public bool NoTakeovers { get; init; }
+
+    /// <summary>
+    /// Deeds, witnessed crimes and dialogue change the relations between two factions no human plays, as in the original
+    /// (<c>--npc-relations-change</c>; docs/simulation.md "Fixed NPC relations"). Off by default: on a server those relations stay as they are.
+    /// </summary>
+    public bool NpcRelationsChange { get; init; }
+
+    /// <summary>
+    /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
+    /// the chance against a unique character no player plays is 0, and the pointer says why.
+    /// </summary>
+    public bool NoBossAssassination { get; init; }
 
     /// <summary>
     /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
@@ -185,6 +263,22 @@ public sealed record ServerScaling
     /// The range <see cref="InteractionTime"/> is taken from (engine choice).
     /// </summary>
     public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
+
+    /// <summary>
+    /// What a bed's healing bonus is multiplied by in a raised bed (a BF_BED lain in with <c>sleepinbed</c>: Bed, Old Bed; <c>--bed-heal-rate</c>;
+    /// docs/game/character-stats.md "Beds"). From <see cref="MinBedHealRate"/> to <see cref="MaxBedHealRate"/>; 2 by default (engine choice).
+    /// </summary>
+    public float BedHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The same in a bedroll (a BF_BED lain in with <c>sleeponfloor</c>: Camp Bed, Fish Bed; <c>--bedroll-heal-rate</c>); 2 by default.
+    /// </summary>
+    public float BedrollHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The range <see cref="BedHealRate"/> and <see cref="BedrollHealRate"/> are taken from (engine choice, as the Healing rate setting's).
+    /// </summary>
+    public const float MinBedHealRate = 0.25f, MaxBedHealRate = 10;
 
     /// <summary>
     /// The settings a <c>--server</c> run takes.
@@ -387,9 +481,10 @@ public sealed record ServerScaling
     public float CameraLeash { get; init; } = 2250;
 
     /// <summary>
-    /// The lowest and highest value a server's character or squad limit may hold (1 to 256, matching the game's Advanced sliders).
+    /// The lowest and highest value a player faction, squad size or squad count limit may hold (1 to 2048), on a server and in the game's Advanced
+    /// sliders alike.
     /// </summary>
-    public const int MinCharacterCap = 1, MaxCharacterCap = 256;
+    public const int MinCharacterCap = 1, MaxCharacterCap = 2048;
 
     /// <summary>
     /// Default characters per player in a faction in Clans mode (<see cref="CharactersPerPlayer"/>).
@@ -471,6 +566,16 @@ public sealed record ServerScaling
     /// (<c>--war-open-reinforcements</c>; default false).
     /// </summary>
     public bool WarOpenReinforcements { get; init; }
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring { get; init; }
+
+    /// <summary>
+    /// Allows new faction and building names in any script.
+    /// </summary>
+    public bool AllowNonLatinNames { get; init; }
 
     /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,

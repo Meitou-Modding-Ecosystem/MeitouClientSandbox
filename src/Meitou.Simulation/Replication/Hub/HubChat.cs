@@ -45,7 +45,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
         if (client.IsAdmin && TryAdminAnnounce(line, out string announcement))
         {
-            if (text.Length > HubProtocol.MaxChatChars || !DeliverAnnouncement(world, clients, announcement, client.LogName))
+            if (text.Length > HubProtocol.MaxChatChars || !DeliverAnnouncement(clients, announcement, client.LogName))
                 Refuse(client, ChatRefusal.BadText);
             return;
         }
@@ -72,31 +72,45 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// <summary>
     /// What the server's operator announces (the control channel's <c>server-say</c>, RCON <c>say</c>, <see cref="ReplicationHub.Announce"/>):
     /// <paramref name="text"/> on one line goes to every seated client as a Global line of the server's own (no tag, which no player's line has, and
-    /// the admin mark) and into every human faction's messages. False, nothing sent, for no text or more than a chat message holds.
+    /// the admin mark) and a HUD announcement flag. False, nothing sent, for no text or more than a chat message holds.
     /// </summary>
-    public bool Announce(World world, IReadOnlyList<HubClient> clients, string text) =>
-        DeliverAnnouncement(world, clients, text, "the server", postHud: true);
+    public bool Announce(IReadOnlyList<HubClient> clients, string text) =>
+        DeliverAnnouncement(clients, text, "the server", postHud: true);
 
     /// <summary>
     /// Broadcasts a simulation-originated announcement (<see cref="World.Announce"/>) as a server Global chat line (the simulation already posted
     /// the on-screen HUD message to every faction).
     /// </summary>
-    public void AnnounceWorld(World world, IReadOnlyList<HubClient> clients, string text) =>
-        DeliverAnnouncement(world, clients, text, "world", postHud: false);
+    public void AnnounceWorld(IReadOnlyList<HubClient> clients, string text) =>
+        DeliverAnnouncement(clients, text, "world", postHud: false);
 
     /// <summary>
     /// Broadcasts <paramref name="text"/> as the server's own Global line and optionally as an on-screen message, logging <paramref name="source"/>.
     /// </summary>
-    bool DeliverAnnouncement(World world, IReadOnlyList<HubClient> clients, string text, string source, bool postHud = true)
+    bool DeliverAnnouncement(IReadOnlyList<HubClient> clients, string text, string source, bool postHud = true)
     {
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
         if (line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return false;
 
         List<HubClient> audience = [.. Seated(clients)];
-        Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, audience);
-        if (postHud) world.PostAll(line);
+        Send(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true, IsAnnouncement = postHud }, audience);
         Console.WriteLine($"chat      announce ({source}) to {audience.Count}: {line}");
 
+        return true;
+    }
+
+    /// <summary>
+    /// What the server says of itself to the hosted game's player alone (<see cref="ReplicationHub.TellHost"/>): <paramref name="text"/> on one
+    /// line as a Global line of the server's own, to the seated host and nobody else, and not published. False, nothing sent, while no host is
+    /// seated or for no text.
+    /// </summary>
+    public bool TellHost(IReadOnlyList<HubClient> clients, string text)
+    {
+        string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
+        List<HubClient> hosts = [.. Seated(clients).Where(c => c.IsHost)];
+        if (hosts.Count == 0 || line.Length == 0) return false;
+
+        Write(new ChatLine(ChatChannel.Global, ServerName, "", line) { IsAdmin = true }, hosts);
         return true;
     }
 
@@ -155,7 +169,14 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     void Send(ChatLine line, List<HubClient> audience)
     {
         Published?.Invoke(line);
+        Write(line, audience);
+    }
 
+    /// <summary>
+    /// Writes <paramref name="line"/> to each client of <paramref name="audience"/>, built once.
+    /// </summary>
+    void Write(ChatLine line, List<HubClient> audience)
+    {
         _writer.Reset();
         HubProtocol.WriteChatLine(_writer, line);
         foreach (var client in audience) client.Connection.TrySend(_writer.Written);

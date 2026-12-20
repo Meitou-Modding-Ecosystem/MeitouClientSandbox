@@ -356,7 +356,9 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 - **The answer to an ask** (`FUN_140666a30`, CombatClass vtable +0x28). `FUN_14060c670` calls it on the *target's* CombatClass with the asker, the
   asker's fighting stat (`FUN_140885e40`) and its +0x14c timer; the return value is the asker's planned next state (+0x1f4): 0 attack, 1 defend,
   5 circle. **Observed**, in order: target's fight task not running (+0x130) → 0; target attacking (state 0, or deciding with plan 0) while
-  `FUN_140665420` (its +0x140 value, read only when the asker's hand passes a test) is strictly between 0 and 1 → 1; no free slot
+  `FUN_140665420` is strictly between 0 and 1 → 1. **Verified** (decompile of `FUN_140666a30`, `FUN_140665420`, `FUN_140608460`):
+  the target gives its swing progress (+0x140) when the asker is in its attack zone (+0x1e0) or is its direct target (+0x298).
+  Either case forces defence before the slot check, including a second attacker caught in a sweep. Otherwise, no free slot
   (`FUN_140666310`) → 5; target stumbling (state 8, or deciding with plan 8) or `Character::stumbleState` `FUN_140435570` true (a stumble clip still playing) →
   **mass combat XP** to the target, take the slot again, +0x120 = 1 → 0; target without a target (+0x2a0 = 0xb) → plan 2, slot → 0 / 5;
   the target fighting someone other than the asker (its target handle +0x298 `operator!=` the asker, **Verified**) with +0x144 (`inDeadTime`) clear (+0x144 is set when the defence update `FUN_14060a190` →
@@ -1165,6 +1167,10 @@ still running answers "pending". **Line of fire** (`FUN_140437ad0`): from the mu
 the shape's handle: a character that is not the shooter and not an enemy (`Character::isEnemy` slot 0x3e8, disguises counted) holds (2); any enemy, the target or another, fires (1);
 another object (a building) blocks (0) unless the shooter is nearer the target than the hit point (feet to feet, `FUN_1404346d0`); a shape without an object and no hit at all
 fire. The terrain is such a shape (`FUN_1407eaf90`: heightfield, group 2, no user data and no handle set), so a hill in the way fires into the hill. So packed ranks hold: a rear rank's line runs into the front rank's hulls (5 wide, 6 apart in Meitou's battle) unless they stand aside.
+Door parts (group 5, [collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)) are in neither this mask nor the flight's, so a shut gate
+stops no shot: **Verified** with the harness on 1.0.65 (#2949's save: a crossbowman inside a player outpost's closed, locked Defensive Gate IV, ordered
+to attack a slaver outside it, shot through the gate, hit for 79 and gained Crossbows XP). Meitou: the same (door parts are not in `SolidHits`);
+the Fixes option "Gates stop shots" (off by default) makes a shut gate's leaf stop them ([optional fixes](../optional-fixes.md#shots-through-a-closed-gate-2949)).
 **Turret's mount** (**Verified** by decompile; names from KenshiLib's exports): the ray request (`FUN_140435b40`) asks the gun whether the first shape met is a building
 (object kind 0) whose handle equals its turret's mounted building (gun slot 11 `GunClassTurret::didThisTraceHitOurMountedBuilding` `FUN_140438050`; the turret is gun `+0x128`,
 `TurretBuilding::getMountedBuilding` returns `+0x478`, the saved `mounted` handle). Then a second ray (`FUN_140434750`, same mask and direction) starts from gun slot 10

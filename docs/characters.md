@@ -116,6 +116,9 @@ CHARACTER records (merged load order) that name a body file, 60 point at type 15
 legacy layouts (types 5, 8, 9, 10, 13: the `.body` files and three `.bod2`), and 2 at files that don't ship
 (`Crow Face.bod2`, `Cat.bod2`). Observed fields (Ruka.bod2, Beep.bod2):
 
+**Observed** in `rebirth.mod` (CHARACTER `51333-rebirth.mod`, read from the record fields): Bugmaster has an empty
+`body` and `shaved` is false. His record supplies neither a fixed body file nor a requirement to be bald.
+
 Legacy body files (**Verified**, decompile): the game's loader (`FUN_1406c0b50`) reads formats 8 to 17, a body load (`FUN_1406c3a70`) takes the
 file's first record of type 66 and lays it over a default appearance (`FUN_140072c50`: `Hair Colour`, `Hair Saturation`, `Hair Brightness` 50,
 `Age` 25, `head` empty), then `FUN_1400765e0` erases the old keys (floats `a`, `b`, `c`, `blue 1`, `green 1`, `brightness 1`, `contrast 1`,
@@ -125,6 +128,8 @@ file whose record is type 15 (the `.body` files, `humax`, `humin`) has no type 6
 with a type 66 record (format 13: `oldman` (Crumblejon), `Default`, `Ethal`, `Jaffar28`, `Mr Logan `, `Sing`, `Steyerfast`) keep their sliders,
 beard and hair style; Crumblejon's saturation 0 and brightness 168 give white hair (#1436). Meitou: `AppearanceFile.Read` (`FcsLegacyReader`),
 hair sliders missing from a body at 50 (`CharacterAppearance.HairColourOf`).
+**Observed** in Crumblejon's `oldman.bod2` (format 13 fields, #3105): `Posture` 55.44, `Neck position` 64.05,
+`Shoulder set` 87.3, `hair style` string `2628-clothes_v2.mod`, `beard` string `2614-clothes_v2.mod`.
 
 | Kind | Fields |
 | --- | --- |
@@ -262,7 +267,7 @@ Each item instance carries a COLOR_DATA (save key `color sid`). **Observed** (de
 `FUN_1405358a0`, `Character::getUniformColorScheme`, `Faction::getFactionColorScheme` from `Character::createComponents`):
 - A new item takes its record's first `color` reference.
 - Put on (attached) without a colour, it takes the wearer's scheme, CHARACTER `color`, else the faction's `color`, and keeps it. A looted uniform keeps its first wearer's colours.
-- Drawn: an ARMOUR or CONTAINER (the types fcs.def gives the field) whose `dont colorise` is true (default; every base record stores it) shows no colour, but its colour is still stored. Under the optional Advanced setting "Dye all colourable player gear" (`UserConfig.DyeAllPlayerGear`, `ItemColours.ColouriseAll`, off by default; [optional-fixes.md](optional-fixes.md)), `dont colorise` is bypassed for player faction characters and their inventory icons so all 32 base `ARMOUR` and 3 base `CONTAINER` records (and mod items) whose material has a `color map` show their dye live.
+- Drawn: an ARMOUR or CONTAINER (the types fcs.def gives the field) whose `dont colorise` is true (default; every base record stores it) shows no colour, but its colour is still stored. [Meitou dye settings](optional-fixes.md) can override this for player gear, including the 32 base `ARMOUR` and 3 base `CONTAINER` records with a material `color map`.
 
 Limbs (**Verified**, decompile: `FUN_1400cfdd0` → `FUN_140535d50` → `FUN_1405358a0`; `FUN_140536210`): a fitted limb's item is attached like clothing, so a
 prosthetic takes and keeps its own colour, else the wearer's scheme. The `dont colorise` reset runs only for types 3, 46 and 6 (ARMOUR, CONTAINER, ATTACHMENT), so a
@@ -417,7 +422,10 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   its arrows do (wheel down: the next); over a slider's bar it moves the bar, elsewhere on the rows it scrolls them.
 - **Tabs** (`FUN_1405ebd50`, Body first): FACE = head list (if more than one) + XML Face ranges + colours; BODY = "Idle stance" slider, then
   `Skin Tone` (vec3 interpolated; only with more than one colour), then XML Body ranges, then other colours (order also seen in the original's
-  screen); HAIR = Hair (attach slot 2) and Beard (13) lists with
+  screen); Meitou adds `Metal shine` (0..100) last on BODY for a race with `is robot` (skeletons; `LookMetalShine`): the float
+  `meitou metal shine` on the look record (the original ignores it; RESET and a new race's look drop it), 65 without it, the metal share of the
+  body's bare parts, seen only with the Advanced materials metal part on, so not in the Faithful look ([character
+  renderer](character-renderer.md), "Metal"); HAIR = Hair (attach slot 2) and Beard (13) lists with
   "None" (if more than one entry), hair colour multi-slider `Hair Colour` / `Hair Saturation` / `Hair Brightness` 0..100. No Personality tab, no
   Age. Plain ranges store the integer as the float key; target ranges store value x 0.01 in `target`, a negative value x -0.01 in
   `target_opposite` (the editor shows the reverse). Meitou: women get no beard list (generator rule).

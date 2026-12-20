@@ -127,6 +127,12 @@ static partial class WorldFrame
         public bool OpaqueLit;
 
         /// <summary>
+        /// DrawScene: whether a lamp's light reaches the view (its radius' box meets the frustum); without one Metal's traced lamp shadows would
+        /// take nothing off the scene.
+        /// </summary>
+        public bool LampsInView;
+
+        /// <summary>
         /// DrawSky: the scene's pass host.
         /// </summary>
         public SceneHost Host;
@@ -241,6 +247,7 @@ static partial class WorldFrame
     {
         // Its compute pass goes into the pre-frame commands, which Metal may record into the frame's own list: before any pass is open.
         f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, f.Gpu.Surfaces is { WetWorld: true, Wetness: > 0.2f });
+        f.Gpu.Foliage?.GrassBend.Record(f.Camera.Target, f.Gpu.GameHours ?? f.Gpu.HeatHazeHours);
         DrawReflection(ref f);
         StageClock.Lap(4);
         DrawSky(ref f);
@@ -404,7 +411,10 @@ static partial class WorldFrame
         }
 
         // Without the probes the GI's parameters stay the published zeros (no GI, traced or contact sun); with the shadow pass off its term is 1.
-        LeanLighting.Active = LeanLighting.Enabled && gpu.Probes is null && gpu.ProbeGi is null && gpu.Shadow is not { Enabled: true };
+        // Metal's probes, made wherever the GPU traces, publish the same while they neither light nor resolve nor trace (MetalProbeGi.Params: x 0,
+        // of z only the reflections' bit).
+        bool metalProbesIdle = gpu.ProbeGi is null || (!giResolve && !ProbesLight(gpu) && !TracedWithoutProbes(gpu, post));
+        LeanLighting.Active = LeanLighting.Enabled && gpu.Probes is null && metalProbesIdle && gpu.Shadow is not { Enabled: true };
         System.Diagnostics.Debug.Assert(!LeanLighting.NoProbes || (gpu.Probes is null && gpu.ProbeGi is null), "probes in a world built without them");
     }
 
@@ -527,6 +537,8 @@ static partial class WorldFrame
                 2 * shown.DrawDistance)));
             shown.ShownMirror = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: >= 2 }
                 ? WorldWater.Height : null;
+            shown.InteriorObjects = gpu.Objects;
+            shown.SetShownLamps(gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0 } ? gpu.Lamps : null, shown.ShownView);
             shown.PrepareGround(gpu.Terrain, f.Scene.Objects, camera.Target);
         }
         gpu.Characters?.Update(f.Eye);
@@ -846,6 +858,7 @@ static partial class WorldFrame
         var gpu = f.Gpu;
         gi.InteriorCuts = gpu.InteriorMask?.Cuts ?? [];
         gi.LampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0 } && gpu.Lamps is { Grid.W: > 0 };
+        gi.TraceCharacters = gpu.Post is { CharacterOcclusionWanted: true };
         gi.SkinTable = gpu.Characters?.SkinTable ?? 0;
         gi.GrassReach = TracedReach(ref f);
         gi.GrassShadows = gpu.Post?.Options.TracedGrass ?? true;
@@ -1171,6 +1184,7 @@ static partial class WorldFrame
         bool traced = MarkTracedSun(ref f);
         bool apart = MarkContactSun(gpu, traced);
         bool lampReceivers = MarkLampReceivers(gpu);
+        f.LampsInView = gpu.Lamps is { Grid.W: > 0 } inView && inView.AnyInFrustum(s.Frustum);
         bool lampsApart = MarkLampsApart(ref f);
 
         DrawSceneTerrain(ref f, s);
@@ -1259,7 +1273,7 @@ static partial class WorldFrame
     static bool MarkLampsApart(ref FrameState f)
     {
         f.OpaqueLit = false;
-        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull && f.Gpu.Lamps is { Grid.W: > 0 };
+        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull && f.LampsInView;
         LightModel.Apart = apart;
         return apart;
     }
@@ -1635,10 +1649,10 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// Whether the fullscreen underwater pass runs this frame (the eye is below <see cref="WorldWater.Height"/> with Meitou underwater view on).
+    /// Whether the fullscreen underwater pass runs this frame (the eye is below the water surface with Meitou underwater view on).
     /// </summary>
     static bool IsUnderwater(in FrameState f) =>
-        f.Render.Water && f.Render.SurfaceHiddenOutside is null && f.Gpu.Water is { } w && w.IsUnderwater(f.Eye.Y);
+        f.Render.Water && f.Render.SurfaceHiddenOutside is null && f.Gpu.Water is { } w && w.IsUnderwater(f.Eye);
 
     /// <summary>
     /// The "water" stage: transparent water refracts the scene and measures its depth through it (water that needs neither takes no copy or pass
@@ -1650,13 +1664,13 @@ static partial class WorldFrame
         var post = f.Post;
         var host = f.Host;
         bool water = f.Render.Water && f.Render.SurfaceHiddenOutside is null;
-        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near, f.Eye.Y))
+        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near, f.Eye))
         {
             host.Close();
 
             // When submerged, finish opaque lighting and SSAO on the seabed before the underwater pass replaces the whole frame so above-water
             // silhouettes in the depth buffer never bleed through the underwater fog in FinishScene.
-            if (capturing.IsUnderwater(f.Eye.Y))
+            if (capturing.IsUnderwater(f.Eye))
             {
                 FinishOpaqueLight(ref f);
                 post.ApplySsao();
@@ -1749,7 +1763,7 @@ static partial class WorldFrame
 
         post.Context.BeginTransientPhase(TransientPhase.LampShadows);
         gpu.Post?.RunLampShadows(gpu.Gi, gpu.Lamps);
-        gpu.ProbeGi?.FinishScene(post, gpu.Lamps, gpu.Characters?.SkinTable ?? 0);
+        gpu.ProbeGi?.FinishScene(post, f.LampsInView ? gpu.Lamps : null, gpu.Characters?.SkinTable ?? 0);
         post.Context.BeginTransientPhase(TransientPhase.CharacterOcclusion);
         gpu.Post?.RunCharacterOcclusion(gpu.Probes, ProbesLight(gpu) ? gpu.Gi : null);
     }

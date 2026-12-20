@@ -227,10 +227,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// A button with its hover fade and press offset; a hit is added when it is not clipped.
     /// </summary>
     internal void Button(string label, UiRect at, Action action, bool selected = false, bool primary = false, UiRect? clip = null,
-        float textInset = 0, bool uppercase = false, string? prefix = null)
+        float textInset = 0, bool uppercase = false, string? prefix = null, bool disabled = false)
     {
-        bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y) && (clip is null || clip.Value.Contains(menu.Pointer.X, menu.Pointer.Y));
-        float hover = menu.Motion.Hover(label, hovered);
+        bool hovered = !disabled && at.Contains(menu.Pointer.X, menu.Pointer.Y) && (clip is null || clip.Value.Contains(menu.Pointer.X, menu.Pointer.Y));
+        float hover = disabled ? 0 : menu.Motion.Hover(label, hovered);
         var drawn = at with { Y = at.Y + (hovered && menu.PointerDown ? menu.Scale : 0) };
         bool pressed = hovered && menu.PointerDown;
         Surface(drawn, primary ? "primary" : "button", selected || pressed, false, clip);
@@ -241,12 +241,12 @@ sealed class SettingsCanvas(SettingsMenu menu)
             menu.Motion.Opacity(first, hover);
         }
 
-        var ink = primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
+        var ink = disabled ? MutedInk : primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
         if (prefix is not null) caption = prefix + caption;
         Text(caption, textAt, primary ? 14 : 13, ink, "Center", clip, translate: false);
-        if (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1)
+        if (!disabled && (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1))
             menu.Hits.Add(new(at, action, Label: label));
     }
 
@@ -451,10 +451,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// A button that opens a list: its text, and the list's arrow against its right edge.
     /// </summary>
-    internal void DropDown(string label, UiRect at, Action open, UiRect? clip = null)
+    internal void DropDown(string label, UiRect at, Action open, UiRect? clip = null, bool disabled = false)
     {
-        Button(label, at, open, clip: clip, textInset: 20);
-        Arrow(at.X + at.Width - 14 * menu.Scale, at.Y + at.Height / 2, true, at.Contains(menu.Pointer.X, menu.Pointer.Y), clip, size: 0.78f);
+        Button(label, at, open, clip: clip, textInset: 20, disabled: disabled);
+        Arrow(at.X + at.Width - 14 * menu.Scale, at.Y + at.Height / 2, true, !disabled && at.Contains(menu.Pointer.X, menu.Pointer.Y), clip,
+            size: 0.78f);
     }
 
     /// <summary>
@@ -597,19 +598,21 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The entry's restart tag at the name column's right end (filled once a restart is due); the width it takes, 0 without one.
+    /// The entry's tag (a restart due, a row the server decides) at the name column's right end, as wide as its text needs (filled once a
+    /// restart is due); the width it takes, 0 without one.
     /// </summary>
     float DrawTag(SettingsMenu.Entry entry, float y)
     {
         if (entry.Tag is not { } tag) return 0;
 
-        var plate = C(CardPadX + LabelColumnWidth - TagWidth, y + 3, TagWidth, 16);
+        float width = Math.Max(TagWidth, MathF.Ceiling(TextWidth(Loc.Tr(tag), 12)) + 16);
+        var plate = C(CardPadX + LabelColumnWidth - width, y + 3, width, 16);
         Rect(plate, entry.TagHot ? Brass : Brass with { W = 0.16f }, menu.Viewport);
         if (!entry.TagHot) Rect(plate with { Height = menu.Scale }, Brass with { W = 0.5f }, menu.Viewport);
 
         Text(tag, plate, 12, entry.TagHot ? new Vector4(0.08f, 0.07f, 0.05f, 1) : Brass, "HCenter VCenter", menu.Viewport);
 
-        return TagWidth + 6;
+        return width + 6;
     }
 
     /// <summary>
@@ -695,11 +698,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
             string[] opts = [.. sides.Options()];
             float minW = opts.Length <= 2 ? seg2W : Compact ? 216 : 252;
             float segW = SegmentedWidth(opts, minW, segMaxW);
-            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, opts);
+            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, opts, entry.Locked);
         }
         else if (entry.Choice is { } choice)
         {
-            DrawChoiceButton(choice, buttonY, innerRight);
+            DrawChoiceButton(choice, buttonY, innerRight, entry.Locked);
         }
         else if (entry.Text is { } text)
         {
@@ -750,7 +753,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// A choice's compact right-aligned drop-down showing the current option.
     /// </summary>
-    void DrawChoiceButton(SettingsMenu.Choice choice, float buttonY, float innerRight)
+    void DrawChoiceButton(SettingsMenu.Choice choice, float buttonY, float innerRight, bool locked = false)
     {
         var options = choice.Options();
         int index = choice.Current();
@@ -764,7 +767,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             menu.ChoiceScroll = Math.Max(0, menu.ChoiceSelection - 3);
             ChoiceAnchor = at;
             menu.Focus = -1;
-        }, menu.Viewport);
+        }, menu.Viewport, locked);
     }
 
     /// <summary>
@@ -827,6 +830,27 @@ sealed class SettingsCanvas(SettingsMenu menu)
     };
 
     /// <summary>
+    /// A value marked on a slider's track with a hairline in every look: the "256 Squad Limit" mods' cap on the player squad and faction caps.
+    /// </summary>
+    static float? HairlineAt(string label) =>
+        label is GamePages.MaxFactionSizeLabel or GamePages.MaxSquadSizeLabel or GamePages.MaxSquadsLabel ? Host.UserConfig.ModSquadLimit : null;
+
+    /// <summary>
+    /// The width of a hairline across a slider's track.
+    /// </summary>
+    float HairlineWidth => MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
+
+    /// <summary>
+    /// A hairline across a slider's <paramref name="track"/> at <paramref name="x"/> (its left edge), standing out above and below the track.
+    /// </summary>
+    void Hairline(UiRect track, float x)
+    {
+        float tickH = MathF.Round(track.Height + 4 * menu.Scale);
+        float tickY = track.Y - MathF.Round(2 * menu.Scale);
+        Rect(new(x, tickY, HairlineWidth, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
+    }
+
+    /// <summary>
     /// A slider row: track with knob (and Faithful default range markers when in Faithful look) plus a recessed clickable value box.
     /// </summary>
     void DrawSliderRow(SettingsMenu.Entry entry, Rendering.Frame.Slider slider, float y, float row, float innerRight)
@@ -864,11 +888,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
             float rx = MathF.Round(track.X + f0 * track.Width);
             float rw = MathF.Max(2, MathF.Round((f1 - f0) * track.Width));
             Rect(new(rx, track.Y + 1f, rw, MathF.Max(1f, track.Height - 2f)), FaithfulInk with { W = 0.28f }, menu.Viewport);
-            float tickW = MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
-            float tickH = MathF.Round(track.Height + 4 * menu.Scale);
-            float tickY = track.Y - MathF.Round(2 * menu.Scale);
-            Rect(new(rx, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
-            Rect(new(rx + rw - tickW, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
+            Hairline(track, rx);
+            Hairline(track, rx + rw - HairlineWidth);
+        }
+
+        if (HairlineAt(slider.Label) is { } marked)
+        {
+            float centre = track.X + slider.FractionOf(marked) * track.Width;
+            Hairline(track, MathF.Round(centre - HairlineWidth / 2));
         }
 
         if (slider.Faithful is { } faithful) RemasterMark(slider, faithful, track, FaithfulInk);
