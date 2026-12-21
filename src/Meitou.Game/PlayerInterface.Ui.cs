@@ -1600,7 +1600,7 @@ sealed partial class PlayerInterface
 
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
-        if (!NativeMeitouHud && Exchange.TryClickBanner(c)) return;
+        if (!NativeMeitouHud && (Exchange.TryClickBanner(c) || TownShops.TryClickBanner(c))) return;
         if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
@@ -2406,6 +2406,7 @@ sealed partial class PlayerInterface
         if (_uiHost.HasOverlayNodes && _uiHost.Wheel(MyGuiPresentation.HitTest(controls, p.X, p.Y), p, steps)) return true;
         if (overPopup) return true;
         if (ScrollBars.InventoryWheel(p, steps)) return true;
+        if (Frontend.StartWheel(p, steps)) return true;
         if (WorldMap.MapWheel(p, steps)) return true;
         if (!FaithfulScreens.Contains(p) && PortraitBar.SquadBarWheel(p, steps)) return true;
         if (OrdersPanel.JobsWheel(p, steps)) return true;

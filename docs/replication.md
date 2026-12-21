@@ -636,7 +636,10 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
   other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, logs out of admin, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
-  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). A speed the load leaves nothing of is stepped down (`LoadSpeedLimit`, engine choice): a world whose tick takes T ms runs at most 1000 / T ticks a second, so once T times the speed button below is a tick's 33.3 ms or more the clock runs at that button (2x falls to 1x from 33.3 ms a tick, 5x to 2x from 16.7 ms), an admin's forced speed too, and goes back up under 80% of that mark; a speed just asked for is stepped down at once, a change of load only after it has held 3 unpaused seconds, so a save's hitch does not move it. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
+  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
+  At 30 Hz, 2x falls to 1x at 33.3 ms per step and 5x falls to 2x at 16.7 ms. At 15 Hz these thresholds double.
+  A new vote or a cadence change reevaluates the requested speed immediately. Otherwise a change must hold for three unpaused seconds,
+  with recovery below 80% of the threshold. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
   speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
@@ -811,13 +814,12 @@ the same tick continues the epoch unless `newEpoch` is set. Otherwise the epoch 
 delta compares the units' bytes (`CharSetCodec.WriteDelta(..., rebased: true)`): the same snapshot object in both is no proof of no change, as the ring refills objects. A stream `held` lacks
 is sent as its keyframe (a zone) or as the keyframe-flagged payload (an overlay).
 
-**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 3, a flags byte, the epoch and the tick (varints),
+**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 4, a flags byte, the epoch and the tick (varints),
 then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
-id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`) uses Brotli with a 4 MiB window. Keyframes try quality 3 from 512 bytes, deltas
-(including rebased ones) quality 5 from 256 bytes. When the result including the length is under 90 % of the original, bit 6 is set and the payload
-is the unpacked length (varint, at most 8 MiB) followed by the Brotli stream. `ReplicationStream` serializes first use per stream so fan-out workers
-share the keyframe and packed payloads. **Observed** on 393 active frames of a mid-game co-op save (one bot, `--bot-order 1`): repacking deltas
-at quality 5 from 256 bytes saved 12 % of segment bytes versus quality 3 from 512 bytes. Starting at 128 bytes saved another 0.7 percentage points.
+id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`) uses Zstandard level 1 from 512 bytes for keyframes and
+256 bytes for deltas (including rebased ones). When the result including the length is under 90 % of the original, bit 6 is set and the payload
+is the unpacked length (varint, at most 8 MiB) followed by a Zstandard frame. Each worker reuses its own codec contexts.
+`ReplicationStream` serializes first use per stream so fan-out workers share the keyframe and packed payloads.
 
 `ReplicationFrame.Read` unpacks the segments once. The assembler applies global segments first (the tables the others name things by), then faction,
 seat, zones and zone leaves. `ReplicaLink` takes the applied tick and epoch from the assembler and copies only event payloads for subscribers, in wire
@@ -908,10 +910,8 @@ quantised position. A frame that is not valid throws `WireException` and leaves 
 
 **Sizes and cost** (**Observed**: the fixture save run 80 ticks with 20 players, 2,190 characters, 21 factions and seats, six worker threads, on a machine with a load of 17;
 the probe's ENCODE mode, frames as built without packing). `Encode` costs 3.3 ms per send (best of two runs) over 358 zones (a zone is one with a character or a spatial element), every overlay
-and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per character in 23.6 KB zones (the appearance is 2.8 KB of it), 8.4 MB for the whole world; packed (`SegmentPacking`) it is
-1.43 MB at Brotli quality 3 (quality 1: 1.63 MB in 23 ms; quality 5: 1.22 MB in 113 ms). A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
-spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw
-(about 120 KB packed). With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
+and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per character in 23.6 KB zones (the appearance is 2.8 KB of it), 8.4 MB for the whole world. A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
+spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw. With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
 own units dominate there. With the parts of every seat made fresh in each send (`Encode(world, previous, seats)`, the capture included, the probe's ENCODE mode on a machine with a load of under 10): 4.7 ms and 989 KB per send
 at 20 players, 11-33 ms and 3.0-3.2 MB at 100 players (2,841 characters, 358 zones; the load moves the time, not the allocation).
 
@@ -952,8 +952,8 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 18
-(version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 85
+(version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
 Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,
@@ -982,19 +982,20 @@ Version 78 adds the Thieves Guild membership byte after the `FactionInfo` answer
 Version 79 adds the host's Item rotation setting (`WorldRules.RotateItems`).
 Version 80 adds the server's equipment dye mode (`WorldRules.DyeAllGear`).
 Version 82 carries the host's Advanced combat speed setting (`WorldRules.KeepGroupSpeedInCombat`).
+Version 83 adds faction ownership recovery (`HostRequestKind.RecoverOwnership`, host command 281).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
-**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection has an identity ("Identity"). A remote seat (1 and up; seat 0 is never given) that holds the identity
-is the client's: a reconnect, any other connection on that seat is closed, and the seat takes the name the hello gave now. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
+**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
+is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
-replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
-("the server is full") when that many other players (identities seated, or joining with their seat asked for) are already in, its own identity left out: a reconnect
+replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
+("the server is full") when that many other players (members seated, waiting for recovery or with a seat requested) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
 retry. `MaxClients` (256) caps the connections before any hello. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
 the only seat. A new world (a load, a new game) keeps every connection and sends each client back to joining with its join timeout restarted (`HubClient.JoiningSince`; the
@@ -1340,7 +1341,8 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.
   `WalkPrediction` adds a visual lead at walk start. As the server moves, the lead decays by at most the interpolated distance
-  travelled along it. A replacement order lets the existing lead settle.
+  travelled along it. Repeated steering orders hold the existing lead until server movement or the original 1.5 s timeout.
+  An explicit stop starts blending it out immediately.
 - **Move routes** follow the hub's `MoveOrder` payload only. `MoveRoutes` bounds the count at 32 characters, each ID followed by a length and up to
   48 one-byte polygon exits (1536 exits total). Command admission and character ownership still apply. The first path request resolves both ends
   on the server and checks adjacency, clearance, doors, cycles and terrain cost before pulling its own waypoints. Routes costing over twice the
@@ -1401,12 +1403,12 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 (`Hello`, `Proof`), `HubAllowlist.cs`, `src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
 
 - **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
-  identity is who the player is: the seat (`PlayerSeat.PlayerId`), a kick, the allowlist and the saved bindings (docs/formats/save.md "Clans") name it. A seat's number is
+  login governs moderation and the allowlist. The seat (`PlayerSeat.PlayerId`) and saved roles use the original member id. A seat's number is
   given again on a load; the identity finds its faction again. Only the host and the admins see identities ("Moderation"): the seat views every client gets leave
   them out and a clan's id is a free `clan_<n>`, never the identity (a Steam player's is their SteamID64). A clan founded on joining is named `<player>'s Faction`,
   numbered when another faction has the name.
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
-  are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new or lost file is a new player. A file that cannot be read
+  are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new file is a new direct login. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
 - **Key on Wine.** .NET's ECDSA on Windows is CNG's ncrypt only; Proton's Wine has ncrypt for RSA alone, so there it can neither make, read nor verify a
   P-256 key (0x80090029, NTE_NOT_SUPPORTED, on the first join). `PlayerKeyAlgorithm` checks once whether the system's ECDSA makes, writes, reads, signs
@@ -1417,17 +1419,25 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Proof.** The hello carries the public key (SubjectPublicKeyInfo). A hello the hub takes is answered with a `Challenge` (32 random bytes, a new one per connection);
   the client signs `Meitou join proof\0` and the challenge with SHA-256 and sends the signature in `Proof`. A signature that does not verify against the hello's key is
   rejected ("the player key's proof is wrong"), so a proof recorded on one connection is no good on another. Then the identity is `steam_<id>` when the transport
-  vouches for the peer (`IConnection.PeerIdentity`: the Steam user Steam's networking authenticated, "Steam"), else `key_` and the first 16 bytes of the key's SHA-256
+  vouches for the peer (`IConnection.PeerIdentity`: the Steam user Steam's networking authenticated, "Steam") or the local host proves the host token
+  on a Steam game’s loopback listener (server’s own Steam id). Otherwise it is `key_` and the first 16 bytes of the key's SHA-256
   in hex. A kicked or banned identity is refused ("Moderation"), then the allowlist is checked, then the client joins ("Joining"). A client not proven within `JoinTimeout` is rejected.
 - **Allowlist** (`HubAllowlist`): while `<data folder>/multiplayer/allowlist.txt` of the server's game exists, only the identities it lists join (one a line, text after
   `#` and blank lines ignored; read again when the file changed; a file that cannot be read lets nobody in); the host's connection always joins. A refused player is told
   their identity to give the host. The players window's Allow (`HostRequestKind.Allow`, a seat's identity) adds a player of the world with their name as the comment, making
   the file when there is none. A direct player's identity is their key file: a reinstall or another PC is a new identity, which the host has to allow again.
-- **Recovery** (`HostRequestKind.GiveFaction`, `SeatFactionCommand`, `FactionRecovery`): a player back with a new key (a lost file, another PC, Steam instead of
-  direct) gets a new clan, and their old one is left with the old key's seat, away. The players window's "Give a faction" (the host's; the faction picked from the human factions no
-  present seat plays, the player from the list in the original look or a picker of the connected players in the Meitou UI; asked first) gives the faction to the
-  player: their binding moves to it and their seat onto it as it stands, its first squad's leader selected and its sleepers woken; the faction is told "The host gave
-  this faction to <name>." The faction they left keeps its characters; other identities bound to the given faction keep their binding. **Verified** (2026-12-12,
+- **Host transfers** (**Observed** in `HubInbound.Proof`, `SeatJoiner` and `MemberLogins`). A Steam join proves both the account and the local key.
+  A lone direct binding in an older save keeps its member id. Otherwise Steam is the member for a new pair. Both logins then take the same seat,
+  roles and faction on this world. Distinct existing members and existing pairs stay separate. A direct join alone cannot establish a link.
+- **Recovery** (**Observed** in `PlayersWindow`, `HubHost` and `SessionCommands.Give`). In **Esc → Players**, the host can select themselves or a
+  guest, choose a faction nobody present plays, then confirm **Give**. Other bindings and the previous faction’s characters stay intact.
+  **Make owner** in the same window lets the host select a connected member (including themselves) and confirm ownership of their current faction.
+  **Observed** in `HubHost` and `Leadership`: the server resolves the login to its seated member and checks the confirmed faction again at execution.
+  The previous owner becomes a leader even while offline. No bindings, squads or characters move.
+  In Clans, open Players before an unrecognized guest connects. With a vacant clan, the guest appears as **Waiting** for up to 30 seconds.
+  Giving a faction now binds them before creation. Otherwise normal joining resumes three seconds after the last roster poll or at the limit.
+  Bound players and servers without a watching host join immediately.
+  **Verified** (2026-12-12,
   Windows, a `--server --no-gpu` clans game, a host client drawn `--headless` in the Meitou UI, a `--connect` player): the player's key file deleted, they rejoined as a
   new seat on a new clan; Give put that seat on their old clan with its binding; their next connection took the seat on it again.
 - **Transport.** UDP and TCP carry everything in the clear: an eavesdropper reads the game and an on-path attacker can change it or take over a connection after its
@@ -1453,7 +1463,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 **Engine** (not in the original). Code: `Replication/Hub/HubModeration.cs`, `ModerationFile.cs`, `HubHost.cs` (the gate), `src/Meitou.Game/Multiplayer/PlayersWindow.cs`,
 `MeitouPlayersWindow.cs`, `WarningPrompt.cs`, `MeitouWarningWindow.cs`, `DevTools/Agents/AgentModeration.cs`.
 
-- **Who.** The host's connection and an admin's (F10 login, "Host and join") may moderate; the host's alone may save, load, set the mode, Allow and give a faction.
+- **Who.** The host's connection and an admin's (F10 login, "Host and join") may moderate; the host's alone may save, load, set the mode, Allow, give a faction and recover ownership.
   The hub checks each `HostRequest`: `Kick`, `Ban`, `Unban`, `Mute`, `Unmute` and `Warn` need `HubClient.IsAdmin` (the host's connection is an admin's) or are answered
   `NotAdmin`; any other kind needs `IsHost` or is answered `NotHost`. The target is an identity (`key_` and 32 hex digits, or `steam_` and a number; else `BadText`);
   the host's (its connection's, or one that proved the host token this run) and the one asking are `Protected`. The host's connection is never refused at join.
@@ -1689,6 +1699,14 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   line of at most 300 characters, to every seated client as a Global line with the sender `Server`, an empty tag and the admin and HUD announcement flags.
   Both HUDs show it for 10 seconds before fading, even with chat hidden. It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
+- **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): while the server turns it on, a line that is only
+  `/quickload` or `/quicksave` (any case, any channel) is not delivered: it runs as that kind's quick command ("Host and join") for the seated
+  sender, at the tick's end, in the players' own slot (`QuickSave.PlayerQuicksaveName`, never the host's quicksave) and in Clans only for an
+  admin's. It spends the chat's rate, and a muted player's is answered `Muted` or `TooFast` as its chat would be
+  (`HubChat.QuickCommandChecked`); the gate and the carrying out are the host's, under "Host and join". The endings worth hearing reach the
+  player as chat notices (`ChatLog.TakeQuickAnswer`, the notices' colour): a save written, failed, found busy or refused in Clans, a load found
+  busy, refused in Clans or with no player quicksave to load; a load that ran says nothing, the world visibly rewinds. While the server keeps it
+  off, the line is chat text like a `/say` from one who may not announce.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
   only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
   server), `/unstuck` triggers [Unstuck](#unstuck) for the
@@ -1837,6 +1855,14 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   from the click until then and "Saved" after; a refusal is answered at once. A load or import is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
   A clans game never goes back to co-op (docs/simulation.md "Players", `PlayerModes.MayBecome`): the hub answers `ModeKept`, and the menu greys Co-op
   while the game is in clans, and Mutual war (a clans rule) while it is in co-op.
+- **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): a chat line that is only `/quicksave` or `/quickload` runs the
+  quicksave and quickload of the players' own slot (`QuickSave.PlayerQuicksaveName`), for the seated sender, at the tick's end (under "Chat"), in
+  Clans only for an admin's. A connection that is not the host's `Save` or `Load` request is never carried out this way, of empty text or named:
+  the hub answers `Off` while the server rule is off and `Failed` while it is on, the chat command being the only way in. The hub carries one
+  command of each kind at most a minute (`HubHost.QuickGap`: a load rewinds the world and numbers every seat again, a save overwrites what that
+  load would return to), the minute belonging to the command carried out; a command the hub takes up is answered `Soon` and answered again once
+  it has ended: `Busy` for the minute or another save or load at work, `NoSuchPlayer` for one not seated, `NotAdmin` in Clans for one who is no
+  admin's, a load `Ok` when the server queued it, a quicksave `Ok` or `Failed` once its write has ended (as the host's own save is).
 - **Feedback save** (`HostRequestKind.FeedbackSave`, [feedback](feedback.md)): any seated player's game asks it with its report's upload token; the server
   writes a feedback save with the players' identities hidden, uploads it to that report itself and answers only then (`Ok`, `Failed`, `TooLarge`); `Off`
   with `--no-feedback-saves` (`ServerScaling.NoFeedbackSaves`, sent in the world rules) or on a server with no world to save, `Busy` within a minute of

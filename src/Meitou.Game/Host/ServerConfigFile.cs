@@ -32,7 +32,7 @@ static class ServerConfigFile
         ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
         ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false),
-        ("--release-normal-speed", true),
+        ("--release-normal-speed", true), ("--slowshift", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
@@ -45,7 +45,8 @@ static class ServerConfigFile
         ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
-        ("--no-player-shops", false), ("--no-feedback-saves", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
+        ("--no-player-shops", false), ("--no-feedback-saves", false), ("--player-quicksaves", false), ("--max-houses-per-town", true),
+        ("--chat-local-radius", true),
         ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
         ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--war-open-reinforcements", false), ("--no-sparring", false),
@@ -183,6 +184,9 @@ static class ServerConfigFile
         string option = OptionOf(key);
         var entry = Array.Find(Options, o => o.Option == option);
         if (entry.Option is null) throw new ArgumentException($"{file}: unknown key {key}");
+
+        if (option == "--slowshift" && value is JsonValue shift && shift.TryGetValue(out bool enabled))
+            return [option, enabled ? "on" : "off"];
 
         if (entry.TakesValue) return [option, Text(file, key, value)];
         if (value is JsonValue v && v.TryGetValue(out bool on)) return on ? [option] : [];

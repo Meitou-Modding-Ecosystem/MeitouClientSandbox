@@ -142,33 +142,42 @@ It is null in a single player's game, whose state hash and saves it leaves uncha
 
 **Sustained load** (`ServerWorkload`, dedicated listener only). After 3 unpaused seconds over the 33.3 ms budget per tick
 (smoothed loop work including capture, excluding the limiter), the 1x loop runs at most one tick before servicing the hub.
-The world retains 30 logical ticks per game second. Routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
-(`ThinkTurn`, `RoutineTurn`). Players, combatants, targets and carriers keep their usual periods. Explicit replans bypass the periodic gate.
-Three seconds below 80% of budget restores normal cadence.
+[Slowshift](dedicated-server.md#server-config) switches the simulation and published clock to 15 Hz by default. Each step covers 1/15 game second.
+Tick numbers still advance by one. Fixed tick counts and deadlines already expressed in ticks therefore cover more game time at 15 Hz.
+With Slowshift off, the world keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
+(`ThinkTurn`, `RoutineTurn`). In both modes a pending NPC replan gets a step at the next classification, regardless of distance.
+The captive search consumes the commitment-end signal once, even when the next decision is several ticks away.
 
-**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, the first match wins.
-Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
+**Observed** in `ServerWorkload.Track`. Three seconds below 80% of the original budget triggers a return to full cadence.
+If overload returns before three consecutive seconds within budget, the next attempt needs three seconds below 80% of the reduced cost
+at the last attempt. A stable return or a new world resets the threshold.
 
-| Period in logical ticks | Characters |
-| ---: | --- |
-| 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
-| 30 | Stationary NPC in bed |
-| 3 | Moving or pathing NPC within 1,500 units of a led character |
-| 10 | Stationary NPC idle or operating a machine with no path inside a loaded town |
-| 6 | Other NPC in camera reach or within 1,500 units of a led character |
-| 15 | Remaining middle tier |
-| 30 | Remaining far tier |
+**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
+First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
+The admin counts use the same dormant marks and periods as the tick schedule.
+
+| 30 Hz ticks | Slowshift ticks (15 Hz) | Characters |
+| ---: | ---: | --- |
+| 1 | 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
+| 30 | 15 | Stationary NPC in bed |
+| 3 | 2 | Moving or pathing NPC within 1,500 units of a led character |
+| 10 | 5 | Stationary NPC idle or operating a machine with no path inside a loaded town |
+| 6 | 3 | Other NPC in camera reach or within 1,500 units of a led character |
+| 15 | 8 | Remaining middle tier |
+| 30 | 15 | Remaining far tier |
 
 Sleeping player squads retain their normal wake rule. Configured distant periods longer than the busy minimum survive, capped at 255.
 A period of one disables skipping for that distant tier. The [replica](replication.md#responsiveness) smooths short movement gaps.
 The shared zone stream reuses skipped characters. At 30 logical ticks/s the moving and visible tiers can change at 10 and 5 Hz respectively,
-subject to the send rate. Machine production still runs on the world clock. Under sustained load, asynchronous wilderness builds start at
+subject to the send rate. Machine production still runs on the world clock. With Slowshift off under sustained load, asynchronous wilderness builds start at
 most two sites per tick in site order (`StartWildBuilds`), with each population check replacing the pending list from the active zones.
 
-**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
-per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character
-belongs to, `World.Players.SeatFor`; every NPC shares one owner) and a thread takes, in this order: the next owner's short request (straight distance
-up to 1000, so a fighter's way to its target or a follower's to its slot), else (unless it is one of the short-only threads) the next owner's long one.
+**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): both singleplayer (2-4 any-request threads,
+unlimited per tick) and servers queue requests per owner (`MovementSystem.PathOwner`: on a server, each seat and one shared NPC bucket; in singleplayer,
+direct player orders, other player characters and NPCs) and drop stale queued requests in place without spending the owner's turn. Short-only threads
+take short requests (straight distance up to 1000, so a fighter's way to its target or a follower's to its slot); any-request threads prefer short
+requests but take a long one after `PathQueue.NearBurst` (2) consecutive short ones while long requests wait, so sustained short traffic cannot starve
+long routes.
 The owners' turns go round in the order they first asked, one request a turn, so a seat that orders 30 characters across the continent has one long
 search running per turn, not 30 in a row; within an owner and lane the order is first-in-first-out. A seat has at most `PathRequestsPerSeatPerTick`
 (default 16) requests taken up per tick: the others wait in the seat's own queue, short ones released first, in order, at the start of the next tick
@@ -1497,7 +1506,8 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   owner left it, or that has none (a new game, an old save), gets its first leader still in it, else its first seat a player plays, else its first bound player
   id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
   ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
-- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader). The owner and leaders declare war
+- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader).
+  The server host can also [recover ownership](replication.md#identity) for a connected member. The owner and leaders declare war
   (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.". A member's
   Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.WouldProvoke`)
   waits blocked with that message (`Leadership.Refusal` in `OrderQueue.CanRun`, the order carrying its seat), also when it was queued during a war that
@@ -1549,12 +1559,10 @@ with its shop's name (`PlayerShops.NameOf`): the building's custom name, which i
 **Engine** (`Trading.PlayerShopListings`, `Ui.TownShopsNotice`; a server's world only, none with `--no-player-shops`). Every building holding a
 complete, standing shop counter its human owner built inside is a player shop, priced or not (`WorldSnapshot.PlayerShops`: building key, name,
 owner, the town `MarketListings.ResolvePlace` puts it in and the faction that owns that town: an outpost's owner, a placed town's faction,
-`TownOwner`). While both the camera pivot and one of the viewer's living characters are in such a town (its radius; left 150 past it), a top-center banner names the town, its
-owner and how many player shops it has, in both UI styles (`HudBanners`' brass-rimmed card with the shop count in the Meitou UI, a MyGUI banner in
-the faithful one, the owner first in its tooltip); it works the same in a placed town and an outpost players built. Hovering it lists the shops (name
-and owner: opened under the card in the Meitou UI, its tooltip in the faithful one) and outlines their buildings white as a hovered building is
-(`BuildingSelection.OutlinedBuildings`, Building outline on; the same list both backends draw). It replaces the old message-log notice on approaching
-another faction's priced shops.
+`TownOwner`). While the camera pivot and a living character of the viewer are in town (enter at its radius, leave 150 past it), a top-center
+banner shows the town and shop count. Closing it hides it until the next town visit. The Meitou card shows the town owner directly,
+the Faithful MyGUI banner in its tooltip. Hovering lists shop names and owners under the card or in the tooltip and outlines the buildings
+in white on both backends (`BuildingSelection.OutlinedBuildings`, Building outline on). This applies to placed towns and player outposts alike.
 
 #### Public use
 
@@ -3421,14 +3429,13 @@ Facts: [Prospecting](game/ui-screens.md#prospecting), [Task_Prospecting](game/ai
 
 `TradeSystem`: trader-squad stock/purse/restock, open trade, buying/selling/fencing. Charge,
 quality, culture, market, forbidden/stolen factors follow [economy.md](game/economy.md).
-A squad shop holds one 18 x 18 stock grid (the building storage size and the vanilla trader window width); its trade window is a copy of it without the money items (`Shop.Window`, `ShopView`), which `ArrangeStock` arranges. A housed trader whose template makes no
+A homeless NPC squad whose members wear backpacks keeps its shop goods in those worn backpacks (`Shop.UsesBags`, `TradeSystem.SquadBags`, pack animals first), while a code mod's faction shop or a homeless squad without worn backpacks holds one 18 x 18 `Shop.Stock` grid; in either case its trade window is a copy of the goods without the money items (`Shop.Window`, `ShopView`), which `ArrangeStock` arranges. A housed trader whose template makes no
 prisoners or slaves and whose home has stock containers gets a building shop instead ([building shops](game/economy.md#building-shops-observed-decompile)): its goods lie in
 those containers and its trade window is a copy of them written back as it changes (`Shop.ForBuilding`, `ShopView`), its own purse rule, the containers' locks opened at each fill. Stock cells stack 50 x an item's `stackable`. A housed squad with vendors that is no
-trader has its home's containers filled instead (`FillHome`). A squad without a shop that a Trade line opens a trade with gets an empty one, never filled, or when housed its
-home's stock containers for the trade (`StockFor`, [who trades](game/economy.md#who-trades)). A trader on a walk (a caravan's boss) stops for the customer's walk-up and its AI goes on once the trade opens (engine choice; the original holds no trader for a trade). Only members that trade
+trader has its home's containers filled instead (`FillHome`). A squad without a shop that a Trade line opens a trade with trades from its home's stock containers, its members' worn backpacks, or an empty virtual stock (`StockFor`, [who trades](game/economy.md#who-trades)). A trader on a walk (a caravan's boss) stops for the customer's walk-up and its AI goes on once the trade opens (engine choice; the original holds no trader for a trade). Only members that trade
 (`DialogueSystem.Trades`, [who trades](game/economy.md#who-trades)) publish `IsTrader`, the Trade verb and pointer.
-Shop state is hashed; the open trade, the trader windows and the vendor list tables (`VendorTables`: per world and unsaved, as the original resets its list cache with every load, [economy](game/economy.md#building-shops-observed-decompile)) are not, except the buyback receipts (below). A shop is saved on its platoon (`Saving/ShopSave`: a squad shop's stock, fill count,
-`inventory refresh time`, [economy](game/economy.md#building-shops-observed-decompile)) and kept by a saved platoon that leaves the world; a save without it (the original's) keeps a building shop's goods until that time and gives a squad shop a fresh fill ([economy](game/economy.md#building-shops-observed-decompile)).
+Shop state is hashed; the open trade, the trader windows and the vendor list tables (`VendorTables`: per world and unsaved, as the original resets its list cache with every load, [economy](game/economy.md#building-shops-observed-decompile)) are not, except the buyback receipts (below). A shop is saved on its platoon (`Saving/ShopSave`: a virtual squad shop's stock, bag-backed mark, fill count,
+`inventory refresh time`, [economy](game/economy.md#building-shops-observed-decompile)) and kept by a saved platoon that leaves the world; a save without it (the original's) keeps a building shop's or bag-backed caravan's goods until that time and gives a bagless squad shop a fresh fill ([economy](game/economy.md#building-shops-observed-decompile)).
 Customer: the original buys into the character window the stock is dropped on (`FUN_140712490`, **Observed**). Meitou keeps one customer; the inventory window shows the lead
 selected character, also while trading, except that a trade opens with the customer's window, as the original's, and keeps it until the player selects one
 of their characters (`TradeView.HoldsCustomer`; a selection made before the open does not pass the trade, #1760). A buy or sell names the window's character (`BuyItem.Into`, `SellItem.From`, a held item's window) and the trade passes to them within
@@ -3913,8 +3920,9 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
   (`ProductionSystem._townResearch`), and a queued craft is worked as by the player's smith. 189 takes and operates only a powered machine (state 93). A worker runs the player's own machine (`ProductionSystem.TownWorkOf` gives
   it for a stand-in; no `townwork:` machine is made) and empties and stores its output as a town worker does ([NPC town
   machines](game/buildings-production.md#npc-town-machines)). Operator
-  slots are shared: the player's job operators fill the AI's (`ReserveWork`), the AI's holders count against the jobs' (`OperatorsOf`), and a
-  member on a player job holds no AI slot.
+  slots are shared across placed-town and outpost workplaces: explicit operators fill the AI's (`ReserveWork`, refreshed every tick in
+  `StampJobWork`), the AI's holders, active workers and pretending layout-workstation users count against orders and jobs (`OperatorsOf`), a
+  member on a player job holds no AI slot, and `TownOperate` / `WorkMachine` enforce `max operators`.
 - **Independent** (`SetSquadAutonomy(id, true, Independent: true)`, `Squad.Independent`; cleared by `SetSquadAutonomy(id, true)` and with
   autonomy; refused for the last squad the player leads): the player does not lead it. Its members stay the player's faction (counted by
   `max faction size`) but cannot be selected (`SelectCommand` skips them, the selection's upkeep drops them), so they take no orders from the

@@ -168,6 +168,10 @@ static class LauncherSchema
         Graphics(WorldFrame.ShadowCascadesSlider, ShadowPass.MinCascadeSetting, ShadowPass.MaxCascadeSetting, 1, MeitouShadowFit.DefaultCascades),
         Graphics(WorldFrame.HazeStrengthSlider, 0, 3, 0.01f, Enhancements.MeitouHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.HazeDistanceSlider, 10000, 1000000, 1000, 250000) with { Logarithmic = true },
+        Graphics(WorldFrame.VolumetricHazeDayStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeDayStrength) with
+            { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
+        Graphics(WorldFrame.VolumetricHazeNightStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeNightStrength) with
+            { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
         Graphics(WorldFrame.PlanetshineStrengthSlider, 0, 200, 1, Enhancements.MeitouPlanetshineStrength),
         Graphics(WorldFrame.GiBounceIntensitySlider, 0, 4, 0.05f, Rendering.Gi.GiProbes.DefaultBounceIntensity) with { Format = "0.00" },
         Graphics(WorldFrame.GiBounceSaturationSlider, 0, 3, 0.05f, Rendering.Gi.GiProbes.DefaultBounceSaturation) with { Format = "0.00" },
@@ -191,8 +195,12 @@ static class LauncherSchema
             Labels = ["Off", "Quarter resolution", "Half resolution", "Automatic", "Full resolution"],
         },
         Graphics(WorldFrame.ParticleSliders[1], 0.1f, 1, 0.05f, 1) with { Format = "0.00", Suffix = "x" },
-        Graphics(WorldFrame.ToneMapSlider, 1, 4, 1, 3) with { Labels = ["Shoulder", "ACES", "Hybrid", "AgX"] },
-        Graphics(WorldFrame.ToneMixSlider, 0, 1, 0.05f, 0.75f) with { Format = "0.00" },
+        Graphics(WorldFrame.ToneMapSlider, 1, 4, 1, 1) with { Labels = ["Shoulder", "ACES", "Hybrid", "AgX"] },
+        Graphics(WorldFrame.ToneMixSlider, 0, 1, 0.05f, 0.75f) with
+        {
+            Format = "0.00",
+            ShownWhen = new() { Key = WorldFrame.ToneMapSlider, Value = 3 },
+        },
         Graphics(WorldFrame.GradingSlider, 0, 1, 1, 1) with { Name = "Colour grading", Labels = ["Off", "On"] },
         Graphics(WorldFrame.HeatHazeStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouHeatHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.NightGradeStrengthSlider, 0, 1, 0.05f, NightGrade.MeitouStrength) with { Format = "0.00" },
@@ -277,6 +285,11 @@ static class LauncherSchema
     static SettingCondition MeitouWater() => new() { Key = SettingsMenu.SwitchKey("Water"), Value = 1 };
 
     /// <summary>
+    /// The volumetric haze switch on.
+    /// </summary>
+    static SettingCondition VolumetricHazeOn() => new() { Key = SettingsMenu.SwitchKey(WorldFrame.VolumetricHazeSwitch), Value = 1 };
+
+    /// <summary>
     /// The sun shadows' choice at its traced position (3): at none of 0, 1 and 2 (an older launcher, which knows no Not, shows the row).
     /// </summary>
     static SettingCondition SunTraced()
@@ -310,7 +323,10 @@ static class LauncherSchema
         // last).
         foreach (var e in WorldFrame.LiveSwitches(new WorldOptions(), () => null, () => null, () => null)
                      .Where(e => !LookPresets.HiddenSwitch(e.Name) && !WorldFrame.ChoiceDrivenSwitches.Contains(e.Name)))
-            yield return Switch(e.Name, e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}", $"Meitou: {e.Meitou}", e.IsMeitou);
+            yield return Switch(e.Name,
+                e.Optional || e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}",
+                e.Optional ? "On" : $"Meitou: {e.Meitou}",
+                e.IsMeitou);
 
         // The hybrid GI's parts (--gi-hybrid), on at start.
         yield return Switch(WorldFrame.GiRelocateSwitch, "Off", "On", true);

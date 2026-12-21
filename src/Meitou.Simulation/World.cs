@@ -252,7 +252,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
-        SteeringFilter = CombatSteering.FilterWeights(settings.TickSeconds);
+        SetTickSeconds(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
         Players = new PlayerRoster(Player);
@@ -273,7 +273,6 @@ public sealed partial class World : IDisposable
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
-        Claims.Configure(settings.TickSeconds);
         _hookHolders =
         [
             CombatHitObservers, CombatHitFilters, TradePriceFilters, StockFillFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
@@ -1552,9 +1551,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public ReadOnlySpan<int> TierCounts => _tierCounts;
     /// <summary>
-    /// The ticks between two steps of a middle and of a far character at the last tick's cadence (a near one steps every tick).
+    /// Period used to classify this tier at the last tick, including any Slowshift adjustment.
     /// </summary>
-    internal (int Middle, int Far) TierPeriods => (_zones.PeriodOf(Cadence.CadenceTier.Middle), _zones.PeriodOf(Cadence.CadenceTier.Far));
+    internal int TierPeriod(Cadence.CadenceTier tier) => _zones.PeriodOf(tier);
+
     /// <summary>
     /// The characters skipped this tick by the far cadence (the play bench's <c>far</c> column).
     /// </summary>
@@ -1647,11 +1647,23 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// The game seconds of one tick.
     /// </summary>
-    public float TickSeconds => Settings.TickSeconds;
+    public float TickSeconds { get; private set; }
     /// <summary>
-    /// The combat smoothing window and decay for this world's fixed tick length, shared by both axes and all fighters.
+    /// The combat smoothing window and decay for this world's current tick length, shared by both axes and all fighters.
     /// </summary>
-    internal (int Count, float Ratio) SteeringFilter { get; }
+    internal (int Count, float Ratio) SteeringFilter { get; private set; }
+
+    /// <summary>
+    /// Change the duration of subsequent steps between ticks. Already published clock views retain their original duration.
+    /// </summary>
+    internal void SetTickSeconds(float seconds)
+    {
+        if (TickSeconds == seconds) return;
+
+        TickSeconds = seconds;
+        SteeringFilter = CombatSteering.FilterWeights(seconds);
+        Claims.Configure(seconds);
+    }
     /// <summary>
     /// The snapshot the last tick published, and the one before it (for interpolating); <see cref="WorldSnapshot.Empty"/> before.
     /// </summary>
@@ -1919,16 +1931,18 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Phase 2: the grid of the last tick's positions, the cadence, the dormant marks, the sight and the partitions, then the systems.
+    /// Phase 2: the grid of the last tick's positions, the dormant marks, the cadence, the sight and the partitions, then the systems.
     /// </summary>
     void RunSchedule(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Schedule;
         Grid.Build(table);
         SeatEyes.Gather(this);
+
+        // The tier tally and the partitions must see the same loaded zones.
+        MarkDormant();
         RefreshCadence();
         prof?.Lap(TickProfile.Grid);
-        MarkDormant();
         Sight.Update(this);
         prof?.Lap(TickProfile.Sight);
         MakePartitions();

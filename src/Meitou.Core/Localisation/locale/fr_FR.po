@@ -9866,6 +9866,9 @@ msgstr "/ignore nom masque les messages d'un joueur, /unignore nom les affiche d
 msgid "/help shows this list."
 msgstr "/help affiche cette liste."
 
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave enregistre la sauvegarde rapide des joueurs, /quickload la charge, quand le serveur l'autorise."
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce texte ou /say texte l'annonce à tous les joueurs au nom du serveur."
 
@@ -11206,6 +11209,30 @@ msgstr "Pas de sauvegardes dans les retours"
 msgid "A player's feedback report never carries this game's save."
 msgstr "Le rapport de retour d'un joueur ne contient jamais la sauvegarde de cette partie."
 
+msgid "Player quicksaves and quickloads"
+msgstr "Sauvegarde et chargement rapides par les joueurs"
+
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Tout joueur peut sauvegarder et charger rapidement la sauvegarde propre aux joueurs avec /quicksave et /quickload, un administrateur seul en clans, chacune au plus une fois par minute."
+
+msgid "Quicksave successful."
+msgstr "Sauvegarde rapide réussie."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "Le serveur n'a pas pu écrire sa sauvegarde rapide ; le journal explique pourquoi."
+
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Le serveur permet chaque commande rapide une fois par minute et un seul enregistrement ou chargement à la fois ; réessayez dans un instant."
+
+msgid "The server is taking the request up."
+msgstr "Le serveur prend la requête en charge."
+
+msgid "The server has no player quicksave yet; type /quicksave first."
+msgstr "Le serveur n'a pas encore de sauvegarde rapide ; tapez /quicksave d'abord."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Seuls les administrateurs du serveur peuvent sauvegarde ou chargement rapide sur un serveur en clans."
+
 msgid "Freeze offline clans"
 msgstr "Geler les clans hors ligne"
 
@@ -11458,6 +11485,15 @@ msgstr "Rejoindre cette faction avec les personnages choisis."
 msgid "Target faction has no room; you will join without characters."
 msgstr "La faction cible n'a plus de place ; vous rejoindrez sans personnages."
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "Faire de {1} le propriétaire de {2} ? L’ancien propriétaire deviendra chef."
+
+msgid "Ownership transfer requested."
+msgstr "Changement de propriétaire demandé."
+
+msgid "That player cannot become the owner."
+msgstr "Ce joueur ne peut pas devenir propriétaire."
+
 msgid "Make owner"
 msgstr "Nommer propriétaire"
 
@@ -11637,3 +11673,21 @@ msgstr "Aperçu de la liste de mods partagée"
 
 msgid "No valid mod list on the clipboard."
 msgstr "Le presse-papiers ne contient aucune liste de mods valide."
+
+msgid "Volumetric haze day strength"
+msgstr "Intensité de la brume volumétrique de jour"
+
+msgid "Volumetric haze night strength"
+msgstr "Intensité de la brume volumétrique de nuit"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Règle la poussière proche et le halo solaire de la brume volumétrique en journée."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Règle la poussière proche et la lueur de la brume volumétrique la nuit, fondue avec l'éclairage nocturne."
+
+msgid "Volumetric haze (optional)"
+msgstr "Brume volumétrique (optionnelle)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Intensité et distance de la brume atmosphérique, ainsi que diffusion volumétrique optionnelle."
