@@ -432,6 +432,8 @@ public sealed partial class World
             FactionsRevision = FactionViews.FactionsRevision,
             WeatherRegions = GroundViews.WeatherRegions(),
             WeatherRegionsRevision = GroundViews.WeatherRegionsRevision,
+            ForcedWeatherId = ForcedWeatherId,
+            ForcedWeatherRevision = ForcedWeatherRevision,
             HazardZones = GroundViews.HazardZones(),
             HazardZonesRevision = GroundViews.HazardZonesRevision,
             TerrainPatches = GroundViews.TerrainPatches,
@@ -523,7 +525,7 @@ public sealed partial class World
         {
             Towns = faction.Towns,
             Camps = faction.Camps,
-            KnownFactions = FactionViews.KnownOf(faction),
+            KnownFactions = FactionViews.KnownOf(faction, census.Dissolved),
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
             FactionHeads = census.Heads,

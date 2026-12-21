@@ -34,7 +34,12 @@ sealed class CadenceZones
     internal bool Busy { get; private set; }
 
     /// <summary>
-    /// Periods in logical ticks for NPCs normally kept at full speed by players and cameras.
+    /// Slowshift covers two normal ticks per step. Use its rate throughout this classification pass.
+    /// </summary>
+    bool _slowshift;
+
+    /// <summary>
+    /// Periods at 30 Hz for NPCs normally kept at full speed by players and cameras.
     /// </summary>
     internal const int WalkingTicks = 3, VisibleTicks = 6, IdleTicks = 10;
 
@@ -52,7 +57,8 @@ sealed class CadenceZones
         if (world.Settings.Server is { } server)
         {
             int previous = LongestPeriod;
-            Busy = world.ReduceBackgroundWork && server.FarTicks > 1;
+            _slowshift = world.TickSeconds > world.Settings.TickSeconds;
+            Busy = (world.ReduceBackgroundWork || _slowshift) && server.FarTicks > 1;
             LongestPeriod = Period(server.FarTicks, 30);
             _middlePeriod = Math.Min(Period(server.MidTicks, 15), LongestPeriod);
 
@@ -77,8 +83,13 @@ sealed class CadenceZones
     {
         if (ticks <= 1) return 1;
 
-        return Math.Clamp(ticks, Busy ? minimum : 1, byte.MaxValue);
+        return Math.Clamp(ticks, Busy ? BusyPeriod(minimum) : 1, byte.MaxValue);
     }
+
+    /// <summary>
+    /// Keep similar intervals in game time at 15 Hz, rounding a half tick up.
+    /// </summary>
+    int BusyPeriod(int ticks) => _slowshift ? (ticks + 1) / 2 : ticks;
 
     #endregion
 
@@ -293,6 +304,8 @@ sealed class CadenceZones
     /// </summary>
     public CadenceTier TierOf(int slot, Vector3 at, CharacterCold? cold, World world)
     {
+        if (_server is not null && cold is { IsPlayer: false } && Ai.DecisionSystem.NeedsReplan(cold)) return CadenceTier.Near;
+
         if (Busy) return BusyTier(slot, at, cold, world);
         if (IsNear(slot, at, cold, world)) return CadenceTier.Near;
 
@@ -334,9 +347,9 @@ sealed class CadenceZones
     public int PeriodOf(CadenceTier tier) => tier switch
     {
         CadenceTier.Near => 1,
-        CadenceTier.Walking => WalkingTicks,
-        CadenceTier.Visible => VisibleTicks,
-        CadenceTier.IdleTown => IdleTicks,
+        CadenceTier.Walking => BusyPeriod(WalkingTicks),
+        CadenceTier.Visible => BusyPeriod(VisibleTicks),
+        CadenceTier.IdleTown => BusyPeriod(IdleTicks),
         CadenceTier.Middle when _server is not null => _middlePeriod,
         _ => LongestPeriod,
     };

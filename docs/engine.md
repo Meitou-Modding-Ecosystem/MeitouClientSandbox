@@ -169,25 +169,39 @@ loading; warm-up renders the destination before descent. Errors drop the flight 
 `TitleComposition` shows the real world at a fixed spot near Okran's Shield (Okran's Pride),
 given as a viewer camera code (`TitleComposition.Spot`, the game's 45° lens), just after sunrise (`Sunrise + 0.75` h,
 the sun peeking over the hill right of the valley; clear weather, cloud coverage 0.38). The host's renderers stream round that camera as
-round any other; booting to the title starts the world there. Settings > Interface > Main menu scene, Where you left off (off by default; `UserConfig.MainMenuSceneFromSave`), replaces that spot at boot with one of the views in `TitleSpots`: the nearest within 10000 units to where the player's squad stood in the save Continue loads (of the player faction's live platoons in `quick.save`, the one nearest the CAMERA pivot, else the first in the squad order), else the nearest of the save's region (CAMERA `area`), else Okran's Pride; the wanderer, ridge and road fight are staged in it the same way. Everything below is presentation only, set
+round any other. Booting to the title starts the world there.
+
+**Verified** against the base game's `areasmap.tga` and BIOME_GROUP records via `BiomeMap`: each of the 69 named regions
+(excluding `NONE`) contains one title camera target. F10 (Ctrl+F10 on Metal) opens `TitleSceneMenu` with Okran's Pride
+first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride adds a road fight and watchtower.
+Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
+the usual screen point, with the patrons behind and no outdoor ridge.
+
+Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) picks
+the nearest spot within 10000 units of the squad in Continue's `quick.save`, else the spot for CAMERA `area`, else Okran's
+Pride. Of the player's live platoons it uses the one within 30000 units nearest the camera pivot, else the first.
+Config layout 12 enables this once for older files, which stored the old default even when untouched. Later choices persist.
+
+Everything below is presentation only, set
 while the title draws or shows and cleared when it closes; simulation and saves never see it:
-- `SkyClock.SunTurn` turns the sun path about the vertical (height unchanged) to ~26° right of the heading;
+- `SkyClock.SunTurn` turns the sun path about the vertical (height unchanged) to ~26° right of the heading in the default Okran's Pride view only;
   stars use the unturned path so their orientation stays continuous into the loading sky.
-- The sky renderer's `PlanetFill` (0.8; 0 in play) lights the moons from the viewer's side so their whole face reads,
+- In the default Okran's Pride view, the sky renderer's `PlanetFill` (0.8; 0 in play) lights the moons from the viewer's side so their whole face reads,
   and `PlanetTurn` (identity in play) moves them ~1.6° up and ~2.4° left in the view.
   Moon and character fill fade smoothly with sun height from the title's morning level to zero at the horizon.
-- The clouds drift right to left across the view at 125 units/s (`CloudWind`), faster than the game's wind.
-- Menu dust uses a separate particle renderer with the installed `kenshi_weather_dust1` system at 0.3 density,
-  warm tint and 24s wind gusts; it runs while paused and fades out as the camera tilts to the stars.
-- The shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
-  visible rays through the haze; `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
-  (one stood as a dark dome where the sun is). `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
-  before the tone map, keeps the orange of a lower sun.
-- `WorldObjectRenderer.Staged` adds the foreground: a cliff top for the wanderer, the flat-topped hoodoo `FLatTop_Pillar01`
-  (drawn through its FOLIAGE_MESH record `FlatTop_Hoodoo01`, terrain texturing), its top ~45 units ahead at the bottom of the
-  frame and the block moved 125 units left, so its sheer right side drops to the valley just right of him; on that top, a
-  little scree and a stone scaled to pebbles, desert shrubs on its left and a tiny one at its right edge (FOLIAGE_MESH records
-  drawn as staged meshes), a few more on the far hill; and the
+- **Verified** in menu captures on Vulkan. Outdoor spots use a separate day-zero `WorldWeather` at the camera target
+  and scene hour, including regional fog, surfaces and particles. Switching views cuts directly to the new weather.
+  Arach forces red rain and Floodlands light rain. The indoor bar has no weather particles.
+- Okran's Pride keeps its clear sky, clouds drifting left at 125 units/s and `kenshi_weather_dust1` at 0.3 density
+  with a warm tint and 24s gusts. Dust runs while paused and fades as the camera tilts to the stars.
+- In the default Okran's Pride view, the shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
+  visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
+  before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
+  (one stood as a dark dome where the sun is).
+- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The crown at local X/Z (-30, -42)
+  is almost level. `TitleComposition` puts that point under the wanderer 44 units ahead, with the rock at 0.35 scale.
+  Scree, stones and shrubs sit where their screen rays hit that same mesh. A miss skips the prop.
+  `WorldObjectRenderer.Staged` draws the rock through its `FlatTop_Hoodoo01` FOLIAGE_MESH record. Okran's Pride also places the
   buildable `Watchtower` building on the valley floor ~2600 units ahead at the far right, yaw 145° from the view, laid out as a placed
   building (setting or clearing it lays their zones out again). The object streamer reads a staged FOLIAGE_MESH's TERRAIN
   texturing from `material type` (a map feature's from `texture mode`); without it the mesh loses its level indices and

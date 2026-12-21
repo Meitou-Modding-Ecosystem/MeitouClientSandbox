@@ -79,6 +79,13 @@ sealed class GameOptions
     public bool NoFeedbackSaves { get; set; }
 
     /// <summary>
+    /// Any seated player may quicksave and quickload the server (in Clans: only an admin's) with the <c>/quicksave</c> and <c>/quickload</c> chat
+    /// commands, in the players' own slot (<c>--player-quicksaves</c>, with <c>--listen</c>;
+    /// <see cref="Simulation.ServerScaling.PlayerQuicksaves"/>).
+    /// </summary>
+    public bool PlayerQuicksaves { get; set; }
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; set; }
@@ -405,6 +412,11 @@ sealed class GameOptions
     /// null: the default (off).
     /// </summary>
     public bool? ReleaseNormalSpeed;
+
+    /// <summary>
+    /// Whether a dedicated server halves the simulation rate under sustained load. Enabled unless explicitly disabled.
+    /// </summary>
+    public bool? Slowshift;
     /// <summary>
     /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
     /// </summary>
@@ -723,6 +735,7 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
+          --slowshift <on|off>       dedicated server: switch to 15 ticks per game second under sustained load (default on)
           --send-rate <n>            with --listen: sends to the clients a second, at every game speed (default 15)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
@@ -735,6 +748,8 @@ sealed class GameOptions
           --dye-all-gear <mode>      player gear dye mode: off, per-item or on (default per-item)
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
+          --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
+                                     /quickload chat commands, in Clans only an admin's; each at most once a minute
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
@@ -958,6 +973,9 @@ sealed class GameOptions
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
         if (g.Listen is null && (g.SendRate is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
+        if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--slowshift requires a dedicated server with --listen");
+
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
@@ -1112,6 +1130,9 @@ sealed class GameOptions
             case "--no-feedback-saves":
                 g.NoFeedbackSaves = true;
                 break;
+            case "--player-quicksaves":
+                g.PlayerQuicksaves = true;
+                break;
             case "--mutual-war":
                 g.MutualWar = true;
                 break;
@@ -1262,6 +1283,9 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--slowshift":
+                g.Slowshift = ParseOnOff(Next(), "--slowshift");
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
@@ -1490,6 +1514,7 @@ sealed class GameOptions
             BossGuardFactor = BossGuards,
             BossGuardRespawnHours = BossGuardRespawn,
             NoFeedbackSaves = NoFeedbackSaves,
+            PlayerQuicksaves = PlayerQuicksaves,
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
             NoLandlords = NoLandlords,
