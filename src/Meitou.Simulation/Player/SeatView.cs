@@ -39,6 +39,11 @@ public sealed record SeatView
     public PlayerMode Mode { get; init; }
 
     /// <summary>
+    /// Characters the viewer brought on joining who are away from the world and therefore absent from the leave picker.
+    /// </summary>
+    public int DepartedJoined { get; init; }
+
+    /// <summary>
     /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
     /// </summary>
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
@@ -233,11 +238,11 @@ public sealed record SeatView
             PeaceOffers = roster.Peace.Involving(faction.Index),
             SparringEnabled = roster.Sparring.Enabled,
             CarryOffers = roster.Sparring.Banners(roster.CarryOffers.Involving(faction.Index), faction.Index),
-            CoalitionInvites = roster.Coalitions.InvitesFor(faction.Index, tick),
-            CoalitionInvitesSent = roster.Coalitions.InvitesSentBy(faction.Index, tick),
-            WarProposals = roster.Wars.ProposalsFor(faction.Index, tick),
-            WarPeaceOffers = roster.Wars.PeaceOffersFor(faction.Index, tick),
-            WarJoinRequests = roster.Wars.JoinRequestsFor(faction.Index, tick),
+            CoalitionInvites = roster.Coalitions.InvitesForReadOnly(faction.Index, tick),
+            CoalitionInvitesSent = roster.Coalitions.InvitesSentByReadOnly(faction.Index, tick),
+            WarProposals = roster.Wars.ProposalsForReadOnly(faction.Index, tick),
+            WarPeaceOffers = roster.Wars.PeaceOffersForReadOnly(faction.Index, tick),
+            WarJoinRequests = roster.Wars.JoinRequestsForReadOnly(faction.Index, tick),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

@@ -54,15 +54,20 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public void Cull(World world, List<HubClient> clients)
     {
-        foreach (var client in clients.ToList())
+        for (int i = 0; i < clients.Count;)
         {
+            var client = clients[i];
             var connection = client.Connection;
             if (connection.StalledFor > settings.StallTimeout) connection.Close("stalled");
             else if (Stopwatch.GetElapsedTime(client.LastMessageAt) > settings.IdleTimeout) connection.Close("idle");
 
-            if (connection.IsOpen) continue;
+            if (connection.IsOpen)
+            {
+                i++;
+                continue;
+            }
 
-            clients.Remove(client);
+            clients.RemoveAt(i);
             connection.Dispose();
             LeaveSeat(world, client, clients);
         }
@@ -78,6 +83,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
 
         seat.ViewPosition = null;
+        seat.LoadingView = null;
         seat.Away = true;
         Population.SessionCommands.EnsureCoopCreator(world);
         if (client.Announced) SeatAnnouncer.Left(world, seat);
@@ -112,8 +118,10 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public void Refresh(World world, IEnumerable<HubClient> clients)
     {
-        foreach (var client in clients.Where(c => c.Phase == ClientPhase.Active))
+        foreach (var client in clients)
         {
+            if (client.Phase != ClientPhase.Active) continue;
+
             var seat = client.Seat!;
             if (client.FactionIndex != seat.Faction.Index) client.NeedsResync = true;   // the seat moved to another faction: its overlays start over
             client.FactionIndex = seat.Faction.Index;
@@ -122,13 +130,18 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// Where the first character of faction <paramref name="faction"/> in the last publish stands, or null.
+    /// Where the first shown (alive, not departed) player character of faction <paramref name="faction"/> is drawn, or null: the one the last
+    /// publish's character list would give, read from the table so no publish is forced.
     /// </summary>
     static Vector3? FirstCharacter(World world, int faction)
     {
-        foreach (var c in world.Snapshot.Characters)
+        var table = world.Characters;
+        var hot = table.Previous;
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
-            if (c.IsPlayer && c.Faction == faction) return c.Position;
+            if (!hot[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Departed: false } c || c.Faction != faction) continue;
+
+            return world.DrawnPositionOf(slot);
         }
 
         return null;
@@ -386,7 +399,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (command is Player.OrderCommand order && MoveRoutes.Read(_reader) is { } routes) command = order with { Routes = routes };
 
         bool taken = _gate.Admit(world, command!, client.IsAdmin, out var admitted) == CommandVerdict.Accepted;
-        if (taken) world.Commands.Enqueue(admitted);
+        if (taken)
+        {
+            seat.LoadingView = null;
+            world.Commands.Enqueue(admitted);
+        }
 
         stats.CountCommand(taken);
     }
@@ -399,8 +416,14 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         var view = _reader.ReadVector3();
         if (client.Seat is not { } seat) return;
 
-        if (IsInWorld(view)) seat.ViewPosition = view;
-        else client.BadMessages++;
+        if (!IsInWorld(view))
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        seat.LoadingView = null;
+        seat.ViewPosition = view;
     }
 
     /// <summary>
@@ -412,6 +435,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         var message = SeatInterestMessage.Read(_reader);
         if (client.Seat is not { } seat) return;
 
+        // The game first sends seat interest when the loading screen releases the session clock.
+        seat.LoadingView = null;
         if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
 
         var highlight = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : (Vector3?)null;

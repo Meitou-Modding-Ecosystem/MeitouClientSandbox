@@ -255,17 +255,20 @@ sealed partial class PlayerInterface
             CaretAtBox = (p, within, preferFocused) =>
                 (NativeMeitouHud ? HudComposer!.EditCaretAt(p, within, preferFocused) : null) ?? UiPainter?.EditCaretAt(p, within, preferFocused),
         };
+        var advancedLayout = MyGuiReader.ReadLayout(resolve("Kenshi_AdvancedOptionsWindow.layout")
+            ?? throw new FileNotFoundException("Kenshi_AdvancedOptionsWindow.layout"));
         foreach (var (id, file, modal) in FaithfulScreenFiles)
         {
             var layout = MyGuiReader.ReadLayout(resolve(file + ".layout") ?? throw new FileNotFoundException(file));
-            if (id is "new-game" or "import")
-                layout = AdvancedOptions.WithAdvancedPanel(layout,
-                    MyGuiReader.ReadLayout(resolve("Kenshi_AdvancedOptionsWindow.layout")
-                    ?? throw new FileNotFoundException("Kenshi_AdvancedOptionsWindow.layout")));
+            if (id is "new-game" or "import") layout = AdvancedOptions.WithAdvancedPanel(layout, advancedLayout);
             if (id == "load") layout = FrontendScreens.WithSaveFilter(layout);
             if (id == "title") layout = Multiplayer.MultiplayerLayouts.WithTitleButton(layout);
             if (id == "menu") layout = Multiplayer.MultiplayerLayouts.WithMenuButton(layout);
-            if (id == "editor") (CharacterEditor.EditorLayout, CharacterEditor.EditorRowsShape) = (layout, "");
+            if (id == "editor")
+            {
+                layout = Editor.CharacterEditorPanel.WithShapesButton(layout);
+                (CharacterEditor.EditorLayout, CharacterEditor.EditorRowsShape) = (layout, "");
+            }
             if (id == "inventory") TradeWindows.CharacterInventoryLayout = layout;
             if (id == "bag") InventoryWindows.BagLayout = layout;
             if (id == "leveleditor") layout = LevelEditorPanel.LevelEditorBar(layout);
@@ -280,7 +283,8 @@ sealed partial class PlayerInterface
         FaithfulScreens.PassThrough = id => id is "new-game" or "load" or "import" && FaithfulScreens.IsOpen("title");
         FaithfulScreens.RegisterPanel(TownPanel.TownScreen, TownPanel.TownPanelLayout(mainPanel));
         FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, FeedbackPanel.FeedbackLayout(), modal: true);
-        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen, Multiplayer.MultiplayerLayouts.Dialog(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen,
+            AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
@@ -1219,12 +1223,13 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, <c>save</c>, <c>dialogue</c>,
-    /// <c>message</c>, the Multiplayer window or the host menu) is open.
+    /// <c>message</c>, the Multiplayer window, the host menu, the players list, MOTD, or a warning prompt) is open.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen);
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen
+            || Warning.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1363,6 +1368,7 @@ sealed partial class PlayerInterface
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen or Building.ShopSignPicker.ScreenId
+                or DevTools.DebugRelationsLayout.Screen
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1509,7 +1515,7 @@ sealed partial class PlayerInterface
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
     /// </summary>
     bool UiAnimating => TitleOpen || CharacterEditor.EditorOpen || Frontend.ShowCredits || BiomeBanner.BiomeShown || WorldMap.MapShown
-        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || RelationsEditor.Shown
+        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || (!NativeMeitouHud && RelationsEditor.Shown)
         || PortraitBar.PortraitFlashes.Count > 0
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 
@@ -2203,7 +2209,7 @@ sealed partial class PlayerInterface
             return true;
         }
 
-        if (AdvancedOptions.AdvancedOpen && FaithfulScreens.OpenScreens.LastOrDefault() == "new-game")
+        if (AdvancedOptions.AdvancedOpen && FaithfulScreens.OpenScreens.LastOrDefault() is "new-game" or Multiplayer.MultiplayerLayouts.DialogScreen)
         {
             AdvancedOptions.AdvancedOpen = false;
             return true;

@@ -516,6 +516,11 @@ sealed class UserConfig
     /// The mods line at the bottom of an item tooltip and a building description (Interface settings, on by default).
     /// </summary>
     public bool ShowModInformation { get; set; } = true;
+
+    /// <summary>
+    /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
+    /// </summary>
+    public bool SingleplayerMapPins { get; set; }
     /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
     /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).
@@ -607,7 +612,7 @@ sealed class UserConfig
     /// </summary>
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
-    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
+    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad last played
     /// (<see cref="Title.TitleSpots"/>). Read at boot. On by default.
     /// </summary>
     public bool MainMenuSceneFromSave { get; set; } = true;
@@ -1436,6 +1441,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public string? ContinueSave { get; set; }
+
+    /// <summary>
+    /// The local player's last title region across singleplayer and multiplayer. Null until the first session ends.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? LastTitleRegion { get; set; }
+
     /// <summary>
     /// The code mods' settings the player changed (docs/modding.md "Settings"): mod id to setting key to the value as text; a default is not kept.
     /// </summary>
@@ -1485,6 +1497,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public Dictionary<string, string> Bindings { get; set; } = [];
+    /// <summary>
+    /// The physical outline in Controls > Overview, independent of the labels and saved key bindings.
+    /// </summary>
+    [BenchmarkNeutral]
+    public KeyboardLayoutMode KeyboardLayout { get; set; } = KeyboardLayoutMode.Auto;
     /// <summary>
     /// The code mods' key actions whose keys differ from their defaults (docs/modding.md "Key actions"): mod id to action name to comma-separated
     /// keys, as <see cref="Bindings"/>; an empty value unbinds. Null, and not written, until a mod's action is rebound; a mod not running keeps its

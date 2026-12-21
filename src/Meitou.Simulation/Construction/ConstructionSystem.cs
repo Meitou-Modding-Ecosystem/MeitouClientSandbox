@@ -150,7 +150,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The build data of each record, by record id (null: not a BUILDING); derived from the data.
     /// </summary>
-    readonly Dictionary<string, BuildingBuildData?> _buildData = new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, BuildingBuildData?> _buildData = new(StringComparer.Ordinal);
 
     /// <summary>
     /// A wall subsection (short piece, connector, wedge) to the BUILDINGs that list it in <c>wall subsections</c> (built on first use).
@@ -264,13 +264,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The build data of a BUILDING record (null for any other record); read once.
     /// </summary>
-    public BuildingBuildData? Data(string record)
-    {
-        if (!_buildData.TryGetValue(record, out var data))
-            _buildData[record] = data = _db.Find(record) is { Type: Meitou.Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
+    public BuildingBuildData? Data(string record) => _buildData.GetOrAdd(record, ReadData);
 
-        return data;
-    }
+    /// <summary>
+    /// <see cref="Data"/>'s first read of a record.
+    /// </summary>
+    BuildingBuildData? ReadData(string record) =>
+        _db.Find(record) is { Type: Meitou.Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
 
     #endregion
 
@@ -1285,7 +1285,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (site.Parent is { } parent && KeepParentTown(world, site, parent)) continue;
 
-            int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position);
+            int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position, faction);
             if (town != 0) JoinTown(site, Math.Max(0, town));
             else LeaveForNoTown(site);
         }
@@ -1342,31 +1342,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The closest non-nest town whose actual radius contains <paramref name="at"/> (horizontal distance), using <see cref="TownLookup.NearestKey"/>
-    /// keys; 0 when none contains it. A level town keeps the existing unresolved-handle representation and nearest-town power fallback.
+    /// keys; 0 when none contains it. Another human faction's outpost is skipped so an outdoor placement never joins a foreign clan's outpost. A level
+    /// town keeps the existing unresolved-handle representation and nearest-town power fallback.
     /// </summary>
-    static int ClosestContainingTown(World world, Vector3 at)
+    static int ClosestContainingTown(World world, Vector3 at, int faction)
     {
         int closest = 0;
         float best = float.MaxValue;
         foreach (var town in world.Buildings.Towns)
         {
+            if (town.Owner != faction) continue;
+
             float distance = DistanceXz(town.Position, at);
             if (distance > town.Radius || distance >= best) continue;
 
             (closest, best) = (town.Number, distance);
         }
 
-        if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return closest;
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return closest;
 
-        foreach (var town in sites)
-        {
-            if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
-
-            float distance = DistanceXz(town.Position, at);
-            if (distance > town.Town.Radius || distance >= best) continue;
-
-            (closest, best) = (-(town.Index + 1), distance);
-        }
+        int level = TownLookup.ClosestContainingLevelSite(data, at, out float levelDistance);
+        if (level >= 0 && levelDistance < best) return -(level + 1);
 
         return closest;
     }
@@ -1919,7 +1915,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var next = table.Next;
         float dt = world.TickSeconds;
         bool doorWork = false;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.BuildSite))
         {
             ref var n = ref next[i];
             if (!n.Alive) continue;

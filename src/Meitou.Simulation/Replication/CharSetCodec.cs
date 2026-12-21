@@ -41,9 +41,23 @@ internal static class CharSetCodec
     /// </summary>
     public static byte[] WriteDelta(CharSet? previous, CharSet current, bool rebased = false)
     {
+        var all = s_all ??= new WireWriter(8192);
+        all.Reset();
+        return WriteDeltaInto(previous, current, all, rebased) ? all.ToArray() : [];
+    }
+
+    /// <summary>
+    /// Writes what changed from <paramref name="previous"/> (null: nothing before) to <paramref name="current"/> directly into
+    /// <paramref name="destination"/>, avoiding an intermediate byte array copy; returns false (writing nothing) when unchanged.
+    /// </summary>
+    public static bool WriteDeltaInto(CharSet? previous, CharSet current, WireWriter destination, bool rebased = false)
+    {
         // CharSet.Again shares all three immutable arrays, including across a rebased send.
         if (previous is not null && ReferenceEquals(previous.Ids, current.Ids)
-            && ReferenceEquals(previous.Data, current.Data) && ReferenceEquals(previous.Shared, current.Shared)) return [];
+            && ReferenceEquals(previous.Data, current.Data) && ReferenceEquals(previous.Shared, current.Shared))
+        {
+            return false;
+        }
 
         var left = s_left ??= new WireWriter(1024);
         var records = s_records ??= new WireWriter(8192);
@@ -51,9 +65,21 @@ internal static class CharSetCodec
         records.Reset();
 
         var (leftCount, recordCount) = Merge(previous, current, !rebased && current.Continues, left, records);
-        if (leftCount == 0 && recordCount == 0) return [];
+        if (leftCount == 0 && recordCount == 0) return false;
 
-        return Assemble(leftCount, left, recordCount, records);
+        destination.WriteVarUInt((ulong)leftCount);
+        destination.WriteBytes(left.Written);
+        destination.WriteVarUInt((ulong)recordCount);
+        destination.WriteBytes(records.Written);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="current"/> whole directly into <paramref name="destination"/> (zero leaves and zero records when empty).
+    /// </summary>
+    public static void WriteKeyframeInto(CharSet current, WireWriter destination)
+    {
+        if (!WriteDeltaInto(null, current, destination)) destination.WriteBytes(EmptyCharacters);
     }
 
     /// <summary>
@@ -107,20 +133,6 @@ internal static class CharSetCodec
     static int Compare(CharacterId a, CharacterId b) => a.Slot != b.Slot ? a.Slot.CompareTo(b.Slot) : a.Generation.CompareTo(b.Generation);
 
     /// <summary>
-    /// Joins the two sections with their counts.
-    /// </summary>
-    static byte[] Assemble(int leftCount, WireWriter left, int recordCount, WireWriter records)
-    {
-        var all = s_all ??= new WireWriter(8192);
-        all.Reset();
-        all.WriteVarUInt((ulong)leftCount);
-        all.WriteBytes(left.Written);
-        all.WriteVarUInt((ulong)recordCount);
-        all.WriteBytes(records.Written);
-        return all.ToArray();
-    }
-
-    /// <summary>
     /// Writes a character that left: its slot as a gap from the last one written, and its generation.
     /// </summary>
     static void WriteLeave(WireWriter w, CharacterId id, ref int lastSlot)
@@ -155,6 +167,11 @@ internal static class CharSetCodec
         Span<int> beforeStarts, Span<int> beforeLengths, Span<int> afterStarts, Span<int> afterLengths)
     {
         if (trustSources && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
+        if ((current.Table.SharedIndex < 0 || ReferenceEquals(previous.Shared![p], current.Shared![c]))
+            && previous.Blob(p).SequenceEqual(current.Blob(c)))
+        {
+            return false;
+        }
 
         previous.Locate(p, beforeStarts, beforeLengths);
         current.Locate(c, afterStarts, afterLengths);

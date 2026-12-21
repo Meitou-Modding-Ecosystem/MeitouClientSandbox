@@ -19,6 +19,11 @@ sealed class GamePages(SettingsMenu menu)
     #region Fields
 
     /// <summary>
+    /// The ground repair setting as named in both the Fixes page and multiplayer join errors.
+    /// </summary>
+    internal const string GroundLabel = "Holes and needles in the ground";
+
+    /// <summary>
     /// OpenAL Soft's prefix on every output's name, left out of the Output device row.
     /// </summary>
     const string OpenAlDevicePrefix = "OpenAL Soft on ";
@@ -522,12 +527,20 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("UI style", "Choose original Kenshi skins or Meitou materials.",
             Choice: new(() => ["Faithful", "Meitou"], () => (int)menu.Player.UiMode, i => menu.Player.SetUiMode((UiMode)i))));
         if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
+        else
+        {
+            result.Add(new("Map pins",
+                "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer.",
+                Toggle: new("Map pins", () => menu.Config.SingleplayerMapPins,
+                    v => menu.Player.WorldMap.SingleplayerMapPins = menu.Config.SingleplayerMapPins = v, OnOff: true)));
+        }
+
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         if (menu.Player.MeitouMainMenu)
         {
-            result.Add(new("Main menu scene", "The world scene behind the Meitou main menu: the default view, or where your squad was in the "
-                + "save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start.",
+            result.Add(new("Main menu scene", "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. "
+                + "This does not change what Continue loads.",
                 Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
                     i => menu.Config.MainMenuSceneFromSave = i == 1)));
         }
@@ -766,7 +779,7 @@ sealed class GamePages(SettingsMenu menu)
             "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once.",
             Toggle: new("Camera smoothing", () => menu.Config.CameraSmoothing, SetCameraSmoothing)));
         HostRuledRows.Apply(result, menu.Player);
-        var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
+        var shown = Enum.GetValues<InputAction>().Where(SettingsMenu.CanEditBinding).ToArray();
         var mods = menu.Bindings.ModActions;
         foreach (var action in shown)
         {
@@ -1290,7 +1303,7 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     SettingsMenu.Entry GroundRow()
     {
-        const string label = "Holes and needles in the ground";
+        const string label = GroundLabel;
         var toggle = new Toggle(label, () => menu.Config.FixGround, v => menu.Config.FixGround = v, Remaster: true, OnOff: true);
         if (HeightmapRepair.Replaced)
         {

@@ -486,7 +486,7 @@ public sealed class ReplicaSession : ClientSession
             var clock = frame.Current.Clock;
             double seconds = clock.TickSeconds > 0 ? clock.TickSeconds : 1 / ReplicaTimeline.TicksPerSecond;
             double rate = clock.IsPaused ? 0 : clock.Mode.Speed / (seconds * ReplicaTimeline.TicksPerSecond);
-            _timeline.Arrived(frame.Tick, frame.ArrivedAt, rate, _connection.Pings.Rtt);
+            _timeline.Arrived(frame.Tick, frame.ArrivedAt, rate);
             (_fedSequence, _fedEpoch) = (frame.Sequence, frame.Epoch);
         }
     }
@@ -962,7 +962,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     protected override void TakeClockActions(ActionState actions)
     {
-        if (actions.Pressed(InputAction.Pause)) RequestTogglePause();
+        if (actions.Pressed(InputAction.Pause) && (!MayCheat || CurrentSnapshot.Rules.AdminPauseKey)) RequestTogglePause();
         if (actions.Pressed(InputAction.Speed1)) RequestSpeed(1);
         if (actions.Pressed(InputAction.Speed2)) RequestSpeed(Simulation.Speeds[1]);
         if (actions.Pressed(InputAction.Speed3)) RequestSpeed(Simulation.Speeds[2]);
@@ -1053,8 +1053,10 @@ public sealed class ReplicaSession : ClientSession
         var message = InterestNow();
         if (!urgent && message.Says(_sent) && !_interestDue) return;
 
+        // Retry a full send queue. The first update also tells the server that the view is ready.
+        if (!_connection.Send(message)) return;
+
         (_sent, _sentAt, _interestDue) = (message, Stopwatch.GetTimestamp(), false);
-        _connection.Send(message);
     }
 
     /// <summary>

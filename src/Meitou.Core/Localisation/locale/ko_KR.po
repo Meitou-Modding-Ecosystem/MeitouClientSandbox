@@ -2106,8 +2106,8 @@ msgstr "메인 메뉴 스타일"
 msgid "Main menu scene"
 msgstr "메인 메뉴 장면"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Meitou 메인 메뉴 뒤의 월드 장면: 기본 풍경, 또는 '계속'이 불러오는 저장에서 분대가 있던 곳(가장 가까운 타이틀 화면 풍경, 없으면 그 지역의 풍경, 없으면 기본값). 다음 실행부터 적용됩니다."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "???? ?? ?? ?????? ??????? ????? ???? ??? ?????. ????? ???? ?? ??? ??? ????."
 
 msgid "Where you left off"
 msgstr "마지막으로 있던 곳"
@@ -3188,6 +3188,9 @@ msgstr "작은 물체가 표면에 닿는 곳의 짧고 선명한 태양 그림�
 
 msgid "Shoulder"
 msgstr "어깨"
+
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "??????? ?? ? ??? ???? Shift ?? ?? ? ???? ?? ?? ? ????. ???????? ? ??? ?? ??????."
 
 msgid "Show mod information"
 msgstr "모드 정보 표시"
@@ -11097,8 +11100,8 @@ msgstr "상인이 죽거나 갇히거나 끌려간 채 게임 시간으로 하�
 msgid "Daily restock"
 msgstr "매일 재입고"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "상인은 지난 재입고 이후 첫 거래로부터 게임 시간 24시간 뒤에 재입고합니다."
+msgid "Traders restock at midnight each game day."
+msgstr "상인은 게임 내 시간으로 매일 자정에 상품을 보충합니다."
 
 msgid "Attackers per boss"
 msgstr "우두머리당 공격 인원"
@@ -11687,3 +11690,15 @@ msgstr "볼류메트릭 안개 (선택)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "대기 안개의 강도, 거리 및 선택적 볼류메트릭 산란을 설정합니다."
+
+msgid "Leave new mods disabled"
+msgstr "새 모드를 비활성화 상태로 두기"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "새로 구독하거나 추가한 모드는 비활성화된 상태로 시작하며, 체크해야만 불러옵니다"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "새 모드를 비활성화 상태로 두었습니다(불러오려면 체크하세요): {1}."
+
+msgid "Shapes"
+msgstr "체형"

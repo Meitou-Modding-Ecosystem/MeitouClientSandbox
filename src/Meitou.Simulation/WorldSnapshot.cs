@@ -447,9 +447,15 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// The view of <paramref name="item"/> as item <paramref name="index"/> of a window: everything the item itself says, none of what depends on
     /// its holder (stolen marks, stealing chance). A field read here is also recorded by <c>MachineViewCache.RecordItem</c>; keep them in step.
     /// </summary>
-    public static InventoryItemView Of(int index, Items.ItemInstance item) =>
+    public static InventoryItemView Of(int index, Items.ItemInstance item) => Of(index, item, null);
+
+    /// <summary>
+    /// Includes the viewer's steal chance in the initial view so an inventory publish needs no second copy for it.
+    /// </summary>
+    internal static InventoryItemView Of(int index, Items.ItemInstance item, float? stealChance) =>
         new(index, item.Record, item.Name, item.Section, item.X, item.Y, item.Width, item.Height, item.Quantity, item.Weight, item.Quality)
         {
+            StealChance = stealChance,
             Material = item.MaterialId,
             Rotated = item.Rotated,
             Colour = item.ColourId,
@@ -503,6 +509,11 @@ public sealed class CharacterSnapshot
     static readonly CharacterSnapshot NeutralValues = new();
 
     /// <summary>
+    /// The public trader flag excludes human traders whose shop belongs to a particular faction.
+    /// </summary>
+    internal bool NeutralTrader => IsTrader && !IsPlayer;
+
+    /// <summary>
     /// A snapshot to be filled by the publish (<see cref="World"/> reuses each one, docs/simulation.md "Snapshots").
     /// </summary>
     internal CharacterSnapshot() { }
@@ -534,7 +545,7 @@ public sealed class CharacterSnapshot
         // A human character's activity line is the same for every viewer, a faction shop's trader flag is its faction's, so neutral keeps the first
         // and drops the second.
         c.Activity = IsPlayer ? Activity : null;
-        c.IsTrader = IsTrader && !IsPlayer;
+        c.IsTrader = NeutralTrader;
         return c;
     }
 
@@ -2193,6 +2204,12 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     /// "Ownership and leadership"); null: every player of the faction.
     /// </summary>
     public IReadOnlyList<int>? Controllers { get; init; }
+
+    /// <summary>
+    /// Who brought each member on joining, in member order. Zero for unclaimed, -1 for a player without a seat, null when none are claimed.
+    /// The host (seat zero) cannot accept invitations.
+    /// </summary>
+    public IReadOnlyList<int>? JoinedWithSeats { get; init; }
 
     /// <summary>
     /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>), else one the
