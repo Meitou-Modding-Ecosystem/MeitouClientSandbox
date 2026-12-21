@@ -2106,8 +2106,8 @@ msgstr "Стиль главного меню"
 msgid "Main menu scene"
 msgstr "Сцена главного меню"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Сцена мира за главным меню Meitou: вид по умолчанию или место, где был ваш отряд в сохранении, которое загружает «Продолжить» (ближайший вид титульного экрана, иначе один из видов его региона, иначе вид по умолчанию). Действует со следующего запуска."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "?????????? ???????? ?????? ??? ??????, ??? ?? ? ????????? ??? ?????? ? ???????? ??? ?? ????. ?? ????? ?????????? ??? ??????? ???????????? ??? ?? ??????."
 
 msgid "Where you left off"
 msgstr "Где вы остановились"
@@ -3188,6 +3188,9 @@ msgstr "Короткие резкие тени от солнца там, где 
 
 msgid "Shoulder"
 msgstr "Плечо"
+
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "? ????????? ???? ?????????? ??????? ????? ? ????????? ??????? ????? ??????? ? ??????? Shift. ? ??????? ???? ??? ??????? ???????? ??????."
 
 msgid "Show mod information"
 msgstr "Показывать сведения о модах"
@@ -11105,8 +11108,8 @@ msgstr "Городская лавка, чей торговец игровые с
 msgid "Daily restock"
 msgstr "Ежедневное пополнение"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Торговец пополняет товар через 24 игровых часа после первой сделки с последнего пополнения."
+msgid "Traders restock at midnight each game day."
+msgstr "Торговцы пополняют запасы в полночь каждого игрового дня."
 
 msgid "Attackers per boss"
 msgstr "Атакующих на босса"
@@ -11695,3 +11698,15 @@ msgstr "Объёмная дымка (опционально)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Интенсивность и дальность атмосферной дымки, а также опциональное объёмное рассеяние."
+
+msgid "Leave new mods disabled"
+msgstr "Оставлять новые моды отключёнными"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Новые подписки и добавленные моды появляются отключёнными и загружаются, только когда вы их отметите"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Новые моды оставлены отключёнными (отметьте, чтобы загрузить): {1}."
+
+msgid "Shapes"
+msgstr "Формы"

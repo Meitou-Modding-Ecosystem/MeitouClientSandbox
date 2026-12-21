@@ -280,10 +280,14 @@ connected seat of the faction may control it (every seat for an open squad, the 
 leaves the world once it is not carried, imprisoned or in a fight (`CharacterCold.InCombat`), no awake character of another faction fights it, none
 that regards it as an enemy aims its task at it or stands within 1500 (the outdoor sight range; an unattended character threatens only whom it
 fights, so logged-off clans do not hold each other), and its squad has been unattended for `ServerScaling.LogoutSeconds` (60 game seconds; no wait
-inside a placed town's radius or an outpost of its own faction). Leaving, it lets go of a body it carries and gets out of its bed, and no seat
-selects it any more. A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
+inside a placed town's radius or an outpost of its own faction). Leaving, it gets out of bed and drops a carried player. A carried NPC
+leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded
+so storage cannot discard its membership. No seat selects a departed character.
+A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
 (`OfflineProtection`: nothing reaches, targets or ages it, and it asks for no zones) and is in no snapshot or squad view; it still counts for its
-faction's character cap. It is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
+faction's character cap. For departed characters and those suspended by `freezeOffline`, the knockout timer alone counts down in simulation seconds.
+The usual medical checks decide whether they can wake when simulation resumes for them.
+A departed character is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load everyone is in the world and
 leaves again by the same rules. A prisoner suspended by `freezeOffline` keeps the cage occupied while untargetable. Another arrest cannot
 replace that prisoner in the same cage. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
@@ -398,7 +402,7 @@ back twice): a cached rebuild with 210 zones loaded 260-300 ms before, 25-140 ms
 large on the game's own meshes: replacing or removing a zone re-solved 103-112 of 220 loaded zones on average (40 operations of each kind), 256 ms an operation against
 971 ms for a full resolve (Debug probe, loaded machine), so the cost still grows with the zones loaded, at about a quarter of the rate.
 **Incremental rebuild** (`NavTileReuse`, `NavTileKey`,
-`NavTileStates`, `NavSystem.TileReuseZones`, default `NavTileReuseZones` 64): a zone that was rebuilt keeps its tiles' meshes and height samples (~12 MB for a zone of
+`NavTileStates`, `NavSystem.TileReuseZones`, default `NavTileReuseZones` 16): a zone that was rebuilt keeps its tiles' meshes and height samples (~12 MB for a zone of
 7,600 polygons); its next build hashes each tile's inputs (triangles with areas, the carvers, painters, solids and mesh solids touching it, the zone's ground and the build
 settings), builds only the tiles whose key changed and runs the stitch, heights, doors and pruning as any build does. **Observed**: the mesh is byte-identical to a
 build from scratch in 5 steps (a building added twice, removed twice, nothing changed) in a zone with 21 interiors, 60-64 of 64 tiles taken, 0.31-0.63 s against
@@ -506,8 +510,8 @@ Kidnap proposals query a grid of possible victims at their committed positions. 
 Large medic goal rounds query a patient grid and restore slot order before choosing a patient.
 
 **Look rounds** (`LookRound<T>`, `IRoundLook<T>`; **Engine**, a server's world only: `Settings.Server` set, no setting). A slow-world look whose characters each keep
-what their finders find runs as propose, then grant. *Propose*, on the workers (2 turns per job for arrest goals and medic jobs, 4 for kidnap, 8 elsewhere,
-inline below `World.ParallelFromJobs` jobs). Each character
+what their finders find runs as propose, then grant. *Propose*, on the workers (4 turns per job for kidnap, 8 for the medic goal and sight, 2 elsewhere;
+inline below 2 jobs). Each character
 that takes a turn reads only the state at the start of the pass and writes one proposal into its own entry; nothing it calls fans out (the pool is not reentrant). What
 the finders would make on first need is made on the tick thread before the fan-out. A step that would write shared state (a town's fixtures registered on first need, a
 cache due to be gathered again), may run a code mod's hook, or reads scratch not shown to be its own marks the proposal serial instead. *Grant*, on the tick thread in slot
@@ -515,9 +519,9 @@ order: each proposal is applied; a serial one's look runs there, at its place, a
 count. The looks run so far take nothing in the look (each keeps picks by slot; the act-outs take), so a grant keeps the proposal as it is; what a round's look sees later
 than a serial one is a write a lower slot's look made on the tick thread in the same pass (a town registered), at its next turn. *Town goals* (`TownGoals.Look`): made
 before the fan-out: the lift finders' census of the tick, the corpse candidates and cage list, the lock system, the shoo finder's senses, the placed nests; serial: a
-carrier's look (the bed search's node borrowing and bed filters, the cage finder's registration), a raider's (216: the ransack finder's record memo and door planner,
-the lock system's gate graph), a store finder's while a storage filter or priority system is registered, a look whose corpse or disposal towns, confiscation town or
-stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`). *Loot goals* (`LootGoals.Look`):
+carrier's look (the bed search's node borrowing and bed filters, the cage finder's registration), a store finder's while a storage filter or priority system is registered, a look whose corpse or disposal towns, confiscation town or
+stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`). A raider's look (216) is a round's: the ransack finder's
+record memo is concurrent, its door and gate planners are each thread's own, and the gate graph is made under a lock. *Loot goals* (`LootGoals.Look`):
 the sweep collects the sets a turn's finders read (squad goal list, lootable characters, bodies being looted, ground items walked to, free ground weapons) on the tick
 thread at the first turn that needs each, as a single player's look does; a proposal reads a copy of them. Nothing is serial: the finders call no hook, and their only
 writes are the looter's own personality roll on first use (`Personality.Of`, the same value on any thread), which no other proposal reads, and what the reach test
@@ -531,7 +535,16 @@ the look, and so does a loaded 58, 57 or 250 entry of the second list (an order)
 the start asks the finder again. Both medic rounds' only writes are the dialogue personality rolls on first use (`Personality.Of` on the medic and, for a stranger's
 `Helps`, the patient; one value from any thread, the faction being fixed in the pass). *Warden goals* (`WardenGoals.Look`): the cage list is made before the
 round; 86's finder hands its home to the grant, which clears the home's house flag (no finder of the look reads the flag); so the
-round's picks are the serial look's. The lock system's assault look (`AssaultGoals.Look`) stays serial. *Arrest goals* (`ArrestGoals.Look`): the town duties,
+round's picks are the serial look's. *Assault goal* (`AssaultGoals.Look`): goal 270's target pick runs on the workers (each thread its own gate planner; the build data the wall
+finder reads is a concurrent memo) and is kept by slot in the grant; no finder reads a kept pick. *Rescue goals* (`RescueGoals.Look`): the bodies being
+lifted and the unconscious bodies are listed and the bed search prepared before the round, as the serial look lists them once; skipped while a bed filter or
+shared furniture is registered. *Carry and put-in jobs in the decision look* (`CarrySystem.CarryJobs`, `BedSystem.PutInJob`, through `ILookRoundSource`, as
+the medic jobs): the rescue, forage and bed finders run before the look on its start's state; a lift, loot or bed trip started or given up in the look, by any
+source (`CarrySystem.ClaimChanges`, `BedSystem.TripChanges`), drops the answers, so a later character's check finds again on the live state, as the serial
+look's does; skipped while a bed filter, storage
+hook or shared furniture is registered. *Sight* (`SightSystem.SeeOthers`): the cursor's entry and the read-only gates run on the workers; the grant moves the
+cursor, lets go of a quiet pair no longer sensed and runs a passing entry's whole reaction again on the tick thread, so a reaction sees the writes of lower
+slots' reactions; an entry whose gates failed on the start's state is not asked again. *Arrest goals* (`ArrestGoals.Look`): the town duties,
 the crime system's senses and the cage list are made before the round; serial: a look whose cage finder would register its town candidates' fixtures first; the
 finders read no pick, so the round's picks are the serial look's. The captive goals' look (`CaptiveGoals.Look`) stays serial: its desires and finders write as
 they read (the kill rate's town timer made on first read, the fate finder's memory, which decides whether a later member's pick is fresh, and the
@@ -1354,8 +1367,13 @@ to the inviting faction (refused without an invitation, or once the inviter has 
 (`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares.
 **Engine** (`FreeClans`): accepting keeps the previous selection in order among characters who joined and shows the first selected character's squad.
 Switching squads with Tab or the squad bar selects the new squad's first member. Neither action issues orders.
-When a solo player accepts an invitation (leaving no member in their old faction), all of their living characters, money (`ClanMembership.BringMoney`), houses/outposts/buildings (`PropertyTransfers.TransferAll`), completed research (`ResearchState.Merge`) and known factions transfer automatically into the target faction. `ClanDeclineCommand` closes one. `ClanKickCommand(member)` (owner only) moves another member (not seat 0) into a fresh clan of their own, inheriting the same knowledge as a voluntary split and taking any living characters in squads exclusively delegated to them (leaving at least one character behind).
-Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
+When a solo player accepts an invitation (leaving no member in their old faction), all of their living characters, money (`ClanMembership.BringMoney`), houses/outposts/buildings (`PropertyTransfers.TransferAll`), completed research (`ResearchState.Merge`) and known factions transfer automatically into the target faction. `ClanDeclineCommand` closes one. `ClanKickCommand(member)` (owner only) moves another member (not seat 0) into a fresh clan of their own, inheriting the same knowledge as a voluntary split and taking the living characters they brought first, then unclaimed ones in exclusively delegated squads.
+A split leaves one character behind unless all survivors came with the departing member. Their returning characters can span squads
+and count towards the new clan's cap even if it has since shrunk. Departed characters return too.
+**Engine** (#3193) Accept tags only characters actually admitted with the joining member's key ([save](formats/save.md#clans)).
+The leave picker defaults to those characters even after squad changes or delegation. Only that member may take, trade or dismiss them.
+Characters left behind on a split become shared again.
+Except for a member reclaiming their own characters, founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
 `ClanLeaveCommand(characters)` (with optional `Name`) is founding for a seat that shares its faction (alone in it there is nothing to leave). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's Clan tab (`ClanSection`, shown while the
@@ -1381,7 +1399,8 @@ Clans in a save (**Engine**, [format](formats/save.md#clans)): the `meitou-facti
 their treaties and their squads. A capture writes a clan's squads and characters with the platoon writer the player's use (same handles, same
 unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
 character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
-written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. The sidecar also keeps a
+written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. Cross-file carries survive through the sidecar's
+[`carries` rows](formats/save.md#clans). The sidecar also keeps a
 clan's research, formation, camps, outposts, buildings (with their machines' keys and items, containers and turrets' shots), level buildings and
 claimed rocks, the slaves it owns, what squads remember of it and the player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
 drops its own (before any faction id is resolved), through `Clans.Add` as founding does, then their state, their squads and the player faction's met
@@ -2732,7 +2751,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     patient, issue 751), not of its faction or an ally.
   - **223** (finder `FUN_14099c110`): a knocked-out, carriable character inside the squad's home building (`SightMap.BuildingOf`), not carried, caged or in a bed, not friendly,
     sensed and within its sight.
-  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight. Engine choice (#2265): standalone 138 has desire 0 while the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274), so it does not lift a corpse only to put it down again in a loop.
+  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight. The lift takes that cage corpse out (`CarrySystem.BeginPickUp` / `TownDutySystem.StartLift`; an own cage, locked too), so a corpse left in a cage or peeler does not pin the finder on a body the lift then refuses. Engine choice (#2265): standalone 138 has desire 0 while the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274), so it does not lift a corpse only to put it down again in a loop.
   - An intruder is taken only once a lift clip starts or it is carried: every member whose finder gives it walks to it and the first in reach lifts it; the others' starts are
     refused. **Observed** for 223 (original 1.0.65, the #1024 save, thralls of `ash dome mob` in their home): three thralls on the body's level converged on it and one lifted it
     1.8 s after the load. A lift with no path to the body, or whose walk is given up blocked past the limit (`CarrySystem.LiftWalkFails`), is a lost walk on the body (ignored 20 s); the walk to it has
@@ -3313,7 +3332,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     Adding a follow job or a one-shot follow removes what would close a circle (`MovementSystem.BreakCircle`: the other side's follow and its 31 / 45 jobs on the chain, [facts](game/animals.md#following)); a job starting does not.
   - 137 / 138 corpse disposal and 223 / 273 intruders (`ProductionSystem.Errands.cs`, `ErrandJobs`; a carry under way is stepped every `ErrandEveryTicks` 15): two corpse jobs, as the
     original's rows ([lift and delivery](game/ai-tasks.md#perma-jobs)): 138 lifts the body its finder gives (`CorpseDisposal.FindCorpse`, as the NPCs'; not on Hold, not while
-    carrying) and is over with the lift; 137, while a disposal is found, delivers a carried dead body (list B 99) to the disposal `CorpseDisposal.Find` gives ([Town duties](#town-duties)'
+    carrying), including a corpse in a cage or peeler of its faction, and is over with the lift; 137, while a disposal is found, delivers a carried dead body (list B 99) to the disposal `CorpseDisposal.Find` gives ([Town duties](#town-duties)'
     rules), and with nothing carried lifts first (its plan's 138); in its reach it lets go and the body is removed (items with it). A lift or delivery under way runs on for the job
     that started it. For the player's side, a lift whose body, or a delivery whose disposal, lies behind a gate that is not open (`LockSystem.NotBlocked`, state 90) does not run,
     and one under way stops when its gate shuts (a delivery's carrier keeps the body): its walk's state 90 has only restricted providers ([lift and delivery](game/ai-tasks.md#perma-jobs),
@@ -3495,14 +3514,12 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 `ServerScaling.DailyRestock`). The original restocks a shop `vendors refresh time` game hours after each fill
 ([economy](game/economy.md)). With the rule (`Trading/DailyRestock`):
 
-- A fill of a shop not of a human faction leaves its countdown waiting (`Shop.RestockWaits`); the template's time is still kept, so a save read
-  without the rule restocks as the game does.
-- The first trade a player opens with it since that fill starts the countdown: the restock comes 24 game hours later, whatever the template's time (most are 24; some 12 to 99, a few 99999). A restock while a player's
-  trade shows the shop starts the next countdown at once. A shop nobody trades with keeps its stock.
-- The trader window shows the time left beside the money box (`TradeView.RestockHours`, protocol 30), as the faction window prints a time
-  (`TotalTime`); a building shop's restock still waits while a player is inside, the line then at 0.
-- Shops of a human faction (a code mod's) restock as without the rule. Saved: the wait on the platoon
-  ([save keys](formats/save.md#npc-platoons-meitou-mapping)); a loaded restock is at most 24 hours or the template's time away, whichever is longer.
+- NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
+  the next midnight. Player faction shops keep their template interval.
+- The trader window shows the remaining game time beside the money box (`TradeView.RestockHours`, protocol 30).
+  A building shop still waits while a player is inside and shows 0 once due.
+- The [saved deadline](formats/save.md#npc-platoons-meitou-mapping) preserves an overdue midnight on load.
+  Other deadlines align to the next midnight.
 
 ### Per-player vendor cats (Meitou only)
 

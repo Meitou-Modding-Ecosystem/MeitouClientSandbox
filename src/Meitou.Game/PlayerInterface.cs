@@ -827,9 +827,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// calling <paramref name="confirm"/>.
     /// </summary>
     internal void PromptText(string title, string hint, string placeholder, string initial, int maxLength, Action<string> confirm,
-        string ok, string cancel, (string Caption, Action Act)? middle = null)
+        string ok, string cancel, (string Caption, Action Act)? middle = null, Title.MessagePalette? palette = null)
     {
-        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength);
+        var input = new Title.MessageTextInput(hint, placeholder, initial, maxLength, palette);
         Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, middle, cancel) { TextInput = input };
         FaithfulScreens.Open("message");
         FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
@@ -1582,8 +1582,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
 
-        // Alt + Left-click drag in the 3D world opens the radial tactical ping menu.
-        if (alt && !TitleOpen && !CharacterEditor.EditorOpen && !Build.Active && !WorldMap.MapTabShown
+        // Alt + Left-click drag in the 3D world opens the radial tactical ping menu in multiplayer.
+        if (alt && TacticalPings.Available && !TitleOpen && !CharacterEditor.EditorOpen && !Build.Active && !WorldMap.MapTabShown
             && Ray(p) is { } pingRay && Picking.MoveHit(pingRay.Origin, pingRay.Direction) is { } pingHit)
         {
             TacticalPings.BeginDrag(p, pingHit);
@@ -1915,7 +1915,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {
-            WorldMap.MapPickUp(p);
+            WorldMap.MapPickUp(p, shift);
             ItemsWindow.PointerUp(p);
             InventoryWindows.InventoryPointerUp(p);
             OrdersPanel.JobDragEnd(p);

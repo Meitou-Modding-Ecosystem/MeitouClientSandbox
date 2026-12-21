@@ -2106,8 +2106,8 @@ msgstr "Stile del menu principale"
 msgid "Main menu scene"
 msgstr "Scena del menu principale"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "La scena del mondo dietro il menu principale di Meitou: la scena predefinita, oppure il punto in cui si trovava la tua squadra nel salvataggio caricato da Continua (la scena della schermata del titolo più vicina, altrimenti una della sua regione, altrimenti quella predefinita). Ha effetto al prossimo avvio."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "Mostra l?Orgoglio di Okran o la regione in cui hai giocato l?ultima volta, in singolo o in multigiocatore. Il salvataggio caricato con Continua resta lo stesso."
 
 msgid "Where you left off"
 msgstr "Dove eri rimasto"
@@ -3188,6 +3188,9 @@ msgstr "Ombre del sole brevi e nitide dove piccole cose toccano una superficie."
 
 msgid "Shoulder"
 msgstr "Spalla"
+
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "In giocatore singolo mostra i filtri della mappa e consente di aggiungere segnaposti con Maiusc + clic. In multigiocatore sono sempre disponibili."
 
 msgid "Show mod information"
 msgstr "Mostra informazioni sui mod"
@@ -11101,8 +11104,8 @@ msgstr "Un negozio di città il cui venditore è morto, in gabbia o portato via 
 msgid "Daily restock"
 msgstr "Rifornimento giornaliero"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Un mercante si rifornisce 24 ore di gioco dopo il primo scambio dall'ultimo rifornimento."
+msgid "Traders restock at midnight each game day."
+msgstr "I mercanti si riforniscono a mezzanotte di ogni giorno di gioco."
 
 msgid "Attackers per boss"
 msgstr "Attaccanti per boss"
@@ -11691,3 +11694,15 @@ msgstr "Foschia volumetrica (opzionale)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensità e distanza della foschia atmosferica e diffusione volumetrica opzionale."
+
+msgid "Leave new mods disabled"
+msgstr "Lascia disattivate le nuove mod"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Le mod appena iscritte o aggiunte partono disattivate e si caricano solo quando le spunti"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Nuove mod lasciate disattivate (spuntale per caricarle): {1}."
+
+msgid "Shapes"
+msgstr "Forme"

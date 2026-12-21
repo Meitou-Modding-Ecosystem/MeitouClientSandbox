@@ -139,6 +139,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     readonly SharedSightings _shared = new();
 
     /// <summary>
+    /// <see cref="CharacterTable.LifecycleVersion"/> at the last <see cref="SyncSlots"/> or <see cref="Sync"/> pass (-1: never).
+    /// </summary>
+    long _syncedLifecycle = -1;
+
+    /// <summary>
     /// The settings (the defaults when none were given).
     /// </summary>
     public AggroSettings Settings { get; } = settings ?? new AggroSettings();
@@ -197,6 +202,27 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
 
     /// <summary>
+    /// Brings the slots up to the table (a new or gone character's slot starts again) without rebuilding <see cref="_census"/>.
+    /// </summary>
+    void SyncSlots(CharacterTable table)
+    {
+        if (_syncedLifecycle == table.LifecycleVersion && _size >= table.HighWater) return;
+
+        int n = table.HighWater;
+        GrowSlots(n);
+        _size = Math.Max(_size, n);
+        var next = table.Next;
+        for (int i = 0; i < n; i++)
+        {
+            int generation = next[i].Alive ? next[i].Generation : -1;
+            if (_slots[i].Generation != generation)
+                _slots[i] = new Slot { Generation = generation, Task = NoTask, ChaseStart = -1 };
+        }
+
+        _syncedLifecycle = table.LifecycleVersion;
+    }
+
+    /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
     /// </summary>
     void Sync(World world)
@@ -216,6 +242,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
             if (generation >= 0) _census.Add(table, i, Relations);
         }
+
+        _syncedLifecycle = table.LifecycleVersion;
 
         // Which factions have an enemy among the factions present: a peaceful crowd skips its looks. Worked out again only when the set changes.
         _census.Settle(Relations);
@@ -290,14 +318,20 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// the ground, <c>FUN_140852f70</c>). Returns v when seen, else 0. A target at the looker's own position counts as seen straight ahead (an engine
     /// choice).
     /// </summary>
-    public static float Visibility(Vector3 eye, float yaw, Vector3 target, float range, float posture = 1)
+    public static float Visibility(Vector3 eye, float yaw, Vector3 target, float range, float posture = 1) =>
+        Visibility(eye, StrictMathF.Sin(yaw), StrictMathF.Cos(yaw), target, range, posture);
+
+    /// <summary>
+    /// <see cref="Visibility(Vector3, float, Vector3, float, float)"/> using precomputed <paramref name="sinYaw"/> and <paramref name="cosYaw"/>.
+    /// </summary>
+    internal static float Visibility(Vector3 eye, float sinYaw, float cosYaw, Vector3 target, float range, float posture = 1)
     {
         var d = target - eye;
         float dist = d.Length();
         if (dist < 1e-3f) return 1;
         if (dist > range) return 0;
 
-        float cos = (StrictMathF.Sin(yaw) * d.X + StrictMathF.Cos(yaw) * d.Z) / dist;
+        float cos = (sinYaw * d.X + cosYaw * d.Z) / dist;
         float v = (cos - ConeEdge) / (1 - ConeEdge) * posture;
         return v > MinVisibility && dist <= range * v ? v : 0;
     }
@@ -307,14 +341,21 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// reach the distance (d at most R x v'). Returns v' when it does, else 0; in view, the target still has to fill the looker's spot meter
     /// (<see cref="Orders.SpotSeconds"/>).
     /// </summary>
-    public static float SneakVisibility(Vector3 eye, float yaw, Vector3 target, float range, float stealth, float posture = 1)
+    public static float SneakVisibility(Vector3 eye, float yaw, Vector3 target, float range, float stealth, float posture = 1) =>
+        SneakVisibility(eye, StrictMathF.Sin(yaw), StrictMathF.Cos(yaw), target, range, stealth, posture);
+
+    /// <summary>
+    /// <see cref="SneakVisibility(Vector3, float, Vector3, float, float, float)"/> using precomputed <paramref name="sinYaw"/> and
+    /// <paramref name="cosYaw"/>.
+    /// </summary>
+    internal static float SneakVisibility(Vector3 eye, float sinYaw, float cosYaw, Vector3 target, float range, float stealth, float posture = 1)
     {
         var d = target - eye;
         float dist = d.Length();
         if (dist < 1e-3f) return 1;
         if (dist > range) return 0;
 
-        float v = Orders.SneakView(((StrictMathF.Sin(yaw) * d.X + StrictMathF.Cos(yaw) * d.Z) / dist - ConeEdge) / (1 - ConeEdge) * posture, stealth);
+        float v = Orders.SneakView(((sinYaw * d.X + cosYaw * d.Z) / dist - ConeEdge) / (1 - ConeEdge) * posture, stealth);
         return v > MinVisibility && dist <= range * v ? v : 0;
     }
 
@@ -499,7 +540,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Drops the pairs whose target is gone or that neither hold an answer within the cooldown nor an alarm (null when none is left).
+    /// Drops expired pairs. Keep small buffers for the next hearing check and release larger ones when empty.
     /// </summary>
     static List<HeardPair>? PruneHeard(List<HeardPair> heard, World world)
     {
@@ -517,7 +558,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             }
         }
 
-        return heard.Count > 0 ? heard : null;
+        return heard.Count > 0 || heard.Capacity <= 16 ? heard : null;
     }
 
     /// <summary>
@@ -954,7 +995,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         {
             if (i >= _slots.Length || !world.Turn(i, every)) continue;   // its turn (the far cadence, World.Turn)
 
-            if (_slots[i].Heard is { } heard) _slots[i].Heard = PruneHeard(heard, world);
+            if (_slots[i].Heard is { Count: > 0 } heard) _slots[i].Heard = PruneHeard(heard, world);
             if (table.Cold(i) is not { Medical: not null } cold) continue;
 
             LookOnTurn(world, i, cold, every, effects);
@@ -1252,11 +1293,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // The grid passes over those beyond the query's radius from the eye on the ground plane, whom Visit turns away before it changes
         // anything: the near pass keeps only those within GatherNear, the far pass those within the range or NoiseFar, and the range is
         // never negative (LookScan's outdoor sight is at least 0), so the larger of the two squared is the far query's radius squared.
-        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
+        s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
         if (!s.Far || s.Gathered >= GatherCap) return;
 
         s.FarPass = true;
-        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
+        s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
     }
 
     /// <summary>
@@ -1539,31 +1580,35 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// The gather (<c>FUN_14085a8d0</c>): a character within the look's reach that has no entry yet (those with one were sensed or decayed before) is
     /// sensed, and kept as a new entry when seen or heard; the near pass and the far pass of <see cref="Look"/> take up to the engine cap
-    /// (<see cref="GatherCap"/>; the original has none).
+    /// (<see cref="GatherCap"/>; the original has none), returning false once the cap is reached so the grid stops scanning remaining cells.
     /// </summary>
-    static void Visit(int slot, ref Scan s)
+    static bool Visit(int slot, ref Scan s)
     {
-        if (slot == s.Self) return;
+        int cap = s.FarPass ? GatherCap : GatherCap + GatherExtra;
+        if (s.Gathered >= cap) return false;
+        if (slot == s.Self) return true;
 
         ref readonly var other = ref s.Table.Previous[slot];
 
         // The range is on the ground plane (X/Z), as the original's gather over the grid (<c>FUN_1409ff210</c>, Verified).
         float d2 = Vector2.DistanceSquared(new Vector2(other.Position.X, other.Position.Z), new Vector2(s.Eye.X, s.Eye.Z));
-        if (s.FarPass ? d2 <= GatherNear * GatherNear || s.Gathered >= GatherCap || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
-            : d2 > GatherNear * GatherNear || s.Gathered >= GatherCap + GatherExtra) return;
+        if (s.FarPass ? d2 <= GatherNear * GatherNear || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
+            : d2 > GatherNear * GatherNear)
+            return true;
 
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
-        if (at < list.Count && list[at].Target == slot) return;
+        if (at < list.Count && list[at].Target == slot) return true;
 
         s.Gathered++;
-        if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return;
+        if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return s.Gathered < cap;
 
         var e = new SenseEntry { Target = slot, Generation = other.Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
         Insert(s.Block, at, e, (long)s.Tick, s.Eye);
         if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
+        return s.Gathered < cap;
     }
 
     /// <summary>
@@ -3169,7 +3214,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        Sync(world);   // characters spawned this tick
+        SyncSlots(table);   // characters spawned this tick (nothing reads _census after Act)
         if (!Settings.AttackOnSight) return;
 
         var next = table.Next;
@@ -3394,7 +3439,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             }
         }
 
-        if (s.Heard is { } heard)   // only while a listener remembers a hearing check or an alarm
+        if (s.Heard is { Count: > 0 } heard)   // only while a listener remembers a hearing check or an alarm
         {
             foreach (var h in heard)
             {

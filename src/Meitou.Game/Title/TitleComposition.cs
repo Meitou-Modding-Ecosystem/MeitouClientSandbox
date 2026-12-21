@@ -23,7 +23,7 @@ sealed class TitleComposition
     internal const string OkransPride = "01D8183CC7662DD3442850C8C60D2BA740BE448EBDEE49D345";
 
     /// <summary>
-    /// The view the title shows: <see cref="OkransPride"/>, or the one "Main menu scene: Where you left off" chose at boot (<see cref="TitleSpots"/>).
+    /// The view the title shows: <see cref="OkransPride"/>, or the one "Main menu scene: Where you left off" chose (<see cref="TitleSpots"/>).
     /// </summary>
     internal static string Spot { get; set; } = OkransPride;
 
@@ -258,7 +258,8 @@ sealed class TitleComposition
         if (rock is null) return (placed, GroundUnder(view, WandererOnScreen, ground));
 
         var (path, look, shape) = rock.Value;
-        var above = new Vector3(Footing.X, shape.Max.Y + 1, Footing.Y);
+        var footing = TitleSpots.Find(Spot)?.RidgeFooting ?? Footing;
+        var above = new Vector3(footing.X, shape.Max.Y + 1, footing.Y);
         if (shape.Hit(above, -Vector3.UnitY) is not { } drop)
             return (placed, GroundUnder(view, WandererOnScreen, ground));
 

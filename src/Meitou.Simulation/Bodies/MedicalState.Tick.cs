@@ -140,7 +140,7 @@ public sealed partial class MedicalState
     /// </summary>
     (float Organic, float Robot) PartAidBase(RaceData race)
     {
-        int version = PartVersionSum();
+        int version = PartVersion();
         lock (_summaryLock)
         {
             if (_aidBaseKnown && _aidBaseCache.Version == version && ReferenceEquals(_aidBaseCache.Race, race))
@@ -306,6 +306,26 @@ public sealed partial class MedicalState
         float hours = dt * GameHoursPerSecond;
         float medicalTime = dt + MathF.Max(0, ctx.BudgetSeconds);
         LegKoPoint = KoPoint(c, ctx.Toughness);
+
+        if (ctx.RepairRate <= 0 && _wounds.Count == 0 && !Unconscious && !BloodKo && !Coma && !reassessed && PartsPristineAbove(LegKoPoint))
+        {
+            TickBloodPristine(medicalTime * ctx.BodyTimeScale, ctx);
+            TickHunger(hours, ctx);
+            CheckBlood(ctx, events);
+            if (Dead) return;
+
+            if (Hunger < 0 && EatenCountdown <= 0)
+            {
+                Die(DeathCause.Starvation, events);
+                return;
+            }
+
+            StarvationKo(hours, ctx, events);
+            if (Unconscious) TickUnconscious(medicalTime, vitalDown: false, freshStump: false, reassessed: false, ctx, events);
+            _legsWereDown = 0;
+            _posture = Standing ? PostureState.Normal : PostureState.Other;
+            return;
+        }
 
         var rates = PartTickRates(ctx, medicalTime);
         for (int i = 0; i < Parts.Count && !Dead; i++) TickPart(i, rates, ctx, events);
@@ -520,6 +540,11 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// Counts down a knockout outside the active simulation. The next medical assessment decides whether the character can wake.
+    /// </summary>
+    internal void AdvanceKnockoutTimer(float seconds) => KoTimer = MathF.Max(0, KoTimer - seconds);
+
+    /// <summary>
     /// Catches up <paramref name="hours"/> game hours spent off screen in one step (Meitou; the original changes nothing off screen,
     /// docs/simulation.md "Off-screen tier"): the squad is taken to have tended itself, so every wound is treated, clotted and healing at the part's
     /// heal rate; stun is gone, blood recovers at the resting rate and a character whose vital parts, blood and hunger allow it wakes. The knockout
@@ -531,7 +556,8 @@ public sealed partial class MedicalState
         if (Dead || hours <= 0) return;
         var c = ctx.Constants;
         float seconds = hours / GameHoursPerSecond;
-        KoTimer = MathF.Max(0, KoTimer - seconds);
+        AdvanceKnockoutTimer(seconds);
+
         foreach (var p in _parts)
         {
             float m = MathF.Max(p.MaxHp, 0.01f);
@@ -560,6 +586,20 @@ public sealed partial class MedicalState
             KnockoutOver = false;
             KoTimer = 0;
         }
+    }
+
+    /// <summary>
+    /// Fast path of <see cref="TickBlood"/> when the character has no wounds and no stumps: skips wound and part loops while keeping blood cap and
+    /// recovery bit-identical.
+    /// </summary>
+    void TickBloodPristine(float dt, in MedicalContext ctx)
+    {
+        Bleeding = 0;
+        float cap = Capacity(ctx);
+        Blood = MathF.Min(Blood, cap);
+        if (Blood >= cap) return;
+
+        Blood = MathF.Min(cap, Blood + ctx.Constants.BloodRecoveryRate * dt * HealRate(ctx) * (ctx.Resting ? ctx.Constants.RestingHealRateMult : 1));
     }
 
     /// <summary>

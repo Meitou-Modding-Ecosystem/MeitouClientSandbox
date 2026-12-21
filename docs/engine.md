@@ -75,7 +75,7 @@ Only the custom start's character preview is drawn then, alone on its stage (`Wo
 The Meitou title waits for terrain, scenery, character assets and used textures (including deferred loads), then
 one full second of <40ms frames (max5s of ready content for frame pacing, so slow GPUs reach the menu). Its menu artwork/fonts/pipelines warm under the opaque cover too;
 streaming uploads retire and a compacting GC completes before that final smooth run.
-**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`).
+**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`). Dedicated servers (`--server`) finish loading in `GCLatencyMode.Interactive` rather than `SustainedLowLatency` so background Gen2 collections run before heap pressure forces blocking Gen2 stalls, and `server/Dockerfile` sets `DOTNET_GCHeapCount=8` and `DOTNET_GCNoAffinitize=1`.
 **Observed** (2026-10-24, play benchmark, 5 min, ~160 MB/s allocated, RTX 4090): the default budget let ~1 GB build up between collections, 27 gen0/gen1 collections paused
 20-190 ms (median ~26); at 16 MB, 330 collections paused 2.5 ms median and 31 ms at most, total pause about the same. 64 MB: max 122 ms; workstation concurrent GC: max 25 ms
 but 3.6 s of pauses in all; DATAS (`DynamicAdaptationMode=1`): max 66 ms. `System.GC.Gen0MaxBudget` is read from runtimeconfig (**Verified**: collection counts with
@@ -177,9 +177,11 @@ first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride a
 Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
 the usual screen point, with the patrons behind and no outdoor ridge.
 
-Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) picks
-the nearest spot within 10000 units of the squad in Continue's `quick.save`, else the spot for CAMERA `area`, else Okran's
-Pride. Of the player's live platoons it uses the one within 30000 units nearest the camera pivot, else the first.
+Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) uses
+`LastTitleRegion` on return to the menu and at startup. Leaving singleplayer or multiplayer records the region of the
+viewer's nearest living character within 30000 units of the camera pivot, else the first living character. Continue is independent.
+Until a region is recorded, Continue's `quick.save` supplies the nearest live platoon within that reach or the first in squad order.
+Its nearest view within 10000 units wins, then CAMERA `area`, then Okran's Pride.
 Config layout 12 enables this once for older files, which stored the old default even when untouched. Later choices persist.
 
 Everything below is presentation only, set
@@ -191,15 +193,16 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   Moon and character fill fade smoothly with sun height from the title's morning level to zero at the horizon.
 - **Verified** in menu captures on Vulkan. Outdoor spots use a separate day-zero `WorldWeather` at the camera target
   and scene hour, including regional fog, surfaces and particles. Switching views cuts directly to the new weather.
-  Arach forces red rain and Floodlands light rain. The indoor bar has no weather particles.
+  Regional outdoor spots draw the placed fog volumes from `fogfeatures.dat`. The indoor bar omits them and weather particles.
+  Arach and Ashlands show noon. Arach forces red rain and Floodlands light rain.
 - Okran's Pride keeps its clear sky, clouds drifting left at 125 units/s and `kenshi_weather_dust1` at 0.3 density
   with a warm tint and 24s gusts. Dust runs while paused and fades as the camera tilts to the stars.
 - In the default Okran's Pride view, the shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
   visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
   before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
   (one stood as a dark dome where the sun is).
-- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The crown at local X/Z (-30, -42)
-  is almost level. `TitleComposition` puts that point under the wanderer 44 units ahead, with the rock at 0.35 scale.
+- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The usual footing is on the crown at local X/Z (-30, -42).
+  The Swamp uses (-30, 155) near the edge overlooking Shark. `TitleComposition` puts the footing under the wanderer 44 units ahead, at 0.35 scale.
   Scree, stones and shrubs sit where their screen rays hit that same mesh. A miss skips the prop.
   `WorldObjectRenderer.Staged` draws the rock through its `FlatTop_Hoodoo01` FOLIAGE_MESH record. Okran's Pride also places the
   buildable `Watchtower` building on the valley floor ~2600 units ahead at the far right, yaw 145° from the view, laid out as a placed

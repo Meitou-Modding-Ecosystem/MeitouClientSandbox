@@ -749,9 +749,24 @@ public sealed class MachineRegistry
     readonly List<Machine> _suppliers = [];
 
     /// <summary>
-    /// Research benches with storage, in registry order.
+    /// Research benches, in registry order.
     /// </summary>
     readonly List<Machine> _researchBenches = [];
+
+    /// <summary>
+    /// Machines that require per-tick stepping (farms, producers, furnaces), in registry order.
+    /// </summary>
+    readonly List<Machine> _steppable = [];
+
+    /// <summary>
+    /// Power generators, in registry order.
+    /// </summary>
+    readonly List<Machine> _generators = [];
+
+    /// <summary>
+    /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
+    /// </summary>
+    readonly List<Machine> _craftStations = [];
 
     /// <summary>
     /// The machines by site id.
@@ -761,6 +776,26 @@ public sealed class MachineRegistry
     /// The machines' views last published, kept while none of them changed.
     /// </summary>
     IReadOnlyList<MachineSnapshot> _published = [];
+
+    /// <summary>
+    /// Zone keys aligned with <see cref="_published"/> so <see cref="Published"/> can mark only changed or removed machine zones dirty.
+    /// </summary>
+    int[] _publishedZones = [];
+
+    /// <summary>
+    /// Per-zone mutation counters incremented whenever a machine's published snapshot changes, is added, or is removed.
+    /// </summary>
+    readonly Dictionary<int, long> _zoneRevisions = [];
+
+    /// <summary>
+    /// Frozen snapshot of <see cref="_zoneRevisions"/> as of <see cref="_publishedZonesAt"/>.
+    /// </summary>
+    Dictionary<int, long>? _publishedZoneRevisions;
+
+    /// <summary>
+    /// The <see cref="Version"/> at which <see cref="_publishedZoneRevisions"/> was copied (-1: never).
+    /// </summary>
+    long _publishedZonesAt = -1;
 
     /// <summary>
     /// The number of machines.
@@ -788,9 +823,24 @@ public sealed class MachineRegistry
     internal IReadOnlyList<Machine> Suppliers => _suppliers;
 
     /// <summary>
-    /// Research benches with storage. Ownership and focus range are checked for each faction.
+    /// Research benches, in registry order. Callers reading storage must check <see cref="Machine.Storage"/>.
     /// </summary>
     internal IReadOnlyList<Machine> ResearchBenches => _researchBenches;
+
+    /// <summary>
+    /// Machines that require per-tick stepping (farms, producers, furnaces), in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Steppable => _steppable;
+
+    /// <summary>
+    /// Power generators, in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Generators => _generators;
+
+    /// <summary>
+    /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> CraftStations => _craftStations;
 
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
@@ -953,6 +1003,9 @@ public sealed class MachineRegistry
         _putTargets.Clear();
         _suppliers.Clear();
         _researchBenches.Clear();
+        _steppable.Clear();
+        _generators.Clear();
+        _craftStations.Clear();
     }
 
     /// <summary>
@@ -964,7 +1017,10 @@ public sealed class MachineRegistry
         if (m.IsStore) _stores.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
-        if (m.Data.IsResearch && m.Storage is not null) _researchBenches.Add(m);
+        if (m.Data.IsResearch) _researchBenches.Add(m);
+        if (m.Farm is not null || m.Data.IsProducer || (m.Data.IsFurnace && m.Storage is not null)) _steppable.Add(m);
+        if (m.Data.IsGenerator) _generators.Add(m);
+        if (m.Craft is not null) _craftStations.Add(m);
     }
 
     /// <summary>
@@ -976,6 +1032,25 @@ public sealed class MachineRegistry
         h.Add(_all.Count);
         foreach (var m in _all) m.Hash(ref h);
     }
+
+    /// <summary>
+    /// Frozen per-zone machine revisions for incremental spatial replication; rebuilt only when <see cref="Version"/> moved.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions()
+    {
+        if (_publishedZonesAt != Version || _publishedZoneRevisions is null)
+        {
+            _publishedZoneRevisions = new Dictionary<int, long>(_zoneRevisions);
+            _publishedZonesAt = Version;
+        }
+
+        return _publishedZoneRevisions;
+    }
+
+    /// <summary>
+    /// Marks <paramref name="zone"/> dirty in <see cref="_zoneRevisions"/>.
+    /// </summary>
+    void TouchZone(int zone) => _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
 
     /// <summary>
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
@@ -1001,6 +1076,26 @@ public sealed class MachineRegistry
             fresh = Started(_all.Count);
         }
 
+        int prevCount = _published.Count;
+        var freshZones = new int[_all.Count];
+        for (int i = 0; i < _all.Count; i++)
+        {
+            int z = Replication.ZoneKeys.KeyAt(_all[i].Position.X, _all[i].Position.Z);
+            freshZones[i] = z;
+            if (i >= prevCount)
+            {
+                TouchZone(z);
+            }
+            else if (!ReferenceEquals(fresh[i], _published[i]) || _publishedZones[i] != z)
+            {
+                TouchZone(z);
+                if (_publishedZones[i] != z) TouchZone(_publishedZones[i]);
+            }
+        }
+
+        for (int i = _all.Count; i < prevCount; i++) TouchZone(_publishedZones[i]);
+
+        _publishedZones = freshZones;
         Version++;
         return _published = fresh;
     }

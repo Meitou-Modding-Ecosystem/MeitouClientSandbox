@@ -31,6 +31,11 @@ public sealed record ServerScaling
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Allow admins to toggle pause with the pause binding (<c>--admin-pause-key</c>).
+    /// </summary>
+    public bool AdminPauseKey { get; init; }
+
+    /// <summary>
     /// Every client's build gizmo moves a building at most half its size, whatever its own Limit building move distance setting says: on for a
     /// dedicated server unless <c>--free-building-moves</c>, off for one the Host game window started (docs/replication.md "Server rules").
     /// </summary>
@@ -65,9 +70,8 @@ public sealed record ServerScaling
     public bool VendorRespawn { get; init; }
 
     /// <summary>
-    /// A trader's shop not of a human faction restocks <see cref="DailyRestockHours"/> after the first trade a player opens with it since its last
-    /// fill, and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock"); off: the template's
-    /// <c>vendors refresh time</c> from each fill, as in the game.
+    /// NPC traders restock at midnight and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock").
+    /// With the rule off, shops use the template's <c>vendors refresh time</c> from each fill, as in the game.
     /// </summary>
     public bool DailyRestock { get; init; }
 
@@ -87,7 +91,7 @@ public sealed record ServerScaling
     public int TraderWindowSeconds { get; init; } = 300;
 
     /// <summary>
-    /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
+    /// The game hours between world midnights with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;
 
@@ -395,7 +399,7 @@ public sealed record ServerScaling
     /// (<see cref="Navigation.NavSystem.TileReuseZones"/>; 0: every rebuild builds every tile). A kept zone costs about 12 MB
     /// (a zone of 7,600 polygons; its own mesh 6 to 8), so only the zones that change are kept, the most recent ones.
     /// </summary>
-    public int NavTileReuseZones { get; init; } = 64;
+    public int NavTileReuseZones { get; init; } = 16;
 
     #endregion
 
@@ -471,10 +475,15 @@ public sealed record ServerScaling
     public const int DefaultSendRate = 15;
 
     /// <summary>
-    /// How often the replication hub sends the clients the world's state: this many times a real second at every game speed, so a send spans more
-    /// ticks the faster the world runs (2 ticks at 1x, 10 at 5x; docs/replication.md "Transport and fan-out"). At least 1.
+    /// The replication target per real second before <see cref="AdaptiveSendRate"/>. Faster game speeds pack more ticks into a send
+    /// (docs/replication.md "Transport and fan-out"). At least 1.
     /// </summary>
     public int SendRate { get; init; } = DefaultSendRate;
+
+    /// <summary>
+    /// Below 15 actual ticks per second, allow two replication sends per three simulation ticks.
+    /// </summary>
+    public bool AdaptiveSendRate { get; init; } = true;
 
     #endregion
 

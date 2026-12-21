@@ -20,9 +20,15 @@ static class CharacterShaders
     public const int InstanceLocation = 7, DataLocation = 11, PreviousLocation = 12;
     /// <summary>
     /// The storage buffers of set 0 after the frame's own (the order of the extra list given to <c>NativeFrame.Prepare</c>): the bone palettes, the
-    /// materials, the face morph offsets, last frame's palettes (motion pass).
+    /// materials, the face morph offsets, last frame's palettes (motion pass) and the GPU-baked per-vertex bulge deltas.
     /// </summary>
-    public const uint BonesBinding = 6, MaterialsBinding = 7, MorphsBinding = 8, PreviousBonesBinding = 9;
+    public const uint BonesBinding = 6, MaterialsBinding = 7, MorphsBinding = 8, PreviousBonesBinding = 9, BulgeDeltasBinding = 10;
+
+    /// <summary>
+    /// High bit of <see cref="CharInstance.MorphBase"/> selecting dense per-vertex deltas in <see cref="BulgeDeltasBinding"/> instead of sparse
+    /// face-morph slots in <see cref="MorphsBinding"/>.
+    /// </summary>
+    public const uint BulgeDeltaBit = 0x80000000u;
     /// <summary>
     /// The texture slots of a material (<c>uint tex[]</c> in the shader, <see cref="TextureSlots"/>): <see cref="Slots"/> used, the rest hold the
     /// stand-in.
@@ -188,9 +194,10 @@ static class CharacterShaders
 
     /// <summary>
     /// <see cref="VertexSource"/> after its prelude: the inputs, the storage buffers, the outputs and <c>main</c>. The visibility buffer's resolve
-    /// runs the same text for each corner of a pixel's triangle (<see cref="CharacterVisibilityShaders"/>).
+    /// runs the same text for each corner of a pixel's triangle (<see cref="CharacterVisibilityShaders"/>), passing its fetched vertex index in
+    /// <paramref name="vertexIndex"/>.
     /// </summary>
-    internal static string VertexBody(bool motion, bool row) => ($$"""
+    internal static string VertexBody(bool motion, bool row, string vertexIndex = "uint(gl_VertexIndex)") => ($$"""
         layout(location = 0) in vec3 aPosition;
         layout(location = 1) in vec3 aNormal;
         layout(location = 2) in vec2 aUv;
@@ -206,7 +213,10 @@ static class CharacterShaders
         //MOTION_IN
         layout(std430, set = 0, binding = {{BonesBinding}}) readonly buffer Skin { mat4 bones[]; } skin;
         layout(std430, set = 0, binding = {{MorphsBinding}}) readonly buffer Morphs { vec4 deltas[]; } morphs;
+        layout(std430, set = 0, binding = {{BulgeDeltasBinding}}) readonly buffer BulgeDeltas { uvec4 deltas[]; } bulgeDeltas;
         //MOTION_BUF
+
+        {{CharacterBulgeArena.OctDecodeGlsl}}
 
         out vec3 vWorld;
         out float vCurvature;   // the skin's curvature, baked per vertex (CharacterContent.MarkCurvature)
@@ -244,24 +254,46 @@ static class CharacterShaders
             }
             mat4 world = model * sk;
             vec3 local = aPosition;
-            uint slot = floatBitsToUint(aColour.x);
-            if (aInstanceData.w != 0u && slot != 0u && slot < 0x1000000u) local += morphs.deltas[aInstanceData.w + slot].xyz;
+            vec3 localNormal = aNormal;
+            vec3 localTangent = aTangent.xyz;
+            if (aInstanceData.w != 0u)
+            {
+                if ((aInstanceData.w & {{BulgeDeltaBit}}u) != 0u)
+                {
+                    uvec4 bd = bulgeDeltas.deltas[(aInstanceData.w & 0x7FFFFFFFu) + {{vertexIndex}}];
+                    local += uintBitsToFloat(bd.xyz);
+                    if (bd.w != {{CharacterBulgeArena.NormalUnchanged}}u)
+                    {
+                        vec3 n0 = dot(aNormal, aNormal) > 1e-12 ? normalize(aNormal) : vec3(0.0, 1.0, 0.0);
+                        vec3 n1 = octDecode(unpackSnorm2x16(bd.w));
+                        localNormal = n1;
+                        float c = dot(n0, n1);
+                        vec3 t1 = c > -0.999 ? aTangent.xyz - (dot(aTangent.xyz, n1) / (1.0 + c)) * (n0 + n1) : -aTangent.xyz;
+                        localTangent = dot(t1, t1) > 1e-12 ? normalize(t1) : aTangent.xyz;
+                    }
+                }
+                else
+                {
+                    uint slot = floatBitsToUint(aColour.x);
+                    if (slot != 0u && slot < 0x1000000u) local += morphs.deltas[aInstanceData.w + slot].xyz;
+                }
+            }
             vec4 p = world * vec4(local, 1.0);
             vCurvature = aColour.z;
             vThickness = aColour.w;
             vWorld = p.xyz + view.eye;   // the instances are relative to the eye (CharacterRenderer.DrawView)
             mat3 n = mat3(world);
-            vNormal = n * aNormal;
+            vNormal = n * localNormal;
             vBind = local;
             vAxisX = n[0];
-            vTangent = vec4(n * aTangent.xyz, aTangent.w);
+            vTangent = vec4(n * localTangent, aTangent.w);
             vUv = aUv;
             // An icon mesh's own vertex colours (a body's carry the morph slot and limb bits); elsewhere the mesh's up axis in the world, the hair's strand (CharacterSurface).
             vColour = view.fogDistance < 0.0 && view.fogDistance > -1.5 ? aColour : vec4(n[1], 0.0);
             vMeshColour = aColour;
             // character.hlsl: x = height along the mesh's Y, y = angle round it (atan2(normal.x, normal.z) / 2pi), z = the angle shifted by half a turn (the wrap), w = normal.z.
-            float turn = atan(aNormal.x, aNormal.z) / 3.14159265359 * 0.5;
-            vBlood = vec4(aPosition.y, turn, turn > 0.0 ? turn - 0.5 : turn + 0.5, aNormal.z);
+            float turn = atan(localNormal.x, localNormal.z) / 3.14159265359 * 0.5;
+            vBlood = vec4(local.y, turn, turn > 0.0 ? turn - 0.5 : turn + 0.5, localNormal.z);
             vMaterial = aInstanceData.y;
             vInterior = aInstanceData.z & 1u;
             // Hidden limbs and parts (docs/characters.md "Hidden body parts"): the body's vertices of a limb whose bit 12 + k the instance carries, or of a part-map part whose
@@ -305,7 +337,7 @@ static class CharacterShaders
             }
             // The water's mark (skin.hlsl waterLine): wet below its height on the mesh as it is modelled (not as it is posed), by its strength.
             uint soak = (aInstanceData.z >> 1) & 2047u;
-            vSoak = clamp(float(soak & 63u) * 0.5 - aPosition.y, 0.0, 1.0) * float(soak >> 6) / 31.0;
+            vSoak = clamp(float(soak & 63u) * 0.5 - local.y, 0.0, 1.0) * float(soak >> 6) / 31.0;
             gl_Position = view.viewProjection * p;
             // Boots over one prosthetic leg (COLLAPSE_SIDE): flags bits 16-17, 1 collapses the x >= 0 half, 2 the x < 0 half.
             uint hideSide = (aInstanceData.z >> 16) & 3u;
@@ -957,12 +989,26 @@ static class CharacterShaders
                 // Hair is no character receiver (kenshiLight's bit 19): its cards shadow each other into black, and its own shading has no single surface.
                 // It says it is hair instead (bit 21), which the lamps' rays alone read: they leave past its own cards (LampShadowShaders lampLift), so a
                 // hat, the head and the room still take a lamp from it. Unshadowed, a beard glowed in a face a hat kept dark.
-                if (m.shading == 2u) giAlbedoOut.w = (giAlbedoOut.w & ~524288u) | 2097152u;
                 // Skin tells the lamp pass its share and its row of the scattering table (bits 28-31 and 20-27), for the band to be taken back with a blocked lamp's light.
-                // What is worn says so (bit 20; skin has its table row there), for the characters' traced occlusion (CharacterOcclusionPass).
-                else if ((giAlbedoOut.w & 524288u) != 0u && skin <= 0.0) giAlbedoOut.w |= flag(f, 16384u) ? 1048576u : 0u;
+                // Non-skin pixels (bits 28-31 == 0) pack worn in bit 20 (CharacterOcclusionPass, TracedSunShaders, LampShadowShaders), gloss in 5 bits
+                // (z[28..31] + w[27], 1..31 -> 0..1), and metal specular colour in 6 bits per channel (z[16..21], z[22..27], w[21..26], sqrt-encoded; 0 dielectric)
+                // so LampShadowShaders rebuilds metallic highlights in their own hue instead of subtracting achromatic luminance and leaving red in shadows.
+                uint skinBits = uint(clamp(skin, 0.0, 1.0) * 15.0 + 0.5);
+                if (m.shading == 2u) giAlbedoOut.w = (giAlbedoOut.w & ~524288u) | 2097152u;
+                else if ((giAlbedoOut.w & 524288u) != 0u && skinBits == 0u)
+                {
+                    uint g = uint(clamp(gloss, 0.0, 1.0) * 30.0 + 0.5) + 1u;
+                    giAlbedoOut.z |= (g & 15u) << 28;
+                    giAlbedoOut.w |= (flag(f, 16384u) ? 1048576u : 0u) | ((g >> 4) << 27);
+                    if (metal > 0.0)
+                    {
+                        uvec3 s = max(uvec3(sqrt(clamp(mix(vec3(0.04), albedo, metal), 0.0, 1.0)) * 63.0 + 0.5), uvec3(1u));
+                        giAlbedoOut.z |= (s.r << 16) | (s.g << 22);
+                        giAlbedoOut.w |= s.b << 21;
+                    }
+                }
                 else if ((giAlbedoOut.w & 524288u) != 0u)
-                    giAlbedoOut.w |= (uint(sqrt(clamp(min(curvature, 2.0) * {{F(SkinCurvatureScale)}}, 0.0, 1.0)) * 255.0 + 0.5) << 20) | (uint(clamp(skin, 0.0, 1.0) * 15.0 + 0.5) << 28);
+                    giAlbedoOut.w |= (uint(sqrt(clamp(min(curvature, 2.0) * {{F(SkinCurvatureScale)}}, 0.0, 1.0)) * 255.0 + 0.5) << 20) | (skinBits << 28);
             }
             #ifndef CHAR_WORLD_ONLY
             // The studio (Meitou, the previewsun switch; the editor's stage and the portraits, a fog distance of -4): a fixed warm sun and a sky over a sunlit

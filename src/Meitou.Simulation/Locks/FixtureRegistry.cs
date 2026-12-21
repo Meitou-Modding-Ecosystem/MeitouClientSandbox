@@ -189,6 +189,7 @@ public sealed partial class FixtureRegistry
         {
             _doors = value;
             _doorPicks = null;
+            _doorsByCell = null;
             _doorsByBuilding = null;
             foreach (var b in _buildings) SyncDoors(b);
         }
@@ -256,9 +257,255 @@ public sealed partial class FixtureRegistry
     List<Fixture>? _containerList;
 
     /// <summary>
-    /// Containers shared by storage searches and the published spots. Their inventories stay live.
+    /// Cell size (world units) of the spatial bed index (<see cref="_bedsByCell"/>).
     /// </summary>
-    internal IReadOnlyList<Fixture> Containers => _containerList ??= [.. _all.Where(f => f.Contents is not null)];
+    const float BedCellSize = 256f;
+
+    /// <summary>
+    /// Cell size (world units) of the spatial door index (<see cref="_doorsByCell"/>).
+    /// </summary>
+    const float DoorCellSize = 64f;
+
+    /// <summary>
+    /// Lazy spatial index over <see cref="Beds"/> keyed by 256-unit cell with registration order for exact tie-breaking; cleared on fixture or spot
+    /// changes.
+    /// </summary>
+    Dictionary<long, List<(Fixture Bed, int Order)>>? _bedsByCell;
+
+    /// <summary>
+    /// Lazy index of <see cref="Beds"/> grouped by <see cref="Fixture.Site"/> (town index) in registration order; cleared on fixture changes.
+    /// </summary>
+    Dictionary<int, List<Fixture>>? _bedsByTown;
+
+    /// <summary>
+    /// Immutable spatial door cell index paired with the grid margin it was built for, published atomically via <see cref="_doorsByCell"/>.
+    /// </summary>
+    sealed record DoorCellIndex(Dictionary<long, List<(Fixture Door, int Order)>> Cells, float GridMargin);
+
+    /// <summary>
+    /// Lazy spatial index over <see cref="DoorFixtures"/> with resolved <see cref="DoorSpot"/>, keyed by 64-unit cell. Each door is entered into
+    /// every cell overlapped by its leaf plus maximum walker/leaf query reach and grid margin; cleared on fixture set or spot changes.
+    /// </summary>
+    DoorCellIndex? _doorsByCell;
+
+    /// <summary>
+    /// Containers indexed by zone-sized grid cell (<see cref="WorldLayout.ZoneSize"/>) with their index in <see cref="Containers"/> for exact
+    /// registration-order tie-breaking; built lazily and dropped with <see cref="DropDerivedLists"/>.
+    /// </summary>
+    Dictionary<long, List<(Fixture Fixture, int Order)>>? _containersByCell;
+
+    /// <summary>
+    /// Containers shared by storage searches and the published spots. Their inventories stay live. Published with release semantics so parallel
+    /// worker lookups never observe a partially initialized list on weak memory models.
+    /// </summary>
+    internal IReadOnlyList<Fixture> Containers
+    {
+        get
+        {
+            if (Volatile.Read(ref _containerList) is { } ready) return ready;
+
+            var built = new List<Fixture>();
+            for (int i = 0; i < _all.Count; i++)
+                if (_all[i].Contents is not null) built.Add(_all[i]);
+
+            Volatile.Write(ref _containerList, built);
+            return built;
+        }
+    }
+
+    /// <summary>
+    /// Visits every container in cells overlapping the circle of <paramref name="radius"/> round (<paramref name="x"/>, <paramref name="z"/>),
+    /// handing each its fixture and registration order in <see cref="Containers"/>. Thread-safe once built.
+    /// </summary>
+    internal void ForEachContainerInRange<TState>(float x, float z, float radius, ref TState state, ContainerVisitor<TState> visit)
+    {
+        var cells = ContainersByCell();
+        float r = radius + 1e-3f;
+        int x0 = CellOf(x - r), x1 = CellOf(x + r);
+        int z0 = CellOf(z - r), z1 = CellOf(z + r);
+        for (int cx = x0; cx <= x1; cx++)
+        for (int cz = z0; cz <= z1; cz++)
+        {
+            if (!cells.TryGetValue(CellKey(cx, cz), out var list)) continue;
+
+            for (int i = 0; i < list.Count; i++) visit(list[i].Fixture, list[i].Order, ref state);
+        }
+    }
+
+    /// <summary>
+    /// Visits every container in the 3x3 zone-sized cells round (<paramref name="x"/>, <paramref name="z"/>), covering
+    /// <see cref="WorldLayout.WithinOneZone"/>.
+    /// </summary>
+    internal void ForEachContainerNearZone<TState>(float x, float z, ref TState state, ContainerVisitor<TState> visit)
+    {
+        var cells = ContainersByCell();
+        int cx0 = CellOf(x), cz0 = CellOf(z);
+        for (int cx = cx0 - 1; cx <= cx0 + 1; cx++)
+        for (int cz = cz0 - 1; cz <= cz0 + 1; cz++)
+        {
+            if (!cells.TryGetValue(CellKey(cx, cz), out var list)) continue;
+
+            for (int i = 0; i < list.Count; i++) visit(list[i].Fixture, list[i].Order, ref state);
+        }
+    }
+
+    /// <summary>
+    /// Visitor for <see cref="ForEachContainerInRange{TState}"/> and <see cref="ForEachContainerNearZone{TState}"/>.
+    /// </summary>
+    internal delegate void ContainerVisitor<TState>(Fixture fixture, int order, ref TState state);
+
+    /// <summary>
+    /// Beds in registration order, published with release semantics so parallel lookups never observe a partially initialized list.
+    /// </summary>
+    internal IReadOnlyList<Fixture> Beds
+    {
+        get
+        {
+            if (Volatile.Read(ref _bedList) is { } ready) return ready;
+
+            var built = new List<Fixture>();
+            for (int i = 0; i < _all.Count; i++)
+                if (_all[i].Kind == FixtureKind.Bed) built.Add(_all[i]);
+            Volatile.Write(ref _bedList, built);
+            return built;
+        }
+    }
+
+    /// <summary>
+    /// Returns (building lazily) the 256-unit cell index over <see cref="Beds"/> with registration order.
+    /// </summary>
+    Dictionary<long, List<(Fixture Bed, int Order)>> BedsByCell()
+    {
+        if (Volatile.Read(ref _bedsByCell) is { } ready) return ready;
+
+        var beds = Beds;
+        var built = new Dictionary<long, List<(Fixture, int)>>();
+        for (int i = 0; i < beds.Count; i++)
+        {
+            var f = beds[i];
+            long key = CellKey(BedCellOf(f.Position.X), BedCellOf(f.Position.Z));
+            if (!built.TryGetValue(key, out var list)) built[key] = list = [];
+            list.Add((f, i));
+        }
+
+        Volatile.Write(ref _bedsByCell, built);
+        return built;
+    }
+
+    /// <summary>
+    /// Returns (building lazily) beds grouped by <see cref="Fixture.Site"/> in registration order.
+    /// </summary>
+    Dictionary<int, List<Fixture>> BedsByTown()
+    {
+        if (Volatile.Read(ref _bedsByTown) is { } ready) return ready;
+
+        var beds = Beds;
+        var built = new Dictionary<int, List<Fixture>>();
+        for (int i = 0; i < beds.Count; i++)
+        {
+            var f = beds[i];
+            if (f.Site < 0) continue;
+
+            if (!built.TryGetValue(f.Site, out var list)) built[f.Site] = list = [];
+            list.Add(f);
+        }
+
+        Volatile.Write(ref _bedsByTown, built);
+        return built;
+    }
+
+    /// <summary>
+    /// Ensures the spatial and per-town bed caches are built on the tick thread before parallel bed searches read them.
+    /// </summary>
+    internal void PrepareBedSearches()
+    {
+        BedsByCell();
+        BedsByTown();
+    }
+
+    /// <summary>
+    /// 256-unit cell coordinate for <see cref="BedsByCell"/>.
+    /// </summary>
+    static int BedCellOf(float coord) => (int)MathF.Floor(coord / BedCellSize);
+
+    /// <summary>
+    /// Returns (building lazily) the 64-unit cell index over <see cref="DoorFixtures"/> whose <see cref="DoorSpotOf"/> is known. Each door is
+    /// inserted into every cell overlapped by <c>OpenReach + HalfWidth + gridCellSize</c> (covering both walker and leaf grid queries plus
+    /// spatial-grid cell padding).
+    /// </summary>
+    internal Dictionary<long, List<(Fixture Door, int Order)>> DoorsByCell(float gridCellSize)
+    {
+        float margin = MathF.Max(gridCellSize, 32f);
+        if (Volatile.Read(ref _doorsByCell) is { } ready && ready.GridMargin >= margin) return ready.Cells;
+
+        var doors = DoorFixtures;
+        var built = new Dictionary<long, List<(Fixture, int)>>();
+        float pad = LockSystem.OpenReach + margin + 1e-3f;
+        for (int i = 0; i < doors.Count; i++)
+        {
+            var f = doors[i];
+            if (DoorSpotOf(f) is not { } spot) continue;
+
+            float reach = spot.HalfWidth + pad;
+            int x0 = DoorCellOf(spot.Centre.X - reach);
+            int x1 = DoorCellOf(spot.Centre.X + reach);
+            int z0 = DoorCellOf(spot.Centre.Z - reach);
+            int z1 = DoorCellOf(spot.Centre.Z + reach);
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                for (int cz = z0; cz <= z1; cz++)
+                {
+                    long key = CellKey(cx, cz);
+                    if (!built.TryGetValue(key, out var list)) built[key] = list = [];
+                    list.Add((f, i));
+                }
+            }
+        }
+
+        Volatile.Write(ref _doorsByCell, new DoorCellIndex(built, margin));
+        return built;
+    }
+
+    /// <summary>
+    /// 64-unit cell coordinate for <see cref="DoorsByCell"/>.
+    /// </summary>
+    internal static int DoorCellOf(float coord) => (int)MathF.Floor(coord / DoorCellSize);
+
+    /// <summary>
+    /// Packs 64-unit door cell coordinates into one dictionary key.
+    /// </summary>
+    internal static long DoorCellKey(float x, float z) => CellKey(DoorCellOf(x), DoorCellOf(z));
+
+    /// <summary>
+    /// Returns (building lazily) the zone-sized cell index over <see cref="Containers"/>.
+    /// </summary>
+    Dictionary<long, List<(Fixture Fixture, int Order)>> ContainersByCell()
+    {
+        if (Volatile.Read(ref _containersByCell) is { } ready) return ready;
+
+        var containers = Containers;
+        var built = new Dictionary<long, List<(Fixture, int)>>();
+        for (int i = 0; i < containers.Count; i++)
+        {
+            var f = containers[i];
+            long key = CellKey(CellOf(f.Position.X), CellOf(f.Position.Z));
+            if (!built.TryGetValue(key, out var list)) built[key] = list = [];
+            list.Add((f, i));
+        }
+
+        Volatile.Write(ref _containersByCell, built);
+        return built;
+    }
+
+    /// <summary>
+    /// Zone-sized cell coordinate matching <see cref="WorldLayout.ZoneSize"/> without grid clamping.
+    /// </summary>
+    static int CellOf(float coord) => (int)MathF.Floor(coord / WorldLayout.ZoneSize);
+
+    /// <summary>
+    /// Packs cell coordinates into one dictionary key.
+    /// </summary>
+    static long CellKey(int cx, int cz) => ((long)cx << 32) | (uint)cz;
 
     /// <summary>
     /// The key of the containers' lock state <see cref="_containerSpots"/> was built for.
@@ -1006,13 +1253,23 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropSpots(Fixture f)
     {
-        if (f.Contents is not null) _containerSpots = null;
+        if (f.Contents is not null)
+        {
+            _containerSpots = null;
+            _containersByCell = null;
+        }
         if (f.Kind == FixtureKind.Door)
         {
             _doorPicks = null;
+            _doorsByCell = null;
             _publishedDoorsKey = 0;
         }
-        else if (f.Kind == FixtureKind.Bed) _bedSpots = null;
+        else if (f.Kind == FixtureKind.Bed)
+        {
+            _bedSpots = null;
+            _bedsByCell = null;
+            _bedsByTown = null;
+        }
         else if (f.Kind == FixtureKind.Cage) DropCageSpots();
         else if (f.Kind == FixtureKind.Training) _dummySpots = null;
     }
@@ -1448,11 +1705,15 @@ public sealed partial class FixtureRegistry
         IdsRevision++;
         DropOwnedLists();
         _containerList = null;
+        _containersByCell = null;
         _containerSpots = null;
         _doorPicks = null;
+        _doorsByCell = null;
         _doorsByBuilding = null;
         _bedSpots = null;
         _bedList = null;
+        _bedsByCell = null;
+        _bedsByTown = null;
         _cageList = null;
         _doorList = null;
         _gateList = null;
@@ -2334,13 +2595,29 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public Fixture? BedAt(Vector3 at, float range)
     {
+        var byCell = BedsByCell();
+        if (byCell.Count == 0) return null;
+
         Fixture? best = null;
         float bestD = range * range;
-        foreach (var f in _all)
+        int bestOrder = -1;
+        float pad = range + 1e-3f;
+        int x0 = BedCellOf(at.X - pad), x1 = BedCellOf(at.X + pad);
+        int z0 = BedCellOf(at.Z - pad), z1 = BedCellOf(at.Z + pad);
+        for (int cx = x0; cx <= x1; cx++)
         {
-            if (f.Kind != FixtureKind.Bed) continue;
-            float d2 = Vector3.DistanceSquared(at, f.Position);
-            if (d2 <= bestD) (best, bestD) = (f, d2);
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                if (!byCell.TryGetValue(CellKey(cx, cz), out var list)) continue;
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var (f, order) = list[i];
+                    float d2 = Vector3.DistanceSquared(at, f.Position);
+                    if (d2 < bestD || (d2 == bestD && order > bestOrder))
+                        (best, bestD, bestOrder) = (f, d2, order);
+                }
+            }
         }
 
         return best;
@@ -2389,31 +2666,49 @@ public sealed partial class FixtureRegistry
     Fixture? FindPlayerBed(World world, int slot, int sleeperSlot, CharacterCold c, int function, FactionRelations? relations,
         Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
     {
+        var byCell = BedsByCell();
+        if (byCell.Count == 0) return null;
+
         var table = world.Characters;
         var at = table.Next[slot].Position;
+        var at2 = new Vector2(at.X, at.Z);
         Fixture? best = null;
         float bestWeight = 0, r2 = BedSearchRange * BedSearchRange;
+        int bestOrder = int.MaxValue;
         var regions = world.SystemOf<LockSystem>()?.Regions;
         bool filtered = world.BedFilters.Active;
-        foreach (var f in _all)
+        float pad = BedSearchRange + 1e-3f;
+        int x0 = BedCellOf(at.X - pad), x1 = BedCellOf(at.X + pad);
+        int z0 = BedCellOf(at.Z - pad), z1 = BedCellOf(at.Z + pad);
+        for (int cx = x0; cx <= x1; cx++)
         {
-            if (f.Kind != FixtureKind.Bed || f.Bed.Function != function || f.Owner < 0) continue;
-            int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
-            float weight = tenant >= 0
-                ? (tenant == c.Faction ? 0.5f : 0)
-                : f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
-                    && relations.IsAlly(f.Owner, c.Faction) ? 0.01f : 0;
-            if (weight <= 0 && !filtered || Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z)) > r2)
-                continue;
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                if (!byCell.TryGetValue(CellKey(cx, cz), out var list)) continue;
 
-            if (!IsFree(table, f) || !CanUseBed(world, sleeperSlot, f) || !Reachable(world, f, c.Faction) || skip?.Invoke(f) == true) continue;
-            if (refuse?.Invoke(f) == true) weight = 0;
-            if (filtered) weight = AdmittedWeight(world, slot, f, weight);
-            if (weight <= 0) continue;
-            if (f.Bed.Materials > 1) weight *= 3;
-            if (f.Indoors) weight *= 2;
-            if (regions?.CodeAt(f.Position) is > 0) weight *= InsideWallsBedFactor;
-            if (weight > bestWeight) (best, bestWeight) = (f, weight);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var (f, order) = list[i];
+                    if (f.Bed.Function != function || f.Owner < 0) continue;
+                    int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
+                    float weight = tenant >= 0
+                        ? (tenant == c.Faction ? 0.5f : 0)
+                        : f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
+                            && relations.IsAlly(f.Owner, c.Faction) ? 0.01f : 0;
+                    if (weight <= 0 && !filtered || Vector2.DistanceSquared(at2, new Vector2(f.Position.X, f.Position.Z)) > r2)
+                        continue;
+
+                    if (!IsFree(table, f) || !CanUseBed(world, sleeperSlot, f) || !Reachable(world, f, c.Faction) || skip?.Invoke(f) == true) continue;
+                    if (refuse?.Invoke(f) == true) weight = 0;
+                    if (filtered) weight = AdmittedWeight(world, slot, f, weight);
+                    if (weight <= 0) continue;
+                    if (f.Bed.Materials > 1) weight *= 3;
+                    if (f.Indoors) weight *= 2;
+                    if (regions?.CodeAt(f.Position) is > 0) weight *= InsideWallsBedFactor;
+                    if (weight > bestWeight || (weight == bestWeight && order < bestOrder))
+                        (best, bestWeight, bestOrder) = (f, weight, order);
+                }
+            }
         }
 
         return best;
@@ -2501,11 +2796,24 @@ public sealed partial class FixtureRegistry
         Fixture? best = null;
         float bestD = float.MaxValue, r2 = BedSearchRange * BedSearchRange;
         bool filtered = world.BedFilters.Active;
-        foreach (var f in _all)
+        IReadOnlyList<Fixture> candidates;
+        if (!filtered && squad is { Town: >= 0 })
         {
+            if (!BedsByTown().TryGetValue(squad.Town, out var townBeds)) return null;
+            candidates = townBeds;
+        }
+        else
+        {
+            candidates = Beds;
+        }
+
+        var at2 = new Vector2(at.X, at.Z);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var f = candidates[i];
             if (!Usable(f)) continue;
 
-            float d = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
+            float d = Vector2.DistanceSquared(at2, new Vector2(f.Position.X, f.Position.Z));
             bool taken = TakenByNpc(world, c, squad, f) && refuse?.Invoke(f) != true;
             if (!taken && (!filtered || d > r2)) continue;
             if (!world.BedFilters.Pass(world, slot, f, taken)) continue;
@@ -3544,6 +3852,7 @@ public sealed partial class FixtureRegistry
         }
 
         _doorPicks = null;
+        _doorsByCell = null;
         _doorsByBuilding = null;
         SyncDoors(building);
     }

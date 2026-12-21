@@ -97,7 +97,7 @@ sealed class GameOptions
     public bool VendorRespawn { get; set; }
 
     /// <summary>
-    /// Traders restock a game day after the first trade with them since their last fill, and the trader window shows when (<c>--daily-restock</c>,
+    /// Traders restock at midnight, and the trader window shows when (<c>--daily-restock</c>,
     /// with <c>--server</c>; <see cref="Simulation.ServerScaling.DailyRestock"/>).
     /// </summary>
     public bool DailyRestock { get; set; }
@@ -375,6 +375,11 @@ sealed class GameOptions
     /// <c>--send-rate</c>: with <c>--listen</c>, the hub's sends a second (<see cref="Simulation.ServerScaling.SendRate"/>); null: the default.
     /// </summary>
     public int? SendRate;
+
+    /// <summary>
+    /// <c>--adaptive-send-rate</c> controls the dedicated server's two sends per three ticks below 15 ticks per second.
+    /// </summary>
+    public bool? AdaptiveSendRate;
     /// <summary>
     /// <c>--player-mode</c>: with <c>--listen</c>, the mode the roster is put in before the first remote seat joins; null: as it is.
     /// </summary>
@@ -407,6 +412,12 @@ sealed class GameOptions
     /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
     /// </summary>
     public bool PauseWhenEmpty;
+
+    /// <summary>
+    /// Whether admins can toggle pause with the pause binding. Defaults off on dedicated servers and on for hosted games.
+    /// </summary>
+    public bool? AdminPauseKey;
+
     /// <summary>
     /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
     /// null: the default (off).
@@ -481,6 +492,11 @@ sealed class GameOptions
     /// </summary>
     public string? TitleNotice;
     /// <summary>
+    /// A startup join waiting for the player to choose a name at the title.
+    /// </summary>
+    internal Multiplayer.JoinRequest? PendingJoin;
+
+    /// <summary>
     /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.
     /// </summary>
     public string? Connect;
@@ -504,7 +520,7 @@ sealed class GameOptions
     /// </summary>
     public bool NoSteamOnline;
     /// <summary>
-    /// <c>--player-id</c>: with <c>--connect</c>, the id the server knows the player by (the same id gets the same seat again); null: the user's name.
+    /// <c>--player-id</c>: with <c>--connect</c>, the display name to use instead of the saved multiplayer name.
     /// </summary>
     public string? PlayerId;
     /// <summary>
@@ -520,6 +536,10 @@ sealed class GameOptions
     /// <c>--bot-order</c>: with <c>--bots</c>, the mean seconds between a bot's orders.
     /// </summary>
     public double BotOrderSeconds = 6;
+    /// <summary>
+    /// <c>--world-setting key=value</c>: with <c>--new-game</c>, per-world advanced difficulty settings (<see cref="Title.NewGameSettings"/>).
+    /// </summary>
+    public List<string> WorldSettings { get; } = [];
     /// <summary>
     /// <c>--ui-showcase</c>: with <c>--screenshot</c>, pictures of the HUD, inventory, stats, map, menus, a trade and a conversation.
     /// </summary>
@@ -736,7 +756,8 @@ sealed class GameOptions
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --slowshift <on|off>       dedicated server: switch to 15 ticks per game second under sustained load (default on)
-          --send-rate <n>            with --listen: sends to the clients a second, at every game speed (default 15)
+          --send-rate <n>            with --listen: target sends to clients per second (default 15)
+          --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -753,7 +774,7 @@ sealed class GameOptions
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
-          --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
+          --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
@@ -790,13 +811,14 @@ sealed class GameOptions
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
           --public-port <port>       with --public: the UDP port players reach the server on, when it is not the --listen one
           --pause-when-empty         with --listen: stop the clock while no player is connected
+          --admin-pause-key <on|off> with --listen: allow admins to toggle pause by keyboard (default off on dedicated servers)
           --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
           --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
           +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
-          --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
+          --player-id <id>           with --connect: your multiplayer name (required without a saved name when running headless)
           --net-delay <ms>           with --connect: test aid, adds ms to the link's round trip (half each way)
           --net-jitter <ms>          with --connect: test aid, moves each message's delay by up to ms either way
           --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout
@@ -813,6 +835,7 @@ sealed class GameOptions
           --title-preview            with --screenshot: capture the staged Meitou title scene
           --no-population            no town residents or movement (an empty world)
           --new-game [start]         a new game as the NEW_GAME_STARTOFF start (default Wanderer): the player squad at its town, camera on it
+          --world-setting <k>=<v>    with --new-game: set a world difficulty option by its key (ht, cod, gdm, ps, rs, bs, nnm, bl, ep); repeatable
           --list-starts              print the available starts and exit
           --data-check               print every game data and level file problem of the load order (missing mod, changed record type...) and exit: 0 none, 1 some
           --facts-only               with --wiki-export: drop all description text from the game data (names, ids, numbers, positions, conditions, relations only)
@@ -920,6 +943,11 @@ sealed class GameOptions
         CheckBenchmark(g);
         if (g.Sweep is not null && (g.PlayBench is null || g.Benchmark is not null))
             throw new ArgumentException("--play-sweep needs --play-bench <dir> and no --benchmark");
+        if (g.WorldSettings.Count > 0)
+        {
+            if (!g.NewGame) throw new ArgumentException("--world-setting needs --new-game");
+            Title.NewGameSettings.FromArguments(g.WorldSettings);
+        }
         CheckNetwork(g);
         return (g, rest.ToArray());
     }
@@ -975,9 +1003,12 @@ sealed class GameOptions
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
         if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
             throw new ArgumentException("--slowshift requires a dedicated server with --listen");
+        if (g.AdaptiveSendRate is not null && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--adaptive-send-rate requires a dedicated server with --listen");
 
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
             throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
@@ -1260,6 +1291,9 @@ sealed class GameOptions
             case "--listen-bind":
                 g.ListenBind = Next();
                 break;
+            case "--adaptive-send-rate":
+                g.AdaptiveSendRate = ParseOnOff(Next(), "--adaptive-send-rate");
+                break;
             case "--send-rate":
                 g.SendRate = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
                 break;
@@ -1283,6 +1317,9 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--admin-pause-key":
+                g.AdminPauseKey = ParseOnOff(Next(), "--admin-pause-key");
                 break;
             case "--slowshift":
                 g.Slowshift = ParseOnOff(Next(), "--slowshift");
@@ -1491,6 +1528,7 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
+            AdminPauseKey = AdminPauseKey ?? StopWithHost,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LocalHiddenSlots = LocalHiddenSlots,
             SharedHiddenSlots = SharedHiddenSlots,
@@ -1536,6 +1574,7 @@ sealed class GameOptions
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
+            AdaptiveSendRate = !StopWithHost && (AdaptiveSendRate ?? defaults.AdaptiveSendRate),
             RootProxy = RagdollProxy ?? defaults.RootProxy,
             AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
         };
@@ -1636,6 +1675,9 @@ sealed class GameOptions
             case "--new-game":
                 g.NewGame = true;
                 if (i + 1 < args.Length && !args[i + 1].StartsWith('-')) g.NewGameName = args[++i];
+                break;
+            case "--world-setting":
+                g.WorldSettings.Add(Next());
                 break;
             case "--list-starts":
                 g.ListStarts = true;

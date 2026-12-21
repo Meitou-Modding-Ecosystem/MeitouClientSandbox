@@ -2106,8 +2106,8 @@ msgstr "メインメニューのスタイル"
 msgid "Main menu scene"
 msgstr "メインメニューのシーン"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Meitou のメインメニューの背景となるワールドのシーン：既定の景色、または「続ける」で読み込むセーブで部隊がいた場所（最も近いタイトル画面の景色、なければその地域の景色、なければ既定）。次回の起動から反映されます。"
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "??????????????????????????????????????????????????????????????????"
 
 msgid "Where you left off"
 msgstr "前回の続きの場所"
@@ -3188,6 +3188,9 @@ msgstr "小さなものが表面に触れるところの短くくっきりした
 
 msgid "Shoulder"
 msgstr "肩"
+
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "???????????????????????Shift????????????????????????????????????????"
 
 msgid "Show mod information"
 msgstr "MOD情報を表示"
@@ -11097,8 +11100,8 @@ msgstr "店主が死亡、檻の中、または連れ去られたままゲーム
 msgid "Daily restock"
 msgstr "毎日の再入荷"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "商人は前回の再入荷後の最初の取引からゲーム内24時間後に再入荷します。"
+msgid "Traders restock at midnight each game day."
+msgstr "商人はゲーム内の毎日午前0時に商品を補充します。"
 
 msgid "Attackers per boss"
 msgstr "ボス1体あたりの攻撃人数"
@@ -11687,3 +11690,15 @@ msgstr "ボリューメトリックヘイズ（任意）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大気のもやの強さ、距離、および任意のボリューメトリック散乱を設定します。"
+
+msgid "Leave new mods disabled"
+msgstr "新しいMODを無効のままにする"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "新しくサブスクライブまたは追加したMODは無効の状態で始まり、チェックを入れるまで読み込まれません"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "新しいMODを無効のままにしました（読み込むにはチェックを入れてください）：{1}。"
+
+msgid "Shapes"
+msgstr "体型"

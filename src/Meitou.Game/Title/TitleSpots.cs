@@ -6,9 +6,7 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// The Meitou main menu's scene from the save Continue loads ("Main menu scene: Where you left off", on by default): the title view is the
-/// nearest of <see cref="Spots"/> to where the player's squad stood in that save, else one of its region, else Okran's Pride
-/// (<see cref="TitleComposition.OkransPride"/>). The save's <c>quick.save</c> alone is read, before the world loads round the view.
+/// The Meitou main menu's "Where you left off" scene. Prefer the last played region, falling back to Continue's quick.save on first use.
 /// </summary>
 static class TitleSpots
 {
@@ -37,7 +35,7 @@ static class TitleSpots
 
     /// <summary>
     /// A title view: the BIOME_GROUP name of its region (as the save's region banner names it, CAMERA <c>area</c>), its camera code, and optional
-    /// presentation overrides (hour of day, forced weather and strength, interior building key to open with bar NPCs, or distant Leviathans).
+    /// presentation overrides (hour, weather, interior, Leviathans and the wanderer's footing in ridge-local X/Z).
     /// </summary>
     internal sealed record Spot(
         string Region,
@@ -46,7 +44,8 @@ static class TitleSpots
         TitleWeather Weather = TitleWeather.Regional,
         float WeatherStrength = 1,
         string? InteriorBuilding = null,
-        bool Leviathans = false);
+        bool Leviathans = false,
+        Vector2? RidgeFooting = null);
 
     /// <summary>
     /// One view per named base-game region except the default, <see cref="TitleComposition.OkransPride"/>.
@@ -54,12 +53,12 @@ static class TitleSpots
     /// </summary>
     internal static readonly Spot[] Spots =
     [
-        new("Arach", "0106A5DEC740D01B436F306A47BBD12B40510C1C3D00802244", Weather: TitleWeather.RedRain),
+        new("Arach", "0106A5DEC740D01B436F306A47BBD12B40510C1C3D00802244", Hour: 12f, Weather: TitleWeather.RedRain),
         new("Arm of Okran", "01C0DCC6C64AB0AA459958A7C7DF55ECBE9941793D0000E144", Hour: 6f),
-        new("Ashlands", "01116CC4475B22994503B7F3473F47D1BF131B793E297E6343"),
+        new("Ashlands", "01008BD247000082448062DC479A9999BF713D0A3E00E01245", Hour: 12f),
         new("Bast", "019BC1B545CBC007443E94C0C7E3D6C13FBDE2803D0000FA44"),
         new("Berserker Country", "0141B4C3C7D229164433DBA0C7EFBD10C09E2DF83D0000E144", Hour: 21.9f),
-        new("Bonefields", "01138309C611C21A4464639E478A1F49C0CE2AF9BD10E48343", Hour: 20.5f),
+        new("Bonefields", "01138309C611C21A4464639E478A1F49C0709953BD10E48343", Hour: 20.5f),
         new("Border Zone", "015FEE47C76AE1C444460842457E3E2040EEF8523E6614BB44"),
         new("Burning Forest", "01036E72C624028544D51249479D988C3F3F793A3E0040A644", Hour: 7f),
         new("Cannibal Plains", "014E4174C7743A3B4402F3D8C7E852C5BFB876DB3D00809D44", Hour: 20.5f),
@@ -116,7 +115,7 @@ static class TitleSpots
         new("The Pits", "01D640D1471F89C343A8E39A470E434CC0CBCC723D00005244", Hour: 5.3f),
         new("The Pits East", "01C5A70A48A51067440B8354474009CA3F340EAC3E00809D44", Hour: 7f),
         new("The Shrieking Forest", "01999198C73E939544A6FB99C762EBF13FD0F8523E0000FA44", Hour: 21.7f),
-        new("The Swamp", "0136D839C7A82DB943D7F93A47E852C5BF6890013E00809D44", Hour: 16f),
+        new("The Swamp", "0100C137C70000C84200DE3C47C3F500C01F85EB3E0040E744", Hour: 16f, RidgeFooting: new(-30, 155)),
         new("The Unwanted Zone", "01BB4CA44796FD254449A1A646939B33BF5052113E0000E144", Hour: 6.3f),
         new("Vain", "01E3EF00C86C72AD4369B1AAC62DC827C0905C00BE00008C44", Hour: 18f),
         new("Venge", "01C673B546F41AB1442CD88B4645E287BF7113033E00809D44", Hour: 21.5f),
@@ -145,13 +144,26 @@ static class TitleSpots
     #region Choosing the view
 
     /// <summary>
-    /// When booting to the Meitou main menu with "Where you left off" and the command line names no place: the title view from the save
-    /// Continue loads, and the world placed round it. A save that does not read, or no view that fits, keeps Okran's Pride.
+    /// The scene for a remembered region. Okran's Pride has its own staging and also covers regions with no view.
     /// </summary>
-    internal static void UseLastSave(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
+    internal static string RegionCode(string region) =>
+        Spots.FirstOrDefault(s => string.Equals(s.Region, region, StringComparison.OrdinalIgnoreCase))?.Code ?? TitleComposition.OkransPride;
+
+    /// <summary>
+    /// Place the world around the last played view unless the command line already names a place.
+    /// </summary>
+    internal static void UseLastPlace(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
     {
         if (!game.BootsToTitle || !config.MeitouMainMenu || !config.MainMenuSceneFromSave) return;
         if ((world.X, world.Z) != TitleComposition.Focus || world.Town is not null || world.Zone is not null) return;
+        if (config.LastTitleRegion is { } region)
+        {
+            TitleComposition.Spot = RegionCode(region);
+            Console.WriteLine($"title     main menu scene: {region} {TitleComposition.Spot} (last played)");
+            (world.X, world.Z) = TitleComposition.Focus;
+            return;
+        }
+
         if (config.ContinueFolder(install) is not { Length: > 0 } folder) return;
 
         try
@@ -189,18 +201,47 @@ static class TitleSpots
     {
         string player = game.PlayerFaction?.Id ?? "";
         var squads = game.Platoons
-            .Where(p => player.Length > 0 && p.FactionId == player && IsLiveAndPlaced(p))
-            .ToList();
+            .Where(p => player.Length > 0 && p.FactionId == player && !p.IsDead && p.CharCount > 0)
+            .OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index", int.MaxValue))
+            .Select(p => p.Position);
         Vector3? camera = game.Camera.Record.Vector3S.TryGetValue("pos", out var pos) && Finite(pos) && pos != Vector3.Zero ? pos : null;
-        if (squads.Count == 0) return camera;
 
-        if (camera is { } c)
+        return ClosestPlace(squads, camera) ?? camera;
+    }
+
+    /// <summary>
+    /// The viewer's living characters only, including on a server where other clans also have player characters.
+    /// </summary>
+    internal static Vector3? LastPlace(PlayerInterface player)
+    {
+        var places = player.Session.CurrentSnapshot.Characters
+            .Where(c => player.IsViewers(c) && c.Body is not { Dead: true })
+            .Select(c => c.Position);
+
+        return ClosestPlace(places, player.Session.Camera.Current.Target);
+    }
+
+    /// <summary>
+    /// The place nearest the camera within viewing reach, otherwise the first valid place in the supplied order.
+    /// </summary>
+    static Vector3? ClosestPlace(IEnumerable<Vector3> places, Vector3? camera)
+    {
+        Vector3? first = null, nearest = null;
+        float reach = LookedAtReach;
+        foreach (var place in places)
         {
-            var near = squads.MinBy(p => Flat(p.Position, c))!;
-            if (Flat(near.Position, c) <= LookedAtReach) return near.Position;
+            if (!Finite(place) || place == Vector3.Zero) continue;
+            first ??= place;
+            if (camera is not { } target) continue;
+
+            float distance = Flat(place, target);
+            if (distance > reach || nearest.HasValue && distance == reach) continue;
+
+            nearest = place;
+            reach = distance;
         }
 
-        return squads.OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index", int.MaxValue)).First().Position;
+        return nearest ?? first;
     }
 
     /// <summary>
@@ -223,11 +264,6 @@ static class TitleSpots
 
         return near ?? regional;
     }
-
-    /// <summary>
-    /// Whether a squad of the save is alive, has members and stands somewhere real (finite, off the origin).
-    /// </summary>
-    static bool IsLiveAndPlaced(SavePlatoon p) => !p.IsDead && p.CharCount > 0 && Finite(p.Position) && p.Position != Vector3.Zero;
 
     /// <summary>
     /// The ground distance (x, z) between two points.

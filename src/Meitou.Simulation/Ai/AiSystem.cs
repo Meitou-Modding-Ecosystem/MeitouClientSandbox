@@ -333,11 +333,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     public void Schedule(World world)
     {
-        BoardRequests.LapseAll(world);
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
+            RelaxWithLeader.Stamp(world, squad);
+        }
+
         _followMe.Stamp(world);
-        RelaxWithLeader.StampAll(world);
-        PlayerSideMinds(world);
-        NewMinds(world);
+
+        foreach (var squad in world.Squads.All)
+        {
+            if (IsPlayers(world, squad)) PlayerSideMinds(world, squad);
+            NewMinds(world, squad);
+        }
     }
 
     /// <summary>
@@ -1003,6 +1011,56 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (Lists(PlayerSideRoles(world, mind.Squad, world.Characters.IdOf(slot), cold), type, hour)) return true;
 
         return world.SystemOf<AiSystem>()?.OnRungs(type) == true && Lists(mind.RaceGoals, type, hour);
+    }
+
+    /// <summary>
+    /// Evaluates <see cref="WeighsGoal"/> for every type in <paramref name="types"/> (up to 32) in a single pass over the character's role and race
+    /// lists, returning a bitmask with bit <c>i</c> set when <paramref name="types"/>[i] is weighed in the current hour.
+    /// </summary>
+    internal static uint WeighsMask(World world, int slot, ReadOnlySpan<TaskType> types)
+    {
+        int hour = world.Hour;
+        if (world.Characters.Cold(slot) is { Ai: { PlayerSide: true } side } player)
+        {
+            uint mask = MarkTypes(ObeyedRoles(world, side.Squad, player), types, hour);
+            mask |= MarkTypes(PlayerSideRoles(world, side.Squad, world.Characters.IdOf(slot), player), types, hour);
+            if (side.RaceGoals.Count > 0 && world.SystemOf<AiSystem>() is { } ai)
+            {
+                uint race = MarkTypes(side.RaceGoals, types, hour);
+                for (int b = 0; race != 0 && b < types.Length; b++)
+                {
+                    uint bit = 1u << b;
+                    if ((race & bit) != 0 && ai.OnRungs(types[b])) mask |= bit;
+                }
+            }
+
+            return mask;
+        }
+
+        if (world.Characters.Cold(slot) is not { Ai: { Squad: var squad, Player: false } mind } cold || squad.Ai is not { } board)
+            return 0;
+
+        var roles = ObeyedRoles(world, squad, cold) ?? PackageRoles(world, squad, board, world.Characters.IdOf(slot), cold);
+        return MarkTypes(roles, types, hour) | MarkTypes(mind.RaceGoals, types, hour);
+    }
+
+    /// <summary>
+    /// Sets bit <c>i</c> for every <paramref name="types"/>[i] present in <paramref name="goals"/> during <paramref name="hour"/>.
+    /// </summary>
+    static uint MarkTypes(IReadOnlyList<AiGoal>? goals, ReadOnlySpan<TaskType> types, int hour)
+    {
+        if (goals is null || goals.Count == 0) return 0;
+
+        uint mask = 0;
+        for (int k = 0; k < goals.Count; k++)
+        {
+            var g = goals[k];
+            var type = g.Task.Type;
+            int index = types.IndexOf(type);
+            if (index >= 0 && (mask & (1u << index)) == 0 && g.InWindow(hour)) mask |= 1u << index;
+        }
+
+        return mask;
     }
 
     /// <summary>
@@ -2237,12 +2295,25 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <c>FUN_1402adb10</c>, so state 62 is false) and a crafting bench none while no queued craft binds its inputs (<see cref="BenchRuns"/>). An
     /// outpost's workplace (the player's own machine, <see cref="TownBuilding.RuntimeKey"/>) and a town's machine also need power (state 93).
     /// </summary>
-    internal static bool RealWork(World world, TownBuilding building)
+    internal static bool RealWork(World world, TownBuilding building) => RealWork(world, building, null);
+
+    /// <summary>
+    /// <see cref="RealWork(World, TownBuilding)"/> using a pre-built first-match <paramref name="machinesByPos"/> map when available.
+    /// </summary>
+    internal static bool RealWork(World world, TownBuilding building, Dictionary<(float X, float Z), Production.Machine>? machinesByPos)
     {
         if (building.RuntimeKey is { } site && world.SystemOf<Production.ProductionSystem>()?.Powered(world, site) != true)
             return false;
 
         if (building.Function == MineFunction) return true;
+        if (machinesByPos is not null)
+        {
+            if (machinesByPos.TryGetValue((building.Position.X, building.Position.Z), out var matched))
+                return !matched.HasEmptyInputs && Powered(world, matched);
+
+            return BenchRuns(world, building);
+        }
+
         foreach (var m in world.Machines.All)
             if (m.Position.X == building.Position.X && m.Position.Z == building.Position.Z) return !m.HasEmptyInputs && Powered(world, m);
         return BenchRuns(world, building);
@@ -2381,21 +2452,23 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         behaviour = Install(world, slot, mind, goal, board, type, behaviour);
 
+        var self = table.Cold(slot)!;
+
+        // An animal in a bed has no row that gets it out (116, 208, 257 are not registered for its repertoire): every goal that moves or fights fails
+        // to plan, so it lies on with no goal (docs/game/ai-tasks.md "Animals in beds", Verified). Checked before the foreign-task path so a player
+        // animal lying in a bed on a Sleep task never drops it to Idle via ActOverTask.
+        if (behaviour != AiBehaviour.Sleep && Repertoire.StuckInBed(world, self))
+        {
+            LieOnWithNoGoal(mind, board);
+            return;
+        }
+
         // A player-faction character on a task that is not the AI's (a job's, the engine's), an NPC on its job's: the think starts nothing over it
         // on its own slot.
-        var self = table.Cold(slot)!;
         bool foreign = mind.PlayerSide || OnJobTask(table.Next[slot], self);
         if (foreign && !PlayerSideHold.OwnsTask(table.Next[slot], self, mind))
         {
             ActOverTask(world, slot, mind, type, behaviour, goal.Task.Target);
-            return;
-        }
-
-        // An animal in a bed has no row that gets it out (116, 208, 257 are not registered for its repertoire): every goal that moves or fights fails
-        // to plan, so it lies on with no goal (docs/game/ai-tasks.md "Animals in beds", Verified).
-        if (behaviour != AiBehaviour.Sleep && Repertoire.StuckInBed(world, table.Cold(slot)!))
-        {
-            LieOnWithNoGoal(mind, board);
             return;
         }
 
@@ -2744,6 +2817,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 if (Kidnap.TownDutySystem.Ditches(table.Next[slot], table.Cold(slot)!)) return false;
 
                 mind.DitchRequest = true;
+                Interlocked.Exchange(ref _ditchOrFetch, 1);
                 Become(world, slot, CharacterTask.Idle);
                 return false;
             case TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast or TaskType.CollectOutputResource when IsFetchStep(mind.Plan[0]):
@@ -2752,6 +2826,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 if (Kidnap.TownDutySystem.Fetches(table.Next[slot], table.Cold(slot)!)) return false;
 
                 mind.FetchRequest = true;
+                Interlocked.Exchange(ref _ditchOrFetch, 1);
                 Become(world, slot, CharacterTask.Idle);
                 return false;
             case TaskType.UnlockDoor or TaskType.UnlockDoorHere or TaskType.BashDoor or TaskType.BashDoorHere or TaskType.PickLock
@@ -4143,6 +4218,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     int _puttingDown;
 
     /// <summary>
+    /// Set by a think that filed a <see cref="AiMind.DitchRequest"/> or <see cref="AiMind.FetchRequest"/> for <see cref="Kidnap.TownDutySystem"/>.
+    /// </summary>
+    int _ditchOrFetch;
+
+    /// <summary>
+    /// Returns whether any think filed a ditch or fetch request since the last call, clearing the flag.
+    /// </summary>
+    internal bool TakeDitchOrFetchRequests() => Interlocked.Exchange(ref _ditchOrFetch, 0) != 0;
+
+    /// <summary>
     /// How far (X/Z) from where it stands a sleeper takes another free bed of its home when its own is taken (units; engine choice).
     /// </summary>
     const float BedReach = 30;
@@ -4599,20 +4684,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// hit from its first update. Serial, in the schedule step before the look and the think, squads and members in order; its goal counts in the
     /// crowd from the next cadence.
     /// </summary>
-    void NewMinds(World world)
+    void NewMinds(World world, Squad squad)
     {
+        if (squad.Ai is not { } board || squad.Autonomous) return;   // an autonomous squad's members keep player-faction minds (PlayerSideMinds)
+
         var table = world.Characters;
-        foreach (var squad in world.Squads.All)
+        for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (squad.Ai is not { } board) continue;
+            if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
 
-            for (int k = 0; k < squad.Members.Count; k++)
-            {
-                if (squad.Autonomous) break;   // its members' minds are the player-faction ones (PlayerSideMinds)
-                if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
-
-                GiveMind(world, squad, board, k, s);
-            }
+            GiveMind(world, squad, board, k, s);
         }
     }
 
@@ -4642,18 +4723,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// (<see cref="StampWorkTown"/>); the squad's fallback board is made and stepped (<see cref="StepFallbackBoard"/>). Serial, before the look and
     /// the think, so every player-faction character with a squad runs the chooser.
     /// </summary>
-    void PlayerSideMinds(World world)
+    void PlayerSideMinds(World world, Squad squad)
     {
-        foreach (var squad in world.Squads.All)
+        StepFallbackBoard(squad);
+        for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (!IsPlayers(world, squad)) continue;
-
-            StepFallbackBoard(squad);
-            for (int k = 0; k < squad.Members.Count; k++)
-            {
-                GivePlayerSideMind(world, squad, k);
-                StampWorkTown(world, squad, k);
-            }
+            GivePlayerSideMind(world, squad, k);
+            StampWorkTown(world, squad, k);
         }
     }
 

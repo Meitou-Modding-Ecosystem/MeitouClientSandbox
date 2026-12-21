@@ -4371,8 +4371,8 @@ msgstr "主菜单样式"
 msgid "Main menu scene"
 msgstr "主菜单场景"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Meitou 主菜单背后的世界场景：默认景色，或“继续”所载入存档中你的小队所在的位置（最近的标题画面景色，否则该地区的一处景色，否则默认）。下次启动时生效。"
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "????????????????????????????????????????????"
 
 msgid "Where you left off"
 msgstr "上次离开的地方"
@@ -4394,6 +4394,9 @@ msgstr "界面缩放"
 
 msgid "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it)."
 msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高度决定）。"
+
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "?????????????????????? Shift ????????????????????????"
 
 msgid "Show mod information"
 msgstr "显示模组信息"
@@ -11910,8 +11913,8 @@ msgstr "城镇商店的商贩死亡、被关押或被带走满一个游戏日后
 msgid "Daily restock"
 msgstr "每日补货"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "商人在上次补货后的首次交易起 24 个游戏小时后补货。"
+msgid "Traders restock at midnight each game day."
+msgstr "商人会在游戏中每天午夜补货。"
 
 msgid "Attackers per boss"
 msgstr "每个首领的攻击人数"
@@ -12500,3 +12503,15 @@ msgstr "体积雾霾（可选）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大气雾霾强度、距离以及可选的体积散射。"
+
+msgid "Leave new mods disabled"
+msgstr "新模组保持禁用"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "新订阅或添加的模组默认处于禁用状态，勾选后才会加载"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "新模组保持禁用（勾选后才会加载）：{1}。"
+
+msgid "Shapes"
+msgstr "体型"
