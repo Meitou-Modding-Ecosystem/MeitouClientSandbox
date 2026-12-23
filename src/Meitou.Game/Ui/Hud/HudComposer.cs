@@ -62,6 +62,11 @@ internal sealed class HudComposer : IDisposable
     readonly ModKitCanvasAdapter _modCanvas;
 
     /// <summary>
+    /// The image files the mods draw on <see cref="_modCanvas"/>.
+    /// </summary>
+    readonly ModImages _modImages;
+
+    /// <summary>
     /// Built-in docks.
     /// </summary>
     readonly InspectorDock _inspector = new();
@@ -341,9 +346,10 @@ internal sealed class HudComposer : IDisposable
     public HudComposer(IGpuContext gpu, MyGuiResources resources, Func<string, string?> resolve, RgbaImage? preloadedAtlas = null)
     {
         _renderer = new MeitouUiRenderer(gpu, resources, resolve, preloadedAtlas);
-        ModHost = new ModHudHost(Themes);
+        _modImages = new ModImages(_renderer);
+        ModHost = new ModHudHost(Themes, _modImages);
         _canvas = new KitCanvas(_renderer, new UiTokens(), _motion, _input);
-        _modCanvas = new ModKitCanvasAdapter(_canvas);
+        _modCanvas = new ModKitCanvasAdapter(_canvas, _modImages);
         _myGuiScreens = new MeitouMyGuiScreens(_controlPainter);
         _lastTimestamp = Stopwatch.GetTimestamp();
     }
@@ -627,7 +633,7 @@ internal sealed class HudComposer : IDisposable
         _voiceHud.Draw(_canvas, player, _chat.LastBounds, width, height, baseScale);
 
         // Mod-registered HUD docks
-        ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
+        ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale, editing: EditOverlay.Active);
 
         if (sliding)
         {
@@ -658,6 +664,7 @@ internal sealed class HudComposer : IDisposable
         _canvas.Tokens = ThemeTokens;
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
 
+        bool drewSleigh = !EditOverlay.Active && SleighPanel.DrawNative(player, _canvas, baseScale);
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
@@ -719,7 +726,7 @@ internal sealed class HudComposer : IDisposable
                     if (!md.Faulted)
                     {
                         _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId),
-                            md.EditOptions, md.Options.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
+                            md.EditOptions, md.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
                             md.Options.MinHeight, md.Options.MaxHeight));
                     }
                 }
@@ -732,7 +739,7 @@ internal sealed class HudComposer : IDisposable
         bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
         bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
-        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
+        if (flush && (drewSleigh || drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
             || drewMyGuiOverlays || drewPanels || drewEdit || drewDropdown || drewPings))
             _renderer.Flush(target);
     }
@@ -1328,6 +1335,7 @@ internal sealed class HudComposer : IDisposable
     public void Dispose()
     {
         _loadDialog.Dispose();
+        _modImages.Dispose();
         _renderer.Dispose();
     }
 }
