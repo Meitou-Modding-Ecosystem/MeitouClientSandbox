@@ -208,8 +208,9 @@ settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod bui
   assemblies stay bound to its exports). One difference: of two mods with one id, or two incompatible ones, the later is refused once the
   earlier's code loaded, even if the earlier then fails to initialize.
 - `GameDatabase.CodeEdits` holds a fingerprint of each mod's merged changes (the same on every machine and in every language for the same
-  changes); the navmesh cache key takes them ([simulation](simulation.md#navmesh)) as it stamps the data files, so a mod whose changes differ
-  from one start to the next rebuilds the navmesh at every start.
+  changes: rooted paths under the mod's folder, the game install or its Workshop folder normalize to machine-independent tokens and filename
+  slashes normalize to `/`); the navmesh cache key takes them ([simulation](simulation.md#navmesh)) as it stamps the data files, so a mod whose
+  changes differ from one start to the next rebuilds the navmesh at every start.
 - The game's own runs read the data with the phase; `--no-population` runs it but no `Initialize` (no population is made),
   `--list-starts` runs it before listing the starts, and
   `--data-check`, the launcher and the developer tools read the data files without it.
@@ -804,9 +805,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Items used up:** a registered system implementing `IItemUseObserver` receives `ItemUsedUp(World, in ItemUsed)` inside the step that
   used an item, once the item has changed: the tick, the `ItemUseKind`, the item record's string id, the user (none for a machine, a
   research order or an upgrade pulling from the building's own stock), the building it went into or came from (a construction, machine or
-  research bench site, a cut fixture; else null), the amount (charges for `Eaten`, `FirstAid` and `Ammunition`, where one bolt shot is one
+  research bench site, a cut fixture, a food store bitten from; else null), the amount (charges for `Eaten`, `FirstAid` and `Ammunition`, where one bolt shot is one
   charge; else units) and whether a whole unit left the inventory or storage. The kinds: food bites (each bite, the eater's own, its
-  backpack's or a squad mate's backpack's food; a limb counts as the bite it gave), first-aid, robot and splint kit charges spent, crossbow
+  backpack's or a squad mate's backpack's food, or a food store's with a full bag; a limb counts as the bite it gave), first-aid, robot and splint kit charges spent, crossbow
   shots, building materials delivered or pulled from the building itself (a later dismantle's refund is not reported), tools broken
   cutting locks or shackles, maps read, blueprints learned, machine inputs (production, crafting, generator fuel, farm water, furnace
   smelting), research costs, and the units of the clicked stack a mod's item use took out of the user's inventory, whatever the handler
@@ -881,6 +882,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   read of the ask, the character's own state and world state the tick has settled. A throw or an answer that is negative or not finite keeps
   the rate; the filter is still asked for the rest of that tick and not from the next, and the fault enters the state hash. Without a filter
   nothing is asked. Engine API, not in the original.
+- <a id="shelter"></a>**Shelter:** a registered system implementing `IShelterSource` (`Meitou.Simulation.Weather`) shelters places no building of the game
+  covers (caves, tents, awnings): `ShelterAt(World, in ShelterAsk)` answers for a point (a character's feet, a building's position) `None`, `Roof`
+  (the region's weather does not reach a character or take a corpse's flies, no rain on a farm or rain collector)
+  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, and the weapon's
+  indoors modifier in the fight and on the HUD). The most sheltered answer of all
+  mods counts. It makes no building: `Sight.Inside`, floors, ownership, orders, sight and what is drawn (rain, lamps, a turning rotor) stay as they
+  are, acid water still burns, and the game's own `is shelter` buildings keep stopping acid rain alone. Asked in the parallel phases for each
+  character and each light, farm, rain collector and wind generator not in a building, every update: quick, thread-safe,
+  a pure read of the ask and world state the tick has settled. A throw or
+  an unknown answer is `None`; the source is still asked for the rest of that tick and not from the next, and the fault enters the state hash.
+  Without a source nothing is asked. Engine API, not in the original.
 - **Combat reads** (`Meitou.Simulation.Combat` / `Bodies`; pure reads of the settled tick, any thread): `CombatSystem.AttackSkill(world, slot)`
   (the melee attack skill every blow is contested with: the fist rating unarmed, else trained melee attack plus the gear's and weapon's attack
   bonus, indoors modifier, less the dust penalty), `MeleeDefence(world, slot, guard)` (the block contest's defence) and `EffectiveDodge(world,
@@ -2185,8 +2197,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   registration order: the first source that gives a labelled status is shown and a later one is left out and logged once; a source of the other kind
   is passed over. The source gets `UiCharacterContext` as a panel line's does. Label and value cut to 64 characters on one line; a source that throws
   is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and must not touch the world. **Verified** by
-  `CharacterPanelLinesTests` (first status wins, blank skipped or dropped, cut, fault dropped; with the installed HUD layout: label and
-  value in `BountyText` for a character with no game status, and a value beside "Slave"). Engine API, not in the original.
+  `StatusValueTests` (shared row in registration order, overflow into tooltip, value tooltip rows and colours, `AddCharacterStatusValue`, first
+  labelled status wins, throwing source dropped once, 8-value limit, no-mod no-op). Engine API, not in the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
   caption takes the colour of the text it shows), and `Icon` an image file path (as a `UiNode`'s `Image`, e.g.
@@ -2244,6 +2256,28 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   while a text box or the console has the keyboard). None of them touches the simulation. The scripts run in the world's tick
   ([Lua in the tick](simulation.md#lua-in-the-tick)): the store keeps the values under a lock and copies changes into the config on the
   interface's thread each frame and before the settings are saved. Engine API, not in KenshiLua.
+- **Lua compatibility** (**Observed** in KenshiLua's
+  [MyGUI reference](https://github.com/Genpretz/KenshiLua/blob/e0833fc31c17d34a25fbe463e0fa0df41e264da7/docs/MyGUIReference.md)
+  and `ActivePlatoonBinding`). The widget methods `setPosition`, `setSize` and `setCoord` take `MyGUI.IntPoint`, `MyGUI.IntSize` and
+  `MyGUI.IntCoord` respectively or separate numbers. Meitou reads `getPlatoon():getSquadSize()` from the whole squad roster,
+  including members outside the Lua scan and births earlier in the callback. `MyGUI.Gui` finds named widgets in the mod's sandbox.
+  `MyGUI.InputManager` tracks that sandbox's key focus and reads pointer position and held modifiers from the host. `findWidget` and
+  `resetKeyFocus` also work through the legacy MyGUI helpers. A mod's own `mygui.ui` module takes precedence over the built-in shim.
+- **Observed** in [KenshiLua's bindings](https://github.com/Genpretz/KenshiLua/tree/e0833fc31c17d34a25fbe463e0fa0df41e264da7/src/Bindings/Kenshi)
+  (`Character`, `MedicalSystem`, `UseableStuff`, `StdSet`, `RootObjectFactory`). `isSlave()` gives a number, `isChained` a boolean field,
+  `isKidnapped()` and `isPrisonerFreeToGo()` booleans. Meitou reads `inWhat:getBuilding():getUseableStuff().currentOperators` as a set
+  of character handles from live fixture occupants or arrived furniture users. `pairs` yields handle and true. `size`, `has` and `toTable`
+  query that snapshot. See [script commands](simulation.md#script-commands) for `setName`, `medical:knockoutForceTimer`,
+  `medical.knockoutTimer` and `createRandomCharacter(faction, position, platoon, template, home, age)`.
+- **Observed** in Kenshi 1.0.68. `MedicalSystem::knockoutForceTimer` (0x1405c75d0) only stores the argument at +0xa0.
+  `RootObjectFactory::createRandomCharacter` (0x1405836e0) defaults a missing template to CHARACTER `random character base` for the player,
+  `random character base-copy` otherwise. The age (KenshiLua default 0) reaches the animal constructor unchanged through 0x140583400 and
+  0x140581770, stored at +0x6fc and +0x700 by 0x1405c8150. Without a platoon, `Faction::choosePlatoon` (0x1406b9c60) takes the player's
+  current platoon unless full or an NPC faction's last platoon, creating a blank one when needed. A home goes to `getOwnerships` (0x1407956a0),
+  shared by the player's faction or the NPC platoon, through `setHomeBuilding` and `addOwnedObject`.
+- **Lua save data:** what a KenshiLua mod writes in its `onPlayerSerialise` (`PlayerInterface::serialise`) handler comes back in
+  `onPlayerLoadFromSerialise` (`PlayerInterface::loadFromSerialise`) when that save is loaded: when each runs and what the GameData holds is in
+  [Lua save data](simulation.md#lua-save-data). `settings` above is for the whole installation, not per save.
 - **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
   loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
   `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns

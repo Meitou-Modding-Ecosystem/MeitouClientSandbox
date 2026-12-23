@@ -334,6 +334,49 @@ sealed class CharacterPanelHooks
         Statuses(context, own: true, 1, report) is [var first, ..] ? first : null;
 
     /// <summary>
+    /// The text beside the game's status for the extensions' <paramref name="values"/> (<see cref="OnRow"/>); null for none.
+    /// </summary>
+    public static string? ValueText(IReadOnlyList<UiCharacterStatus> values)
+    {
+        int onRow = OnRow(values);
+        if (onRow == 0) return null;
+        if (onRow == 1) return values[0].Value;
+
+        return string.Join(
+            ValueGap,
+            values
+                .Take(onRow)
+                .Select(static v => v.Value));
+    }
+
+    /// <summary>
+    /// The rows the extensions' <paramref name="values"/> add under the game status's tooltip: each one with a tooltip, or without room on the
+    /// status's row, as the value in the Title colour, then its tooltip's lines in Main (a tab parts a line's label and value).
+    /// </summary>
+    public static List<(string Key, string Value)> ValueRows(IReadOnlyList<UiCharacterStatus> values)
+    {
+        if (values.Count == 0) return [];
+
+        var rows = new List<(string Key, string Value)>();
+        int onRow = OnRow(values);
+
+        for (int i = 0; i < values.Count; i++)
+        {
+            bool explained = !string.IsNullOrWhiteSpace(values[i].Tooltip);
+            if (!explained && i < onRow) continue;
+
+            rows.Add((TooltipRuntime.TitleTag + values[i].Value, ""));
+
+            if (!explained) continue;
+
+            string[] lines = values[i].Tooltip!.ReplaceLineEndings("\n").Split('\n');
+            rows.AddRange(lines.Select(TooltipRow));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
     /// The first <paramref name="max"/> statuses of the kind asked for (<paramref name="own"/>: labelled, else values beside the game's) the sources
     /// give for <paramref name="context"/>, in registration order, as the panel shows them; a later source's is left out and reported once.
     /// A value-only source is not asked for a labelled status; an answer of the other kind is passed over. A source that throws, or gives a label of
@@ -367,7 +410,9 @@ sealed class CharacterPanelHooks
     /// </summary>
     static int OnRow(IReadOnlyList<UiCharacterStatus> values)
     {
-        int count = 0, length = 0;
+        int count = 0;
+        int length = 0;
+
         foreach (var status in values)
         {
             length += status.Value!.Length + (count > 0 ? ValueGap.Length : 0);
@@ -377,32 +422,6 @@ sealed class CharacterPanelHooks
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// The text beside the game's status for the extensions' <paramref name="values"/> (<see cref="OnRow"/>); null for none.
-    /// </summary>
-    public static string? ValueText(IReadOnlyList<UiCharacterStatus> values) =>
-        values.Count == 0 ? null : string.Join(ValueGap, values.Take(OnRow(values)).Select(v => v.Value));
-
-    /// <summary>
-    /// The rows the extensions' <paramref name="values"/> add under the game status's tooltip: each one with a tooltip, or without room on the
-    /// status's row, as the value in the Title colour, then its tooltip's lines in Main (a tab parts a line's label and value).
-    /// </summary>
-    public static List<(string Key, string Value)> ValueRows(IReadOnlyList<UiCharacterStatus> values)
-    {
-        var rows = new List<(string Key, string Value)>();
-        int onRow = OnRow(values);
-        for (int i = 0; i < values.Count; i++)
-        {
-            bool explained = !string.IsNullOrWhiteSpace(values[i].Tooltip);
-            if (!explained && i < onRow) continue;
-
-            rows.Add((TooltipRuntime.TitleTag + values[i].Value, ""));
-            if (explained) rows.AddRange(values[i].Tooltip!.ReplaceLineEndings("\n").Split('\n').Select(TooltipRow));
-        }
-
-        return rows;
     }
 
     /// <summary>

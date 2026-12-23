@@ -220,6 +220,25 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
+    /// Whether lifting <paramref name="body"/> by <paramref name="carrier"/> requires an accepted pick-up offer (<see cref="CarryOffers"/>):
+    /// both belong to different started, undissolved human factions, <paramref name="body"/> is alive, the two factions are neither hostile/at war
+    /// nor tactical allies (permanent allies or coalition mates), they are not both inside the server's PvP zone, and <paramref name="body"/> is
+    /// not held in a cage owned by <paramref name="carrier"/>'s faction.
+    /// </summary>
+    internal static bool NeedsConsent(World world, int carrier, int body)
+    {
+        var table = world.Characters;
+        if (table.Cold(carrier) is not { IsPlayer: true } c || table.Cold(body) is not { IsPlayer: true, Medical.Dead: false } b) return false;
+        if (world.Players.OfCharacter(c) is not { Exists: true, Dissolved: false } cf) return false;
+        if (world.Players.OfCharacter(b) is not { Exists: true, Dissolved: false } bf || cf == bf) return false;
+        if (world.Players.Relations?.IsTacticalAlly(cf.Index, bf.Index) == true) return false;
+        if (CarryOffers.HostileFactions(world, cf.Index, bf.Index)) return false;
+        if (b.IsImprisoned && InOpenCage(world, b, c) is { } cage && Locks.FixtureRegistry.OwnedBy(cage, c.Faction)) return false;
+
+        return !Factions.PvpZone.HoldsBoth(world, carrier, body);
+    }
+
+    /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
     /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), or an admin's lift of a
@@ -232,6 +251,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var c = table.Cold(carrier)!;
         if (c.AdminLift && AdminLiftable(b)) return true;
         if (c.ConsentedLift && ConsentLiftable(world, b, c)) return true;
+        if (NeedsConsent(world, carrier, body)) return false;
 
         bool liftable = c.IsPlayer
             ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b)
@@ -729,6 +749,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var bc = world.Characters.Cold(body)!;
         if (lift.Detail == AdminPickUp && AdminLiftable(bc)) return true;
         if (lift.Detail == ConsentedPickUp && ConsentLiftable(world, bc, world.Characters.Cold(carrier)!)) return true;
+        if (NeedsConsent(world, carrier, body)) return false;
 
         bool kidnap = lift.Row == TaskType.KidnapOrder;
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
@@ -866,7 +887,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var lift = kidnap ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder;
         if (!table.TryResolveNext(body, out int b) || b == carrier || table.Cold(carrier) is not { } c || table.Cold(b) is not { } bodyCold
-            || !CanCarry(world, c, lift))
+            || !CanCarry(world, c, lift) || NeedsConsent(world, carrier, b))
             return false;
 
         bool snatch = SnatchRow(row);
@@ -900,7 +921,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var cold = table.Cold(slot)!;
         TaskStart.Stand(table, slot);
-        table.Next[slot].Task = (byte)CharacterTask.PutDown;
+        table.SetTask(slot, CharacterTask.PutDown);
         table.Next[slot].TaskTime = 0;
         cold.CarryTarget = cold.Carrying;
         cold.LiftTime = 0;
@@ -1070,7 +1091,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var cold = table.Cold(slot)!;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)task;
+        table.SetTask(slot, task);
         n.Mode = ApproachMode(cold, task == CharacterTask.PickUp);
         n.TaskTime = 0;
         cold.CarryTarget = target;
@@ -1234,6 +1255,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
+    /// Last <see cref="CharacterTable.Spawns"/> seen when <see cref="RestoreSavedLinks"/> found no open saved carry links.
+    /// </summary>
+    long _savedLinksCheckedSpawns = -1;
+
+    /// <summary>
+    /// Whether any saved carry links remain unresolved since the last spawn.
+    /// </summary>
+    bool _savedLinksOpen = true;
+
+    /// <summary>
     /// The carries a save held (see <see cref="RestoreLinks"/>), linked from either side with the roles the side's <c>carrying</c> bool names (the
     /// reader <c>FUN_140627b30</c>, <b>Verified</b>): an NPC body whose carrier's record no longer holds the link (its squad unloaded first) is taken
     /// up again by it. Neither a player squad nor a squad carrying a player character unloads (<c>FUN_1404febd0</c>, <b>Verified</b>), so a link
@@ -1243,8 +1274,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void RestoreSavedLinks(World world)
     {
         var table = world.Characters;
+        if (!_savedLinksOpen && _savedLinksCheckedSpawns == table.Spawns) return;
+
         var next = table.Next;
         Dictionary<(int C, int I), int>? bySave = null;
+        bool anyOpen = false;
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!next[i].Alive || table.Cold(i) is not { Save: { CarryPartner.IsNull: false } link } cold) continue;
@@ -1264,7 +1298,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             }
 
             var hand = link.CarryPartner;
-            if (!bySave.TryGetValue((hand.C, hand.I), out int b) || b == i) continue;
+            if (!bySave.TryGetValue((hand.C, hand.I), out int b) || b == i)
+            {
+                anyOpen = true;
+                continue;
+            }
 
             var partnerCold = table.Cold(b)!;
             var partnerSave = partnerCold.Save!;
@@ -1279,6 +1317,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
             Relink(world, carrier, body);
         }
+
+        _savedLinksOpen = anyOpen;
+        _savedLinksCheckedSpawns = table.Spawns;
     }
 
     /// <summary>
@@ -1820,7 +1861,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         if (TakeLootMoney(world, seat, i, t, owner, item, mark, death)) return;
 
-        string record = item.Record;
+        string record = item.Record, section = item.Section;
         int moved = InventoryCommands.MoveInto(owner, item, units, cold.Inventory!, bagFirst, out bool wear, cold);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
@@ -1832,6 +1873,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (fitted >= 0) victim.Medical!.RemoveReplacement(fitted);
 
         Butcher(world, i, t, death);
+        Population.NpcRedress.Taken(world, looter, victim, section);
         if (worn) Assembly?.RefreshEquipment(victim);
         if (wear) Assembly?.RefreshEquipment(cold);
         Seen(world, seat, i, t, owner.Items.Contains(item) ? 1 : 0);
@@ -2023,6 +2065,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
             return;
+        Population.NpcRedress.Given(world, body);
         if (worn) Assembly?.RefreshEquipment(looter);
         if (wear) Assembly?.RefreshEquipment(body);
     }
@@ -2382,9 +2425,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     static void FillLifting(CharacterTable table, HashSet<int> taken)
     {
         taken.Clear();
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.PickUp
-                && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
+        foreach (int i in table.TaskSlots(CharacterTask.PickUp))
+            if (table.Next[i].Alive && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
                 taken.Add(busy);
     }
 
@@ -2394,9 +2436,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     static void FillLooting(CharacterTable table, HashSet<int> taken)
     {
         taken.Clear();
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Loot
-                && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
+        foreach (int i in table.TaskSlots(CharacterTask.Loot))
+            if (table.Next[i].Alive && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
                 taken.Add(busy);
     }
 
@@ -2407,7 +2448,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         bodies.Clear();
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
         {
             if (!next[s].Alive || taken.Contains(s)) continue;
             if (table.Cold(s) is { Medical: { Unconscious: true, Dead: false }, InSomething: Locks.HeldState.None } other
@@ -2503,7 +2544,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return best;
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.MaskSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated, (byte)PostureBits.Unconscious))
         {
             if (!Qualifies(s)) continue;
             var at = new Vector2(next[s].Position.X, next[s].Position.Z);

@@ -695,6 +695,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Faction)]
     public bool IsTrader { get; internal set; }
     /// <summary>
+    /// An NPC trader (<see cref="IsTrader"/>) with no Trade line in its dialogue: the quick right click and the menu's Trade open its trade with no
+    /// talk. Any other NPC trades only while it answers a talk (<see cref="CanTalk"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool TradesWithoutTalk { get; internal set; }
+    /// <summary>
     /// The character's NPC class is Diplomat: <c>isDiplomaticStatus</c> with no biome test (<c>FUN_140796240</c> flag 0), as the standing Pick Up
     /// verb (<c>FUN_1407a6bc0</c>), the Kidnap branch (<c>FUN_140796f80</c>) and the quick right click's talk to a hostile
     /// (<c>FUN_1407fb410</c>) read it.
@@ -1171,19 +1177,20 @@ public sealed class CharacterSnapshot
     public bool BossImmune { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's lead (<see cref="World.CanTalk"/>; the lead is the selected character nearest to it, with
-    /// nothing selected the viewer's nearest). Filled for the NPCs the viewer points at or inspects: false for any other.
+    /// nothing selected the viewer's nearest). Filled fresh for the pointed and inspected NPCs and pre-published (cached per seat) for talkable NPCs
+    /// near the seat's view and highlight centre so hovering needs no round-trip.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool CanTalk { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's customer: the selected character nearest to it that stands and is no animal (the context
-    /// menu's Talk To). Filled as <see cref="CanTalk"/>.
+    /// menu's Talk To). Filled fresh for pointed and inspected NPCs and alongside <see cref="CanTalk"/> when the lead is that customer.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool CanTalkAsCustomer { get; internal set; }
     /// <summary>
-    /// Whether this NPC regards the viewer's lead as friendly (<see cref="World.RegardsFriendly"/>: the green pointer). Filled as
-    /// <see cref="CanTalk"/>.
+    /// Whether this NPC regards the viewer's lead as friendly (<see cref="World.RegardsFriendly"/>: the green pointer). Filled for pointed and
+    /// inspected NPCs.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool RegardsLeadFriendly { get; internal set; }
@@ -2204,6 +2211,11 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     /// "Ownership and leadership"); null: every player of the faction.
     /// </summary>
     public IReadOnlyList<int>? Controllers { get; init; }
+
+    /// <summary>
+    /// How many current faction members besides the owner are on the squad's control list while holding no seat in <see cref="WorldSnapshot.Players"/>.
+    /// </summary>
+    public int OfflineControllers { get; init; }
 
     /// <summary>
     /// Who brought each member on joining, in member order. Zero for unclaimed, -1 for a player without a seat, null when none are claimed.

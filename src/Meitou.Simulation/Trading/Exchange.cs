@@ -259,7 +259,7 @@ internal sealed class Exchange
         if (command.Price < 0 || command.Count < 0 || string.IsNullOrEmpty(command.Site) || string.IsNullOrEmpty(command.ItemRecord)) return;
         if (world.Buildings.Find(command.Site) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is null) return;
         if (world.Players.Factions.FirstOrDefault(f => f.Index == site.Owner && f.Exists) is not { } owner || seat.Faction != owner) return;
-        if (!Leadership.Owns(world, seat)) return;
+        if (!Leadership.Leads(seat)) return;
         if (data.Db.Find(command.ItemRecord) is not { } record || !VendorList.IsItemType(record.Type)) return;
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
@@ -272,6 +272,7 @@ internal sealed class Exchange
 
         ShopVersion++;
         if (_open.TryGetValue(seat, out var panel) && panel.View.Shop && panel.View.Site == command.Site) Shop(world, seat, command.Site);
+        RefreshLeaders(world, seat, command.Site);
     }
 
     /// <summary>
@@ -473,6 +474,20 @@ internal sealed class Exchange
     internal void TouchShops() => ShopVersion++;
 
     /// <summary>
+    /// Rebuilds the menu of counter <paramref name="id"/> for the other leaders of <paramref name="seat"/>'s faction who have it open, after
+    /// <paramref name="seat"/> changed the counter: a button still showing the old state would undo the change.
+    /// </summary>
+    void RefreshLeaders(World world, PlayerSeat seat, string id)
+    {
+        foreach (var other in world.Players.Seats)
+        {
+            if (other != seat && other.Faction == seat.Faction && _open.TryGetValue(other, out var panel) && panel.View.Shop
+                && panel.View.Site == id && panel.Valid(other))
+                Shop(world, other, id);
+        }
+    }
+
+    /// <summary>
     /// Builds a counter menu for its operator or customer.
     /// </summary>
     void Shop(World world, PlayerSeat seat, string id)
@@ -486,16 +501,16 @@ internal sealed class Exchange
             return;
         }
 
-        if (owner == seat.Faction && !Leadership.Owns(world, seat))
+        if (owner == seat.Faction && !Leadership.Leads(seat))
         {
-            world.Post(seat.Faction, Loc.Tr("Only the owner of your faction can do that."));
+            world.Post(seat.Faction, Leadership.CounterRefusal());
             return;
         }
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
         var faction = seat.Faction;
         bool Valid(PlayerSeat s) => !Disabled && s.Faction == faction && site.Owner == owner.Index && world.Buildings.Find(id) == site
-            && PlayerShops.CounterOf(world, site, site.Owner) == stock && (owner != faction || Leadership.Owns(world, s));
+            && PlayerShops.CounterOf(world, site, site.Owner) == stock && (owner != faction || Leadership.Leads(s));
 
         if (!Valid(seat)) return;
 
@@ -510,6 +525,7 @@ internal sealed class Exchange
                 action(c);
                 ShopVersion++;
                 Shop(world, seat, id);
+                if (owner == faction) RefreshLeaders(world, seat, id);
             });
         }
 
@@ -564,7 +580,7 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
     /// </summary>
     internal void Settle(World world, PopulationData data)
     {
-        if (!Left.Check(world, data, Right) || !Right.Check(world, data, Left))
+        if (!Left.Check(world, data, Right) || !Right.Check(world, data, Left) || !ExchangeItems(world))
         {
             world.Post(A, Loc.Tr("The offer is no longer open."));
             world.Post(B, Loc.Tr("The offer is no longer open."));
@@ -574,6 +590,21 @@ sealed class Deal(PlayerFaction first, PlayerFaction second)
         Left.Give(world, data, B);
         Right.Give(world, data, A);
         SquadManagement.KeepActive(world);
+    }
+
+    /// <summary>
+    /// Withdraws both offers before placing either. An outgoing backpack cannot receive goods, and outgoing stacks cannot absorb incoming units.
+    /// </summary>
+    bool ExchangeItems(World world)
+    {
+        var undo = new Stack<ArrangeSnapshot>();
+        if (Left.Withdraw(world, undo) is { } left && Right.Withdraw(world, undo) is { } right
+            && Right.Receive(world, left, undo) && Left.Receive(world, right, undo))
+            return true;
+
+        while (undo.TryPop(out var snapshot)) snapshot.Restore();
+
+        return false;
     }
 }
 
@@ -616,11 +647,6 @@ sealed class Offer(PlayerFaction owner)
     /// Consenting player.
     /// </summary>
     internal PlayerSeat? Signer { get; set; }
-
-    /// <summary>
-    /// Validated receiving inventory per offered item.
-    /// </summary>
-    readonly Dictionary<ItemInstance, Inventory> _destinations = [];
 
     /// <summary>
     /// Whether character <paramref name="id"/> is already offered on this side of the deal.
@@ -1128,7 +1154,7 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Checks funds, authority, membership, property contents and available inventory space.
+    /// Checks funds, authority, membership, property contents and the offered units still held in range.
     /// </summary>
     internal bool Check(World world, PopulationData data, Offer receiving)
     {
@@ -1150,41 +1176,82 @@ sealed class Offer(PlayerFaction owner)
                 return false;
         }
 
-        var recipient = receiving.Signer;
-        if (recipient is null) return false;
+        return true;
+    }
 
-        _destinations.Clear();
-        var candidates = ReceiveCandidates(world, recipient, target).ToList();
-        var copies = new Dictionary<CharacterId, Inventory>();
+    /// <summary>
+    /// Takes the checked units, leaving any partially used unit on its original stack until the last unit moves.
+    /// </summary>
+    internal List<(CharacterId Holder, ItemInstance Goods)>? Withdraw(World world, Stack<ArrangeSnapshot> undo)
+    {
+        var goods = new List<(CharacterId, ItemInstance)>();
 
-        foreach (var (item, (holderId, count)) in _items)
+        foreach (var (item, (id, count)) in _items)
         {
-            Inventory? chosen = null;
-            foreach (var id in candidates)
-            {
-                if (receiving._members.ContainsKey(id) || InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
-                if (!InTradeRange(world, id, holderId)) continue;
-                if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
+            var bag = world.Characters.Cold(id.Slot)!.Inventory!;
+            undo.Push(Snapshot(bag));
 
-                var existing = copies.GetValueOrDefault(id) ?? bag;
-                var trial = existing.Copy();
-                if (!FitsUnits(trial, item, count)) continue;
+            var moved = item.WithQuantity(count);
+            moved.Buyback = null;
+            goods.Add((id, moved));
 
-                copies[id] = trial;
-                chosen = bag;
-                break;
-            }
+            if (count < item.Quantity) item.Quantity -= count;
+            else if (!bag.Remove(item)) return null;
+        }
 
-            if (chosen is null)
-            {
-                _destinations.Clear();
-                return false;
-            }
+        return goods;
+    }
 
-            _destinations[item] = chosen;
+    /// <summary>
+    /// Places each offered stack with one eligible character. A failed add can have filled some cells or merged charges, so undo it before retrying.
+    /// </summary>
+    internal bool Receive(World world, List<(CharacterId Holder, ItemInstance Goods)> goods, Stack<ArrangeSnapshot> undo)
+    {
+        if (goods.Count == 0) return true;
+
+        var candidates = ReceiveCandidates(world, Signer!, owner).ToList();
+
+        foreach (var (holder, item) in goods)
+        {
+            if (!candidates.Any(id => TryReceive(world, id, holder, item, undo))) return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Tries one recipient, preserving the original goods for the next candidate if only part fits.
+    /// </summary>
+    bool TryReceive(World world, CharacterId id, CharacterId holder, ItemInstance item, Stack<ArrangeSnapshot> undo)
+    {
+        if (_members.ContainsKey(id) || !InTradeRange(world, id, holder)) return false;
+
+        var cold = world.Characters.Cold(id.Slot);
+        if (InventoryCommands.MainClosed(cold) || cold?.Inventory is not { } bag) return false;
+
+        var before = Snapshot(bag);
+
+        if (!bag.Add(item.Copy()))
+        {
+            before.Restore();
+            return false;
+        }
+
+        undo.Push(before);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Captures the two grids affected by auto-placement and withdrawal, retaining the original item instances for rollback.
+    /// </summary>
+    static ArrangeSnapshot Snapshot(Inventory bag)
+    {
+        ArrangeGrid main = new(bag, "main");
+
+        return bag.Backpack?.Contents is { } pack
+            ? new([main, new(pack, "backpack_content")])
+            : new([main]);
     }
 
     /// <summary>
@@ -1234,17 +1301,6 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Whether <paramref name="bag"/> can accept <paramref name="count"/> units of <paramref name="item"/>.
-    /// </summary>
-    static bool FitsUnits(Inventory bag, ItemInstance item, int count)
-    {
-        for (int i = 0; i < count; i++)
-            if (!bag.Add(Counter.Unit(item))) return false;
-
-        return true;
-    }
-
-    /// <summary>
     /// Candidates that can receive traded items: currently selected characters first, then the active squad, then any other living movable member
     /// of <paramref name="faction"/> so selling the initiating character never prevents receiving items in return.
     /// </summary>
@@ -1277,23 +1333,12 @@ sealed class Offer(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Transfers the validated assets.
+    /// Transfers money, property and members once all goods are delivered.
     /// </summary>
     internal void Give(World world, PopulationData data, PlayerFaction target)
     {
         owner.Money -= Money;
         target.Money += Money;
-
-        foreach (var (item, (id, count)) in _items)
-        {
-            var bag = world.Characters.Cold(id.Slot)!.Inventory!;
-            var destination = _destinations[item];
-            for (int i = 0; i < count; i++)
-            {
-                destination.Add(Counter.Unit(item));
-                bag.RemoveOne(item);
-            }
-        }
 
         foreach (var key in _property.Keys) PropertyTransfers.Give(world, PropertyScope.Of(world, key, owner.Index)!, target.Index);
         if (_members.Count > 0) Clans.Join(world, data, target, [.. _members.Keys]);

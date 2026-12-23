@@ -788,10 +788,17 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// State 82 for 243's take: room for one unit of the item the take moves; a player-faction character's read on the take's own pick
-    /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>.
+    /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>. With <see cref="World.FullBagStoreEatFix"/> a store the
+    /// character would eat from now (<see cref="FeedSystem.StoreBite"/>) counts as room, so a full bag still starts the run and eats at the store
+    /// (<see cref="FeedSystem.EatFromStore"/>).
     /// </summary>
-    bool FoodRoom(World world, string storeId, CharacterCold cold) =>
-        world.Players.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
+    bool FoodRoom(World world, string storeId, CharacterCold cold)
+    {
+        bool fits = world.Players.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
+        if (fits || !world.FullBagStoreEatFix) return fits;
+
+        return StoreInventory(world, storeId) is { } store && FeedSystem.StoreBite(world, cold, store) is not null;
+    }
 
     /// <summary>
     /// 131's pick: the nearest store with food of the target or current town not of the looter's faction (<see cref="Store"/>), and room for a
@@ -2214,17 +2221,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// The desire of goals 112 and 281 for the body the carrier in slot <paramref name="carrier"/> holds (<c>AI::scorePutCarriedDudeInCage</c>
-    /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier stands in no town 0.1; an animal
+    /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier has no status town
+    /// (<see cref="AiSystem.HeldStatusTown"/>, a nest too: <see cref="AiSystem.TownAt"/> knows none, #3349) 0.1; an animal
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
     /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
     /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
-    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not the town the carrier stands in.
+    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town.
     /// </summary>
     public float CageDesire(World world, int carrier, int body)
     {
         var table = world.Characters;
         if (table.Cold(carrier) is not { } c || table.Cold(body) is not { } b) return 0;
-        var here = AiSystem.TownAt(data, world, table.Next[carrier].Position);
+        var here = AiSystem.HeldStatusTown(data, world, c, table.Next[carrier].Position);
         if (here.IsNone) return OutsideTownDesire;
         if (OtherMissionTown(world, c.SquadId, here)) return 0;
 
@@ -2359,11 +2367,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             bool loot = d.Kind == TownDutyKind.LootFood;
             bool listed = !loot && FoodToTake(store, gc) is not null;
             bool grabbed = loot || GrabFood(store, gc, into) > 0;
+            bool ateFromStore = false;
+            if (!loot && listed && !grabbed) ateFromStore = FeedSystem.EatFromStore(world, g, id, store);
+            if (ateFromStore) grabbed = true;
             if (loot) LootFirstFood(store, into);
             world.Machines.Touch();
 
             // The food a food run hands over is bitten at once (FeedSystem.EatNow), before a job can move it.
-            if (listed && grabbed) FeedSystem.EatNow(world, g);
+            if (listed && grabbed && !ateFromStore) FeedSystem.EatNow(world, g);
 
             // No food moved although the pick found room (room lost on the walk, or a stack the move refuses, as one carrying a trade receipt):
             // the take fails, which only asks a replan (Task_grabOneFood FUN_140340850 sets the failed flag, FUN_14050d080 clears the target and

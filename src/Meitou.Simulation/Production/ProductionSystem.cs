@@ -245,8 +245,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 : data.IsFurnace ? FurnaceGrid() : null,
             Farm = data.Farm is { } fd ? new FarmState(FarmLayout.Count(fd)) : null,
             Craft = data.IsCrafting ? new CraftState() : null,
-            // the constructor FUN_1402a3750 starts a production building at 2 (not saved, so a load does too)
-            Status = (byte)(data.IsProducer ? 2 : 0),
+            // the constructor FUN_1402a3750 starts a production building at 2 (not saved, so a load does too); with no output nothing sets it to
+            // another (operate FUN_140298700)
+            Status = (byte)(data.IsProducer || data.IsProductless ? 2 : 0),
         };
         var p = site.Position;
         if (data.Farm is { } farm)
@@ -258,7 +259,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
             if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
-            m.Indoors = IsIndoors(data, site);   // the power tick keeps it
+            SetCover(world, m, site);   // the power tick keeps it
             m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, InBuilding(data, site));
             m.WaterRate = farm.ConsumptionRate / MachineData.DaySeconds * _resources.WaterUsage(p.X, p.Z);
             Replant(world, m);
@@ -398,8 +399,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The machine of a building upgraded or downgraded in place (docs/game/buildings-production.md "Upgrades"; engine reading: the original keeps
     /// the one object and its inventory) is made anew for its new record and keeps what the old one held: input and output stock of the same items,
-    /// the storage's items (what no longer fits drops at the building), a farm's growth state (plants by index; the new layout's extra plants as
-    /// replanted), a bench's queue and finished items, and the power settings. The rest drops on the ground.
+    /// the storage's items (what no longer fits drops at the building), a farm's crop (<see cref="TransferCrop"/>), a bench's queue and finished
+    /// items, and the power settings. The rest drops on the ground.
     /// </summary>
     void Rebuild(World world, Machine old, BuildSite site)
     {
@@ -434,13 +435,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 if (m.Storage is not { } into || !into.Add(item)) Drop(item);
         }
 
-        if (old.Farm is { } of && m.Farm is { } nf)
-        {
-            for (int i = 0; i < Math.Min(of.Plants.Length, nf.Plants.Length); i++) nf.Plants[i] = of.Plants[i];
-            (nf.Growth, nf.Death, nf.Start, nf.Harvested, nf.HarvestProgress, nf.ClearProgress, nf.Status, nf.Plantings, nf.Rolls)
-                = (of.Growth, of.Death, of.Start, Math.Min(of.Harvested, nf.Plants.Length), of.HarvestProgress, of.ClearProgress, of.Status,
-                    of.Plantings, of.Rolls);
-        }
+        if (old.Farm is { } crop && m.Farm is { } farm) TransferCrop(crop, farm);
 
         if (old.Craft is { } oc)
         {
@@ -691,8 +686,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The orders of machines (operate 87, training 97, turret gunner 146, a haul trip to a storage 124) and prospecting (150), anyone's (the order
     /// giver and the tasks test no faction: a worked bench counts for the player's research only when the player owns it, the storages are the
     /// worker's faction's, <see cref="StoresFor"/>, and a prospect's result goes to the Prospecting window, <c>Task_Prospecting</c>): on a complete
-    /// site that has its machine (or a turret's post), else the order is gone (<see cref="OrderVerdict.Gone"/>); a growing watered farm needs no
-    /// work (<see cref="FarmNeedsNoWork"/>, state 73 blocked with no failure line); one already working that machine needs nothing more; the
+    /// site that has its machine (or a turret's post), else the order is gone (<see cref="OrderVerdict.Gone"/>); a machine that needs no
+    /// operator blocks it (<see cref="NoOperatorNeeded"/>, state 73, with no failure line); one already working that machine needs nothing more; the
     /// character must be able to work (<see cref="Able"/>; a gunner <see cref="AbleToMan"/>), the machine have a free operator place ("is already in
     /// use", posted) and, to operate or man it (rows 87 and 146), power (state 93, <see cref="Powered"/>; its text "It needs electricity." said); a
     /// prospector must not swim.
@@ -710,9 +705,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null || m.Closed) return OrderCheck.Gone;
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
-        if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && NoOperatorNeeded(world, m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && OutputStuck(world, site, m, cold) is not null)
+            return OrderCheck.Blocked(JobStuck.StateLine(StateType.IsMachineOutputFull));
         if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
-            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
+            return OrderCheck.Blocked(JobStuck.StateLine(StateType.MachineHasEmptyInputs));
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
@@ -737,12 +734,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         order.Row is TaskType.OperateMachinery or TaskType.UseTurret && !Powered(world, site, m);
 
     /// <summary>
-    /// A loaded order's machine is made as the live order makes it (<see cref="Inputs"/>): a rock's, a town dummy's or a seat's is not saved, and
-    /// without it <see cref="IOrderOwner.CanRun"/> drops the order (#598).
+    /// A loaded order's machine is made as the live order makes it (<see cref="Inputs"/>): a rock's, a town dummy's or a seat's is not saved, a
+    /// town's bench has none until an order names it (<see cref="TownMachineSite"/>), and without it <see cref="IOrderOwner.CanRun"/> drops the
+    /// order (#598).
     /// </summary>
     void IOrderOwner.Restored(World world, OrderEntry order)
     {
-        if (order.Site is { } rawId && Site(world, CanonicalSiteId(world, rawId)) is { Complete: true } site) Ensure(world, site);
+        if (order.Site is not { } rawId) return;
+
+        string id = CanonicalSiteId(world, rawId);
+        if ((Site(world, id) ?? TownMachineSite(world, id)) is { Complete: true } site) Ensure(world, site);
     }
 
     /// <summary>
@@ -1084,6 +1085,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool IsIndoors(MachineData data, BuildSite? site) => InBuilding(data, site) && site is { Outside: false };
 
     /// <summary>
+    /// Sets <see cref="Machine.Indoors"/> and <see cref="Machine.Roofed"/> of <paramref name="m"/> at <paramref name="site"/>: the game's own answer
+    /// (<see cref="IsIndoors"/>), else what the code mods shelter it with (<see cref="Weather.IShelterSource"/>), asked only for the
+    /// machines that use it here (<see cref="UsesCover"/>). Any thread.
+    /// </summary>
+    static void SetCover(World world, Machine m, BuildSite? site)
+    {
+        bool inside = IsIndoors(m.Data, site);
+        var shelter = inside || !UsesCover(m.Data) ? Weather.Shelter.None : world.Shelters.At(world, site?.Position ?? m.Position);
+
+        m.Indoors = inside || shelter == Weather.Shelter.Enclosed;
+        m.Roofed = inside || shelter != Weather.Shelter.None;
+    }
+
+    /// <summary>
+    /// Whether a machine of <paramref name="data"/> goes by its cover: a light by day, a farm's and a rain collector's rain. A wind generator asks
+    /// with its wind (<see cref="WindSpeedAt"/>).
+    /// </summary>
+    static bool UsesCover(MachineData data) => data.IsLight || data.Farm is not null || data.Function == MachineData.RainCollectorFunction;
+
+    /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
     /// site have not changed since <see cref="Schedule"/> checked it.
     /// </summary>
@@ -1304,7 +1325,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (cold.OperateSite is { } prevSite && prevSite != site.Id) world.Furniture.Release(prevSite, table.IdOf(slot));
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Operate;
+        table.SetTask(slot, CharacterTask.Operate);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.OperateSite = site.Id;
@@ -1796,16 +1817,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        // A farm needing no work ends its operator's trip and walk (row 87's !62); a "Hauling to" filler fills while the input takes more.
+        // A machine needing no operator ends his trip and walk (row 87's 73); a "Hauling to" filler fills while the input takes more.
         cold.Operating = false;
-        bool idleFarm = FarmNeedsNoWork(m) && !FillsInputs(cold, m);
+        bool idle = NoOperatorNeeded(world, m) && !FillsInputs(cold, m);
         if (Hauling(world, cold) is { } haul)
         {
             cold.OperateToolHeld = false;
             cold.OperateClipStart = null;
             cold.CoworkersSince = null;
             cold.WaitGoal = null;
-            if (cold.HaulFetch is not null && idleFarm)
+            if (cold.HaulFetch is not null && idle)
             {
                 End(world, i);
                 return;
@@ -1833,7 +1854,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             cold.OperateClipStart = null;
             cold.CoworkersSince = null;
             cold.WaitGoal = null;
-            if (idleFarm) End(world, i);
+            if (idle) End(world, i);
             return;
         }
 
@@ -1845,8 +1866,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (UseSpecial(world, i, ref n, cold, site, m, dt, spot)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
-        // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
-        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
+        // A full output still there after the haul's take, an empty input nobody can fill, or nothing to work on ends the operating (the plan step
+        // on 87's !63, !62 and 73): the order leaves, a job is blocked (#2084, #3292).
+        if (NoOperatorNeeded(world, m) || IsOutputFull(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
         {
             End(world, i);
             return;
@@ -1940,7 +1962,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// (<see cref="FilledByHauler"/>): it holds no tool, puts in and fetches the inputs (<see cref="StartHaul"/>, taking none of the output: row
     /// 124 plans no 92) and is no operator of it (<see cref="OperatesAt"/>).
     /// </summary>
-    static bool FillsInputs(CharacterCold cold, Machine m) => cold.Running is { Row: TaskType.OperateStorage } && FilledByHauler(m);
+    static bool FillsInputs(CharacterCold cold, Machine m) => HaulsTo(cold) && FilledByHauler(m);
+
+    /// <summary>
+    /// Whether the character runs a "Hauling to" (124) job or order.
+    /// </summary>
+    static bool HaulsTo(CharacterCold cold) => cold.Running is { Row: TaskType.OperateStorage };
 
     /// <summary>
     /// A "Hauling to" hauler at a machine it fills (<see cref="FillsInputs"/>), between trips.
@@ -2004,10 +2031,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The building's work step (<c>Task_OperateMachine</c>'s update calls the building's slot <c>0x4b0</c> once <c>tryOperate</c> passes,
     /// <c>FUN_14035bc90</c>, <b>Verified</b>) at the operator's skill: research, crafting, a farm's harvest or clearing, else production; true when
-    /// it worked.
+    /// it worked. A machine with no product (<see cref="MachineData.IsProductless"/>) makes nothing and its operator is always at work: the task's
+    /// clip and hunger rate do not read what the step made. The original's step does nothing there (<b>Verified</b>: a production building's clamp
+    /// <c>FUN_14029a510</c> leaves amount 0 without an output, a <c>UseableStuff</c>'s step <c>FUN_140297530</c> works a training dummy alone),
+    /// except at one with a <c>power output</c>, whose operator draws the inputs (<c>FUN_14029a370</c>); a generator's fuel burns in the power
+    /// step here, operated or not (engine choice: one place burns every generator's fuel).
     /// </summary>
     bool WorkStep(World world, int i, CharacterCold cold, Machine m, float dt, int[] contributions)
     {
+        if (m.Data.IsProductless) return true;
+
         var stat = (StatsEnumerated)m.Data.Stat;
         float skill = m.Data.Stat > 0 ? Effective(cold, stat) : -1;
 
@@ -2121,6 +2154,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The factor of the rain's water (the exe's constant at <c>14168a254</c>, <b>Verified</b>).
     /// </summary>
     const float RainWaterFactor = 3;
+
+    /// <summary>
+    /// Carries a crop into the new layout. Harvesting uses the farm's growth for every remaining plant, so once ripe, count extra slots as
+    /// already harvested until the next replant (#3367). A growing crop can still grow the new plants.
+    /// </summary>
+    static void TransferCrop(FarmState old, FarmState farm)
+    {
+        int extra = old.Growth >= 1 ? Math.Max(0, farm.Plants.Length - old.Plants.Length) : 0;
+        for (int i = 0; i < extra; i++) NextPlant(farm);
+
+        Array.Copy(old.Plants, 0, farm.Plants, extra, Math.Min(old.Plants.Length, farm.Plants.Length));
+        farm.Harvested += Math.Min(old.Harvested, farm.Plants.Length);
+
+        (farm.Growth, farm.Death, farm.Start, farm.Status) = (old.Growth, old.Death, old.Start, old.Status);
+        (farm.HarvestProgress, farm.ClearProgress) = (old.HarvestProgress, old.ClearProgress);
+        (farm.Plantings, farm.Rolls) = (old.Plantings, old.Rolls);
+    }
 
     /// <summary>
     /// Replants (<b>Observed</b>, <c>FUN_1400e48e0</c>): each plant's growth -0.2 x U[0, 1), the farm's the lowest of them, nothing harvested, no
@@ -2286,7 +2336,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The farm tick (<b>Observed</b>, <c>FarmBuilding::vfunc_28</c>), every tick whether anyone is there. A farm not inside a building
-    /// (<see cref="Machine.Indoors"/>, slot 59; its own indoor flag, fertility effect 0, is not read) has its first input rained on first: level +=
+    /// (<see cref="Machine.Roofed"/>, slot 59; its own indoor flag, fertility effect 0, is not read) has its first input rained on first: level +=
     /// wetness x water rate x rate x dt x 3, at most 1 (<b>Verified</b>, <c>FUN_1400e5580</c>). An <paramref name="ignoreWater"/> farm draws none and
     /// counts as watered (<see cref="WateredFarAway"/>).
     /// </summary>
@@ -2295,7 +2345,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var f = m.Farm!;
         var fd = m.Data.Farm!;
         float h = dt / (MachineData.DaySeconds / 24);
-        if (m.Inputs.Length > 0 && !m.Indoors && world.Weather?.At(m.Position.X, m.Position.Z) is { Wetness: > 0 } rain)
+        if (m.Inputs.Length > 0 && !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Wetness: > 0 } rain)
             m.Inputs[0].Level = MathF.Min(1, m.Inputs[0].Level + rain.Wetness * m.WaterRate * m.Inputs[0].Rate * dt * RainWaterFactor);
 
         bool watered = ignoreWater || m.Inputs.Length == 0 || DrawWater(world, m, dt * m.WaterRate);
@@ -2431,6 +2481,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         return !m.HasEmptyInputs;
     }
+
+    /// <summary>
+    /// <c>dontNeedWorkRightNow</c> (vfunc <c>0x4e8</c>, <b>Verified</b>): a growing watered farm (<see cref="FarmNeedsNoWork"/>) or the player's
+    /// research bench with no current research (<c>FUN_1402995e0</c>); a constant 0 for every other machine, crafting benches included.
+    /// </summary>
+    bool NeedsNoWork(World world, Machine m) =>
+        m.Data.IsResearch && BenchResearch(world, m) is { Queue.Count: 0 } || FarmNeedsNoWork(m);
+
+    /// <summary>
+    /// Whether row 87's state 73 <c>machineHasFreeOperatorSlot</c> fails for want of work (<c>FUN_140598de0</c>, <b>Verified</b>): the machine needs
+    /// none (<see cref="NeedsNoWork"/>), or it is a crafting bench with an empty queue (status 3, <c>FUN_1402b5680</c>, which a full output
+    /// outranks), so nobody stands at it training its stat (#3292).
+    /// </summary>
+    bool NoOperatorNeeded(World world, Machine m) =>
+        NeedsNoWork(world, m) || m.Craft is { Queue.Count: 0 } && !IsOutputFull(m);
 
     /// <summary>
     /// <c>FarmBuilding::eat</c> (<c>FUN_1400e5e60</c>, docs/game/ai-tasks.md "Eating crops"): adds <paramref name="amount"/> (the eater's age, 1, x
@@ -2863,6 +2928,37 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Commands.LastDue<FocusCommand>(world.Tick) is { } pending && (world.Settings.Server is null || pending.Seat == 0)
             ? pending.Position
             : _focus;
+
+    /// <summary>
+    /// Pre-warms shared batch caches and pre-sizes per-faction view caches up to <paramref name="maxOrdinal"/> on the tick thread so parallel
+    /// <see cref="World.CachedFactionViewsOf"/> workers touch only their own faction ordinal slot.
+    /// </summary>
+    internal void PrepareFactionViewBatch(World world, int maxOrdinal)
+    {
+        EnsureResearchBatch(world);
+        CraftStations.PrepareBatch(world, maxOrdinal);
+        while (_researchViews.Count <= maxOrdinal) _researchViews.Add(new ResearchViewState());
+        while (_craftOptions.Count <= maxOrdinal) _craftOptions.Add(new CraftOptionsCache(BuildCraftOptions));
+        while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
+        while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
+
+        bool anyNeedsOutposts = false;
+        for (int i = 0; i <= maxOrdinal; i++)
+        {
+            if (_heldOutposts[i].NeedsLook(world))
+            {
+                anyNeedsOutposts = true;
+                break;
+            }
+        }
+
+        if (anyNeedsOutposts && !world.ViewBatch.Holds(_plotOutpostsBatch))
+        {
+            _plotOutpostsBatch = world.ViewBatch.Current;
+            TownLookup.CollectPlotOutposts(world, _plotOutposts);
+            _ = OutpostView(world);
+        }
+    }
 
     /// <summary>
     /// Populates <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> once per open <see cref="World.ViewBatch"/> so
@@ -3862,7 +3958,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (take.Slot == -2 && m.Craft is { } craft)
         {
-            TakeCrafted(world, m, craft, root, take.Index, take.Count, BagFirst(world, cold, take));
+            TakeCrafted(world, craft, root, take, mark, BagFirst(world, cold, take));
             return;
         }
 

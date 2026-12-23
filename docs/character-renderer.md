@@ -26,7 +26,9 @@ new slot (frames in flight still read the old one), uploaded in one copy; a slot
 changed or went 600 updates undrawn. A body with code mod tints ([modding](modding.md), "Look extras") places a companion record of
 them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
-a stale record or slot -1. Texture needs
+a stale record or slot -1. On most updates only the characters that show other parts than at the last whole walk are looked at (`CharState.MaterialParts`);
+a whole walk follows a new epoch, a material marked stale (`PartMaterial.MarkStale`: change a material's fields through it), an offer of texture needs, and at
+least every 150 updates. Texture needs
 are offered, and the textures marked used, only on the frame `CharacterTextureBudget` commits (every 500 ms, under the cache's 2 s idle limit), and
 it commits only on a frame that offered: `Due` and `Commit` read one clock. **Observed** (#1439 log, 4 GB card under pressure): with a second clock
 for the commit, runs of commits without offers let the drawn textures pass 2 s idle, and characters drew untextured grey (10555 unloads of 381
@@ -226,7 +228,7 @@ take the full rate by size, the next ones at least 30/s (`CharacterRenderer.Pose
 the throttling for presentation actors, the first 10 of the player's characters (squad bar, then the
 other squads in order) and the first selected one (`PlayerInterface.FullRateCharacters`). Shadow LOD doubles choice with cascade floors.
 A character that cannot show (`CharacterRenderer.Shown`: its sphere, its shadow swept from the light, its water mirror image all outside the view; no portrait) is not
-posed at all, its held palette still drawn (far cascades are reused for up to 32 frames), and is posed without motion the frame it returns; the host fills no poses or
+posed at all, its held palette still drawn (far cascades are reused for up to 32 frames), and is posed without motion the frame it returns; its parts are placed only when a view draws it after all (`CharacterRenderer.Place`); the host fills no poses or
 ragdoll beyond the draw distance + 2000 (`InReach`): it lists those in `CharacterDrawList.Distant`, once a tick, which the renderer scans only when it changes (looks to build, kept-point textures). Engine choices. **Observed** (a scene of ~1000 characters, ~400 in reach, ~280 of them off screen).
 F11's characters line counts what the last colour view culled in (frustum and fog only: those behind terrain or buildings and sub-pixel ones count too);
 its `[ ] boxes` checkbox outlines those over everything (`CountedBoxes`).
@@ -295,10 +297,23 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
-  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped. Because Kenshi's building collision
+  overlap; the parallel pose workers only read it. Floor triangles facing down or steeper than normal Y 0.35 (walls) are
+  skipped. Because Kenshi's building collision
   slabs often sit 0.09–0.54 units above the drawn floor planks (**Verified** against base game `Longhouse`, `Small Shack`, `Snailhouse`, `Storm House`
   and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh triangles, and `IkGround`
   refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
+  Where a floor and the terrain or a rock both lie within a probe's reach the higher one is the ground (a ramp's foot runs on under the terrain),
+  but not in a room whose interior mask cuts (`WorldObjectRenderer.CutsItsGround`): there the [interior cut](render-interior-cut.md) leaves the
+  terrain and the map features out of the picture, and a house sunk into a slope has them over its floor (**Observed**, a headless probe of the base
+  game's placements: 3 to 22 units over the Squin bar's floor, and within a standing person's reach of 7.5 over floors in 205 of the 931 standing
+  buildings whose mask cuts; the mask meshes take in 87 % of that terrain, seen from above). A character in such a room
+  (`CharacterRenderer.Live.InCutRoom`) with a building's floor at least as near its own height as the terrain and the map features there stands on
+  that floor (`IkGround.OnRoomFloor`: the simulation stands it on one of them), and its feet, or its body lying down, take building floors and
+  stairs alone; a probe past the floor's edge finds no ground. One standing on the terrain or a rock in such a room (**Observed**: the navmesh
+  stands people on a rock 30 over the floor in the volume of an Outpost s-IV), on a porch or ramp outside or in the open keeps to the higher
+  surface. So does everyone in a room that keeps its terrain in the picture: one without a mask mesh (Metal Warehouse, Dome Ruin, Cannibal Shack,
+  Ancient Lab Ramp) or whose mask holds the ground walked on (the Ash Dome Ruins, "Interior terrain" in
+  [render-interior-cut](render-interior-cut.md#meitou)).
 - **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
   are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips (dropping short non-walking appendages under 30 % of the
   longest leg, such as a Blood Spider's hanging front claws `Hand2..FingerTip2Nub`, and intersecting all legs' ancestors for the common trunk).
@@ -312,7 +327,7 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (**Verified**, `CharacterIkTests`). Steps up are followed at once, steps down at about 35 per second. The hips roll with the slope and the spine
   rolls back so the shoulders stay level; the pelvis drops only as much as the supporting leg needs (a leg is never held shorter than the
   animation holds it: the standing idles are at 99.99 % of the leg, where 0.8 % less bends the knee 15 degrees). Legs: 2-bone analytic IK, or
-  3-bone FABRIK for digitigrade legs, with a soft knee near full extension and airborne targets blended against the post-body-transform foot; ankles
+  the 3-bone fold below for digitigrade legs, with a soft knee near full extension and airborne targets blended against the post-body-transform foot; ankles
   tilt with the slope up to 40 degrees only while the solved sole is within 0.8–5 % of leg length of the ground (so feet swinging in mid-air or
   dangling over side slopes keep their animated orientation).
   **Observed** (the Hub, a new game's character idling, the same instant without and with the IK): knees 1.8 degrees without; with it 1.8 on the
@@ -321,9 +336,12 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (male 0-1), which the IK keeps.
 - **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
   width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
-  3-segment FABRIK chooses its bend plane from the intermediate joint furthest from the hip-to-foot chord, damps only excess drift from each
-  segment's animated out-of-plane offset (preserving 3D high-knee spider arches: `flesh_insect.skeleton`, **Verified** on 10° slopes across `walk`,
-  `idle1`, `attack1` and `strafeleft`), and seeds bind-pose pole hints only when the whole chain is nearly straight and compressing.
+  A 3-segment leg is solved by folding the animated pose: one factor scales every segment's angle from the hip-to-foot line until the leg has the
+  asked length, then the leg swings onto the target. The length falls steadily with the factor, so the one answer moves with the target, and bend
+  planes and spider arches stay the animation's; the bind pose's joints give a straight leg its bend when it shortens. A leg takes up ground it finds
+  and lets go of ground it loses over 1/8 s. **Observed** (the base game's skeletons, six clips, slopes 0-30 degrees in 12 directions, 60 steps a
+  second, each segment's turn in a step over the animation's): FABRIK, which has several answers, turned a Beak Thing's leg up to 173 degrees in one
+  step (56 of 288 cases over 15 degrees); the fold 24 at most (4 cases, legs straightening on a 30 degree slope at a run).
 - **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
   editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
   ankle tilt and spine balance fade in over 36-56 px; faded out by a whole-body ragdoll's weight (partial-limb ragdolls such as a crippled leg while
@@ -371,7 +389,8 @@ into a 1024 px RGBA16F square (4x its cell). `PreviewResolve` tone maps each sam
 coverage (anti-aliased edges on the transparent background), grades and dithers into the 8-bit
 picture. Atlas cells are 256 px apart; enhanced portraits fill them (the original's 128 px were stretched to the
 squad bar's 120-230 px from 1080 to 4K lines and looked soft), faithful ones keep 128 px in the corner. Portraits keep the
-original key light when `previewsun` is off. **Verified** in Kenshi's `rtt.compositor`, `deferred.material` and `rtt.hlsl`: `RTT_Portrait` resolves through `Deferred_RTT` with its defaults, a key of RGB (0.7, 0.7, 0.7) towards (1, 1, 2), the irradiance and specular cubes, and exposure 0.5; and in the exe's portrait routine: the character's node sits at the origin unrotated and the camera turns round it. Faithful
+original key light when `previewsun` is off. **Verified** in Kenshi's `rtt.compositor`, `deferred.material` and `rtt.hlsl`: `RTT_Portrait` resolves through `Deferred_RTT` with its defaults, a key of RGB (0.7, 0.7, 0.7) towards (1, 1, 2), the irradiance and specular cubes, and exposure 0.5; and in the exe's portrait routine: the character's node sits at the origin unrotated and the camera turns round it.
+Meitou places it so under the key light and the studio alike, whatever turns the live body (a leaning bed, a carrier's shoulder). Faithful
 keeps the original's direct 8-bit stage and 128 px key-lit portraits. Hide hats (Meitou, optional, `HiddenHatLooks`): a look is built again without its hat ARMOUR (`CharacterAppearance.WithoutHat`: hair, beard and the hat's `hide parts` show); On draws it in the world, Portraits only lists it hidden under draw key bit 53 and the portrait requests name that key (both loops).
 Studio (`previewsun`, Meitou, on by default; `CharacterRenderer.Studio`): enhanced previews are lit by a fixed sun instead of the key light, the same
 whatever the hour. Per view: the character's depth from the sun into a 2048 px map (an orthographic box round its sphere, the matrix relative to the

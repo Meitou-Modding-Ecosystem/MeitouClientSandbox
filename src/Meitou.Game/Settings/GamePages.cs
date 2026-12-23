@@ -581,6 +581,18 @@ sealed class GamePages(SettingsMenu menu)
             "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",
             Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
                 v => menu.Player.ShowModInformation = menu.Config.ShowModInformation = v, OnOff: true)));
+        result.Add(new("Item comparison",
+            "When hovering an unequipped item, show the matching equipped item beside it.",
+            Toggle: new("Item comparison", () => menu.Config.ItemComparison,
+                v => menu.Player.ItemComparison = menu.Config.ItemComparison = v, OnOff: true)));
+        if (menu.Config.ItemComparison)
+        {
+            result.Add(new("Comparison deltas",
+                "On the hovered item's tooltip, show the signed difference on each shared number row.",
+                Toggle: new("Comparison deltas", () => menu.Config.ItemComparisonDeltas,
+                    v => menu.Player.ItemComparisonDeltas = menu.Config.ItemComparisonDeltas = v, OnOff: true),
+                Depth: 1));
+        }
         result.Add(new("Highlight idle portraits",
             "Highlights a squad member's portrait when the character is idle with no active task.",
             Toggle: new("Highlight idle portraits", () => menu.Config.HighlightIdlePortraits,
@@ -591,6 +603,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show rotation marker", "The green marker on the camera's pivot while you turn it (the game: on).",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
+        result.Add(new("Show world roads",
+            "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
+            Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
+                v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",
@@ -1242,6 +1258,11 @@ sealed class GamePages(SettingsMenu menu)
             + "When off, robot races never eat, so a captured or recruited Hive Queen starves.",
             Toggle: new("Hive Queens can eat", () => menu.Config.FixHungryRobotsEat,
                 v => menu.SetWorldSwitch(WorldSwitch.HungryRobotsEat, v), Remaster: true, OnOff: true)));
+        result.Add(new("Eat from a food store with a full bag",
+            "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. "
+            + "In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry.",
+            Toggle: new("Eat from a food store with a full bag", () => menu.Config.FixFullBagStoreEat,
+                v => menu.SetWorldSwitch(WorldSwitch.FullBagStoreEat, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -1357,7 +1378,7 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The fight rows: attack slots, the stuck bolt and harpoon limit and late dodges and blocks.
+    /// The fight rows: attack slots, the stuck bolt and harpoon limit and group speed.
     /// </summary>
     void AddFightRows(List<SettingsMenu.Entry> result)
     {
@@ -1372,11 +1393,6 @@ sealed class GamePages(SettingsMenu menu)
             "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed.",
             Toggle: new("Keep group speed in combat", () => menu.Config.KeepGroupSpeedInCombat,
                 v => menu.SetWorldSwitch(WorldSwitch.KeepGroupSpeedInCombat, v), Remaster: true, OnOff: true)));
-        result.Add(new("Late dodges and blocks",
-            "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, "
-            + "instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once.",
-            Toggle: new("Late dodges and blocks", () => menu.Config.LateDefences,
-                v => { menu.Config.LateDefences = v; menu.LateDefencesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
     }
 
     /// <summary>
@@ -1399,7 +1415,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => { menu.Config.OffscreenHealing = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Wild squads stay",
             "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, "
-            + "and are there again when you come back. In the game they are removed and new ones are made.",
+            + "and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. "
+            + "In the game all of them are removed and new ones are made.",
             Toggle: new("Wild squads stay", () => menu.Config.KeepWild,
                 v => { menu.Config.KeepWild = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Knocked out stay",
@@ -1540,10 +1557,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Copper drills", () => menu.Config.CopperDrills,
                 v => menu.SetWorldSwitch(WorldSwitch.CopperDrills, v), Remaster: true, OnOff: true)));
         result.Add(new("Research town buildings",
-            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old "
-            + "storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or "
-            + "use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the "
-            + "game; ones already built stay.",
+            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and "
+            + "tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a "
+            + "mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay.",
             Toggle: new("Research town buildings", () => menu.Config.StockBuildings,
                 v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",
