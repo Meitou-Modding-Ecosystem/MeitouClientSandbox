@@ -95,7 +95,7 @@ public sealed partial class UkrainianLanguagePackTests : IDisposable
     [Fact]
     public void Shipped_record_translation_is_Ukrainian()
     {
-        var entries = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json"));
+        var entries = RecordTextFile.Read(Path.Combine(Shipped, "uk_UA.translation.json")).Records;
         var codes = MyGuiTrueTypeFont.Read(XDocument.Load(Path.Combine(Shipped, "gui", "fonts", "kenshi_fonts.xml")).Root!.Element("Resource")!)!.Codes;
         string[] fields = ["Description", "description", "building category", "building group", "category", "inventory content name",
             "building name", "string", "company description", "unexplored name", "display name"];
