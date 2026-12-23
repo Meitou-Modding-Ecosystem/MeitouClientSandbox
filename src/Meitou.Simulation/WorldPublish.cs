@@ -778,6 +778,36 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Pre-warms shared per-tick caches before parallel <see cref="SeatViewsOf"/> calls run across distinct seats.
+    /// </summary>
+    internal void PrepareSeatViewBatch()
+    {
+        _storageHolders ??= new(this);
+        _ = ArrivalResultOf();
+    }
+
+    /// <summary>
+    /// Pre-warms shared batch caches, owned-property sets and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run
+    /// across distinct factions.
+    /// </summary>
+    internal void PrepareFactionViewBatch(IReadOnlyList<PlayerFaction> factions)
+    {
+        int maxOrdinal = -1;
+        for (int i = 0; i < factions.Count; i++)
+        {
+            if (factions[i].Ordinal > maxOrdinal) maxOrdinal = factions[i].Ordinal;
+
+            _ = Fixtures.OwnedProperties(factions[i].Index);
+        }
+
+        if (maxOrdinal < 0) return;
+
+        var population = SystemOf<PopulationSystem>()?.Data;
+        _production?.PrepareFactionViewBatch(this, maxOrdinal);
+        MarketViews.PrepareBatch(this, population);
+    }
+
+    /// <summary>
     /// The arrival banter's last result (null without a dialogue system), cached so seats and sends reuse the same reference while unchanged.
     /// </summary>
     Dialogue.ArrivalResultView? ArrivalResultOf()
@@ -887,6 +917,7 @@ public sealed partial class World
             LeaderAhead = squad.LeaderAhead,
             Leader = squad.Leader,
             Controllers = ControllersOf(squad, faction),
+            OfflineControllers = OfflineControllersOf(squad, faction),
             JoinedWithSeats = joined,
         };
     }
@@ -900,6 +931,26 @@ public sealed partial class World
         if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
 
         return [.. Players.Seats.Where(seat => seat.Faction == faction && keys.Contains(seat.MemberKey)).Select(seat => seat.Id)];
+    }
+
+    /// <summary>
+    /// How many current members of <paramref name="faction"/> besides its owner are on <paramref name="squad"/>'s control list while holding no seat
+    /// (<see cref="SquadView.OfflineControllers"/>).
+    /// </summary>
+    int OfflineControllersOf(Squad squad, PlayerFaction faction)
+    {
+        if (faction.Roles.ControllersOf(squad.Id) is not { Count: > 0 } keys) return 0;
+
+        bool hostPlays = ClanMembership.IsPlayed(this, Players.Seats[0]);
+        int count = 0;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            string key = keys[i];
+            if (key == faction.Roles.Owner) continue;
+            if (Players.IsMember(faction, key, hostPlays) && !Players.HasSeatOn(faction, key, hostPlays)) count++;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -1068,8 +1119,10 @@ public sealed partial class World
         s.RecordId = cold?.RecordId ?? "";
         s.SquadId = cold?.SquadId ?? -1;
         s.IsPlayer = cold?.IsPlayer ?? false;
-        s.IsTrader = talk?.Trades(this, i)
+        bool withoutTalk = true;
+        s.IsTrader = talk?.Trades(this, i, out withoutTalk)
             ?? (cold is { IsPlayer: false, FormerVendor: false, SquadId: >= 0 } && Squads.Find(cold.SquadId)?.Shop is not null);
+        s.TradesWithoutTalk = s.IsTrader && withoutTalk;
         s.IsDiplomat = cold?.NpcClass == FundamentalType.Diplomat;
         s.WantsToTalk = _dialogues?.HasInterrupt(id) ?? false;
     }
@@ -1375,8 +1428,10 @@ public sealed partial class World
         s.AllSkills = detailed && cold!.Stats is { } allStats ? AllSkillsOf(cold, allStats) : [];
         s.StoredSkills = detailed && cold!.Stats is { } storedStats ? StoredSkillsOf(cold, storedStats) : [];
         s.SkillXpMultipliers = detailed && cold!.Race is { } skillRace ? skillRace.StatMultiplierList : [];
+        bool closeQuarters = detailed && Combat.CombatSystem.CloseQuarters(this, i);
         s.Hud = detailed && cold!.Medical is { } hudMed && cold.Race is { } hudRace && cold.Stats is { } hudStats
-            ? HudOf(id, cold, hudMed, hudRace, hudStats, state[i], combat, bodyConstants, !Sight.Outdoors(i), Sight.Inside(i), population?.Db)
+            ? HudOf(id, cold, hudMed, hudRace, hudStats, state[i], combat, bodyConstants, closeQuarters || !Sight.Outdoors(i), closeQuarters,
+                population?.Db)
             : null;
         s.Meters = detailed && cold!.Meters is { } meters ? Array.AsReadOnly((Bodies.MeterReading?[])meters.Clone()) : [];
         s.ModSkills = detailed && Bodies.ModSkills.All.Count > 0 && cold!.Stats is { } modStats
@@ -1622,7 +1677,7 @@ public sealed partial class World
         {
             var seen = ViewedBy(in v, in viewers[k]);
 
-            if (k > 0 && seen == previous && CanShareFill(in seen, in viewers[k - 1], in viewers[k]))
+            if (k > 0 && seen == previous && CanShareFill(v.Id, in seen, in viewers[k - 1], in viewers[k]))
             {
                 filled[k] = filled[k - 1];
                 continue;
@@ -1643,9 +1698,9 @@ public sealed partial class World
     /// Two seats viewing the character alike can share the finished snapshot when the faction and the remaining inputs to FillOwn match.
     /// A window's grid depends on the viewer's held item and loot permissions, so always build it separately.
     /// </summary>
-    static bool CanShareFill(in ViewedCharacter seen, in ViewerFacts first, in ViewerFacts second) =>
+    static bool CanShareFill(CharacterId id, in ViewedCharacter seen, in ViewerFacts first, in ViewerFacts second) =>
         !seen.Windowed && first.Viewer.Faction == second.Viewer.Faction && first.LeadSlot == second.LeadSlot
-        && first.KoSlot == second.KoSlot && ReferenceEquals(first.Talk, second.Talk);
+        && first.KoSlot == second.KoSlot && first.Talk.Of(id) == second.Talk.Of(id);
 
     /// <summary>
     /// A copy of the public snapshot <paramref name="source"/> with the faction's members and the seat members that every viewer of the faction who

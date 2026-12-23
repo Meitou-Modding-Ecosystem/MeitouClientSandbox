@@ -64,6 +64,11 @@ public sealed partial class World
     Production.StorageHolders? _storageHolders;
 
     /// <summary>
+    /// True while handling interface, operator or held commands between ticks. Systems that also run per-tick work in Inputs must skip it here.
+    /// </summary>
+    public bool ApplyingPausedInputs { get; private set; }
+
+    /// <summary>
     /// The batch of faction views being made for a send, which the views' makers share their common part in
     /// (<see cref="Publishing.FactionViewBatch"/>).
     /// </summary>
@@ -225,7 +230,8 @@ public sealed partial class World
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
             or Production.MoveResearch
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
-            or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Production.SetStoragePriority or Production.SetStorageShopStock
+            or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Construction.SetTownAllyBuildAccess
+            or Production.SetStoragePriority or Production.SetStorageShopStock
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
             or Items.SetItemDye
             or Items.SetSlotHidden
@@ -246,6 +252,22 @@ public sealed partial class World
     /// The paused step's inputs: the systems that take its commands, in system order (a mod's through its fault isolation).
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
+    {
+        ApplyingPausedInputs = true;
+        try
+        {
+            DispatchPausedInputs(due);
+        }
+        finally
+        {
+            ApplyingPausedInputs = false;
+        }
+    }
+
+    /// <summary>
+    /// Hands commands to the systems that accept input between ticks.
+    /// </summary>
+    void DispatchPausedInputs(IReadOnlyList<SimCommand> due)
     {
         // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
         // for a tick.
@@ -328,7 +350,8 @@ public sealed partial class World
             int i = m.ListIndex;
             if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
-            var view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
+            Production.MachineSnapshot view;
+            lock (m) view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
             replaced ??= new List<(int, Production.MachineSnapshot)>(shown.Count);
             bool updated = false;
             for (int k = 0; k < replaced.Count; k++)

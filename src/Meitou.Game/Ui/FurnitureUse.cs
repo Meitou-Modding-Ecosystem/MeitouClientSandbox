@@ -439,7 +439,8 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a container (true, with a selection): released quickly, the open order, where Alt picks another faction's locked one (the sim
-    /// gives the hint without it); held, its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
+    /// gives the hint without it), or at a town's unlocked research bench the bench's own order (87, slot <c>0x418</c> <c>FUN_1402adde0</c>); held,
+    /// its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
     /// </summary>
     internal bool ContainerClick(Vector2 p, bool alt)
     {
@@ -449,8 +450,13 @@ sealed class FurnitureUse(PlayerInterface player)
         ContextMenuWindow.ContextMenu? ContainerMenu(Vector2 at) =>
             player.ContextMenuWindow.Menu(name, at, player.ContextMenuWindow.ContainerVerbs(container));
 
-        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, () => player.ContextMenuWindow.OpenContainer(container.Id, alt)))
-            player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        void Quick()
+        {
+            if (!container.Locked && player.TownMachines.IsBench(container)) player.TownMachines.UseBench(container, clicked: true);
+            else player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        }
+
+        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, Quick)) Quick();
 
         return true;
     }
@@ -483,7 +489,7 @@ sealed class FurnitureUse(PlayerInterface player)
     /// <summary>
     /// The door whose leaf's collision the ray meets nearest, where the leaf has slid to, if any and not hidden behind another wall; locked or not
     /// (the original's pick hits a door's collision, group 5, docs/game/ui-input.md "Building picking and selection"). One without collision cannot
-    /// be picked. A broken door counts only when it is the player's (it takes the repair order).
+    /// be picked. A broken door counts when the viewer's faction may repair it (its own, or a permanent ally's or coalition mate's in multiplayer).
     /// </summary>
     internal (DoorPick Door, bool Locked)? PickDoor(Vector2 pixel) => PickDoorAt(pixel)?.Pick;
 
@@ -503,7 +509,7 @@ sealed class FurnitureUse(PlayerInterface player)
             // A door missing from the published table is closed and unlocked. The leaf is where it has slid to (linear in the open amount: exact at
             // closed and open).
             var state = snapshot.Doors.GetValueOrDefault((door.Building, door.Door));
-            if (state.Broken && door.Owner != player.Viewer.Faction) continue;
+            if (state.Broken && !DiplomacySection.CanRepair(snapshot, door.Owner)) continue;
 
             var mesh = shapeOf(door.HostRecord, door.Door);
             if (mesh.Count == 0) continue;
@@ -564,7 +570,7 @@ sealed class FurnitureUse(PlayerInterface player)
     {
         if (player.SelectedIds().Count == 0 || PickDoor(p) is not { } pick) return false;
 
-        if (!player.InventoryWindows.PressShift && pick.Locked && pick.Door.Owner != player.Viewer.Faction
+        if (!player.InventoryWindows.PressShift && pick.Locked && !DoorBroken(pick.Door) && pick.Door.Owner != player.Viewer.Faction
             && player.ContextMenuWindow.Menu(Loc.Tr("Door"), p, player.ContextMenuWindow.DoorVerbs(pick)) is { } now)
         {
             player.ContextMenuWindow.OpenMenu = now;

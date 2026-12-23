@@ -30,6 +30,7 @@ static class WikiSquadComposition
         AddNamed(composition, "slaves", db, template.Slaves);
         AddNamed(composition, "prisoners", db, template.Prisoners);
         AddCounted(composition, "housemates", db, template.Housemates, SquadFactory.HousemateRange);
+
         return composition;
     }
 
@@ -60,8 +61,9 @@ static class WikiSquadComposition
         var entries = new List<object>();
         foreach (var link in list)
         {
-            if (Named(db, link.Id) is { } name)
-                entries.Add(new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["record"] = link.Id });
+            if (Named(db, link.Id) is not { } name) continue;
+
+            entries.Add(new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["name"] = name, ["record"] = link.Id });
         }
 
         if (entries.Count > 0) into[key] = entries;
@@ -73,7 +75,8 @@ static class WikiSquadComposition
     /// </summary>
     static SortedDictionary<string, object?>? Random(GameDatabase db, SquadTemplate template)
     {
-        int least = template.NumRandomChars, most = Math.Max(template.NumRandomChars, template.NumRandomCharsMax);
+        int least = template.NumRandomChars;
+        int most = Math.Max(template.NumRandomChars, template.NumRandomCharsMax);
         if (most <= 0 || template.ChooseFrom.Count == 0) return null;
 
         var from = new List<object>();

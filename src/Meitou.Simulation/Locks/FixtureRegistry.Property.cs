@@ -100,6 +100,11 @@ public sealed partial class FixtureRegistry
     public long CustomNamesRevision { get; private set; }
 
     /// <summary>
+    /// Bumped whenever a town building's owner changes so <see cref="Publishing.LevelViews"/> republishes level building owners.
+    /// </summary>
+    public long OwnersRevision { get; private set; }
+
+    /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
     /// (<paramref name="takenOver"/>), that is not a gate or linked wall.
     /// </summary>
@@ -231,7 +236,12 @@ public sealed partial class FixtureRegistry
     {
         if (!_properties.TryGetValue(building, out var p)) return;
 
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         if (p.Construction is { } site) site.Owner = faction;
         GiveFixtures(building, faction);
         world.ItemSlots.TransferBuilding(world, p.Building, faction);
@@ -243,7 +253,16 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void GiveFixtures(string building, int faction)
     {
-        foreach (var f in OfBuilding(building)) f.Owner = faction;
+        bool levelChanged = false;
+        foreach (var f in OfBuilding(building))
+        {
+            if (f.Owner == faction) continue;
+
+            f.Owner = faction;
+            if (f.Site >= 0) levelChanged = true;
+        }
+
+        if (levelChanged) OwnersRevision++;
         DropDerivedLists();
     }
 
@@ -388,13 +407,15 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
-    public IReadOnlySet<string> OwnedProperties(int faction)
-    {
-        if (_ownedProperties.TryGetValue(faction, out var cached)) return cached;
+    public IReadOnlySet<string> OwnedProperties(int faction) =>
+        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = PropertiesOf(faction);
 
-        var owned = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
-        return _ownedProperties[faction] = owned;
-    }
+    /// <summary>
+    /// The building keys of the properties <paramref name="faction"/> owns, looked up anew. Apart from <see cref="OwnedProperties"/>, whose cached
+    /// answer would otherwise allocate this lambda's capture on every call.
+    /// </summary>
+    HashSet<string> PropertiesOf(int faction) =>
+        _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
@@ -750,7 +771,12 @@ public sealed partial class FixtureRegistry
     void TakeOver(World world, Property p, int faction)
     {
         string key = p.Building.Key;
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         bool ruin = IsDestroyed(p.Building);
         GiveFixtures(key, p.Owner);
 
@@ -789,6 +815,7 @@ public sealed partial class FixtureRegistry
         if (!_sites.Contains(site)) return;
 
         RegisterAgain(world, data, site, reset, rebuilt);
+        OwnersRevision++;
         Bind(world);
         DropDerivedLists();
     }
@@ -1065,6 +1092,38 @@ public sealed partial class FixtureRegistry
             WritePropertyKeys(key, p, keys);
             yield return (key, SaveKeys.Of(keys));
         }
+    }
+
+    /// <summary>
+    /// Groups every owned or rebuilding level building by its owning faction in one pass, sorted by building key within each faction, so multi-clan
+    /// capture avoids scanning <see cref="_properties"/> once per clan.
+    /// </summary>
+    internal Dictionary<int, List<(string Building, SaveKeys State)>> ClanPropertiesByOwner()
+    {
+        var byOwner = new Dictionary<int, List<(string Building, Property Property)>>();
+        foreach (var (key, p) in _properties)
+        {
+            if (p.Owner < 0 || !p.Taken && p.Construction is null) continue;
+            if (!byOwner.TryGetValue(p.Owner, out var list)) byOwner[p.Owner] = list = [];
+            list.Add((key, p));
+        }
+
+        var result = new Dictionary<int, List<(string Building, SaveKeys State)>>(byOwner.Count);
+        foreach (var (owner, list) in byOwner)
+        {
+            list.Sort((a, b) => string.CompareOrdinal(a.Building, b.Building));
+            var rows = new List<(string Building, SaveKeys State)>(list.Count);
+            foreach (var (key, p) in list)
+            {
+                var keys = new FcsRecord();
+                WritePropertyKeys(key, p, keys);
+                rows.Add((key, SaveKeys.Of(keys)));
+            }
+
+            result[owner] = rows;
+        }
+
+        return result;
     }
 
     /// <summary>

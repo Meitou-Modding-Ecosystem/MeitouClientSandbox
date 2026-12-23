@@ -2057,7 +2057,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// Whether a living player character is within <paramref name="range"/> of <paramref name="at"/>.
     /// </summary>
-    static bool PlayerNear(World world, Vector3 at, float range)
+    internal static bool PlayerNear(World world, Vector3 at, float range)
     {
         var prev = world.Characters.Previous;
         for (int i = 0; i < prev.Length; i++)
@@ -2539,6 +2539,7 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 h.Add(Rng.StableHash(k.TemplateId));
                 h.Add(k.Stored.Members.Count);
+                k.Stay?.Hash(ref h);
                 foreach (var m in k.Stored.Members)
                 {
                     h.Add(m.Position.X);

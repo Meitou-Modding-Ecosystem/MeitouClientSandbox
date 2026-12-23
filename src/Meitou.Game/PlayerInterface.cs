@@ -377,6 +377,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.WarningPrompt Warning => field ??= new(this);
 
     /// <summary>
+    /// The server's join rules, shown on first connect until checked and confirmed.
+    /// </summary>
+    internal Multiplayer.ServerRulesPrompt RulesPrompt => field ??= new(this);
+
+    /// <summary>
     /// The offer of a new clan to a player whose faction has nobody left.
     /// </summary>
     internal Multiplayer.RestartPrompt RestartOffer => field ??= new(this);
@@ -695,6 +700,23 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
+    /// Hovering an unequipped item shows the matching worn item
+    /// (<see cref="UserConfig.ItemComparison"/>).
+    /// </summary>
+    public bool ItemComparison { get; set; }
+
+    /// <summary>
+    /// With <see cref="ItemComparison"/>, the hovered tooltip also shows the signed difference on shared number rows
+    /// (<see cref="UserConfig.ItemComparisonDeltas"/>).
+    /// </summary>
+    public bool ItemComparisonDeltas { get; set; } = true;
+
+    /// <summary>
+    /// Draws the world road network overlay over the terrain in normal view (<see cref="UserConfig.ShowWorldRoads"/>).
+    /// </summary>
+    public bool ShowWorldRoads { get; set; }
+
+    /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer
     /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
     /// </summary>
@@ -934,7 +956,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();
+        Frontend.Poll();
         Warning.Poll();
+        RulesPrompt.Poll();
         Motd.Poll();
         RestartOffer.Poll();
         CharacterEditor.PollStarter();
@@ -1058,6 +1082,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         /// The Hunger row: its yellow layer is the hunger below the penalty line, not a bandage (the Meitou inspector's Colour bars draw it amber).
         /// </summary>
         public bool Hunger { get; init; }
+        /// <summary>
+        /// A body part's row: the stun behind its red layer shows as the stunned skin, across the whole bar when the stun reaches the part's maximum
+        /// (the red at or below 0), as the original's full-width <c>LifeBarNGrey</c> under the red.
+        /// </summary>
+        public bool BodyPart { get; init; }
         /// <summary>
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
@@ -1628,7 +1657,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
             Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
-            Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
+        {
+            if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == lift) is { } liftTarget
+                && ContextMenuWindow.NeedsPickUpOffer(liftTarget))
+            {
+                CarryOffers.Offer(lift);
+            }
+            else
+            {
+                Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
+            }
+        }
         else
             PickedRightDown(p, shift, alt);
         return true;
@@ -1742,8 +1781,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<see cref="PointerView.Hostile(CharacterSnapshot)"/>): down, loot; standing and the lead sneaking, stealth KO (or loot of a slave); fighting
     /// or without a talk, attack (with a gunner on a turret, Shoot At); a prisoner, loot. Neutral ones: down, loot (<c>search</c> pointer for a
     /// bandit, slave or not-real faction, else <c>scavenge</c>); standing and the lead sneaking, pick the shackles of a prisoner, loot a slave, else
-    /// stealth KO; else talk when it has something to say (a trader trades), otherwise nothing (<c>green</c> pointer when allied to the lead). With only
-    /// animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
+    /// stealth KO; else talk when it has something to say (a trader with no Trade line trades), otherwise nothing (<c>green</c> pointer when allied
+    /// to the lead). With only animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
     /// </summary>
     internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
     {
@@ -1808,8 +1847,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // Order 12 (Task_PlayerTalkto) walks over and starts the conversation, a trader's included: its trade window is a reply of that conversation
         // (DA_TRADE).
         if (c.CanTalk) return (TalkPointer(c), id, One(() => Say(new Simulation.Dialogue.TalkOrder(doer, id) { Tick = tick })));
-        // engine: a shop whose keeper has no line to say
-        if (c.IsTrader) return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
+        // engine: a trader with no Trade line. One with Trade lines but nothing to say to the lead gives no order, as in the original (#3277).
+        if (c.TradesWithoutTalk) return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
         return c.RegardsLeadFriendly ? ("green", id, null) : null;   // slot 126: the target regards the lead as friendly
     }
 

@@ -11,8 +11,14 @@ namespace Meitou.Tests.Gameplay;
 /// </summary>
 public class WikiSquadCompositionTests
 {
+    /// <summary>
+    /// Builds a minimal FCS record with the given id, type and name.
+    /// </summary>
     static FcsRecord Rec(string id, FcsRecordType type, string name) => new() { StringId = id, Flags = 0x10, Name = name, RecordType = type };
 
+    /// <summary>
+    /// Builds a reference entry with the given target id and v0/v1 counts.
+    /// </summary>
     static FcsReference Ref(string id, int v0 = 0, int v1 = 0) => new(id, v0, v1, 0);
 
     /// <summary>
@@ -21,7 +27,8 @@ public class WikiSquadCompositionTests
     static (GameDatabase Db, SquadTemplate Template) Database()
     {
         var chars = new[] { "Boss", "Guard", "Archer", "Recruit", "Veteran", "Nobody" }
-            .Select((n, i) => Rec($"{i + 1}-t", FcsRecordType.Character, n)).ToList();
+            .Select((n, i) => Rec($"{i + 1}-t", FcsRecordType.Character, n))
+            .ToList();
         var dog = Rec("10-t", FcsRecordType.AnimalCharacter, "Dog");
         var slaves = Rec("20-t", FcsRecordType.SquadTemplate, "Chain gang");
         var mates = Rec("21-t", FcsRecordType.SquadTemplate, "Lodgers");
@@ -40,6 +47,7 @@ public class WikiSquadCompositionTests
         file.Records.AddRange([.. chars, dog, slaves, mates, squad]);
         var db = new GameDatabase();
         db.Apply(file, "test.mod");
+
         return (db, SquadTemplate.From(db.Find("30-t")!));
     }
 
@@ -47,9 +55,13 @@ public class WikiSquadCompositionTests
     /// Entry name, min and max of one counted list.
     /// </summary>
     static List<(string Name, int Min, int Max)> Counted(SortedDictionary<string, object?> composition, string key) =>
-        [.. ((List<object>)composition[key]!).Cast<SortedDictionary<string, object?>>()
+        [.. ((List<object>)composition[key]!)
+            .Cast<SortedDictionary<string, object?>>()
             .Select(e => ((string)e["name"]!, (int)e["min"]!, (int)e["max"]!))];
 
+    /// <summary>
+    /// Fixed, sentinel, ranged, reversed and zero-count entries follow the squad factory range rule, and absent lists are omitted.
+    /// </summary>
     [Fact]
     public void Member_counts_follow_the_range_rule()
     {
@@ -65,6 +77,9 @@ public class WikiSquadCompositionTests
         Assert.False(composition.ContainsKey("prisoners"));
     }
 
+    /// <summary>
+    /// Random pick weights turn 0 into 100 and drop entries with non-positive weight.
+    /// </summary>
     [Fact]
     public void Random_picks_keep_their_weights_and_drop_unweighted_entries()
     {
@@ -73,10 +88,16 @@ public class WikiSquadCompositionTests
 
         Assert.Equal(1, random["min"]);
         Assert.Equal(3, random["max"]);
-        var from = ((List<object>)random["from"]!).Cast<SortedDictionary<string, object?>>().Select(e => ((string)e["name"]!, (int)e["weight"]!));
+
+        var from = ((List<object>)random["from"]!)
+            .Cast<SortedDictionary<string, object?>>()
+            .Select(e => ((string)e["name"]!, (int)e["weight"]!));
         Assert.Equal([("Recruit", 100), ("Veteran", 25)], from);
     }
 
+    /// <summary>
+    /// Every rolled member count from <see cref="SquadFactory.Count"/> stays within <see cref="SquadFactory.MemberRange"/>.
+    /// </summary>
     [Fact]
     public void Every_factory_roll_lies_inside_the_stated_range()
     {
