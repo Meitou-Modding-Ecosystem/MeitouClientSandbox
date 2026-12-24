@@ -953,7 +953,7 @@ internal sealed class CharacterContent : IDisposable
         try
         {
             var mesh = OgreMeshReader.ReadFile(path);
-            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
+            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit, limbs?.Regions);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             HairDeformResult? hairResult = hairFit is not null ? HairFit.Apply(mesh, hairFit) : null;
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);

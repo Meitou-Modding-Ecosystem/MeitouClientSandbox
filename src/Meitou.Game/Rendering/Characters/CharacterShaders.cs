@@ -18,6 +18,12 @@ static class CharacterShaders
     /// <see cref="DataLocation"/>.
     /// </summary>
     public const int InstanceLocation = 7, DataLocation = 11, PreviousLocation = 12;
+
+    /// <summary>
+    /// The instance's 16-byte columns from <see cref="InstanceLocation"/> on (the matrix, the data word, last frame's matrix): every character
+    /// pass binds all of them, as every pass's body program reads the last one (its w holds the hidden regions).
+    /// </summary>
+    public const int InstanceRows = 9;
     /// <summary>
     /// The storage buffers of set 0 after the frame's own (the order of the extra list given to <c>NativeFrame.Prepare</c>): the bone palettes, the
     /// materials, the face morph offsets, last frame's palettes (motion pass) and the GPU-baked per-vertex bulge deltas.
@@ -302,13 +308,13 @@ static class CharacterShaders
             vInterior = aInstanceData.z & 1u;
             // Hidden limbs, parts and regions (docs/characters.md "Hidden body parts", "Hidden body regions"): the body's vertices of a limb whose bit 12 + k the
             // instance carries, of a part-map part p + 1 (bits 4-7) whose bit 18 + p it carries, or of a region r + 1 (bits 8-12) whose bit r the body's row carries in
-            // the w of last frame's matrix (CharacterContent.MarkBody); the fragments discard where it is above 0.
+            // the w of last frame's matrix as a whole number (CharacterContent.MarkBody); the fragments discard where it is above 0.
             uint marks = uint(aColour.y + 0.5);
             bool bodyVertex = (marks & {{CharacterContent.BodyMark}}u) != 0u;
             uint partBit = 1u << ((marks >> {{CharacterContent.PartShift}}) & 15u) >> 1u;
             uint regionBit = bodyVertex ? 1u << ((marks >> {{CharacterContent.RegionShift}}) & 31u) >> 1u : 0u;
             uint hiddenMarks = (marks & (aInstanceData.z >> 12) & 15u) | ((marks >> 14) & (aInstanceData.z >> 28) & 1u) | (partBit & (aInstanceData.z >> 18) & 1023u);
-            vHidden = (hiddenMarks | (regionBit & floatBitsToUint(aPrev3.w))) != 0u ? 1.0 : 0.0;
+            vHidden = (hiddenMarks | (regionBit & uint(aPrev3.w + 0.5))) != 0u ? 1.0 : 0.0;
             if ((aInstanceData.z & {{HeadOnly}}u) != 0u) vHidden = (marks & {{CharacterContent.HeadBit}}u) == 0u ? 1.0 : 0.0;   // a cut-off head: its vertices only
             // The part of the vertex (bits 16-19: its index + 1, CharacterContent.MarkBody) and its blood amount (the instance: part k in byte k & 1 of the w of row k / 2).
             uint bloodPart = (marks >> 16) & 15u;
