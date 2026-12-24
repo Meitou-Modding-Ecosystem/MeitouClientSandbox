@@ -947,8 +947,8 @@ msgstr "Відстань, на якій рослинність змінюєть�
 msgid "Distances"
 msgstr "Відстані"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Відстані, тіні, деталізація й ефекти Meitou разом, за класом відеокарти. Низькі те саме, що --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Відстані, тіні, деталізація й ефекти Meitou разом, за класом відеокарти. Картопля те саме, що --low-end."
 
 msgid "Distant towns"
 msgstr "Далекі міста"
@@ -2057,8 +2057,8 @@ msgstr "Дивитися в камеру"
 msgid "Loot into backpack"
 msgstr "Здобич у рюкзак"
 
-msgid "Low holds off: {1}."
-msgstr "Низькі лишають вимкненим: {1}."
+msgid "{1} holds off Meitou's: {2}."
+msgstr "\"{1}\" лишає вимкненими ефекти Meitou: {2}."
 
 msgid "Low impact"
 msgstr "Слабкий удар"
@@ -2066,8 +2066,8 @@ msgstr "Слабкий удар"
 msgid "Low power"
 msgstr "Енергоощадний"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Застосовано низьку якість: {1} вимкнено, доки ви не залишите їх увімкненими."
+msgid "{1} quality applied: Meitou's {2} off until you keep them on."
+msgstr "Застосовано якість \"{1}\": {2} від Meitou вимкнено, доки ви не залишите їх увімкненими."
 
 msgid "Lower is cheaper and softer."
 msgstr "Менше означає дешевше й м'якше."
@@ -2504,8 +2504,8 @@ msgstr "Об'єкти"
 msgid "Off (flat ambient)"
 msgstr "Вимкнено (рівне фонове світло)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Вимкнено на низькій якості. Виберіть Meitou, щоб залишити його на низькій."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Вимкнено на якості \"Картопля\" та \"Низький\". Виберіть Meitou, щоб залишити його там увімкненим."
 
 msgid "Offline: saved posts"
 msgstr "Офлайн: збережені дописи"
@@ -3139,6 +3139,12 @@ msgstr "Дальність тіней"
 
 msgid "Shadow distance (game 1k-9k, 0 off)"
 msgstr "Дальність тіней (гра 1k-9k, 0 вимк.)"
+
+msgid "Simple shadow filter"
+msgstr "Простий фільтр тіней"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Швидші тіні для слабкої графіки: 4 вибірки на піксель замість 12. Краї плавні, а не зернисті."
 
 msgid "Shadow filter"
 msgstr "Фільтр тіней"
@@ -5582,6 +5588,10 @@ msgid "Shark fly-by: a new game, flying round Shark"
 msgstr "Проліт над Акулою: нова гра, політ навколо Акули"
 
 #. machine-translated
+msgid "Potato"
+msgstr "Картопля"
+
+#. machine-translated
 msgid "Low"
 msgstr "Низький"
 
@@ -5980,8 +5990,8 @@ msgid "• Windowed 1920×1080, Vulkan, VSync & frame limit off, HDR off"
 msgstr "• Вікно 1920×1080, Vulkan, VSync і обмеження кадрів вимкнено, HDR вимкнено"
 
 #. machine-translated
-msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: no AA at 83%), no upscaler"
-msgstr "• Вибраний рівень якості (вигляд Meitou), TAA на 100% масштабу (Низький: без згладжування на 83%), без масштабувальника"
+msgid "• Chosen quality tier (Meitou look), TAA at 100% scale (Low: FXAA, Potato: no AA at 75%), no upscaler"
+msgstr "• Вибраний рівень якості (вигляд Meitou), TAA на 100% масштабу (Низький: FXAA, Картопля: без згладжування на 75%), без масштабувальника"
 
 #. machine-translated
 msgid "• Ray tracing only on Ultra and Extreme"
@@ -12036,3 +12046,201 @@ msgstr "Увімкнути сніг і хмарність"
 
 msgid "Disable all"
 msgstr "Вимкнути все"
+
+msgid "/channel default name on|off and /channel optout name on|off configure admin channels."
+msgstr "/channel default назва on|off та /channel optout назва on|off налаштовують канали адміністратора."
+
+msgid "/channel invite name on|off switches invite-only mode."
+msgstr "/channel invite назва on|off перемикає вхід лише за запрошенням."
+
+msgid "/channels opens the channels list; /channels list prints channels in chat."
+msgstr "/channels відкриває список каналів; /channels list виводить канали в чат."
+
+msgid "/create name [password] creates a custom channel; /delete name deletes one you manage."
+msgstr "/create назва [пароль] створює власний канал; /delete назва видаляє канал, яким ви керуєте."
+
+msgid "/invite name player and /kick name player manage channel members."
+msgstr "/invite назва гравець та /kick назва гравець керують учасниками каналу."
+
+msgid "/join name [password] joins (or creates) a channel; /leave name leaves or hides one."
+msgstr "/join назва [пароль] приєднує до каналу (або створює його); /leave назва виходить із каналу або приховує його."
+
+msgid "/password name [password] sets or clears a channel password."
+msgstr "/password назва [пароль] задає або знімає пароль каналу."
+
+msgid "Allow leaving Global chat"
+msgstr "Дозволити вихід із загального чату"
+
+msgid "Allow non-admin players to create, invite, kick, password-protect and delete their own custom chat channels."
+msgstr "Дозволяє гравцям без прав адміністратора створювати, запрошувати, виключати, захищати паролем і видаляти власні канали чату."
+
+msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
+msgstr "Дозволяє гравцям вимкнути загальний чат; оголошення сервера все одно отримують усі."
+
+msgid "Channel [{1}] already exists."
+msgstr "Канал [{1}] уже існує."
+
+msgid "Channel [{1}] does not exist."
+msgstr "Канал [{1}] не існує."
+
+msgid "Channel [{1}] is invite-only."
+msgstr "Канал [{1}] доступний лише за запрошенням."
+
+msgid "Channel [{1}] was deleted."
+msgstr "Канал [{1}] видалено."
+
+msgid "Channel action failed."
+msgstr "Дія з каналом не вдалася."
+
+msgid "Channel limit reached."
+msgstr "Досягнуто ліміту каналів."
+
+msgid "Channels"
+msgstr "Канали"
+
+msgid "Created channel [{1}]."
+msgstr "Створено канал [{1}]."
+
+msgid "Dynamic Hair Fitting"
+msgstr "Динамічне припасування волосся"
+
+msgid "Dynamic hair fitting"
+msgstr "Динамічне припасування волосся"
+
+msgid "Fit hair procedurally under open hats, crowns and hoods instead of hiding it completely; full helmets still hide hair."
+msgstr "Процедурно припасовує волосся під відкритими капелюхами, вінцями й капюшонами замість повного приховування; закриті шоломи й далі ховають волосся."
+
+msgid "Global (hidden)"
+msgstr "Загальний (приховано)"
+
+msgid "Global (joined)"
+msgstr "Загальний (у каналі)"
+
+msgid "Invalid channel name: {1}."
+msgstr "Неприпустима назва каналу: {1}."
+
+msgid "Invited {1} to [{2}]."
+msgstr "Гравця {1} запрошено до [{2}]."
+
+msgid "Joined channel [{1}]."
+msgstr "Ви приєдналися до каналу [{1}]."
+
+msgid "Kicked {1} from [{2}]."
+msgstr "Гравця {1} виключено з [{2}]."
+
+msgid "Leaving Global chat is disabled on this server."
+msgstr "Вихід із загального чату вимкнено на цьому сервері."
+
+msgid "Left channel [{1}]."
+msgstr "Ви вийшли з каналу [{1}]."
+
+msgid "No custom channels are available."
+msgstr "Власних каналів немає."
+
+msgid "Player '{1}' is not online."
+msgstr "Гравець '{1}' не в мережі."
+
+msgid "Player-created channels are disabled on this server."
+msgstr "Канали, створені гравцями, вимкнено на цьому сервері."
+
+msgid "Player-created chat channels"
+msgstr "Власні канали чату гравців"
+
+msgid "Prev"
+msgstr "Назад"
+
+msgid "Required"
+msgstr "Обов'язк."
+
+msgid "That channel password is too long."
+msgstr "Пароль каналу занадто довгий."
+
+msgid "The server could not save channel changes."
+msgstr "Сервер не зміг зберегти зміни каналу."
+
+msgid "This player is an admin of this server"
+msgstr "Цей гравець - адміністратор цього сервера"
+
+msgid "Updated settings for channel [{1}]."
+msgstr "Налаштування каналу [{1}] оновлено."
+
+msgid "Usage: /channel <invite|default|optout> name <on|off>"
+msgstr "Використання: /channel <invite|default|optout> назва <on|off>"
+
+msgid "Usage: /create name [password]"
+msgstr "Використання: /create назва [пароль]"
+
+msgid "Usage: /delete name"
+msgstr "Використання: /delete назва"
+
+msgid "Usage: /invite name player"
+msgstr "Використання: /invite назва гравець"
+
+msgid "Usage: /join name [password]"
+msgstr "Використання: /join назва [пароль]"
+
+msgid "Usage: /kick name player"
+msgstr "Використання: /kick назва гравець"
+
+msgid "Usage: /leave name"
+msgstr "Використання: /leave назва"
+
+msgid "Usage: /password name [password]"
+msgstr "Використання: /password назва [пароль]"
+
+msgid "Vanilla Hair Culling"
+msgstr "Оригінальне приховування волосся"
+
+msgid "Wrong password for channel [{1}]."
+msgstr "Неправильний пароль для каналу [{1}]."
+
+msgid "You are already in channel [{1}]."
+msgstr "Ви вже перебуваєте в каналі [{1}]."
+
+msgid "You are not in channel [{1}]."
+msgstr "Ви не перебуваєте в каналі [{1}]."
+
+msgid "You are not in that channel."
+msgstr "Ви не перебуваєте в цьому каналі."
+
+msgid "You cannot kick {1} from [{2}]."
+msgstr "Ви не можете виключити гравця {1} із [{2}]."
+
+msgid "You cannot leave channel [{1}]."
+msgstr "Ви не можете вийти з каналу [{1}]."
+
+msgid "You do not have permission to manage [{1}]."
+msgstr "У вас немає прав керувати каналом [{1}]."
+
+msgid "You were kicked from [{1}] and need a new invite to rejoin."
+msgstr "Вас виключили з [{1}], і для повернення потрібне нове запрошення."
+
+msgid "You were kicked from channel [{1}] by {2}."
+msgstr "Вас виключили з каналу [{1}] (ініціатор: {2})."
+
+msgid "[{1}] ({2}, {3} online)"
+msgstr "[{1}] ({2}, у мережі: {3})"
+
+msgid "default"
+msgstr "за замовчуванням"
+
+msgid "invite"
+msgstr "запрошення"
+
+msgid "joined"
+msgstr "у каналі"
+
+msgid "not joined"
+msgstr "не в каналі"
+
+msgid "password"
+msgstr "пароль"
+
+msgid "the game hides a character's whole hair mesh under almost every hat; Meitou fits hair inside open hats, crowns and hoods with a cached 3D signed distance field while keeping full helmets hidden (docs/character-renderer.md \"Dynamic hair fitting\")"
+msgstr "оригінальна гра ховає всю сітку волосся майже під кожним головним убором; Meitou припасовує волосся всередині відкритих капелюхів, вінців і капюшонів за допомогою кешованого 3D-поля знакових відстаней, залишаючи волосся прихованим під закритими шоломами (docs/character-renderer.md \"Dynamic hair fitting\")"
+
+msgid "{1} invited you to channel [{2}]. Type /join \"{2}\" to join."
+msgstr "Гравець {1} запрошує вас до каналу [{2}]. Введіть /join \"{2}\", щоб приєднатися."
+
+msgid "{1} is already in channel [{2}]."
+msgstr "Гравець {1} уже перебуває в каналі [{2}]."
