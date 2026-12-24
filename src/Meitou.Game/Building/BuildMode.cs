@@ -942,7 +942,7 @@ sealed class BuildMode(PlayerInterface player)
         if (!Active || Services is not { } host)
         {
             if (_blueNodesDrawn) ClearBlueNodes();
-            if (_ghostsDrawn || player.LevelEditorPanel.Transform.WantsGhost) ShowGhosts();
+            if (_ghostsDrawn || player.LevelEditorPanel.WantsGhost) ShowGhosts();
             return;
         }
 
@@ -1773,6 +1773,7 @@ sealed class BuildMode(PlayerInterface player)
         }
 
         player.LevelEditorPanel.Transform.AppendGhost(host, draws);
+        player.LevelEditorPanel.Records.AppendGhost(draws);
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
         if (player.Markers is { } markers) markers.GhostArrows = _facingArrows.Count == 0 ? [] : [.. _facingArrows];
@@ -3025,12 +3026,12 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: a site press held long enough opens its menu.
+    /// Once a frame: a site press held long enough opens its menu. When <paramref name="now"/> is true, opens any pending site menu immediately.
     /// </summary>
-    void UpdateSite()
+    internal void UpdateSite(bool now = false)
     {
         if (_sitePending is not { } pending) return;
-        if (System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
+        if (!now && System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds < ContextMenuWindow.ContextHoldSeconds) return;
 
         _sitePending = null;
         if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == pending.Site.Id) is not { } site) return;
@@ -3038,13 +3039,13 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction in a multiplayer world with player
-    /// shops enabled (the counters <see cref="Simulation.Trading.Exchange"/> opens a trade menu for).
+    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction with player shops enabled (the
+    /// counters <see cref="Simulation.Trading.Exchange"/> opens a trade and management menu for, in singleplayer and multiplayer).
     /// </summary>
     internal bool IsPlayerShopCounter(BuildingSnapshot site)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Viewer.NoPlayerShops || snapshot.HumanFactions.Count < 2) return false;
+        if (snapshot.Viewer.NoPlayerShops) return false;
         if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
         if (!IsHumanFaction(snapshot, site.Owner)) return false;
 

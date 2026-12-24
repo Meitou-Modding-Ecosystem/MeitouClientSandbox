@@ -34,7 +34,7 @@ namespace Meitou.Game.DevTools;
 /// Characters closes the menu and opens a window of its own (<see cref="DebugCharactersWindow"/>), whose characters are picked in its list, not
 /// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
 /// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
-/// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
+/// first selected: it adds it to the player's faction and active squad when the active squad has room, then
 /// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the
 /// eight debug switches (Gigachad mode, Auto heal, Move instantly, One-punch man mode, No stumbling, 1s build, Free building, 1s craft; they apply
 /// to player characters, the hits they land or take, player-issued moves, their build and craft work, or their sites' materials) and Guard
@@ -385,6 +385,7 @@ sealed class DebugMenu(GameHost host)
             if (!_debugMenuOpen)
             {
                 _titleScenes.Reset();
+                ClearItemMatches();
                 return;
             }
             if (OnTitle)
@@ -1075,8 +1076,6 @@ sealed class DebugMenu(GameHost host)
             return;
         }
 
-        if (key is not (EngineKey.LeftShift or EngineKey.RightShift)) _itemMatches = null;
-
         if (DebugAtCategories) RootKey(key);
         else CategoryKey(key);
     }
@@ -1167,8 +1166,10 @@ sealed class DebugMenu(GameHost host)
             case EngineKey.Down:
                 _debugPart = (_debugPart + 1) % parts.Length;
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim(), parts[_debugPart]);
                 if ((DebugRow)_debugRow == DebugRow.RemoveLimb && DebugParts is not null && DebugPartList() is { } refreshed)
@@ -1239,8 +1240,10 @@ sealed class DebugMenu(GameHost host)
                     break;
                 tool.Switch();
                 break;
-            case EngineKey.Backspace when field.Length > 0: DebugFields[_debugRow] = field[..^1];
-            break;
+            case EngineKey.Backspace when field.Length > 0:
+                DebugFields[_debugRow] = field[..^1];
+                if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+                break;
             case EngineKey.Enter:
                 _debugStatus = DebugApplyNow((DebugRow)_debugRow, field.Trim());
                 break;
@@ -1447,7 +1450,11 @@ sealed class DebugMenu(GameHost host)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown) _login.Type(c);
-        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c)) DebugFields[_debugRow] += c;
+        else if (!DebugAtCategories && DebugHasField(_debugRow) && !char.IsControl(c))
+        {
+            DebugFields[_debugRow] += c;
+            if ((DebugRow)_debugRow == DebugRow.GiveItem) ClearItemMatches();
+        }
     }
 
     /// <summary>
@@ -2092,6 +2099,15 @@ sealed class DebugMenu(GameHost host)
         int count = _itemMatches.Length;
         _itemMatch = (_itemMatch + (reverse ? -1 : 1) + count) % count;
         DebugFields[_debugRow] = _itemMatches[_itemMatch];
+    }
+
+    /// <summary>
+    /// Clears cached Give Item Tab completion matches so the next Tab searches the current field text.
+    /// </summary>
+    void ClearItemMatches()
+    {
+        _itemMatches = null;
+        _itemMatch = 0;
     }
 
     /// <summary>
