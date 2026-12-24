@@ -86,8 +86,8 @@ public sealed record DebugSetStatValues(IReadOnlyList<CharacterId> Characters, I
     IReadOnlyDictionary<string, float> ModSkills) : DebugCommand;
 
 /// <summary>
-/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it has no dialogue line that makes
-/// it join (DA 3 / 18) or the active squad is full (<see cref="DialogueSystem.RecruitRefusal"/>).
+/// Recruits the character into the player's faction and active squad (the debug menu's Recruit row): refused when it is already a player
+/// character, dead, or the active squad is missing or full (<see cref="DialogueSystem.RecruitRefusal"/>).
 /// </summary>
 public sealed record DebugRecruit(CharacterId Character) : DebugCommand;
 
@@ -140,6 +140,12 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 /// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
 /// </summary>
 public sealed record DebugDiscoverTowns : DebugCommand;
+
+/// <summary>
+/// The level editor's Reset Population (docs/game/level-editor.md "Reset Population"): everybody in the world is gone, the player's squads too
+/// (<see cref="PopulationSystem"/> applies it in the tick's slow phase).
+/// </summary>
+public sealed record DebugResetPopulation : DebugCommand;
 
 /// <summary>
 /// Forces the world's weather to the WEATHER record <see cref="WeatherId"/> everywhere, or returns to each region's schedule when null.

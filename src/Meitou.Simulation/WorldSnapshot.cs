@@ -557,8 +557,8 @@ public sealed class CharacterSnapshot
         var n = NeutralValues;
         (Selected, FirstSelected, Inspected) = (n.Selected, n.FirstSelected, n.Inspected);
         (Skills, AllSkills, StoredSkills, SkillXpMultipliers, HealthParts) = (n.Skills, n.AllSkills, n.StoredSkills, n.SkillXpMultipliers, n.HealthParts);
-        (ClosedSlots, HiddenSlots, Hud, Meters, ModSkills, Effects, ItemGrid) =
-            (n.ClosedSlots, n.HiddenSlots, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
+        (ClosedSlots, HiddenSlots, HeadgearHair, Hud, Meters, ModSkills, Effects, ItemGrid) =
+            (n.ClosedSlots, n.HiddenSlots, n.HeadgearHair, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
         (Path, PathExact, Bounties, Disguise, Status, KidnapVictim) = (n.Path, n.PathExact, n.Bounties, n.Disguise, n.Status, n.KidnapVictim);
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
@@ -698,6 +698,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public int SquadId { get; internal set; } = -1;
+    /// <summary>
+    /// Whether the character leads a squad of more than one member (its squad's acting leader, or designated leader while nobody else stands).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool IsSquadLeader { get; internal set; }
     /// <summary>
     /// One of the player's characters, and whether it is selected.
     /// </summary>
@@ -865,6 +870,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<string> HiddenSlots { get; internal set; } = [];
+    /// <summary>
+    /// Per-character override for hair visibility while wearing headgear (<see cref="CharacterCold.HeadgearHair"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public HeadgearHairMode HeadgearHair { get; internal set; }
     /// <summary>
     /// The HUD's numbers for a selected character (null for the others).
     /// </summary>
@@ -1707,6 +1717,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlySet<string> OwnedTownBuildings { get; init; } = EmptySet;
     /// <summary>
+    /// All outposts, town houses, outpost plots, house leases, and inn rentals involving the viewer's faction for remote plot management
+    /// (<see cref="Construction.FactionProperties"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties { get; init; } = [];
+    /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
     /// </summary>
@@ -2105,6 +2121,7 @@ public sealed record WorldSnapshot(
             CappedHeads = faction.CappedHeads,
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
+            FactionProperties = faction.FactionProperties,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

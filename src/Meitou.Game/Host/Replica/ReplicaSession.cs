@@ -408,6 +408,7 @@ public sealed class ReplicaSession : ClientSession
             copy.ItemGrid = f.ItemGrid;
             copy.ClosedSlots = f.ClosedSlots;
             copy.HiddenSlots = f.HiddenSlots;
+            copy.HeadgearHair = f.HeadgearHair;
             copy.CarriesShackles = f.CarriesShackles;
             copy.HasMedkit = f.HasMedkit;
             copy.HasSplintKit = f.HasSplintKit;
@@ -457,6 +458,7 @@ public sealed class ReplicaSession : ClientSession
         && ReferenceEquals(c.ItemGrid, f.ItemGrid)
         && ReferenceEquals(c.ClosedSlots, f.ClosedSlots)
         && ReferenceEquals(c.HiddenSlots, f.HiddenSlots)
+        && c.HeadgearHair == f.HeadgearHair
         && c.CarriesShackles == f.CarriesShackles
         && c.HasMedkit == f.HasMedkit
         && c.HasSplintKit == f.HasSplintKit
@@ -1306,6 +1308,7 @@ public sealed class ReplicaSession : ClientSession
             near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted)
         {
             HighlightReach = HighlightReach,
+            VoiceMuted = VoiceMuted,
         };
     }
 

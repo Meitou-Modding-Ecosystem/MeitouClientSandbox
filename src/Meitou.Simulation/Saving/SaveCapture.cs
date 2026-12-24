@@ -1381,6 +1381,7 @@ public static partial class SaveCapture
         StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
+        SavedKit.WriteHeadgearHair(g, cold);
         ChristmasOutfitSave.Write(g, world.Christmas, id);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
@@ -2830,15 +2831,20 @@ public static partial class SaveCapture
         }
 
         record.Ints["num usedUniques"] = n;
+
+        foreach (var (id, count) in world.Uniques.AllRespawnCounts)
+            if (count > 0) record.Ints[UniqueCharacters.RespawnsKey + id] = count;
     }
 
     /// <summary>
-    /// Removes the boss respawn's clocks from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before they are written again.
+    /// Removes the boss respawn's clocks and respawn counts from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before
+    /// they are written again.
     /// </summary>
     static void ClearUniqueClocks(FcsRecord record)
     {
         static bool Away(string key) => key.StartsWith(UniqueCharacters.AwayKey, StringComparison.Ordinal);
         static bool Own(string key) => key.StartsWith(UniqueCharacters.OwnKey, StringComparison.Ordinal);
+        static bool Respawns(string key) => key.StartsWith(UniqueCharacters.RespawnsKey, StringComparison.Ordinal);
 
         // The boss guards' keys too: both start with GuardsKey.
         static bool Guards(string key) => key.StartsWith(UniqueCharacters.GuardsKey, StringComparison.Ordinal);
@@ -2847,6 +2853,7 @@ public static partial class SaveCapture
         foreach (string key in record.Bools.Keys.Where(Own).ToList()) record.Bools.Remove(key);
         foreach (string key in record.Floats.Keys.Where(Guards).ToList()) record.Floats.Remove(key);
         foreach (string key in record.Bools.Keys.Where(Guards).ToList()) record.Bools.Remove(key);
+        foreach (string key in record.Ints.Keys.Where(Respawns).ToList()) record.Ints.Remove(key);
     }
 
     /// <summary>
