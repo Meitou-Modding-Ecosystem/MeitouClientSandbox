@@ -24,17 +24,28 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
   2. Duplicates (`FUN_140772150`): of two buildings of one record in one zone, less than 0.1 apart across the ground and 1 in height, the later one
      goes, or the one inside a building when the other is not.
   3. States (`FUN_1407727b0`, `FUN_140771da0`): a building with a `mounted` handle gets the outside flag; interior furniture that names no building
-     gets the one it stands in (`FUN_1409b2ba0`); one inside a building gets the floor under it, and the outside flag when nothing is over it.
+     gets the one it stands in (`FUN_1409b2ba0`). One inside a building, layout furniture too, gets the floor a ray down from 10 above it meets (10
+     below it with `ceiling placement`), its own when the ray meets none, and the outside flag when a ray up from it meets nothing. A ray meets floor
+     and unwalkable roof parts, not from behind. A sign (`is sign`, slot 0x338) is cast from its height on the house's axis, gets one floor more than a
+     floor over 0, and is always outside.
 
   It then says "Snapped N buildings.", "Deleted N duplicated buildings." and "Fixed N building states.", or "Nothing needed fixing. Yay!".
   **Observed** (harness, Sho-Battai): "Snapped 3 buildings." and "Fixed 19 building states.", on a second press nothing. The lights and turrets of
-  the zone files there stand on their nodes within float rounding, and none of their states needs a repair (**Verified**, zone 43.11).
+  the zone files there stand on their nodes within float rounding, and none of their states needs a repair (**Verified**, zone 43.11): the 19 are
+  layout furniture, 12 signs with another floor and 7 pieces with another outside flag (**Verified**, the saves before and after).
 - **Reset Population** (`FUN_14076c370`, `FUN_1409fdb00`) asks nothing. **Observed** (harness, saves before and after): every squad of every faction
   is gone, the player's too (538 platoons to 2, then 14 wild ones); the money stays; the towns keep `started` and their pools, and nobody comes back to
   them, also after the camera has been away.
 - **List windows** (`GamedataSelectionList` `FUN_1407797f0`, **Verified** by decompile): Town Placement, Items and Terrain Features each list the records
   of their type (13, 83, 69) with a filter box; a record picked goes to build mode (`FUN_1404e1440`) as a placement object that follows the pointer.
   Opening one tool's window closes the others'.
+- <a id="town-placement"></a>**Town Placement** (`TownPlacement`: `FUN_1404db5f0`, `FUN_1404e3720`, `FUN_1404d1140`; **Verified** by decompile). The list
+  (`FUN_140771a20`) leaves out nests, null towns and every TOWN with a `world state`; one that stands nowhere is red (`#ff6060`), one of type 2 shows its
+  name, any other `Name  [count]`. The marker is `athene.mesh`, 80 over the ground. A town of type 2 stands once, so a click moves it; of the others
+  one within 10000 of the camera and in the picture (with a fifth of it to spare on each side) is moved, else a new one is made. A click ends the
+  tool, a right click drops the town, Delete deletes it (`FUN_14092b3c0`), a right button on its line sends the camera there (`FUN_14076c4b0`).
+  After a click each building of the loaded zones round it goes to the nearest town that holds it, with its faction, unless Shift is held
+  (`FUN_140793040`); nobody is made for the town until a zone loads.
 - **Terrain Features** (`FUN_1404e3910`, `FUN_1404d5940`, **Verified** by decompile): a click places the feature on the ground, unturned and at unit
   scale, and selects it; with a modifier key held the tool stays on, and a drag begun with it leaves a copy. Outside the map: "Oi, You can't place that
   there."; dragged into another zone: "Feature changed zones: A -> B". Delete deletes the selected one. The changed list is written to the game's own
@@ -65,8 +76,8 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Building/LevelEdits.cs`).
 
-- The top bar is the original layout, centred at the top. BUILDINGS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN FOG, SAVE MOD
-  and EXIT work; the other tools say "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
+- The top bar is the original layout, centred at the top. TOWN PLACEMENT, BUILDINGS, ITEMS, FIX STUFF, RESET POPULATION, TERRAIN FEATURES, TERRAIN
+  FOG, SAVE MOD and EXIT work; NAVMESH TOOLS says "not in Meitou yet". Two small buttons under RESET POPULATION are Meitou's own: `Town` (placed buildings are the town's) and `Ruin`.
   The mod box lists the active mods and `Meitou Level Editor`; the choice is kept (`UserConfig.LevelEditorMod`). Esc or EXIT closes the bar.
 - BUILDINGS opens build mode's window in editor mode: every BUILDING, categories in ordinal order, no placement checks.
   Left click places a ghost, `,` `.` rotate, `-` `=` height, `[` `]` slope (tilt), Backspace undo, Esc closes the window and drops the
@@ -74,11 +85,20 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   cursor, else clears the building the ray meets first: one placed in this session is removed, a level-data one is cleared.
 - **FIX STUFF** (`LevelEditorFixes`, rules in `LevelFixes`) follows the original's three steps, on the zone files' buildings; a light or turret within
   0.05 of its node counts as on it. A repair is an edit: the game save and SAVE MOD hold it as a state record of the repaired fields (`FixedState`),
-  the furniture's new house with its height counted from it. **Observed** (`--no-gpu`, Sho-Battai, a generator placed in a house and an outhouse placed
+  the furniture's new house with its height counted from it. A repair of layout furniture goes into the building's
+  [working layout](interior-editor.md#meitou). **Verified** (Sho-Battai): the original's 19 pieces, with the same floors and flags. **Observed** (`--no-gpu`, Sho-Battai, a generator placed in a house and an outhouse placed
   twice): one duplicate deleted and one state fixed, nothing on a second press nor after a save and load.
 - **RESET POPULATION** (`DebugResetPopulation`, `PopulationSystem.ResetPopulation`) asks first (Meitou's choice), then does what the original does; in a
   paused game once it runs again. On a server it takes the debug access, like the other debug commands. **Observed** (`--no-gpu`, Sho-Battai): 290
   characters to 66, all of wild squads; the town stays empty after a save and load.
+- **TOWN PLACEMENT** (`LevelRecordWindow`, `LevelEditorTowns`, `LevelTownEdits`) is the original's. The town changes in the level data and by command in
+  the running world (`DebugPutTown`, `DebugRemoveTown`): `PopulationData.Sites` is swapped for a changed copy, in which a new town comes last and a
+  deleted one stays as a null town, so no other town's number changes; then the buildings round the old and the new place whose town is another now
+  follow (`DebugPlaceBuilding`). The town's state gets the zones its buildings stand in, 6 at most. The edits are kept in the game save
+  (`meitou-level-edits/leveldata.level`), whose towns the next world's data has before its systems are built (`LevelEditorTowns.ForNextWorld`), and
+  SAVE MOD writes them over the mod's own `leveldata/leveldata.level`. Buildings already drawn keep their town's material, and trees stay as they
+  grew, until the game is started again. **Observed** (headless, Sho-Battai): a Barrier Tower placed, moved, saved, loaded, and there after a restart
+  with the mod; 83 of the town's 169 buildings went to it; Admag moved there from its own place; Sho-Battai deleted by a save.
 - **TERRAIN FEATURES** (`LevelRecordWindow`, `LevelEditorFeatures`): the list, the filter and the clicks are the original's; Ctrl is the modifier. A
   right click, Esc or a click on the picked row lets go of the record. A click on a feature (by its collision, unless a building is nearer) opens the
   [Transform window](#moving) on it, Delete removes it. The edits stand in the running game's one copy of the file (`MapFeatureFile.Shared`): the zone is

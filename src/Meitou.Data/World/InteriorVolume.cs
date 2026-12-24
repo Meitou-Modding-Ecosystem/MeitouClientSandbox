@@ -43,6 +43,12 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public IReadOnlyList<string> MaskMeshes { get; init; } = [];
 
     /// <summary>
+    /// The heights of the trigger's hull and the <see cref="MaskMeshes"/> together: what the masks cut lies between them. The trigger alone ends
+    /// under the ceiling of some buildings (the Saloon's 34 under its mask's top, the Hive Commune Hut's 107).
+    /// </summary>
+    public (float Min, float Max) CutHeights { get; init; } = (YMin, YMax);
+
+    /// <summary>
     /// Whether the building has <c>interior terrain</c> set (its ground is walked on).
     /// </summary>
     public bool InteriorTerrain { get; init; }
@@ -293,6 +299,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// </summary>
     public bool Covered(Vector3 p, int maxFloor = int.MaxValue) =>
         _floors?.Value.LowestAbove(p.X, p.Z, p.Y + CoverClearance, maxFloor) is not null;
+
+    /// <summary>
+    /// Whether a ray straight up from <paramref name="p"/> meets the building: a face turned down, as the game's rays go through a face from behind.
+    /// </summary>
+    public bool MeetsAbove(Vector3 p) => _floors?.Value.UndersideAbove(p.X, p.Z, p.Y) is not null;
 
     /// <summary>
     /// Whether <see cref="Covered"/> can tell: the building's floor collision is known.
@@ -607,6 +618,8 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         var hull = ConvexHull2(points);
         if (hull.Length < 3) return null;
 
+        var heights = MaskHeights(collision, meshes, node, (yMin, yMax));
+
         // The terrain is such a building's floor (docs/render-interior-cut.md, "Interior terrain"): a mask holding it cuts the ground walked on.
         bool interiorTerrain = building.GetBool("interior terrain");
         bool holdsGround = ground is { } level && interiorTerrain && meshes.Any(m => ReachesUnder(collision, m, node, level));
@@ -618,6 +631,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             Cavernous = building.GetBool("cavernous"),
             IsGateway = gateway,
             MaskMeshes = meshes,
+            CutHeights = heights,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
             BlankInterior = !HasRealInterior(db, building),
@@ -669,6 +683,25 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
         if (db.Find(partId) is not { } part) return false;
         if (part.GetPath("phs or mesh").Contains(".mesh", StringComparison.OrdinalIgnoreCase)) return true;
         return depth < 3 && part.GetReferences("parts").Any(r => DrawsMesh(db, r.TargetStringId, depth + 1));
+    }
+
+    /// <summary>
+    /// <paramref name="heights"/> widened by the stored bounds of the mask meshes placed with <paramref name="node"/> (<see cref="CutHeights"/>).
+    /// </summary>
+    static (float Min, float Max) MaskHeights(InteriorCollisions collision, List<string> meshes, Matrix4x4 node, (float Min, float Max) heights)
+    {
+        foreach (var path in meshes)
+        {
+            if (collision.RenderBounds(path) is not { } box) continue;
+            for (int c = 0; c < 8; c++)
+            {
+                var corner = new Vector3((c & 1) == 0 ? box.Min.X : box.Max.X, (c & 2) == 0 ? box.Min.Y : box.Max.Y, (c & 4) == 0 ? box.Min.Z : box.Max.Z);
+                float y = Vector3.Transform(corner, node).Y;
+                heights = (MathF.Min(heights.Min, y), MathF.Max(heights.Max, y));
+            }
+        }
+
+        return heights;
     }
 
     /// <summary>

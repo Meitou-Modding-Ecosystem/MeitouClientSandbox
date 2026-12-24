@@ -9897,6 +9897,9 @@ msgstr "---Personagens para levar---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "Saia desta facção e escolha quais personagens levar para o seu novo clã."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "O personagem vai embora de vez com tudo o que carrega e vira um NPC. Para levar seus personagens para fora desta facção, use \"Sair da facção\" na aba Clã."
+
 msgid "Confirm leave"
 msgstr "Confirmar saída"
 
@@ -13183,3 +13186,95 @@ msgstr "Casa na cidade"
 
 msgid "PLOTS"
 msgstr "LOTES"
+msgid "Search settings across every Graphics tab"
+msgstr "Pesquisar configurações em todas as abas de Gráficos"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Exibindo {1} configurações correspondentes em todas as abas"
+
+msgid "{1} modified"
+msgstr "{1} modificados"
+
+msgid "Copy share code"
+msgstr "Copiar código de compartilhamento"
+
+msgid "Delete '{1}'"
+msgstr "Excluir '{1}'"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "Excluir o estilo visual salvo '{1}'?"
+
+msgid "Delete visual style"
+msgstr "Excluir estilo visual"
+
+msgid "Import share code from clipboard"
+msgstr "Importar código da área de transferência"
+
+msgid "Manage"
+msgstr "Gerenciar"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Restaurar todas as configurações visuais para o estilo selecionado"
+
+msgid "Revert"
+msgstr "Reverter"
+
+msgid "Revert changes to '{1}'"
+msgstr "Reverter alterações para '{1}'"
+
+msgid "Save as new visual style..."
+msgstr "Salvar como novo estilo visual..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Salvar estilos visuais personalizados, copiar ou importar códigos de compartilhamento ou excluir estilos salvos"
+
+msgid "Save changes to '{1}'"
+msgstr "Salvar alterações em '{1}'"
+
+msgid "Save visual style"
+msgstr "Salvar estilo visual"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Salve suas configurações visuais atuais como um estilo reutilizável:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Estilo estético (Fiel, Meitou ou personalizado). Separado da Qualidade de desempenho."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Configurações visuais alteradas em relação a este estilo. As alterações já estão salvas em meitou.user.json."
+
+msgid "Visual style"
+msgstr "Estilo visual"
+
+msgid "Town Placement"
+msgstr "Posicionamento de cidades"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "Visual original de Kenshi: mostra apenas configurações do jogo base e predefinições Fiéis"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "Visual aprimorado Meitou: mostra todas as configurações, efeitos e predefinições Meitou"
+
+msgid "Preset"
+msgstr "Predefinição"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "O grupo de itens \"{1}\" não tem itens válidos."
+
+msgid "Save Layout"
+msgstr "Salvar layout"
+
+msgid "Interior editor"
+msgstr "Editor de interiores"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Isto removerá este interior de todos os edifícios deste tipo que o usam.\nTem certeza de que deseja excluí-lo?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Isto removerá este exterior de todos os edifícios deste tipo que o usam.\nTem certeza de que deseja excluí-lo?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "Aviso: a substituição automática de edifícios está ativa. Você pode perder dados ao editar interiores existentes nesta cidade"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "{1} edifícios duplicados e {2} nós duplicados foram ignorados ao salvar este layout"

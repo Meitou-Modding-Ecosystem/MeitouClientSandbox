@@ -10288,6 +10288,9 @@ msgstr "---要带走的角色---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "离开此派系，并选择要带入新氏族的角色。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "该角色将带着身上的所有物品永久离开，并成为NPC。若要带着自己的角色离开此派系，请改用氏族标签页中的“离开帮派”。"
+
 msgid "Confirm leave"
 msgstr "确认离开"
 
@@ -13573,3 +13576,92 @@ msgstr "城镇房屋"
 
 msgid "PLOTS"
 msgstr "房产"
+msgid "Search settings across every Graphics tab"
+msgstr "在所有图形标签页中搜索设置"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "已显示所有标签页中匹配的 {1} 项设置"
+
+msgid "{1} modified"
+msgstr "已修改 {1} 项"
+
+msgid "Copy share code"
+msgstr "复制分享代码"
+
+msgid "Delete '{1}'"
+msgstr "删除“{1}”"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "确定删除已保存的视觉风格“{1}”吗？"
+
+msgid "Delete visual style"
+msgstr "删除视觉风格"
+
+msgid "Import share code from clipboard"
+msgstr "从剪贴板导入分享代码"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "将所有视觉设置恢复为所选风格"
+
+msgid "Revert changes to '{1}'"
+msgstr "将更改恢复为“{1}”"
+
+msgid "Save as new visual style..."
+msgstr "另存为新视觉风格..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "保存自定义视觉风格、复制或导入分享代码，或删除已保存的风格"
+
+msgid "Save changes to '{1}'"
+msgstr "将更改保存到“{1}”"
+
+msgid "Save visual style"
+msgstr "保存视觉风格"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "将当前视觉设置保存为可复用的风格："
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "画面风格预设（原版、Meitou 或自定义），独立于性能画质档位。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "相对于当前风格调整过的视觉设置。更改已自动保存到 meitou.user.json。"
+
+msgid "Visual style"
+msgstr "视觉风格"
+
+msgid "Town Placement"
+msgstr "城镇放置"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "原版 Kenshi 画面：仅显示原版游戏设置和原版预设"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "增强版 Meitou 画面：显示所有设置、特效和 Meitou 预设"
+
+msgid "Preset"
+msgstr "预设"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "物品放置组“{1}”没有有效物品。"
+
+msgid "Save Layout"
+msgstr "保存布局"
+
+msgid "Interior editor"
+msgstr "室内编辑器"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此室内布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "这会从使用此外部布局的所有同类建筑中移除它。\n确定要删除吗？"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "警告：建筑自动替换已启用。编辑此城镇的现有室内可能会丢失数据"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "保存此布局时跳过了 {1} 个重复建筑和 {2} 个重复节点"

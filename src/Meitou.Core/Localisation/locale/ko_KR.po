@@ -9476,6 +9476,9 @@ msgstr "---데려갈 캐릭터---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "이 세력을 떠나 새 클랜으로 데려갈 캐릭터를 선택합니다."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "이 캐릭터는 가진 것을 모두 지닌 채 영영 떠나 NPC가 됩니다. 자신의 캐릭터를 데리고 이 세력을 나가려면 클랜 탭의 \"세력 떠나기\"를 사용하세요."
+
 msgid "Confirm leave"
 msgstr "탈퇴 확인"
 
@@ -12763,3 +12766,95 @@ msgstr "마을 주택"
 
 msgid "PLOTS"
 msgstr "부동산"
+msgid "Search settings across every Graphics tab"
+msgstr "모든 그래픽 탭에서 설정 검색"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "모든 탭에서 일치하는 설정 {1}개 표시 중"
+
+msgid "{1} modified"
+msgstr "{1}개 수정됨"
+
+msgid "Copy share code"
+msgstr "공유 코드 복사"
+
+msgid "Delete '{1}'"
+msgstr "'{1}' 삭제"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "저장된 비주얼 스타일 '{1}'을(를) 삭제하시겠습니까?"
+
+msgid "Delete visual style"
+msgstr "비주얼 스타일 삭제"
+
+msgid "Import share code from clipboard"
+msgstr "클립보드에서 공유 코드 가져오기"
+
+msgid "Manage"
+msgstr "관리"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "모든 비주얼 설정을 선택한 스타일로 복원합니다"
+
+msgid "Revert"
+msgstr "되돌리기"
+
+msgid "Revert changes to '{1}'"
+msgstr "'{1}'(으)로 변경 사항 되돌리기"
+
+msgid "Save as new visual style..."
+msgstr "새 비주얼 스타일로 저장..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "사용자 지정 비주얼 스타일을 저장하거나, 공유 코드를 복사/가져오거나, 저장된 스타일을 삭제합니다"
+
+msgid "Save changes to '{1}'"
+msgstr "'{1}'에 변경 사항 저장"
+
+msgid "Save visual style"
+msgstr "비주얼 스타일 저장"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "현재 비주얼 설정을 재사용 가능한 스타일로 저장:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "시각적 스타일 프리셋(원본, Meitou 또는 사용자 지정). 성능 품질 설정과 별도입니다."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "이 스타일에서 조정된 시각 설정입니다. 변경 사항은 이미 meitou.user.json에 저장되어 있습니다."
+
+msgid "Visual style"
+msgstr "비주얼 스타일"
+
+msgid "Town Placement"
+msgstr "마을 배치"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "원본 Kenshi 그래픽: 기본 게임 설정과 원본 프리셋만 표시합니다"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "향상된 Meitou 그래픽: 모든 설정, 효과 및 Meitou 프리셋을 표시합니다"
+
+msgid "Preset"
+msgstr "프리셋"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "아이템 배치 그룹 '{1}'에 유효한 아이템이 없습니다."
+
+msgid "Save Layout"
+msgstr "배치 저장"
+
+msgid "Interior editor"
+msgstr "실내 편집기"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 실내를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "이 외부를 사용하는 같은 종류의 모든 건물에서 제거됩니다.\n정말 삭제하시겠습니까?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "경고: 건물 자동 교체가 켜져 있습니다. 이 마을의 기존 실내를 편집하면 데이터가 사라질 수 있습니다"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "이 배치를 저장하면서 중복된 건물 {1}개와 노드 {2}개를 건너뛰었습니다"
