@@ -108,6 +108,10 @@ public static partial class SaveCapture
         if (loaded is not null)
         {
             builder = new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
+
+            // The towns the level editor placed since the load.
+            if (options.Placements is { } placements)
+                AddFreshTowns(builder, data, SaveImport.TownsLacking(builder.Game, placements), options.Levels);
         }
         else
         {
@@ -738,11 +742,8 @@ public static partial class SaveCapture
 
             // The level state's handle, as the original keeps it (docs/formats/save.md "Object handles"): the buildings' and platoons' town handles
             // name it.
-            Hand? hand = p.StateId is not null && levels?.Level.Find(p.StateId) is { } level && level.Ints.ContainsKey("handI")
-                ? new Hand(level.GetInt("handTYPE"), level.GetInt("handC"), level.GetInt("handCS"), level.GetInt("handI"), level.GetInt("handS"))
-                : null;
             builder.AddTown("Town state " + record.Name, p.InstanceId, town.Faction ?? "", isNest: false,
-                WorldLayout.ZoneOf(p.Position.X, p.Position.Z), hand: hand);
+                WorldLayout.ZoneOf(p.Position.X, p.Position.Z), hand: levels?.TownHandle(p.StateId));
         }
     }
 
@@ -2764,8 +2765,8 @@ public static partial class SaveCapture
         // as the level edits write the same placement
         var stateZone = placement.StateZone ?? placement.Zone;
         var levelState = placement.StateId is not null ? levels?.Zones.GetValueOrDefault(stateZone)?.Find(placement.StateId) : null;
-        string interior = placement.LayoutName(levelState, exterior: false);
-        string exterior = placement.LayoutName(levelState, exterior: true);
+        string interior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: false));
+        string exterior = EditedLayouts.BaseName(placement.LayoutName(levelState, exterior: true));
         if (interior.Length > 0) state.Strings["interior layout name"] = interior;
         if (exterior.Length > 0) state.Strings["exterior layout name"] = exterior;
         file.Records.Add(state);

@@ -9476,6 +9476,9 @@ msgstr "---連れて行くキャラクター---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "この派閥を離脱し、新しいクランに連れて行くキャラクターを選びます。"
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "このキャラクターは所持品をすべて持ったまま完全に離脱し、NPCになります。自分のキャラクターを連れてこの勢力を離れるには、クランタブの「勢力を離れる」を使ってください。"
+
 msgid "Confirm leave"
 msgstr "離脱を確定"
 
@@ -12763,3 +12766,95 @@ msgstr "町の家"
 
 msgid "PLOTS"
 msgstr "物件"
+msgid "Search settings across every Graphics tab"
+msgstr "すべてのグラフィックタブから設定を検索"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "すべてのタブで一致した {1}件の設定を表示中"
+
+msgid "{1} modified"
+msgstr "{1}件変更済み"
+
+msgid "Copy share code"
+msgstr "共有コードをコピー"
+
+msgid "Delete '{1}'"
+msgstr "「{1}」を削除"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "保存済みのビジュアルスタイル「{1}」を削除しますか？"
+
+msgid "Delete visual style"
+msgstr "ビジュアルスタイルを削除"
+
+msgid "Import share code from clipboard"
+msgstr "クリップボードから共有コードを読み込む"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "すべてのビジュアル設定を選択中のスタイルに戻します"
+
+msgid "Revert"
+msgstr "元に戻す"
+
+msgid "Revert changes to '{1}'"
+msgstr "変更を「{1}」に戻す"
+
+msgid "Save as new visual style..."
+msgstr "新しいビジュアルスタイルとして保存..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "カスタムビジュアルスタイルの保存、共有コードのコピー/読み込み、保存済みスタイルの削除を行います"
+
+msgid "Save changes to '{1}'"
+msgstr "「{1}」に変更を保存"
+
+msgid "Save visual style"
+msgstr "ビジュアルスタイルを保存"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "現在のビジュアル設定を再利用可能なスタイルとして保存:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "見た目のプリセット（オリジナル、Meitou、またはカスタム）。パフォーマンスの品質設定とは別です。"
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "このスタイルから調整されたビジュアル設定です。変更はすでに meitou.user.json に保存されています。"
+
+msgid "Visual style"
+msgstr "ビジュアルスタイル"
+
+msgid "Town Placement"
+msgstr "街の配置"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "オリジナルKenshiの見た目：基本ゲームの設定とオリジナル用プリセットのみ表示します"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "強化されたMeitouの見た目：すべての設定、エフェクト、Meitou用プリセットを表示します"
+
+msgid "Preset"
+msgstr "プリセット"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "アイテム配置グループ「{1}」に有効なアイテムがありません。"
+
+msgid "Save Layout"
+msgstr "レイアウトを保存"
+
+msgid "Interior editor"
+msgstr "内装エディター"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "この内装は、これを使用する同じ種類のすべての建物から削除されます。\n本当に削除しますか？"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "この外装は、これを使用する同じ種類のすべての建物から削除されます。\n本当に削除しますか？"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "警告: 建物の自動置き換えが有効です。この町の既存の内装を編集すると、データが失われる可能性があります"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "このレイアウトの保存時に、重複した建物 {1} 件とノード {2} 件を省きました"

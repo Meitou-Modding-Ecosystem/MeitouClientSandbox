@@ -1120,7 +1120,11 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
 - **Knocked out stay** (`KeepDowned`). Meitou: a squad that unloads (a town's with its town, or a platoon by its own place) splits off each
   living member lying knocked out inside the loaded zones into a squad of its own, as the original splits a carried one
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
-  stays (#1085) and rejoins his squad once up and near it. Faithful (the original): he goes with his squad once no member is on screen.
+  stays (#1085) and rejoins his squad once up and near it. Those a squad with no home town leaves behind go together into one squad that runs
+  its template's packages (`PopulationSystem.SplitDowned`; engine choice): that squad may not be kept, and with the captured NPC package they
+  stood where they woke for good (#3652). Out of the world such a squad counts against its sector's limit as any homeless squad kept there does
+  (`PopulationSystem.LeftBehind`). A captive's squad that is free and has no squad to go back to is not kept as it leaves the world
+  (`PopulationSystem.Stranded`), as in the original. Faithful (the original): he goes with his squad once no member is on screen.
 - **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's,
   not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813, not one the
   population is about to make in the loaded zones: `MakesNow`, as a load's first tick runs before the loading step makes the saved squads
@@ -1462,6 +1466,10 @@ into the human faction of its customer (`PlayerFaction.Money`). Shared traders a
 its live `Shop.Window` (opening another seat keeps the live grid and its buy-back receipts, an item lifted onto a seat's cursor leaves the shared grid until
 bought or returned, and the view drops only once no seat shows the shop or holds its stock); several seats may also talk to a trader NPC at once, while a
 non-trader NPC in one seat's conversation window stays busy for the others, whose conversation does not open and whose talker waits at it until it ends.
+A talker who waits at an NPC another player recruits meanwhile is told it has nothing to say (`PlayerTalks.StepOne`). In multiplayer a reply that takes money or
+leads to a recruit or a hire is checked once more when it is chosen (`DialogueSystem.StillOffered`; engine choice, the original's game is paused while its player reads): the NPC
+can still be talked to, is no player character, works under no contract for another human faction nor already under the one the reply pays for, its IS_RECRUITABLE and HAS_AI_CONTRACT conditions and the reply's PLAYERMONEY
+hold. Otherwise the conversation ends with a notice and nothing is paid (#3654).
 Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0 is hashed as before (other seats' open conversations after it). **Observed** in
 `TradeSystem` and `DialogueSystem`.
 
@@ -1613,7 +1621,10 @@ character with an open inventory in [trading range](game/economy.md#trading-rang
 item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
-buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
+buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. A click from a menu
+that an earlier click just replaced trades the same offer at the same terms in the new menu, so quick clicks each trade a unit or get the same
+refusal (`Exchange.Panel.Finds`, #3660).
+The counter holds stock and deliveries. The faction treasury pays and receives cats.
 The counter's Trade switch, Sell to townsfolk setting, sale prices and buy orders are saved with the game (`Exchange.Snapshot`, `counters` of the
 [house market sidecar](formats/save.md#house-market)) and end when its building changes hands; barter offers last for the current world session.
 [Server option](launch-options.md) `--no-player-shops` disables counter transactions between players. The trade window of a counter is titled
@@ -2105,7 +2116,7 @@ stacks start from 1 (`Inventory.Limited`). Rules: [holding an item](game/ui-scre
 
 Held item (`Player/HeldItems.cs`, `HeldItems`, owned by `PlayerSystem`): `PlayerState.Held` is the item on the mouse with its origin (window `ItemOwner`: a character, the open trade's stock
 or a site; its root inventory, section and cell) and the character holding it. `LiftItem` takes it out (the whole stack or one unit; a fitted prosthetic comes off; a machine slot's
-units are made into an item), `PlaceHeld` places, merges or swaps it (the swapped item becomes the held one), `GiveHeld` adds it to a character in range, `DropHeld` puts it on the
+units are made into an item), `PlaceHeld` places, merges or swaps it (the swapped item becomes the held one), `GiveHeld` adds it to a squad member in range (let go over the portrait), `DropHeld` puts it on the
 ground (own windows only), `ReturnHeld` puts it back (old cell, else `Inventory.Add`, else after arranging, else the ground; for a live animal both adds leave its grid out and only its bag is arranged). Stock goes only to the customer and is bought when placed
 (`TradeSystem.AffordHeld` / `PayHeld`, a stolen sale's `CaughtSelling`); out of the open loot it is marked stolen as a loot is and may butcher the body (`CarrySystem.TookHeld`); out of
 another faction's container it is marked stolen. It goes back each tick when its window closed or its holder is down or gone (`KeepHeld`) and before a save (`World.ReturnHeldItem`,
@@ -2445,7 +2456,9 @@ Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on
 `Restrains`) and bed of a town (a destroyed building: no doors or own lock, `TownBuilding.Destroyed`), registered once when the population first spawns the town (`RegisterSite`), kept on
 unload, hashed only once non-empty. A town in which a loaded save gives a human faction a house is registered as soon as that house's zone is
 active (`PopulationSystem.RegisterHumanHouses`, engine choice, #3409): the town itself waits for its own zone and the navmesh of all its zones,
-and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
+and until a rebuilt house has its site it is drawn as the level's ruin, with the furniture placed in it standing free. A town squad with a home
+that comes in ahead of its town (its own zone is active, the town's is not) registers the town first (`PopulationSystem.RegisterHomeTown`, engine choice, #3653): its shopkeeper otherwise
+finds no door to open and clears the house flag of a shop that is still locked, which then stays shut for good. Facts: [locks](game/locks.md), [economy 11.5/11.7](game/economy.md#115-bail-and-sentence).
 - **Player orders on locks and cages** (`LockSystem.Force.cs`, `LockSystem.Cages.cs`; [locks](game/locks.md#player-orders-on-locks)): `ForceLockOrder` (Use Tools / Use Strength / Smash), `SetFreeOrder`, `GetInCageOrder`, `PutInCageOrder.Cage`,
   `PickLockOrder.Cage`; cages are published as `WorldSnapshot.Cages` and a prisoner's `PrisonView` names its cage and owner. Per-character state `ForcingLock`, `BashOrdered`, `Freeing`, `EnteringCage` is hashed only while set.
 - **Ids** (engine): a building's own lock = its instance id; door i `<inst>#i`; interior item `<inst>/<layout index>`
@@ -2692,6 +2705,9 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   still fights and strips the target and leaves it lying for a guard who cages it; 273's and 223's lift the same. A target another act-out or an ordered arrest works is refused. In
   `Gate guard  -turrets -arrests` 149 Man the turrets (weight 1.2, desire 1 idle within 1500 of a free turret, 0.3 farther) beats 204's 1.0, so only members with no free
   turret in reach arrest (**Verified**, `FUN_140598080`, `FUN_1408ccc70`, `gamedata_base.txt`). Picks and act-outs are hashed only while any exist.
+- **Repeat captures** (Meitou multiplayer). The crime sweep reopens each surviving bounty once the NPC is awake, out of prison and no longer being carried.
+  A new capture can pay again at either a desk or a cage. A single handover still pays once. Claims on corpses and player characters stay closed.
+  Single-player keeps the [original rule](game/economy.md#114-claiming).
 - **Bounty desk** (dialogue, [economy 11.4](game/economy.md#114-claiming)): `DA_PAY_BOUNTY` (`ArrestSystem.PayBounty`) pays the carried body's
   unclaimed entry for the speaker's booking faction (halved dead, no player-faction exclusion on the carried body as in `FUN_140680560` case 10, `BookedFor`) and marks it claimed; the hand-over of DA 10, 30 and 40 (`TakeOver`) runs
   after the line's other effects (data lists them in either order): the carrier lets go and the speaker is ordered 213 on the body (cleared; refused with "I can't carry anyone
@@ -2860,7 +2876,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     `FUN_140358670`), with the relation event and the bounty claim. A cage taken or a lost walk (the cage ignored for 20 s, which the cage finder skips: `FUN_1408d0770` asks `FUN_1405b0290`) end the goal with
     the body on the shoulder. **Observed** (#314 save): a Sho-Battai police guard loaded carrying a raider cages it.
   - **274** (plan `[274]`, list A 164) and **224** (plan `[224]`, list A 137): desire 2.0 unless the carrier regards the body as friendly (`FUN_1405a13a0`, **Verified**; no
-    town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, the same for every
+    town, animal or death test). 274 walks to its town's exit point (`TownExit`: 200 outward from the first gate outside the walls or wall with an interior of its gate set, a player town's last built asked first, the same for every
     carrier, **Verified** `FUN_140927120`), 224 to the point past the home's first door (`AiSystem.LeavePoint`; a home with no door: the exit point of the home building's town, not the
     carrier's, **Verified** `FUN_140335480` with `FUN_1400f6c20`; Meitou `TownDutySystem.HomeTown`, so a home beyond its town's radius has a point too, #2705;
     **Observed**, original 1.0.65 in the harness, twice, in a save the original wrote: a weak player character knocked out by Re_Dev blunt damage on the upper floor of
@@ -3218,7 +3234,7 @@ when set. Existing golden hashes are unchanged while there are no sites; the `bu
 Decisions read only world state and command order, never collision or navmesh readiness (paths stay the usual
 asynchronous input).
 
-**Host seam: snapshot diff.** The host keeps the last `BuildingsRevision` it acted on (-1 after `ReplaceWorld`) and,
+**Host seam: snapshot diff.** The host keeps the last visible building revision ([replicas](replication.md#zone-chunks-and-overlays)) it acted on (-1 after `ReplaceWorld`) and,
 when it differs, diffs `Buildings` by id: added → render overlay (and navmesh if it qualifies), removed → out of both,
 newly complete → navmesh and lamps (lamps leave when it is no longer complete). Progress does not bump the revision; the scaffold reads `Progress/Target` each frame (rule in
 [construction look](game/buildings-production.md#construction-look)). An event queue would lose changes across dropped

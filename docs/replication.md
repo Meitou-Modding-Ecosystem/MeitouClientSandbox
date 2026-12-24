@@ -270,9 +270,9 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Held` | Seat | `seat.Held` | neutral null |
 | `HeldSerial` | Seat | `seat.HeldSerial` | neutral 0 |
 | `InventoriesClosed` | Seat | `seat.InventoriesClosed` | neutral 0 |
-| `Buildings` | Public | construction registry | looked at again when `BuildingRegistry.Version` moves; a site showing the same keeps its snapshot, and the list is the same while every site kept its own (`SiteSnapshots`) |
+| `Buildings` | Public | construction registry, streamed by zone | looked at again when `BuildingRegistry.Version` moves; a site showing the same keeps its snapshot, and the list is the same while every site kept its own (`SiteSnapshots`) |
 | `CarrierFloors` | Public | carrier spaces |  |
-| `BuildingsRevision` | Public | construction registry |  |
+| `BuildingsRevision` | Public | construction registry | World-wide. Host caches use the replica's visible revision. |
 | `NestBuildings` | Public | nest buildings |  |
 | `NestMeshes` | Public | nest buildings |  |
 | `NestBuildingsRevision` | Public | nest buildings | World-wide. Clients track the visible building and debris lists independently as zones change. |
@@ -887,6 +887,14 @@ before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, 
 shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
 three publishes, `World.PublishSerial` counts them); sends further apart compare bytes.
 
+**Player buildings** (protocol 115, **Observed** in `SpatialMembers`, `FanOut` and `ReplicaAssembler`). Each zone has a separate `Buildings`
+stream keyed by the zone key XOR `0x40000000`. It covers a 5 x 5 square around the camera plus the usual 3 x 3 squares around faction squad members.
+Only buildings use the wider range. A `BuildingView` segment lists the covered stream keys (varint count and keys) on join, reset and coverage
+changes, including empty zones so [mod events](modding.md#building-event-feed) can distinguish unloading from removal. Sites are grouped by
+zone on replicas. The server keeps the complete registry. Outpost metadata, faction properties and friendly machines keep their existing scopes.
+**Verified** over local TCP with a Wanderer start and player campfires in zones 21.32, 22.32 and 23.32. From 20.32 the replica's
+`world` query found the first two. Moving the view east one zone included the third and returning dropped it. The server held all three.
+
 **Town interiors.** `TownChanges` tracks the composed `EmptiedHouses` and `Ruins` lists by reference. Entering a zone can bring a purchased or
 remodelled house into view while the global revisions stay unchanged. The renderer must then remove the old layout's furniture, including beds
 that have no matching fixture on the server.
@@ -1051,7 +1059,7 @@ The collector's streams are set here too: `HubSender` sets `WorldEventCollector.
 (a load makes a new world) and sets its `Assets` from `ReplicationHub.SoundAssets` (the game gives it `Meitou.Modding.ModSoundAssets` over the loaded code mods).
 A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the send's segments and queues it:
 - **Global**: its keyframe the first frame, its delta (when not empty) after. **Faction** and **seat** overlays: a keyframe when the client holds none of that faction or seat, else the delta when not empty.
-- **Zones**: the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) and the 3 x 3 block round each zone one of its faction's squad members stands in
+- **Zones** (except [player buildings](#zone-chunks-and-overlays)): the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) and the 3 x 3 block round each zone one of its faction's squad members stands in
   (`ReplicationSend.OwnZones`, made at the encode from the faction's `PlayerSquads`; a squad sent elsewhere stays in the replica's snapshot) that the send lists: a keyframe for a zone the client does not hold, a delta (when not
   empty) for one it does, and a `ZoneLeave` for one it holds that left the block or that the send no longer lists. Zone keys are `ZoneKeys` (X in the high 16 bits, Y in the low 16, signed).
 - **Events**: when the client's `WantedStreams` is not empty, an `Events` segment (key 0) of `WorldEventSend.Segment(EventViewer)` for each send since its last frame (`HubClient.HeldEvents`)
@@ -1203,7 +1211,8 @@ Code: `Meitou.Simulation.Replication.ReplicaRagdolls` (`ReplicaSession.Ragdolls`
 - **Tether** (`RagdollSystem.TetherSlack` 10 units = 1 m, `TetherPull` 0.25, at most 8 units a tick): the body is not driven to the server's root; only when its root is more
   than the slack from the server's position, every body moves a quarter of the excess towards it each tick (also while frozen), speeds kept, so the body slides in. The
   model is drawn at the server's position with the bones placed relative to it (`RemotePlacement`), so what the player sees of the body's offset is the pose, and the
-  position the interface uses (selection, picking) is the server's. A whole body's position follows the root locally only in the shadow; carried and limb ragdolls are never
+  position the interface uses (selection, names) is the server's. A click tests the drawn body: its bounding sphere is about the ragdoll's root (`CharacterRenderer.AroundRagdoll`),
+  as one about the server's position missed a corpse 29 units under it (#3657). A whole body's position follows the root locally only in the shadow; carried and limb ragdolls are never
   tethered (the carrier's and the animation's). The get-up is the server's (`Parts` back to `None`); the shadow blends out and goes.
 - **Cut off** (`RagdollSystem.CutOff`; #3604): the local body can fall where the server's does not, past the edge of an upper floor, and the tether then pressed it
   against the floor's underside for ever, out of sight from above. A body kept from the server's position for 1 s by building collision (past the slack: anything
@@ -1417,6 +1426,20 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   steps (in the walk probe below: 540-560 of 720 frames with no movement, a step of 6 units in the others).
 - **Visual clock** (`ReplicaVisualClock`, `ClientSession.ShownGameSeconds` / `ShownTotalHours` / `ShownTickPosition`): advances smoothly every display frame by `realDt x speed` (0 while paused) and slews gently (±25 % cap, snapping past 5 game s or on epoch change) towards the interpolated server snapshot pair, decoupling water (WaveWorks wind waves, shore breakers, underwater waves, ripples, laid foam, floating buoyancy, UV scroll), particles, wet surfaces, gear sway, character IK, head turning, heat haze, stars, sun/weather, lamp flicker, mod glows and debris from the server's send rate and network jitter. Camera leash anchors (`CameraSync.LeashAnchors`) and follow pivots read the interpolated drawn character position (`TrackedPosition` / `DrawnPosition`) after the replica timeline advances, and `StrategyCamera.Leash` keeps smoothed height following instead of snapping `_pivotY`. `GameHost.SyncReplicaEpoch` bumps `WorldEpoch` on server world reloads so character draw keys, buoyancy springs and traced caches reset.
 - **Debug**: Shift+F9's counter shows `FPS: <n>` and, on a replica, `Ping: <ms> ms` (the round trip) on a second line; F11's first line is the server's tick time (`ClockMode.TickMs`) beside the 33.3 ms a tick has at 1x; the control channel's `latency net` replies the round trip, the jitter and the buffer.
+
+### Automatic stall reports
+
+**Verified** on a local UDP server with `--send-rate 1` and a no-GPU replica. Match `netlag` in both logs by UTC, seat, wire epoch and tick.
+Gaps of at least 500 ms between successful server enqueues, decoded frames or play frames log the current second and ten prior seconds
+(oldest first, empty seconds omitted). A `stall` gets a `resumed` line on recovery. A `gap` was over when sampled. Detailed reports are limited
+to one per connection every ten seconds. A paused snapshot or new world clears history. Deliberately low send rates can cross the same threshold.
+
+- Client peaks in ms include `arrivalMs` between complete frame messages entering the queue, `queueMs` waiting to decode, `decodeMs` through publication,
+  `gapMs` between decoded frames or age of the latest, `frameMs` between play frames and `udpAgeMs` since any UDP packet including control traffic.
+  `missed` counts frames overwritten locally before sampling. `gcMs` sums GC pauses. Compare `shown` and `leftTicks` with `targetMs` (desired delay)
+  and `serverMs` (smoothed tick cost / budget at 1x).
+- Server rows count successful and withheld or refused enqueues and peak queue bytes, stride and ping. The regular `hub` line samples each seat
+  even during client-only stalls. `loss` counts cumulative outbound UDP packet loss on that side. Unavailable transport counters read -1.
 
 ### Testing under latency
 

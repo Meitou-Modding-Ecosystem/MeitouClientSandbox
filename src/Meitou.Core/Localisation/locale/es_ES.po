@@ -9479,6 +9479,9 @@ msgstr "---Personajes a llevar---"
 msgid "Leave this faction and choose which characters to take into your new clan."
 msgstr "Abandona esta facción y elige qué personajes llevar a tu nuevo clan."
 
+msgid "The character leaves for good with everything it carries and becomes an NPC. To take your characters out of this faction, use Leave faction on the Clan tab instead."
+msgstr "El personaje se va para siempre con todo lo que lleva y pasa a ser un PNJ. Para llevarte a tus personajes de esta facción, usa «Dejar la facción» en la pestaña Clan."
+
 msgid "Confirm leave"
 msgstr "Confirmar salida"
 
@@ -12767,3 +12770,95 @@ msgstr "Casa urbana"
 
 msgid "PLOTS"
 msgstr "PARCELAS"
+msgid "Search settings across every Graphics tab"
+msgstr "Buscar ajustes en todas las pestañas de Gráficos"
+
+msgid "Showing {1} matching settings across all tabs"
+msgstr "Mostrando {1} ajustes coincidentes en todas las pestañas"
+
+msgid "{1} modified"
+msgstr "{1} modificados"
+
+msgid "Copy share code"
+msgstr "Copiar código para compartir"
+
+msgid "Delete '{1}'"
+msgstr "Eliminar '{1}'"
+
+msgid "Delete saved visual style '{1}'?"
+msgstr "¿Eliminar el estilo visual guardado '{1}'?"
+
+msgid "Delete visual style"
+msgstr "Eliminar estilo visual"
+
+msgid "Import share code from clipboard"
+msgstr "Importar código del portapapeles"
+
+msgid "Manage"
+msgstr "Gestionar"
+
+msgid "Restore all visual settings to the selected style"
+msgstr "Restaurar todos los ajustes visuales al estilo seleccionado"
+
+msgid "Revert"
+msgstr "Revertir"
+
+msgid "Revert changes to '{1}'"
+msgstr "Revertir cambios a '{1}'"
+
+msgid "Save as new visual style..."
+msgstr "Guardar como nuevo estilo visual..."
+
+msgid "Save custom visual styles, copy or import share codes, or delete saved styles"
+msgstr "Guardar estilos visuales propios, copiar o importar códigos o eliminar estilos guardados"
+
+msgid "Save changes to '{1}'"
+msgstr "Guardar cambios en '{1}'"
+
+msgid "Save visual style"
+msgstr "Guardar estilo visual"
+
+msgid "Save your current visual settings as a reusable style:"
+msgstr "Guarda tus ajustes visuales actuales como un estilo reutilizable:"
+
+msgid "Visual aesthetic preset (Faithful, Meitou, or your own). Separate from performance Quality."
+msgstr "Estilo estético (Fiel, Meitou o propio). Independiente de la Calidad de rendimiento."
+
+msgid "Visual settings tweaked from this style. Changes are already saved to meitou.user.json."
+msgstr "Ajustes visuales modificados respecto a este estilo. Los cambios ya están guardados en meitou.user.json."
+
+msgid "Visual style"
+msgstr "Estilo visual"
+
+msgid "Town Placement"
+msgstr "Colocación de ciudades"
+
+msgid "Base-game Kenshi look: shows only original game settings and Faithful presets"
+msgstr "Aspecto original de Kenshi: muestra solo ajustes del juego base y perfiles Fieles"
+
+msgid "Enhanced Meitou look: shows all settings, effects and Meitou presets"
+msgstr "Aspecto mejorado de Meitou: muestra todos los ajustes, efectos y perfiles de Meitou"
+
+msgid "Preset"
+msgstr "Perfil"
+
+msgid "Item placement group '{1}' has no valid items."
+msgstr "El grupo de objetos «{1}» no tiene objetos válidos."
+
+msgid "Save Layout"
+msgstr "Guardar distribución"
+
+msgid "Interior editor"
+msgstr "Editor de interiores"
+
+msgid "This will remove this interior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Esto quitará este interior de todos los edificios de este tipo que lo usan.\n¿Seguro que quieres eliminarlo?"
+
+msgid "This will remove this exterior for all buildings of this type that reference it.\nAre you sure you want to delete it?"
+msgstr "Esto quitará este exterior de todos los edificios de este tipo que lo usan.\n¿Seguro que quieres eliminarlo?"
+
+msgid "Warning: Automatic building replacements are active. You may lose data editing existing interiors in this town"
+msgstr "Aviso: la sustitución automática de edificios está activa. Puedes perder datos al editar interiores existentes en esta ciudad"
+
+msgid "Skipped {1} duplicated buildings and {2} duplicated nodes saving this layout"
+msgstr "Se omitieron {1} edificios duplicados y {2} nodos duplicados al guardar esta distribución"
