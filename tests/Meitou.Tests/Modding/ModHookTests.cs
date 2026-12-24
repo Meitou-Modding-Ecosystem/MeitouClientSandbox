@@ -187,6 +187,162 @@ public class ModHookTests
     }
 
     /// <summary>
+    /// A platoon observer hears each platoon's loading and unloading once, on the tick it happens, also of one added loaded. Catches a change the
+    /// observers' walk skips because nothing told it to look.
+    /// </summary>
+    [Fact]
+    public void Platoon_observers_hear_each_loading_and_unloading_once()
+    {
+        var log = new PlatoonLog();
+        using var w = new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false },
+            new OpenGroundWalkability(SyntheticTown.Ground), [log]);
+        w.RunTicks(2);
+        var p = new Platoon { Id = w.Platoons.NextId(), Origin = -1, TemplateId = "12-t", Key = 1 };
+        w.Platoons.Add(p);
+        w.RunTicks(2);
+        p.State = PlatoonState.Activating;
+        w.RunTicks(2);
+
+        Assert.DoesNotContain(log.Heard, n => n.Kind is PlatoonEvent.Loaded or PlatoonEvent.Unloaded);
+
+        p.State = PlatoonState.Loaded;
+        w.RunTicks(3);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Loaded && n.Platoon == p);
+
+        p.State = PlatoonState.Unloaded;
+        w.RunTicks(3);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Unloaded && n.Platoon == p);
+
+        var loaded = new Platoon { Id = w.Platoons.NextId(), Origin = -1, TemplateId = "12-t", Key = 2, State = PlatoonState.Loaded };
+        w.Platoons.Add(loaded);
+        w.RunTicks(2);
+        Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Loaded && n.Platoon == loaded);
+    }
+
+    /// <summary>
+    /// Two hostile stand-ins met off screen: a rule's skip keeps both, a rule naming the winner decides the fight either way round whatever the draw,
+    /// and the loser's removal names the winner. Catches a rule the fights never ask, a skip that still fights, a named winner overridden by the
+    /// draw, or a lost fight told without who won.
+    /// </summary>
+    [Fact]
+    public void An_offscreen_fight_rule_skips_a_fight_or_names_its_winner()
+    {
+        var at = new Vector2(20000, 20000);
+        var (w, population) = Start(Hostile(), more: [new FightJudge((_, _) => OffscreenFightVerdict.Skip)]);
+        using var world = w;
+        int folk = population.Data.FactionIndex(Faction), raiders = population.Data.FactionIndex(Raiders);
+        int a = Camp(w, population, folk, at);
+        int b = Camp(w, population, raiders, at);
+        w.RunTicks(600);
+
+        Assert.NotNull(w.Platoons.Find(a));
+        Assert.NotNull(w.Platoons.Find(b));
+
+        foreach (int victor in new[] { raiders, folk })
+        {
+            var log = new PlatoonLog();
+            var named = new FightJudge((first, _) => first.Faction == victor ? OffscreenFightVerdict.FirstWins : OffscreenFightVerdict.SecondWins);
+            var (w2, population2) = Start(Hostile(), more: [named, log]);
+            using var fought = w2;
+            int folkCamp = Camp(w2, population2, folk, at);
+            int raiderCamp = Camp(w2, population2, raiders, at);
+            var (winner, loser) = victor == raiders ? (raiderCamp, folkCamp) : (folkCamp, raiderCamp);
+            w2.RunTicks(600);
+            var lost = Assert.Single(log.Heard, n => n.Kind == PlatoonEvent.Removed && n.Platoon.Id == loser);
+
+            Assert.True(named.Asked > 0);
+            Assert.NotNull(w2.Platoons.Find(winner));
+            Assert.Equal((PlatoonGone.LostFight, winner), (lost.Gone, lost.By));
+        }
+    }
+
+    /// <summary>
+    /// A captive's stand-in (<see cref="Platoon.Imprisoned"/>) does not fight off screen: two hostile camps met in one place both stay while one is
+    /// imprisoned. Catches prisoners in neighbouring cages fighting it out after a load and the loser despawned (#1271's save).
+    /// </summary>
+    [Fact]
+    public void An_imprisoned_stand_in_does_not_fight_off_screen()
+    {
+        var at = new Vector2(20000, 20000);
+        var (w, population) = Start(Hostile());
+        using var world = w;
+        int folk = population.Data.FactionIndex(Faction), raiders = population.Data.FactionIndex(Raiders);
+        int a = Camp(w, population, folk, at);
+        int b = Camp(w, population, raiders, at);
+        w.Platoons.Find(a)!.Imprisoned = true;
+
+        w.RunTicks(600);
+
+        Assert.NotNull(w.Platoons.Find(a));
+        Assert.NotNull(w.Platoons.Find(b));
+    }
+
+    /// <summary>
+    /// A declared-dead platoon can still have a corpse on the player's shoulder. An off-screen encounter must leave it available to load (#1813).
+    /// </summary>
+    [Fact]
+    public void A_declared_dead_platoon_is_excluded_from_offscreen_fights()
+    {
+        var at = new Vector2(20000, 20000);
+        var judge = new FightJudge((_, _) => OffscreenFightVerdict.FirstWins);
+        var (w, population) = Start(Hostile(), more: [judge]);
+        using var world = w;
+        int living = Camp(w, population, population.Data.FactionIndex(Faction), at);
+        int dead = Camp(w, population, population.Data.FactionIndex(Raiders), at);
+        w.Platoons.Find(dead)!.Dead = true;
+
+        w.RunTicks(600);
+
+        Assert.Equal(0, judge.Asked);
+        Assert.NotNull(w.Platoons.Find(dead));
+        Assert.NotNull(w.Platoons.Find(living));
+    }
+
+    /// <summary>
+    /// The road map lists the level's junctions and roads with their ids, lengths and points, finds the nearest road point and the roads near a
+    /// place, even with a huge distance, and refuses input that is not finite; a road of one point is left out. Catches a junction or road a mod
+    /// cannot reach, a share or distance measured from the wrong end, a search that throws on bad input, or one that walks every grid cell a huge
+    /// distance covers.
+    /// </summary>
+    [Fact]
+    public void The_road_map_lists_junctions_and_roads_and_finds_the_roads_near_a_place()
+    {
+        var roads = new RoadNetwork(
+        [
+            new RoadPath("r1", 10, 1, 2, 1000, [new(0, 0, 0), new(1000, 0, 0)]),
+            new RoadPath("r2", 10, 2, 3, 1200, [new(1000, 0, 0), new(1000, 0, 500), new(1000, 0, 1000)]),
+            new RoadPath("stub", 10, 3, 4, 10, [new(1000, 0, 1000)]),
+        ]);
+        var near = new List<int> { 99 };
+
+        Assert.Equal((2, 3), (roads.Count, roads.JunctionCount));
+        Assert.Equal(new RoadInfo("r2", 1, 2, 1200), roads.RoadAt(1));
+        Assert.Equal([0, 1], roads.RoadsAt(1).ToArray());
+        Assert.Equal(new Vector2(1000, 1000), roads.JunctionAt(2));
+        Assert.Equal(3, roads.PointsOf(1).Length);
+
+        var point = roads.NearestRoad(new Vector2(250, 30), 100)!.Value;
+
+        Assert.Equal((0, 0.25f, new Vector2(250, 0), 30f), (point.Road, point.Along, point.Point, point.Distance));
+        Assert.Null(roads.NearestRoad(new Vector2(250, 300), 100));
+        Assert.Null(roads.NearestRoad(new Vector2(float.NaN, 0), 100));
+        Assert.Equal(0, roads.NearestRoad(new Vector2(250, 30), 4e12f)!.Value.Road);
+        Assert.NotNull(roads.NearestRoad(new Vector2(1e15f, 600), float.MaxValue));
+
+        roads.RoadsNear(new Vector2(990, 10), 50, near);
+
+        Assert.Equal([0, 1], near);
+
+        roads.RoadsNear(new Vector2(-5e9f, 0), 1e30f, near);
+
+        Assert.Equal([0, 1], near);
+
+        roads.RoadsNear(new Vector2(0, 0), -1, near);
+
+        Assert.Empty(near);
+    }
+
+    /// <summary>
     /// A rule that removes a platoon it is asked about is disabled and that fight does not happen; a mod's despawn waits while the fights are
     /// settled. Catches a fight settled on a platoon no longer in the world (its members reported dead, its characters released twice), or a
     /// misbehaving rule asked again.

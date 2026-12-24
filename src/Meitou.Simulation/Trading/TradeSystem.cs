@@ -1176,7 +1176,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (squad.HomeFilled) return;
 
         var terms = new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
-        squad.HomeFilled = StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false);
+        squad.HomeFilled = StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false, squad.Id);
     }
 
     /// <summary>
@@ -1192,6 +1192,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var links = ShopFiller.VendorLinks(template, FactionRecord(faction));
         StockHome(world, home, template, new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
             Rng.StableHash(home.Key), keepFilled: true,
+            squad: -1,
             placed: (usable, fill) => world.LootRecovery.RecordFill(_data.Db, home.Key, links, usable, fill));
     }
 
@@ -1213,7 +1214,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// template's special items out (a later fill of the server's loot respawn, <see cref="RefillHomes"/>).
     /// </summary>
     bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled,
-        Action<List<StockBox>, ShopFill>? placed = null, bool specials = true)
+        int squad, Action<List<StockBox>, ShopFill>? placed = null, bool specials = true)
     {
         if (home.Turret is not null) return true;
 
@@ -1227,7 +1228,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         merged.Fills = (int)world.Tick;
         var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials);
-        ReportFill(world, fill, -1);
+        ReportFill(world, fill, -1, new StockFill(world.Tick, squad, terms.Site, terms.Faction, template.Id, Home: true));
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         placed?.Invoke(usable, fill);
         LockFilled(usable);
@@ -1235,11 +1236,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// Tells the code mods' item-created observers of a fill's units and special items (<see cref="ItemCreatedKind.ShopStock"/>), before they are
-    /// placed.
+    /// Passes a fill's units through the code mods' stock fill filters (<see cref="IStockFillFilter"/>), then tells the item-created observers of its
+    /// units and special items (<see cref="ItemCreatedKind.ShopStock"/>), before they are placed.
     /// </summary>
-    static void ReportFill(World world, ShopFill fill, int squad)
+    static void ReportFill(World world, ShopFill fill, int squad, in StockFill context)
     {
+        world.StockFillFilters.Pass(world, context, fill.Units);
         ItemCreatedObservers.ReportAll(world, ItemCreatedKind.ShopStock, fill.Units, CharacterId.None, squad);
         ItemCreatedObservers.ReportAll(world, ItemCreatedKind.ShopStock, fill.Specials, CharacterId.None, squad);
     }
@@ -1373,7 +1375,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (shop.UsesBags) return RefillSquadBags(world, squad, shop, template);
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
-        ReportFill(world, fill, squad.Id);
+        ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
         ItemsGone.NoteCleared(world, shop.Stock);
         var purse = ShopFiller.StockSquad(shop, fill, Market(world));
 
@@ -1402,7 +1404,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
-        ReportFill(world, fill, squad.Id);
+        ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
         ClearBoxes(world, bags);
         if (ShopFiller.StockBoxes(bags, shop, fill, Market(world)) is { } purse) SetPurse(squad, shop, purse);
 
@@ -1438,7 +1440,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         var fill = ShopFiller.Roll(shop, template, Market(world), _data, world.VendorTables, world.Seed, (ulong)squad.Id, specials: shop.Fills == 0);
-        ReportFill(world, fill, squad.Id);
+        ReportFill(world, fill, squad.Id, new StockFill(world.Tick, squad.Id, squad.Town, squad.Faction, template.Id, Home: false));
         if (PlaceFill(world, usable, fill, shop.Terms, (ulong)squad.Id, shop.Fills) is { } value)
             SetPurse(squad, shop, ShopFiller.Purse(fill, value));
 
@@ -1595,7 +1597,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (HomeTemplateOf(world.Fixtures.ResidentsTemplate(home)) is { } template && HoldsStock(template, FactionRecord(first.Owner)))
         {
             var terms = new Trader(site, first.Owner, template.BuyMult, template.BuysStolen, template.BuysIllegal);
-            StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, specials: true);
+            StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, squad: -1, specials: true);
         }
 
         _uniques.RestoreForBoss(world, site, home);
@@ -1614,7 +1616,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         ClearBoxes(world, boxes);
         int faction = boxes[0].Fixture!.Owner;
         var terms = new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
-        return StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, specials: false);
+        return StockHome(world, home, template, terms, Rng.StableHash(home.Key), keepFilled: false, squad: -1,
+            specials: false);
     }
 
     /// <summary>

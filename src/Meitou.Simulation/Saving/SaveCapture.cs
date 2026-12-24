@@ -2256,8 +2256,8 @@ public static partial class SaveCapture
                 var alive = every.Where(m => table.Cold(m.Slot)!.DiedTick < 0).ToList();
                 var into = Into(roamer);
                 var leader = WrittenLeader(squad, alive, every);
-                bool declared = alive.Count == 0 && DeclaredDead(squad, roamer);
-                if (alive.Count == 0 && !WritesWiped(roamer, into, every, declared))
+                bool declared = alive.Count == 0 && squad.Withheld.Count == 0 && DeclaredDead(squad, roamer);
+                if (alive.Count == 0 && squad.Withheld.Count == 0 && !WritesWiped(roamer, into, every, declared))
                 {
                     if (into is not null) _builder.RemovePlatoon(into);
                     continue;
@@ -2265,6 +2265,7 @@ public static partial class SaveCapture
 
                 var members = every
                     .Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))
+                    .Concat(Withheld(squad))
                     .ToList();
                 var sp = WriteWorldSquad(squad, roamer, members, into, declared);
                 NoteSlaves(sp.Record, squad.Id);
@@ -2274,6 +2275,12 @@ public static partial class SaveCapture
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
         }
+
+        /// <summary>
+        /// The members a code mod withholds from a squad in the world (<see cref="WithheldResidents"/>), written as members where they stood.
+        /// </summary>
+        static IEnumerable<FreshMember> Withheld(Squad squad) =>
+            squad.Withheld.Select(w => (w.Member.Cold, w.Member.Position, w.Member.Yaw, CharacterId.None, false));
 
         /// <summary>
         /// The town a squad in the world is written under: its own, else (a homeless squad a campaign drafted, <c>PopulationSystem.DraftedPlatoon</c>)

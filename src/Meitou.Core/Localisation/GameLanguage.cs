@@ -10,11 +10,11 @@ namespace Meitou.Localisation;
 /// mod's own.</param>
 /// <param name="IsDefault">The built-in English (<c>en_GB</c>): no files are added.</param>
 /// <param name="OverlayFolder"><c>locale/&lt;code&gt;</c> of the user's language, registered as a resource folder after the base game's and before
-/// the mods'; null for English or a missing folder.</param>
+/// the mods': the install's, else Meitou's own (<see cref="BuiltInLocaleRoot"/>); null for English or when neither has one.</param>
 /// <param name="MessagesDirectory">The <c>LC_MESSAGES</c> folder the source-code strings (<c>main.mo</c>) are read from; null when there is
 /// none.</param>
-/// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c>, applied after the core data files; null for English, a
-/// mod's language or a missing file.</param>
+/// <param name="CoreTranslationFile"><c>locale/&lt;code&gt;/&lt;code&gt;.translation</c> (or its text form <c>.translation.json</c>), applied after
+/// the core data files; null for English, a mod's language or a missing file.</param>
 /// <param name="ModTranslationFile">The first mod's <c>locale/&lt;code&gt;/&lt;code&gt;.translation</c>, applied after all mods; null when no mod has
 /// one.</param>
 /// <param name="ModName">The mod whose translation set <see cref="Code"/>; null when the user's setting did.</param>
@@ -56,6 +56,12 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     public static string? SteamClientLanguage { get; set; }
 
     /// <summary>
+    /// The <c>locale</c> folder beside Meitou's executable: language folders Meitou ships for languages Kenshi lacks (<c>uk_UA</c>), laid out as
+    /// the install's <c>locale/&lt;code&gt;</c>. Meitou's own rule: the original has no such folder.
+    /// </summary>
+    public static string BuiltInLocaleRoot { get; } = Path.Combine(AppContext.BaseDirectory, "locale");
+
+    /// <summary>
     /// The language of the install with its enabled mods (<see cref="ModList.ReadEnabled"/> in <c>mods.cfg</c> order).
     /// </summary>
     public static GameLanguage Detect(GameInstall install)
@@ -74,24 +80,28 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
     /// starting with <c>_</c>; Meitou also accepts a code it has built-in texts for (<see cref="MeitouTranslations.HasEmbedded"/>). Other unknown
     /// or absent values are English.</item>
     /// <item>A non-English choice with a <c>locale/&lt;code&gt;</c> folder registers it as an overlay; its <c>&lt;code&gt;.translation</c> follows
-    /// the core files.</item>
+    /// the core files (Meitou also takes its text form <c>&lt;code&gt;.translation.json</c> when there is no binary one).</item>
     /// <item>The first mod in load order whose <c>locale/&lt;X&gt;</c> has <c>LC_MESSAGES/main.mo</c> or <c>X.translation</c> makes X the active
     /// language (messages from that mod, no core translation); the first mod with an existing <c>X.translation</c> supplies the translation applied
     /// after all mods.</item>
     /// </list>
     /// </summary>
-    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders)
+    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders) => Detect(install, modFolders, BuiltInLocaleRoot);
+
+    /// <summary>
+    /// <see cref="Detect(GameInstall, IEnumerable{string})"/> with the folders Meitou ships under <paramref name="builtInLocaleRoot"/>: one stands
+    /// in for a <c>locale/&lt;code&gt;</c> the install lacks (Meitou's own rule).
+    /// </summary>
+    public static GameLanguage Detect(GameInstall install, IEnumerable<string> modFolders, string? builtInLocaleRoot)
     {
         var mods = modFolders.ToList();
         string localeRoot = Path.Combine(install.Root, "locale");
         string code = Choose(install).Code;
         bool isDefault = code == DefaultCode;
-        string? folder = isDefault ? null : Path.Combine(localeRoot, code);
-        if (folder is not null && !Directory.Exists(folder)) folder = null;
+        string? folder = isDefault ? null : LanguageFolder(code, localeRoot, builtInLocaleRoot);
 
         string? messages = folder is not null && Directory.Exists(Path.Combine(folder, "LC_MESSAGES")) ? Path.Combine(folder, "LC_MESSAGES") : null;
-        string? core = folder is not null && File.Exists(Path.Combine(folder, code + ".translation")) ? Path.Combine(folder,
-                code + ".translation") : null;
+        string? core = folder is null ? null : CoreTranslation(folder, code);
         string? modTranslation = null, modName = null;
         bool languageFromMod = false;
 
@@ -114,6 +124,35 @@ public sealed record GameLanguage(string Code, bool IsDefault, string? OverlayFo
         }
         return new(code, isDefault && !languageFromMod, folder, messages, core, modTranslation, languageFromMod ? modName : null,
             MeitouFilesOf(code, localeRoot, mods));
+    }
+
+    /// <summary>
+    /// The translation of the language folder <paramref name="folder"/>: <c>&lt;code&gt;.translation</c>, else Meitou's text form
+    /// <c>&lt;code&gt;.translation.json</c> (Meitou's own rule, <c>RecordTextFile</c>); null when it has neither.
+    /// </summary>
+    static string? CoreTranslation(string folder, string code)
+    {
+        foreach (string name in (ReadOnlySpan<string>)[code + ".translation", code + ".translation.json"])
+        {
+            string path = Path.Combine(folder, name);
+            if (File.Exists(path)) return path;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The folder of language <paramref name="code"/>: the install's <c>locale/&lt;code&gt;</c>, else Meitou's own under
+    /// <paramref name="builtInLocaleRoot"/>, so a translation in the install (a newer or corrected one) wins; null when neither exists.
+    /// </summary>
+    static string? LanguageFolder(string code, string localeRoot, string? builtInLocaleRoot)
+    {
+        foreach (var root in new[] { localeRoot, builtInLocaleRoot })
+        {
+            if (root is null) continue;
+            var folder = Path.Combine(root, code);
+            if (Directory.Exists(folder)) return folder;
+        }
+        return null;
     }
 
     /// <summary>
