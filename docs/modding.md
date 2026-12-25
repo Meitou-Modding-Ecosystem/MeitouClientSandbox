@@ -729,11 +729,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   allowing all keeps hash and log on 1 and 4 threads with the same asks; refusing all leaves a duel without a blow; refusing one side's start
   leaves it without a swing; a throwing filter is asked in one tick, the duel as without it, the fault hashed.
 - **Stock fills:** a registered system implementing `IStockFillFilter` (`Meitou.Simulation.Trading`) changes what the vendor lists roll before it
-  is placed: every trader's stock, building shop's containers, housed squad's home containers (a barracks', a house's) and squadless home's first
-  fill, serially in system order, before the item-created observers hear of the units. `Filter(world, fill, units)` gets a `StockFill` (tick,
-  squad or -1, town site, faction, the SQUAD_TEMPLATE, and `Home` for a home's containers rather than a shop) and may remove, change or add units;
-  the special items are not offered. One that throws is undone for that fill and disabled. **Verified** by `TownArtifactTests` (a building shop's
-  fill and a squadless home's, synthetic town).
+  is placed: every trader's stock (a homeless trader's worn bags too), building shop's containers and home's containers (a housed squad's, a
+  barracks' or a house's; a squadless home's; a town's homes stocked when it is built; the server's loot respawn), serially in system order,
+  before the item-created observers hear of the units. `Filter(world, fill, units)` gets a `StockFill` (tick; the squad whose own fill it is, -1
+  for a home stocked by its town, at its build or by the loot respawn, and a squadless one; town site; faction; the SQUAD_TEMPLATE; `Home` for a
+  home's containers rather than a shop) and may remove, change or add units; the special items are not offered. One that throws is undone for
+  that fill and disabled, and the filters after it are still asked. **Verified** by `TownArtifactTests` (synthetic town: a building shop's
+  fill, a squadless home's, a throwing filter).
 - **Trade prices:** a registered system implementing `ITradePriceFilter` (`Meitou.Simulation.Trading`) is asked
   `Price(World, in TradeDeal, long price)` for every price the game asks: the trade window's stack and unit prices and the coins it takes,
   and an NPC shopper's purchase from a building's shop counter. The deal names the tick, the item record, the units, whether the customer sells,
@@ -2905,12 +2907,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Withheld residents** (engine API, not in the original; serial phases; `Meitou.Simulation.Population.WithheldResidents`): a mod that puts
   its own squads in a town's place takes single members of the town's own squads out of the world. `Withhold(world, character, modId)` removes a
   living member of a town squad (not the player's, a roaming or campaign squad's, or a unique) as its squad leaving the world would, keeping it
-  on `Squad.Withheld` (a new leader follows when it led); false, changing nothing, otherwise. Never killed or despawned: a save writes it as a
+  on `Squad.Withheld` (a new leader follows when it led); false, changing nothing, otherwise (also for one already withheld: a resident is the
+  first mod's to withhold, and only that mod's `Release` gives it back). Never killed or despawned: a save writes it as a
   member (a loaded save's platoon keeps it as a member that left), and when its squad leaves the world it is stored with it marked
   (`StoredMember.WithheldBy`), so the squad comes back without it, still withheld. Not saved as withheld: after a load the mod withholds it
-  again once its town is loaded (`ITownLifecycleObserver`), and without the mod it is back. `Release(world, modId, site = -1)` gives the
-  mod's back (a loaded squad's where it stood, an unloaded one's with its squad); `Of(world, modId, site)` lists them. **Verified** by
-  `WithheldResidentsTests` (synthetic town: across an unload, released loaded and unloaded, a save's character count, refusals).
+  again once its town is loaded (`ITownLifecycleObserver`), and without the mod it is back. A loaded save's platoon keeps it the same way
+  (`SavedMember.WithheldBy`). A squad whose every member is withheld is not taken for wiped (no regeneration, no despawn): a platoon's leaves the
+  world at once and is not made again until one is given back. `Release(world, modId, site = -1)` gives the mod's back (a loaded squad's where it
+  stood, an unloaded one's with its squad, made once its town is in the world); `Of(world, modId, site)` lists those of squads in the world.
+  **Verified** by `WithheldResidentsTests` (synthetic town, fresh and from a save: across an unload, released loaded and unloaded, a squad
+  withheld whole, the leader withheld, a save's character count, refusals).
 - **Town overrides** (engine API, not in the original; serial phases; [simulation](simulation.md) "Town overrides"): `PopulationSystem.CheckOverrides(world,
   site)` runs a town's `override town` list now, as its zone's load would; `ApplyTownVersion(world, site, townId)` puts a TOWN of the mod's choice
   in its place (null or the town's own id: back to its own record, residents made afresh; also for a held town or one of the player's faction); both
