@@ -155,6 +155,11 @@ sealed class GameOptions
     public float NestRespawn { get; set; }
 
     /// <summary>
+    /// Try a new location in the same zone when a nest respawns on the server.
+    /// </summary>
+    public bool RelocateNests { get; set; }
+
+    /// <summary>
     /// Camp loot and home container stock come back after this many game hours (<c>--loot-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.LootRespawnHours"/>); 0: never.
     /// </summary>
@@ -831,6 +836,7 @@ sealed class GameOptions
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
+          --relocate-nests           with --server: try a new location in the same zone on nest respawn (default off)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
@@ -929,8 +935,8 @@ sealed class GameOptions
           --metal-gpu-budget <MB>    Metal: the memory guard's GPU allocation ceiling for this run (over MEITOU_METAL_GPU_BUDGET_MB, the launcher's setting;
                                      default a third of the Mac's memory, 5120 to 10240)
           --benchmark <tier> --benchmark-out <dir> [--benchmark-scenario <id>] [--load <save>]
-                                     the launcher benchmark (tier potato, low, medium, high, ultra, extreme; scenario bases, the default, on its save with --load, or
-                                     shark-flyby, a new game): its script at that tier from the
+                                     the launcher benchmark (tier potato, low, medium, high, ultra, extreme; bases (default) and stress-base need --load,
+                                     shark-flyby, hub-spin, and hub-to-bad-teeth start a new game): its script at that tier from the
                                      default settings (meitou.user.json neither read nor written, no autosave), a 1920x1080 window, the Meitou look, frame limit
                                      and vsync off, on Vulkan or with --renderer metal (a window of 1920x1080 pixels, Retina or not, no upscaler); writes
                                      frames.csv, summary.md and result.json there. Exit 7: unknown scenario; 6: the save is not the scenario's; 5: the tier
@@ -1276,6 +1282,9 @@ sealed class GameOptions
                 break;
             case "--boss-guard-respawn":
                 g.BossGuardRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--relocate-nests":
+                g.RelocateNests = true;
                 break;
             case "--nest-respawn":
                 g.NestRespawn = ParseRespawnHours(Next(), a);
@@ -1628,6 +1637,7 @@ sealed class GameOptions
             BossAttackSlots = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
+            RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,

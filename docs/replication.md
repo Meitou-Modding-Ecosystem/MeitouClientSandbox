@@ -928,7 +928,8 @@ seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view,
 another clan's sneaker through the meter as an NPC does, its squad's shared sightings left out, and is on the list at `Detected` exactly while it sees it, plus the list's 4 s
 ([perception](game/perception.md#spotting-a-sneaker)); a clan that saw the character before it sneaked does not keep it. A faction off the sneaker's side gets the record without `Stealth`, `Light` and
 `Watchers`, which are its own side's to know. NPC lookers do not count: only human factions have overlays. The overlay is not limited to the client's zones: a faction's sneakers
-travel wherever they are.
+travel wherever they are. The same visibility check excludes hidden characters from faction, inspection and seat overlays, even when an
+inspection or window stays open after detection lapses (`StealthMasks.VisibleTo`).
 
 **Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
 the revealed sneakers, the faction's, the faction's details' and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the
@@ -1517,7 +1518,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   A lone direct binding in an older save keeps its member id. Otherwise Steam is the member for a new pair. Both logins then take the same seat,
   roles and faction on this world. Distinct existing members and existing pairs stay separate. A direct join alone cannot establish a link.
 - **Recovery** (**Observed** in `PlayersWindow`, `HubHost` and `SessionCommands.Give`). In **Esc → Players**, the host can select themselves or a
-  guest, choose a faction nobody present plays, then confirm **Give**. Other bindings and the previous faction’s characters stay intact.
+  guest, choose a faction nobody present plays, then confirm **Give**. Other bindings and the previous faction’s characters stay intact. RCON does the same, and edits the
+  allowlist, without a host ([RCON](dedicated-server.md#rcon)).
   **Make owner** in the same window lets the host select a connected member (including themselves) and confirm ownership of their current faction.
   **Observed** in `HubHost` and `Leadership`: the server resolves the login to its seated member and checks the confirmed faction again at execution.
   The previous owner becomes a leader even while offline. No bindings, squads or characters move.
@@ -1832,8 +1834,13 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   `Faction` only when another human belongs to the viewer's faction, and `Coalition` only while in an active coalition; clicking a channel also switches
   the active sending channel, leaving a faction or coalition resets a hidden view back to `All`, and non-presence system notices stay visible in filtered views) over the newest
   lines, which never fade (Faithful 8, Meitou as many as fit the box); while
-  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
-  `Kenshi_TextboxStandardText`, `Kenshi_Button1` tabs packed left when optional tabs are hidden) added to the frame's controls, only the channel buttons taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
+  typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat`
+  (default `0.22 x 0.18` of the screen, `Kenshi_FloatingPanelSkin`, `Kenshi_TextboxStandardText`, `Kenshi_Button1` tabs packed left when optional
+  tabs are hidden) added to the frame's controls; the top-right `-` button collapses it to a compact `Chat` pill (pulsing gold on unread messages
+  and starred on pings) and the bottom-right `//` grip drags to resize it (`UserConfig.FaithfulChatWidth` / `FaithfulChatHeight`, clamped to
+  `220x96` px up to `65% x 60%` of the screen); the voice HUD, `@name` drop-down and channels popup follow the panel's bounds; `#` doubled
+  (`MyGuiColours.Literal`). Both UIs share `UserConfig.ChatCollapsed` and the rebindable `ToggleChat` hotkey (unbound by default), and temporarily
+  expand while typing or with the channels popup open. Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes, fades (its opacity, 20-100%, whole while typing) and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
@@ -1889,16 +1896,21 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 `MeitouVoiceHud.cs`, `FaithfulVoiceHud.cs`.
 
 - **Codec and capture**: 24 kHz mono, 20 ms frames (480 samples) captured via OpenAL Soft (`ALC_EXT_CAPTURE`, loaded only when audio is active)
-  and encoded with Opus (`Concentus` 2.2.3, VOIP mode, 24 kbps, in-band FEC, up to 512 bytes per frame; 0-byte payload marks end of speech).
+  and encoded with Opus (`Concentus` 2.2.3, VOIP mode, 24 kbps, up to 512 bytes per frame; 0-byte payload marks end of speech).
+  Concentus writes no FEC copies at these settings even with `UseInbandFEC` on (**Observed**: same packet sizes at any expected loss, and an FEC
+  decode equals PLC).
 - **Transport**: sent through `IConnection.TrySendUnreliable` (`DeliveryMethod.Unreliable` on UDP without consuming the reliable ACK window;
   `k_nSteamNetworkingSend_Unreliable | k_nSteamNetworkingSend_NoDelay` on Steam P2P with a single-chunk `Unreliable` framing byte; queue-capped
   fallback on TCP).
-- **Server routing (`HubVoice`)**: runs on the tick thread beside `HubChat` (works while paused). Server-muted identities (`HubModeration.IsMuted`)
+- **Server routing (`HubVoice`)**: while a player speaks, the tick thread renews who hears it every 50 ms (`VoiceRoute`; works while paused) and
+  the transport's thread relays each frame by it on arrival (`IConnection.UnreliableReceived`), so a tick's length adds no delay or bursts. The
+  first frame, and every frame on TCP and loopback, goes through the tick thread. Server-muted identities (`HubModeration.IsMuted`)
   are dropped, and a per-identity token bucket (75 burst, 60/s refill) caps floods. Speaker is the sender's first living selected character (falling
   back to the faction's first living character). Relayed to seated clients (excluding sender) whose camera view (within 1.5x radius) or active speaker
   is within `--voice-radius` (default: same as `--chat-local-radius`, 2250 world units, `WorldRules.VoiceRadius`); under `ForceCameraLeash` in Clans mode, non-admins also require a
   living faction character within `--voice-radius`. `--no-voice` disables voice (`WorldRules.VoiceChat`).
-- **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter ring buffer (40 ms target prefill, Opus PLC up to 3 lost frames) resampled to the
+- **Playback and spatialisation (`VoiceMixer`)**: per-seat jitter buffer (`VoiceJitterBuffer`: 60 to 240 ms gathered first, one frame longer for each
+  late frame waited for, shorter again by playing 3% faster while frames stay spare; Opus PLC fills in lost and late frames), resampled to the
   output rate and mixed into `AudioOutput` after `WwisePlayer.Mix` (before the peak limiter), so voice is unaffected by Wwise pause ducking or
   voice caps. Stereo panning follows the audio listener (`Spatial.Locate`); quadratic distance rolloff runs from `min(150, radius * 0.15)` to
   `VoiceRadius` from the camera pivot (with gentle high-zoom attenuation) or the selected character's ears when `HearFromSelected` is on.
@@ -1907,10 +1919,10 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   `/ignore <name>` mutes both text and voice via the shared `SenderTag`, the Players window (Meitou and Faithful) offers per-player local
   `Mute voice` / `Unmute voice` to all players (with an inline speaker toggle per row in Meitou UI), persisted per server in
   `MultiplayerSettings.VoiceMutes`, and the chat panel's top bar (`MeitouChatPanel` and `FaithfulChatPanel`) includes a `Mute voice`
-  checkbox that toggles and persists `VoiceChatEnabled` while on a voice-enabled server. `HubProtocol` version 108 replicates each player's
-  self-muted / voice-disabled state (`SeatInterestMessage.VoiceMuted`, `PlayerSeat.VoiceMuted`, `SeatListing.VoiceMuted`). Speaking indicators
-  and muted speaker icons (red for locally muted, slate for self-muted or voice disabled) draw on overhead tags (`StealthView` via
-  `UiPainter.SpeakerIconType`, both Vulkan and Metal) and in HUD overlays (`MeitouVoiceHud` on Vulkan and Metal, `FaithfulVoiceHud` in
+  checkbox that toggles and persists `VoiceChatEnabled` while on a voice-enabled server. `HubProtocol` version 110 replicates each player's
+  self-muted / voice-disabled state (`SeatInterestMessage.VoiceMuted`, `PlayerSeat.VoiceMuted`, `SeatListing.VoiceMuted`). Only unmuted viewers
+  see mute icons on other players' overhead tags (red for locally muted, slate for self-muted or voice disabled). `StealthView` uses
+  `UiPainter.SpeakerIconType` on Vulkan and Metal. HUD overlays show speakers and local mic status (`MeitouVoiceHud` on Vulkan and Metal, `FaithfulVoiceHud` in
   Faithful UI). Metal runtime is untested beyond compilation (`-p:MeitouMetal=true`).
 
 ## Unstuck

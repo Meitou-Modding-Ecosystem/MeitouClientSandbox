@@ -864,8 +864,10 @@ public static class HubProtocol
     /// Version 116 adds <see cref="DebugSetRoads"/> for the level editor's Navmesh Tools.
     /// Version 117 adds sparse byte changes for zone and faction machine lists.
     /// Version 118 sends compact clock, character, panel and variable-length record changes and shares duplicate appearance data.
+    /// Version 119 sends the player campfire deadline on each building snapshot.
+    /// Version 120 generalizes the deadline to temporary buildings and unstarted sites, changing the building snapshot's field order.
     /// </summary>
-    public const int Version = 118;
+    public const int Version = 120;
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.

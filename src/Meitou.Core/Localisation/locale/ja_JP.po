@@ -3459,8 +3459,8 @@ msgstr "このセーブから MOD とそのロード順を取り込む："
 msgid "Tech level:"
 msgstr "技術レベル："
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "バグやその他の報告は GitHub の公開 Issue（バージョン、設定、ロード順付き）になり、機能リクエストは Discord の #suggestions に投稿されます。"
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "何がうまくいかなかったか、ご意見をお聞かせください。Meitou のバージョン、設定、ロード順を添えて、GitHub の公開 Issue になります。"
 
 msgid "Temperature"
 msgstr "気温"
@@ -3494,9 +3494,6 @@ msgstr "テクスチャ解像度。地形の変更は再起動が必要です。
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "フィードバックありがとうございます！Discord の #suggestions に投稿されました。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"
@@ -8604,6 +8601,15 @@ msgstr "---所有物の申し出---"
 msgid "The host gave this faction to {1}."
 msgstr "ホストがこの勢力を{1}に渡しました。"
 
+msgid "The server stops in {1}."
+msgstr "サーバーは{1}後に停止します。"
+
+msgid "The server stops in {1}: {2}"
+msgstr "サーバーは{1}後に停止します：{2}"
+
+msgid "The server is not stopping after all."
+msgstr "サーバーの停止は取り消されました。"
+
 msgid "{1} joined the game."
 msgstr "{1}がゲームに参加しました。"
 
@@ -9686,6 +9692,9 @@ msgstr "門:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "{1,num}時間後に収用され、あなたの勢力にc.{2,num}が支払われます。それまでに中を空にしてください。"
 
+msgid "Expires in:"
+msgstr "消滅まで："
+
 msgid "Reclaimed in:"
 msgstr "収用まで:"
 
@@ -9855,6 +9864,9 @@ msgid "Equipped"
 msgstr "装備中"
 
 msgid "Outpost"
+msgstr "拠点"
+
+msgid "Outposts"
 msgstr "拠点"
 
 msgid "Near {1}"
@@ -11214,6 +11226,12 @@ msgstr "巣の復活"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "全滅した巣は、このゲーム内時間が経つと復活します（0: なし）。"
 
+msgid "Relocate nests"
+msgstr "巣の位置を変更"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "巣が再出現するときに、同じゾーン内で別の場所を探します。"
+
 msgid "Loot respawn"
 msgstr "戦利品の再配置"
 
@@ -12263,6 +12281,18 @@ msgstr "全体チャットからの退出を許可"
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "プレイヤーが全体チャットを非表示にできるようにします。サーバーのお知らせは全員に届きます。"
 
+msgid "Hub spin"
+msgstr "ハブでのカメラ回転"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "最大までズームアウトして高速回転"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "ハブで最大までズームアウトしてカメラを高速回転"
+
+msgid "Fast orbit"
+msgstr "高速回転"
+
 msgid "Reset population"
 msgstr "住民をリセット"
 
@@ -12912,3 +12942,27 @@ msgstr "施錠中の監獄では門の外で釈放"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
+
+msgid "Voice"
+msgstr "ボイス"
+
+msgid "Toggle Chat"
+msgstr "チャット表示切替"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "サーバー上: チャットパネルを表示または非表示にします。"
+
+msgid "Hide chat"
+msgstr "チャットを隠す"
+
+msgid "Show chat"
+msgstr "チャットを表示"
+
+msgid "Show town limits"
+msgstr "街の境界を表示"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "建築モード中および街パネルにカーソルを合わせたとき、街の境界を白い円と透明へ薄れる壁で表示します。"
+
+msgid "Limits"
+msgstr "境界"
