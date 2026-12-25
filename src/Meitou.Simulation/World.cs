@@ -1917,8 +1917,9 @@ public sealed partial class World : IDisposable
     {
         var table = Characters;
         var prof = Profile.Enabled ? Profile : null;
-        prof?.Begin(_systems.Count);
+        prof?.Begin(_systems.Count, TickSeconds);
 
+        _pool.Warm = Settings.Server is not null && _pool.ThreadCount >= WarmFromThreads;
         ApplyHeldCommands();
         try
         {
@@ -1928,10 +1929,17 @@ public sealed partial class World : IDisposable
         finally
         {
             Offline.Restore(table);
+            _pool.Warm = false;
         }
 
         FinishTick(table, prof, publish, views);
     }
+
+    /// <summary>
+    /// The simulation threads from which a server's tick keeps one helper awake (<see cref="WorkerPool.Warm"/>): with fewer, its processor is worth
+    /// more to the rest of the process.
+    /// </summary>
+    const int WarmFromThreads = 5;
 
     /// <summary>
     /// Runs the simulation phases while suspended slots are excluded from targeting and scheduling.

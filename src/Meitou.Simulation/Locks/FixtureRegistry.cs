@@ -175,6 +175,18 @@ public sealed partial class FixtureRegistry
     public IReadOnlyList<Fixture> OfBuilding(string buildingInstance) => _byBuilding.TryGetValue(buildingInstance, out var l) ? l : [];
 
     /// <summary>
+    /// The doors among <see cref="OfBuilding"/> of a placed building, in its order, remembered on the site until a fixture comes or goes.
+    /// </summary>
+    internal Fixture[] DoorsOf(Construction.BuildSite site)
+    {
+        if (site.Doors is { } known && known.Revision == IdsRevision) return known.Fixtures;
+
+        Fixture[] doors = [.. OfBuilding(site.Id).Where(f => f.Kind == FixtureKind.Door)];
+        site.Doors = new Construction.BuildSite.KnownDoors(IdsRevision, doors);
+        return doors;
+    }
+
+    /// <summary>
     /// Whether the site's buildings are registered.
     /// </summary>
     public bool IsRegistered(int site) => _sites.Contains(site);
@@ -554,6 +566,11 @@ public sealed partial class FixtureRegistry
     List<Fixture>? _cageList;
 
     /// <summary>
+    /// The ticks over which a server looks at every bed once (<see cref="HoldSleepers"/>).
+    /// </summary>
+    const int ServerBedTurns = 4;
+
+    /// <summary>
     /// Every bed (null: build it again).
     /// </summary>
     List<Fixture>? _bedList;
@@ -911,6 +928,21 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// What works out the rooms and lights of the site's standing buildings ahead of <see cref="RegisterSite"/> (<see cref="ISightSource.Prepare"/>),
+    /// for the build thread; null when the site is registered already.
+    /// </summary>
+    internal Action? SightReader(Perception.ISightSource sight, PopulationData data, int site)
+    {
+        if (_sites.Contains(site)) return null;
+
+        var standing = data.Sites[site].Buildings
+            .Where(b => !IsDestroyed(b))
+            .Select(b => SightBuilding(b, destroyed: false))
+            .ToList();
+        return () => standing.ForEach(sight.Prepare);
+    }
+
+    /// <summary>
     /// Registers a town building and adds it to the sight's occluders. A gate the last labelling listed gets its first code back on its first door.
     /// </summary>
     void RegisterWithSight(World world, PopulationData data, int site, TownBuilding b, int townFaction)
@@ -1048,8 +1080,7 @@ public sealed partial class FixtureRegistry
         bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
-        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatSpots.Values.Any(s => s.Building == b.Key))
-            return;
+        if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatedBuildings.Contains(b.Key)) return;
 
         IndexBuilding(b.Key, list);
         _usableData ??= data;
@@ -1319,11 +1350,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropSpots(Fixture f)
     {
-        if (f.Contents is not null)
-        {
-            _containerSpots = null;
-            _containersByCell = null;
-        }
+        if (f.Contents is not null) DropContainerSpots();
         if (f.Kind == FixtureKind.Door)
         {
             _doorPicks = null;
@@ -1774,8 +1801,7 @@ public sealed partial class FixtureRegistry
         IdsRevision++;
         DropOwnedLists();
         _containerList = null;
-        _containersByCell = null;
-        _containerSpots = null;
+        DropContainerSpots();
         _doorPicks = null;
         _doorsByCell = null;
         _doorsByBuilding = null;
@@ -1797,7 +1823,17 @@ public sealed partial class FixtureRegistry
     void DropCageSpots()
     {
         _publishedCages = null;
-        if (!_cagesByArea.IsEmpty) _cagesByArea.Clear();
+        _cagesByArea.Clear();
+    }
+
+    /// <summary>
+    /// A moved, added or removed container changes the published spots, the cells and the search areas it belongs to.
+    /// </summary>
+    void DropContainerSpots()
+    {
+        _containerSpots = null;
+        _containersByCell = null;
+        _containersByArea.Clear();
     }
 
     /// <summary>
@@ -3137,14 +3173,16 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Re-places every sleeper at the bed's use node nearest where it is now, each update (<c>FUN_1405cf130</c> mode 1: the bed's position and
     /// direction markers are asked with the character's current position, <c>FUN_14054b850</c>, and written to it, <b>Verified</b>): a sleeper moved
-    /// off its node by anything else lies on the nearest one again.
+    /// off its node by anything else lies on the nearest one again. A server takes the beds in turns (<see cref="ServerBedTurns"/>).
     /// </summary>
     void HoldSleepers(World world)
     {
-        var table = world.Characters;
-        foreach (var f in _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)])
+        var beds = _bedList ??= [.. _all.Where(x => x.Kind == FixtureKind.Bed)];
+        int turns = world.Settings.Server is null ? 1 : ServerBedTurns;
+        for (int b = (int)(world.Tick % turns); b < beds.Count; b += turns)
         {
             // By index: a foreach over the read-only list would allocate an enumerator per bed each tick.
+            var f = beds[b];
             var sleepers = f.Occupants;
             for (int i = 0; i < sleepers.Count; i++)
                 HoldSleeper(world, f, sleepers[i]);
@@ -3183,17 +3221,37 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Puts a character leaving <paramref name="cage"/> at its <see cref="ExitSpot"/> put on the navmesh (<see cref="StandOutSpot"/>), facing as it
-    /// did, standing through the start path as <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with,
-    /// <see cref="HoldCaged"/>); it stays where it is when the cage has no use node or no navmesh lies near that node.
+    /// Places a character leaving <paramref name="cage"/> at the jail exit on a lawful release from a locked jail, otherwise at the cage's
+    /// <see cref="ExitSpot"/>. Both snap to the navmesh and keep its facing. With neither landing it stays where it is. Stand it through the start
+    /// path as <see cref="Hold"/> does (a cage keeps whatever task its occupant came in or was loaded with, <see cref="HoldCaged"/>).
     /// </summary>
-    static void StepOut(World world, int slot, Fixture cage)
+    static void StepOut(World world, int slot, Fixture cage, bool lawfulRelease = false)
     {
         var table = world.Characters;
-        if (ExitSpot(cage) is not { } node || StandOutSpot(world.Walkability, node, table.Cold(slot)) is not { } at) return;
+        var leaving = table.Cold(slot);
+        var landing = lawfulRelease ? JailExit(world, cage, leaving) : null;
+
+        if (landing is null && ExitSpot(cage) is { } node) landing = StandOutSpot(world.Walkability, node, leaving);
+        if (landing is not { } at) return;
 
         table.Place(slot, at, table.Next[slot].Yaw);
         TaskStart.Step(table, slot, CharacterTask.Idle);   // the teleport stands it
+    }
+
+    /// <summary>
+    /// The Meitou release point for a player in a locked jail. Use the same exterior point as a move kept outside the building.
+    /// Leave the doors and the residents' lock flag alone. No door geometry or no walkable landing means the usual cage exit.
+    /// </summary>
+    static Vector3? JailExit(World world, Fixture cage, CharacterCold? leaving)
+    {
+        if (leaving is not { IsPlayer: true, SlaveState: 0 } || world.Players.IsPlayed(cage.Owner)) return null;
+        if (world.SystemOf<ArrestSystem>() is not { Settings.ReleaseOutsideFix: true }) return null;
+
+        // Residents can still report trespass after a stranger has picked the door. A locked door can also block exit without the house flag.
+        if (!world.Fixtures.IsShut(cage.Building) && world.SystemOf<LockSystem>()?.IsHouseLocked(world, cage.Building) != true) return null;
+        if (LockSystem.FirstDoor(world, cage.Building) is not { } door || DoorPoints.PastFirstDoor(world, door) is not { } point) return null;
+
+        return StandOutSpot(world.Walkability, point, leaving);
     }
 
     /// <summary>
@@ -3246,7 +3304,9 @@ public sealed partial class FixtureRegistry
             // A cage the server's offline rule opened for this prisoner keeps its lock (OfflineProtection.CageLetsOut).
             if (cage.Lock is { } l && !world.Offline.CageLetsOut(cage.Owner, c)) l.Locked = false;
             if (cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-            StepOut(world, s, cage);
+
+            bool lawful = jailer && releaserFaction == cage.Owner && crimes?.Factions.Books(releaserFaction) == true;
+            StepOut(world, s, cage, lawful);
         }
 
         if (releaserFaction >= 0 && crimes is not null && crimes.Factions.Books(releaserFaction) && c.Bounties is { } ledger)
@@ -3359,7 +3419,7 @@ public sealed partial class FixtureRegistry
         var cage = c.InWhat is { } id ? Find(id) : null;
         bool escape = cage is not null && !c.Kidnapped && !VoluntaryRack(cage) && EscapeFlag(world, c, cage, escapeFlag, crimes);
         if (cage is not null && cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
-        if (cage is not null) StepOut(world, s, cage);
+        if (cage is not null) StepOut(world, s, cage, lawfulRelease: !escapeFlag);
         Clear(c);
 
         if (!(cage is not null && crimes?.Factions.NotReal(cage.Owner) == true)) c.Escaped = escape;

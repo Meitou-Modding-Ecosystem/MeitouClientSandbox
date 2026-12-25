@@ -625,17 +625,11 @@ public sealed class PopulationData
 
     /// <summary>
     /// Whether any human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town
-    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.KeepsResidentsOut"/> for each).
+    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.HumansKeepResidentsOut"/>); before a game starts, the game data's player's.
     /// </summary>
-    public bool KeepsResidentsOut(World world, int site, string key)
-    {
-        foreach (int player in PlayerFactionsOf(world))
-        {
-            if (world.Fixtures.KeepsResidentsOut(this, site, key, player)) return true;
-        }
-
-        return false;
-    }
+    public bool KeepsResidentsOut(World world, int site, string key) => world.Player.Exists
+        ? world.Fixtures.HumansKeepResidentsOut(world, this, site, key)
+        : world.Fixtures.KeepsResidentsOut(this, site, key, PlayerFaction);
 
     /// <summary>
     /// The human faction that owns the placed town <paramref name="site"/>, else the player's (<see cref="PlayerFactionOf"/>): the faction whose
@@ -1022,9 +1016,29 @@ public sealed class PopulationData
     public ISightSource? Sight { get; set; }
 
     /// <summary>
+    /// Backing field for <see cref="Roads"/> so the level editor can replace the network safely while readers inspect it.
+    /// </summary>
+    RoadNetwork? _roads;
+
+    /// <summary>
     /// The road network squads travel by, off screen here and on screen through the walkability's long routes (null: none, they go straight).
     /// </summary>
-    public RoadNetwork? Roads { get; init; }
+    public RoadNetwork? Roads { get => Volatile.Read(ref _roads); init => _roads = value; }
+
+    /// <summary>
+    /// Replaces <see cref="Roads"/> in place on the running world (the level editor's <see cref="DebugSetRoads"/>).
+    /// </summary>
+    internal void SetRoads(RoadNetwork? roads) => Volatile.Write(ref _roads, roads);
+
+    /// <summary>
+    /// This data with <paramref name="roads"/> for the next world: a shallow copy so the running world keeps its own road network.
+    /// </summary>
+    internal PopulationData WithRoads(RoadNetwork? roads)
+    {
+        var copy = (PopulationData)MemberwiseClone();
+        copy._roads = roads;
+        return copy;
+    }
 
     /// <summary>
     /// The new-game options that change the body mechanics (hunger time, chance of death...).
@@ -1063,6 +1077,11 @@ public sealed class PopulationData
     /// The faction index a squad template's <c>faction</c> reference names, by template id (<see cref="HousedFaction"/>); -1 for none.
     /// </summary>
     readonly ConcurrentDictionary<string, int> _housedFaction = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a BUILDING record is a house a faction may hold as a plot, by record id (<see cref="Construction.PropertyScope"/>).
+    /// </summary>
+    internal ConcurrentDictionary<string, bool> PlotHouses { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The turret buildings of each site, cached by <see cref="Turrets"/> (locked: the AI asks from worker threads).

@@ -655,6 +655,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public long Key;
         /// <summary>
+        /// Its <see cref="CharacterInstance.Character"/>.
+        /// </summary>
+        public Simulation.CharacterId? Character;
+        /// <summary>
         /// Beyond <see cref="DrawDistance"/> (or <see cref="CharacterInstance.Hidden"/>) but posed for its portrait (<see cref="PortraitRequests"/>):
         /// not drawn in the world.
         /// </summary>
@@ -1884,7 +1888,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         (l.Mouth, l.BoneMeshes) = (inst.Mouth, inst.BoneMeshes);
         (l.Centre, l.Radius, l.Pixels) = (f.Centre, f.Radius, f.Pixels);
         (l.BoneBase, l.PartBase, l.AttachBase) = (entry.BoneBase, entry.PartBase, entry.AttachBase);
-        l.Bones = inst.Bones;
+        (l.Bones, l.Character) = (inst.Bones, inst.Character);
         l.Blood = l.WornBlood = inst.Blood;
         (l.HiddenRegions, l.ShownRegions) = (inst.HiddenRegions, inst.ShownRegions);
         (l.GearColour, l.GearAmounts) = (0, 0);
@@ -2220,6 +2224,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var scratch = rig.Rent();
         scratch.PoseDerived(asset.Shape, LayersOf(in l), bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
             l.UnitMovement);
+        poseMods?.AdjustPose(in poseContext, new PosedSkeleton(rig, scratch));
         if (!l.PortraitOnly)
         {
             CharacterIk.Solve(scratch, rig, asset.Shape, asset, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
@@ -2259,6 +2264,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     PoseModifierContext PoseContextOf(in Live l, SkeletonRig rig, bool snap) => new()
     {
         CharacterKey = l.Key,
+        Character = l.Character,
+        Animations = l.Poses,
+        WeaponDrawn = l.WeaponDrawn,
+        IsRagdoll = l.Bones is not null,
         Rig = rig,
         World = l.World,
         Scale = l.Scale,
@@ -2813,20 +2822,21 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         // Solid until the opacity map is resident.
         if (m.SeeThrough && has[CharacterShaders.SlotOpacity]) flags |= CharacterShaders.SeeThrough;
 
-        // Textures assigned but not resident yet: a hair's diffuse (its cut-out), a clipped item's normal map, the head's maps. A normal map whose
-        // file is missing never arrives: the game keeps the template's flat.dds, which cuts nothing (docs/characters.md, the clip).
-        var normal = m.Tex[CharacterShaders.SlotNormal];
-        bool normalPending = m.ClipOnNormalAlpha && normal is not null && normal.State != WorldTexture.Residency.Missing
-            && !has[CharacterShaders.SlotNormal];
-        if (m.Shading == CharacterShaders.ShadeHair && m.Tex[CharacterShaders.SlotDiffuse] is not null && !has[CharacterShaders.SlotDiffuse]
-            || normalPending)
-            flags |= CharacterShaders.AlphaPending;
+        if (AlphaPending(m)) flags |= CharacterShaders.AlphaPending;
         if (m.Tex[CharacterShaders.SlotHeadDiffuse] is not null && !has[CharacterShaders.SlotHeadDiffuse])
             flags |= CharacterShaders.HeadPending;
         if (m.Tex[CharacterShaders.SlotHeadNormal] is not null && !has[CharacterShaders.SlotHeadNormal])
             flags |= CharacterShaders.HeadNormalPending;
         return flags;
     }
+
+    /// <summary>
+    /// The shader discards the whole part until its cut-out is resident. A missing normal file leaves the template's flat.dds, which cuts
+    /// nothing (docs/characters.md, the clip). Hair still needs its assigned diffuse.
+    /// </summary>
+    static bool AlphaPending(PartMaterial m) =>
+        m.Shading == CharacterShaders.ShadeHair && m.Tex[CharacterShaders.SlotDiffuse] is { Native: null }
+        || m.ClipOnNormalAlpha && m.Tex[CharacterShaders.SlotNormal] is { Native: null, State: not WorldTexture.Residency.Missing };
 
     /// <summary>
     /// Waits for everything wanted to be built and loaded (stills): every appearance of the list, every texture.

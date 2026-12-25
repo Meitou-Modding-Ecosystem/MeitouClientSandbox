@@ -505,6 +505,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   posed (cloth, hair, an active ragdoll), never the simulation. Modifiers run by `Priority` (default 0), lowest first, equal priorities in load
   and registration order, each given what the one before left. `NeedsRepose(key)` (host thread, while the renderer picks the characters to
   pose this frame) keeps an unfrozen character posing every frame, on screen or off, while any modifier answers true.
+  `AdjustPose(context, pose)` changes the animated pose itself: `PosedSkeleton` reads any bone in model space (+X left, +Y up, +Z forward)
+  and `Turn`, `Move` and `LeanAtLeast` change it with its whole subtree, before the IK (which still plants the feet), the skinning, the
+  attachments and the gear sway. Display only: hits and reach follow the unchanged simulation pose. Name a condition from the context:
+  `Animations` (each with its weight; scale by it to fade with the animation), `WeaponDrawn`, `IsRagdoll`, and `Character` for what the mod's
+  systems know of the character (null for a preview). Sharing: each modifier sees what the ones before left. `Turn` and `Move` add up, so
+  two mods answering the same condition stack; `LeanAtLeast` only makes up what is missing, so for one direction the largest request holds
+  whatever the order (at weight 1). Use it for clearance, such as arms held out from bulky armour.
   `ResolveBonePose(context, current)` runs before the skinning and may return another `BonePose` (null: the animation's own), which the
   attachments, the gear sway and Big Head Mode then follow. `ModifyPalette(context, palette)` runs after the
   skinning and the sway, before the upload, on the palette's bone matrices: the rig's bones (`context.Rig.BoneCount`), and for a person
@@ -514,7 +521,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (posed for a portrait only, not drawn in the world), `Snap` (a first pose or a snap: no blend from the last) and the renderer's motion clock. A throw is logged
   with the mod id and turns that modifier off. The game's world renderer gets them on both backends (`CharacterRenderer.PoseModifiers`, set
   at boot and when the mods load); tools' renderers (icons, the crowd harness) do not. Metal untested. **Verified** by
-  `ModPoseModifierTests` (order, `NeedsRepose`, the chained pose and palette, a throwing modifier); not seen drawn in the game.
+  `ModPoseModifierTests` (order, `NeedsRepose`, the chained pose and palette, a throwing modifier, a subtree turned, leans that do not
+  stack). **Observed** in the game (Windows, Vulkan, offscreen): a scratch mod's `LeanAtLeast` held armoured characters' hanging arms out.
 - <a id="camera-modifiers"></a>**Camera modifiers:** `AddCameraModifier(ICameraModifier)` on `ModContext` moves the drawn camera once a frame
   on the host's thread, after the rig, the free camera or the cinema placed it and before photo mode and the draw (never over the title, nor
   in photo mode, which owns the lens). Modifiers run by `Priority` (default 0), lowest first, equal ones in load and registration order;
@@ -1112,6 +1120,31 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   is built for rules and the check is unchanged. A rule that throws is logged and
   not asked again. What a lifted reason allows is the mod's to answer for: furniture placed outdoors stands with no parent building, and
   whatever reads indoors (rain on farms and rain collectors, lights, beds) treats it as outdoors. Engine API, not in the original.
+- <a id="snap-sockets"></a>**Snap sockets:** a data field, no code: pieces made to stand edge to edge (walkways, wall panels, floor tiles, fences)
+  join by themselves in build mode. A BUILDING's string `meitou snap sockets` lists its joining edges as `x,y,z,yaw[,joint]`, separated by `;`: a
+  point in the record's own unscaled model space (the mesh file's axes, y up; the record's `scale` is applied), the turn in degrees that points out of
+  the edge (0 along +Z, 90 along +X), and the joint's name. `meitou snap kit` names the joint of the entries that give none; an entry with neither (or
+  only `+` or `-`) is left out. Two edges join when their joints have the same name, so mods that agree on a name fit each other's pieces; a name
+  ending in `+` joins only the one ending in `-` (a plug and its socket). A straight wall 32 long is `16,0,0,90;-16,0,0,-90` with a kit name.
+  - A ghost with sockets, brought near a free edge of a piece that stands (the player's own, or an ally's where building is permitted) or is queued,
+    takes the place and turn at which the two edges meet, face to face at the same height, leaning as the other piece leans. The view ray picks the
+    edge first (within 9 units, up to what the pointer rests on, so a raised edge can be pointed at), then the cursor (within 14 across the ground) or
+    the ghost's own end (within 14, turned within 45 degrees of it), both only for edges less than 40 above or below; of the ends that could join, the
+    one needing the least turn is taken, so turning the ghost chooses. An edge two pieces already share is passed over, and an edge where the piece
+    would be refused gives way to the next.
+  - It joins pieces in the same place only: on the terrain (there the level data's buildings too), on the same carrier, or on the same floor of the
+    same building. Furniture the level data puts inside a town's house is not joined. A `links together` wall joins by its line and ignores its own
+    sockets, though other pieces may join them.
+  - Holding Shift, or the Meitou HUD's Precision switch, places freely. The gizmo's ground handle joins a moved piece when one of its own ends comes
+    within reach while turned within 45 degrees of a free socket (no view-ray picking); its arrows and rings, the nudge keys and the `build` command
+    never pull a piece to a joint, but let one stand at a joint it meets exactly.
+  - Every placement rule still applies at the joint, with two differences: the pieces met at a joint may touch (their collision, footprint boxes, or
+    farm plant box separated along the joint's outward axis or the host's up axis to within 0.25), and the joint's height stands, so ground too low or
+    too high for the piece refuses it instead of moving it. The placed piece is an ordinary one: nothing of the joint is saved, and the original game
+    ignores both fields.
+  - To enter the fields in the construction set, add `meitou snap sockets: "" "Meitou: x,y,z,yaw[,joint]; ..."` and `meitou snap kit: "" "Meitou: the
+    joint's name"` under `[BUILDING]` in the install's `fcs.def` (kept as the weapon fields below are). Runs each frame while a ghost with sockets is
+    held; a building without them costs one count. Engine API, not in the original.
 - **Combat moves:** `AddCombatMove(source)`: `source(world, id, tick)` answers a `CombatMove` (a `CombatTechnique` and its progress, 0 to
   1) or null, and the animation plays the first answer, in load order, as the character's technique (`CombatSystem.ModMove`);
   `CombatMove.Clip(animation, progress)` plays any ANIMATION clip instead, by record name (else string id), e.g. `medic` (the first-aid
@@ -1933,9 +1966,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   redraws moved items at their new pose (re-laying a dropped item on terrain for yaw-only turns so it stays flush with the slope, or turning its
   initial laid pose by the 3D rotation delta, and updating picking and interior floor visibility). A system implementing `IGroundItemMoveObserver`
   hears `GroundItemMoved(world, in GroundItemMoved)` serially in system order after a single move or after all moves in a batch are applied
-  (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused (the id index stays null and no observer runs); when used, O(1)
-  lookup per moved item (index rebuilt only when items are added or removed), and a tick with a move publishes the item list again for the host to
-  diff without allocations. Engine API, not in the original.
+  (fault-isolated and hashed on fault via `SerialHooks`). Cost: zero when unused; when used, a binary search per moved item, and a tick with a
+  move publishes the item list again for the host to diff without allocations. Engine API, not in the original.
 - <a id="ground-types"></a>**Ground types:** `SystemBuildContext.Options.GroundTypes` (`Meitou.Simulation.Ground.IGroundTypes`) gives the
   ground type at a point. It reads the biome and overlay maps, with the slope layer by steepness, or the floor material of a building. The
   host's answer is safe on the simulation's thread; it is `PlainGround` without a host. `SystemBuildContext.Options` also has the host's
