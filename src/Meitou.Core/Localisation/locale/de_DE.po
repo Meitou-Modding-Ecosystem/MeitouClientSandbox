@@ -3459,8 +3459,8 @@ msgstr "Die Mods und ihre Ladereihenfolge aus diesem Spielstand übernehmen:"
 msgid "Tech level:"
 msgstr "Techstufe:"
 
-msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
-msgstr "Fehler und andere Meldungen werden öffentliche GitHub-Issues (mit Version, Einstellungen und Ladereihenfolge); Funktionswünsche werden in #suggestions auf Discord gepostet."
+msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
+msgstr "Sag uns, was schiefging oder was du denkst. Es wird ein öffentliches Issue auf GitHub, mit deiner Meitou-Version, deinen Einstellungen und deiner Ladereihenfolge."
 
 msgid "Temperature"
 msgstr "Farbtemperatur"
@@ -3494,9 +3494,6 @@ msgstr "Texturauflösung; Geländeänderungen erfordern einen Neustart."
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Danke für das Feedback! Es ist jetzt Issue #{1} auf GitHub."
-
-msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
-msgstr "Danke für das Feedback! Es ist jetzt ein Beitrag in #suggestions auf Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrechen."
@@ -8607,6 +8604,15 @@ msgstr "---Besitzangebote---"
 msgid "The host gave this faction to {1}."
 msgstr "Der Host hat diese Fraktion an {1} übergeben."
 
+msgid "The server stops in {1}."
+msgstr "Der Server stoppt in {1}."
+
+msgid "The server stops in {1}: {2}"
+msgstr "Der Server stoppt in {1}: {2}"
+
+msgid "The server is not stopping after all."
+msgstr "Der Server stoppt nun doch nicht."
+
 msgid "{1} joined the game."
 msgstr "{1} ist dem Spiel beigetreten."
 
@@ -9689,6 +9695,9 @@ msgstr "Tor:"
 msgid "Reclaimed by eminent domain in {1,num} hours; your faction is paid c.{2,num}. Empty it before then."
 msgstr "Wird in {1,num} Stunden enteignet; deine Fraktion erhält c.{2,num}. Räume es bis dahin."
 
+msgid "Expires in:"
+msgstr "Läuft ab in:"
+
 msgid "Reclaimed in:"
 msgstr "Enteignet in:"
 
@@ -9858,6 +9867,9 @@ msgid "Equipped"
 msgstr "Ausgerüstet"
 
 msgid "Outpost"
+msgstr "Außenposten"
+
+msgid "Outposts"
 msgstr "Außenposten"
 
 msgid "Near {1}"
@@ -11218,6 +11230,12 @@ msgstr "Nester kehren zurück"
 msgid "A wiped-out nest stands again after this many game hours (0: never)."
 msgstr "Ein ausgelöschtes Nest entsteht nach so vielen Spielstunden neu (0: nie)."
 
+msgid "Relocate nests"
+msgstr "Nester verlegen"
+
+msgid "When nests respawn, try a new spot in the same zone."
+msgstr "Beim Wiedererscheinen von Nestern einen neuen Platz in derselben Zone suchen."
+
 msgid "Loot respawn"
 msgstr "Beute kehrt zurück"
 
@@ -12267,6 +12285,18 @@ msgstr "Verlassen des globalen Chats erlauben"
 msgid "Allow players to opt out of Global chat; server announcements still reach everyone."
 msgstr "Erlaubt Spielern, den globalen Chat auszublenden; Server-Ankündigungen erreichen weiterhin alle."
 
+msgid "Hub spin"
+msgstr "Kameradrehung in The Hub"
+
+msgid "Rapid rotation at maximum zoom out"
+msgstr "Schnelle Drehung bei maximalem Kameraabstand"
+
+msgid "Hub spin: rapid rotation at maximum zoom out"
+msgstr "Kameradrehung in The Hub bei maximalem Abstand"
+
+msgid "Fast orbit"
+msgstr "Schnelle Drehung"
+
 msgid "Reset population"
 msgstr "Bevölkerung zurücksetzen"
 
@@ -12916,3 +12946,27 @@ msgstr "Freilassung vor verschlossenen Gefängnissen"
 
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "Wenn die Wachen dich freilassen oder jemand deine Kaution zahlt, stehst du vor der Tür des verschlossenen Gefängnisses. So vermeidest du eine Anzeige wegen Hausfriedensbruchs."
+
+msgid "Voice"
+msgstr "Sprache"
+
+msgid "Toggle Chat"
+msgstr "Chat umschalten"
+
+msgid "On a server: show or hide the chat panel."
+msgstr "Auf einem Server: das Chatfenster ein- oder ausblenden."
+
+msgid "Hide chat"
+msgstr "Chat ausblenden"
+
+msgid "Show chat"
+msgstr "Chat einblenden"
+
+msgid "Show town limits"
+msgstr "Stadtgrenzen anzeigen"
+
+msgid "Draws town limits as a white circle with a fading wall in build mode and when hovering the town panel."
+msgstr "Zeichnet Stadtgrenzen im Baumodus und beim Überfahren des Stadtfensters als weißen Kreis mit verblassender Wand."
+
+msgid "Limits"
+msgstr "Grenzen"

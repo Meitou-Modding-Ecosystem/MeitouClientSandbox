@@ -47,7 +47,7 @@ dialog input{width:100%;flex:auto}
 #tabs button{padding:7px clamp(8px,1.3vw,24px);color:var(--muted);background:none;border-color:transparent;font-weight:400}
 #tabs button:hover{color:var(--ink);background:#201c18}
 #tabs [aria-selected=true],#ranges [aria-pressed=true]{color:var(--ink);background:#494542;border-color:#918b85}
-#unread{margin-left:5px;font-weight:bold;color:#edb68d}
+#unread{display:inline-block;width:3ch;margin-left:5px;font-variant-numeric:tabular-nums;font-weight:bold;color:#edb68d}
 #feedback{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:90vw;max-height:30vh;overflow:auto;z-index:6;
     border:1px solid #795b42;background:#29211b;color:var(--ink);box-shadow:0 4px 24px #0008;padding:12px 20px;overflow-wrap:anywhere}
 .mapHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -68,6 +68,9 @@ dialog input{width:100%;flex:auto}
 #layers{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
 #layers label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
 #layers input{flex:none;min-width:0;padding:0;accent-color:#a8b774}
+#propertyFilters{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:8px}
+#propertyFilters input{min-width:0;vertical-align:middle}
+#idleDays{width:72px}
 #property{overflow:auto;margin-top:8px}
 #property article{display:block;padding:8px 0}
 #property button{padding:0;border:none;background:transparent;color:#f3f1ee;text-align:left}
@@ -94,9 +97,13 @@ dialog input{width:100%;flex:auto}
 #connected span{min-width:0;overflow-wrap:anywhere}
 #connected small{display:block;font-weight:400}
 #connected button>small{white-space:nowrap;font-size:12px;color:var(--olive);font-variant-numeric:tabular-nums}
-#chat{flex:1;overflow-x:hidden;overflow-anchor:none;background:#100e0c;border:1px solid #37312b;padding:4px 16px}
+#chatFilters{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:10px}
+#chatFilters label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#chatFilters label:has(:checked){color:var(--ink)}
+#chatFilters input{flex:none;min-width:0;margin:0}
+#chat{flex:1;scrollbar-gutter:stable;overflow-x:hidden;overflow-anchor:none;background:#100e0c;border:1px solid #37312b;padding:4px 16px}
 #chat>small{display:block;margin-top:12px}
-#chat p{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
+#chat p{position:relative;overflow:clip;display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;border:0;padding:4px 0}
 #chat strong:after{content:": ";font-weight:400}
 #chat time{font-size:12px;line-height:22px;font-variant-numeric:tabular-nums}
 #chat .tag{font-size:12px;font-weight:650;margin-right:8px}
@@ -107,8 +114,8 @@ dialog input{width:100%;flex:auto}
 #jump{position:relative;text-align:center}
 #jump button{position:absolute;bottom:10px;transform:translateX(-50%);background:#38271b;border-color:#846144;color:#ffca91;white-space:nowrap}
 @media(prefers-reduced-motion:no-preference){
-    #chat .incoming{animation:arrive .36s cubic-bezier(.15,.74,.28,1) var(--delay,0ms) backwards}
-    @keyframes arrive{from{transform:translate(28px,14px);opacity:0}to{transform:none;opacity:1}}
+    #chat .incoming>*{animation:arrive .36s cubic-bezier(.15,.74,.28,1) var(--delay,0ms) backwards}
+    @keyframes arrive{from{transform:translateY(8px);opacity:.7}to{transform:none;opacity:1}}
 }
 
 #mapPanel.large{grid-column:1/-1}
@@ -141,10 +148,14 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #ranges{display:flex;gap:2px}
 #ranges button{font-size:13px;padding:3px 11px;font-weight:400}
 #ranges button:hover{color:var(--ink)}
-#load .charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#423a33;border:1px solid var(--rim);overflow:hidden}
+#cadence{display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap;margin-bottom:12px;font-variant-numeric:tabular-nums}
+#cadence b{color:var(--olive);font-weight:600}
+#cadence.shift b{color:#efad55}
+#load .charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#423a33;border:1px solid var(--rim);overflow:hidden}
 #load figure{margin:0;--series:#d5c293;border:none;padding:10px 14px}
-#load figure:nth-child(2){--series:var(--olive)}
-#load figure:nth-child(3){--series:#a4b7c9}
+#load figure:first-child{--series:#edab76}
+#load figure:nth-child(3){--series:var(--olive)}
+#load figure:nth-child(4){--series:#a4b7c9}
 #load figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#d9ceb8}
 #load figcaption b{font-size:18px;font-weight:500;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 #load .plot{min-height:150px}
@@ -162,6 +173,13 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #liveStats>div:nth-child(-n+2){grid-column:1/-1}
 #live dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:14px;margin:0}
 #live dt{font-size:13px;color:var(--muted)}
+#live .info{display:inline-block;position:relative}
+#live .info button{width:17px;height:17px;padding:0;border:1px solid currentColor;border-radius:50%;background:none;
+    color:var(--brass);font:italic 600 13px/1 Georgia,serif;cursor:help;vertical-align:1px}
+#live .info button:hover,#live .info button:focus-visible{color:var(--ink)}
+#live [role=tooltip]{position:absolute;z-index:3;width:min(310px,calc(100vw - 48px));padding:10px 12px;border:1px solid #6e6559;
+    border-radius:4px;background:#100e0c;color:#d9ceb8;box-shadow:0 6px 16px #08060588;line-height:1.5}
+#live [role=tooltip] b{color:var(--ink)}
 #live dd{margin:0;font-size:17px;color:#f3f1ee;font-variant-numeric:tabular-nums}
 #live dd small{font-size:13px}
 #live .wide{grid-column:span 2}
@@ -185,8 +203,9 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #moderation>div+div{border-top:1px solid #493e32;padding-top:16px}
 #bans,#warnings{flex:1;overflow:auto;max-height:340px}
 #warnings .unseen{color:#ed8873}
+@media(max-width:1200px){#load .charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){
-    #load .charts,#liveStats,.grid,#operations{grid-template-columns:minmax(0,1fr)}
+    #liveStats,.grid,#operations{grid-template-columns:minmax(0,1fr)}
     header{gap:6px}
     #tabs{width:100%;order:1}
     #tabs button{padding:5px;flex:1}
@@ -195,6 +214,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     #mapPanel:not(.large) #viewport{max-width:68vh;margin:auto}
 }
 @media(max-width:740px){
+    #load .charts{grid-template-columns:minmax(0,1fr)}
     #tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
     #tabs button{font-size:13px;padding:5px 0}
     header{padding:6px 0;margin-bottom:8px}
@@ -202,7 +222,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     #people{height:auto;max-height:400px}
     #channel{height:calc(100dvh - 150px);min-height:360px}
     #chat{padding:4px 10px}
-    #chat p{grid-template-columns:1fr;gap:0;position:relative}
+    #chat p{grid-template-columns:1fr;gap:0}
     #chat time{position:absolute;right:0;top:4px;font-size:11px}
     #chat .tag{display:block;margin-right:70px}
     #load .sectionHead{gap:6px}
@@ -223,7 +243,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <nav id="tabs" aria-label="Server" role="tablist">
         <button role="tab" id="tab-overview" aria-controls="overview">Overview</button>
         <button role="tab" id="tab-world" aria-controls="world">Map</button>
-        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread" hidden></span></button>
+        <button role="tab" id="tab-chat" aria-controls="messages">Chat<span id="unread"></span></button>
         <button role="tab" id="tab-players" aria-controls="roster">Players</button>
         <button role="tab" id="tab-history" aria-controls="events">History</button>
         <button role="tab" id="tab-server" aria-controls="operations">Server</button>
@@ -239,9 +259,17 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <button data-hours="6">6h</button><button data-hours="24" aria-pressed="true">24h</button>
         </div>
     </div>
+    <div id="cadence" hidden>
+        <b></b><span></span>
+        <small>Loop work is a running average of simulation, replication capture and other main-thread work.</small>
+    </div>
     <div class="charts">
         <figure>
-            <figcaption><span>Tick time</span><b id="tickNow"></b></figcaption>
+            <figcaption><span>Loop work / tick</span><b id="workNow"></b></figcaption>
+            <div class="plot" id="workChart"></div>
+        </figure>
+        <figure>
+            <figcaption><span>Simulation / tick</span><b id="tickNow"></b></figcaption>
             <div class="plot" id="tickChart"></div>
         </figure>
         <figure>
@@ -253,7 +281,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
             <div class="plot" id="sendsChart"></div>
         </figure>
     </div>
-    <div class="key"><span>10 s samples</span><span>Reference at 1x or send target</span><span>Slowshift</span></div>
+    <div class="key"><span>10 s samples</span><span>Cadence threshold, 1x reference or send target</span><span>Slowshift</span></div>
 </section>
 <section id="live">
     <div id="liveStats"><small>Collecting live stats…</small></div>
@@ -279,12 +307,24 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <label><input type="checkbox" data-layer="houses"> Owned city buildings</label>
     </div>
     <h2>Player property</h2>
+    <div id="propertyFilters">
+        <label><input id="abandoned" type="checkbox"> Abandoned only</label>
+        <label>Inactive for at least <input id="idleDays" type="number" min="0" step="1" value="0"> days</label>
+    </div>
+    <small>Abandoned means the clan dissolved. Unknown activity is excluded when a minimum is set.</small>
     <div id="property"></div>
 </section>
 </div>
 <div class="grid" id="messages" role="tabpanel" aria-labelledby="tab-chat" hidden>
     <section id="channel">
         <div class="sectionHead"><h2>Server chat</h2><small>Last 100 messages</small></div>
+        <div id="chatFilters" role="group" aria-label="Show chat channels">
+            <label><input type="checkbox" value="Global" autocomplete="off" checked>Global</label>
+            <label><input type="checkbox" value="Faction" autocomplete="off">Faction</label>
+            <label><input type="checkbox" value="Local" autocomplete="off">Local</label>
+            <label><input type="checkbox" value="Coalition" autocomplete="off">Coalition</label>
+            <label><input type="checkbox" value="Custom" autocomplete="off">Other</label>
+        </div>
         <div class="feed" id="chat" role="log" aria-label="Server chat" aria-live="polite"></div>
         <div id="jump"><button hidden>New messages ↓</button></div>
         <form id="announce">
@@ -717,13 +757,17 @@ function message(line) {
 
 const feed = find("#chat");
 const jump = find("#jump button");
-let newest = "", unread = 0, following = true, hasTranscript = false;
+const filters = find("#chatFilters");
+let snapshot = null, newest = "", unread = 0, following = true;
+
+filters.onchange = () => {
+    if (snapshot) transcript(snapshot, true);
+};
 
 function showUnread(count) {
     unread = Math.min(count, 100);
     const badge = find("#unread");
-    badge.hidden = !unread;
-    badge.textContent = unread;
+    badge.textContent = unread || "";
     jump.hidden = !unread;
 }
 
@@ -741,14 +785,27 @@ feed.onscroll = () => {
     if (following) showUnread(0);
 };
 
-// The API gives a bounded snapshot, newest first. Keep the existing rows, including identical messages with distinct IDs.
-function transcript(lines) {
-    const overlap = newest ? lines.findIndex(line => line.id === newest) : -1;
-    const reset = !hasTranscript || (newest && overlap < 0);
-    const fresh = lines.slice(0, overlap < 0 ? lines.length : overlap).reverse();
+// Keep the poll cursor on the newest line across all channels, even when that line is hidden.
+function transcript(all, changed = false) {
+    const overlap = newest ? all.findIndex(line => line.id === newest) : -1;
+    const reset = changed || !snapshot || (newest && overlap < 0);
+    snapshot = all;
+    newest = all[0]?.id || "";
+
+    const selected = new Set(Array.from(filters.querySelectorAll(":checked"), input => input.value));
+    const matches = line => selected.has(line.channelKind);
+    const lines = all.filter(matches);
+    if (!lines.length) {
+        const hint = selected.size ? "No messages in the selected channels" : "Select a channel to see messages";
+        if (reset || !feed.querySelector("small")) feed.replaceChildren(element("small", hint));
+        follow();
+        return;
+    }
+
+    const fresh = (reset || overlap < 0 ? lines : all.slice(0, overlap).filter(matches)).reverse();
     const visible = active("messages") && !document.hidden;
     const animate = visible && following && !reset && matchMedia("(prefers-reduced-motion: no-preference)").matches;
-    if (reset || !newest) feed.replaceChildren();
+    if (reset || feed.firstElementChild?.matches("small")) feed.replaceChildren();
 
     const height = feed.scrollHeight;
     const top = feed.scrollTop;
@@ -767,13 +824,10 @@ function transcript(lines) {
     });
     feed.append(fragment);
     if (visible && !following) feed.scrollTop = offset;
-    if (!lines.length) feed.replaceChildren(element("small", "No messages yet"));
 
-    newest = lines[0]?.id || "";
-    hasTranscript = true;
     if (reset) following = true;
     if (visible && following) follow();
-    else showUnread(reset ? 0 : unread + fresh.length);
+    else showUnread(reset ? 0 : Math.min(lines.length, unread + fresh.length));
 }
 
 const previous = new Map();
@@ -889,6 +943,42 @@ for (const box of document.querySelectorAll("#layers input")) {
 
 let locations = [];
 let property = [];
+const abandoned = find("#abandoned");
+const idleDays = find("#idleDays");
+abandoned.onchange = draw;
+idleDays.oninput = draw;
+
+function filteredProperty() {
+    const days = Math.max(0, idleDays.valueAsNumber || 0);
+    const now = Date.now() / 1000;
+    const groups = [];
+    for (const group of property) {
+        if (!shown(group.outpost ? "outposts" : "houses")) continue;
+
+        const buildings = [];
+        const owners = [];
+        for (const holding of group.holdings) {
+            if (abandoned.checked && !holding.abandoned) continue;
+            const elapsed = holding.lastOnlineUtc ? Math.max(0, now - holding.lastOnlineUtc) : null;
+            if (days && (elapsed === null || elapsed < days * 86400)) continue;
+
+            const age = elapsed === null ? "unknown activity"
+                : elapsed < 60 ? "seen just now"
+                : elapsed < 3600 ? Math.floor(elapsed / 60) + "m ago"
+                : elapsed < 86400 ? Math.floor(elapsed / 3600) + "h ago"
+                : Math.floor(elapsed / 86400) + "d ago";
+            const label = holding.owner + (holding.abandoned ? " · abandoned" : "") + " · " + age;
+            owners.push(label);
+            for (const building of holding.buildings) buildings.push([label, building]);
+        }
+        if (!owners.length) continue;
+
+        const owner = owners.length === 1 ? owners[0] : owners.length + " factions";
+        const names = buildings.map(([label, building]) => owners.length === 1 ? building : label + " — " + building);
+        groups.push({name: group.name, outpost: group.outpost, x: group.x, y: group.y, buildings: names, owner});
+    }
+    return groups;
+}
 
 function pin(className, x, y, name, title) {
     const node = document.createElement("div");
@@ -912,11 +1002,11 @@ function groupPin(group) {
 
 // The players first, so their nameplates get the spots nearest their pins.
 function draw() {
-    const groups = property.filter(group => shown(group.outpost ? "outposts" : "houses"));
+    const groups = filteredProperty();
     const pins = [...(shown("players") ? locations.map(playerPin) : []), ...groups.map(groupPin)];
     find("#markers").replaceChildren(...pins);
     layoutLabels();
-    render("#property", groups, propertyRow, "");
+    render("#property", groups, propertyRow, "No matching property.");
 }
 
 function propertyRow(group) {
@@ -1121,7 +1211,7 @@ async function refresh() {
             warnings = JSON.parse(warned);
         }
         showPlayers();
-        if (chat && (newest || !hasTranscript || chat !== "[]")) transcript(JSON.parse(chat));
+        if (chat && (newest || !snapshot || chat !== "[]")) transcript(JSON.parse(chat));
     } catch {
         online.textContent = "Disconnected · retrying";
         online.dataset.state = "away";
@@ -1169,7 +1259,8 @@ async function survey() {
 survey();
 
 // Server load: the samples the server keeps (one every ten seconds since it started), asked for whole once and after that only the new ones.
-// A sample is [end time, tick ms or null, sends a second, players, mean budget at 1x, effective speed].
+// A sample is [end time, simulation ms, sends a second, players, mean budget at 1x, effective speed, loop ms, active threshold ms].
+// The last two are the controller's smoothed work and its threshold at the end of the interval.
 const load = {hours: 24, samples: [], started: 0, budget: 0, target: 0, points: null, pointers: []};
 const tip = find("#tip");
 
@@ -1186,11 +1277,12 @@ function hourMinute(seconds) {
 
 // Each point represents the whole interval ending at its timestamp. Keep pauses as gaps in the tick line.
 function chartLines(points, x, y, top, bottom) {
-    let line = "", budget = "", shade = "", gap = true;
+    let line = "", budget = "", shade = "", gap = true, budgetGap = true;
     for (const p of points) {
         const left = x(p.start).toFixed(2), right = x(p.at).toFixed(2);
         if (p.shift) shade += "M" + left + " " + top + "H" + right + "V" + bottom + "H" + left + "Z";
-        budget += (budget ? "V" : "M" + left + " ") + y(p.reference).toFixed(2) + "H" + right;
+        if (p.reference !== null) budget += (budgetGap ? "M" + left + " " : "V") + y(p.reference).toFixed(2) + "H" + right;
+        budgetGap = p.reference === null;
         if (p.value !== null) line += (gap ? "M" + left + " " : "V") + y(p.value).toFixed(2) + "H" + right;
         gap = p.value === null;
     }
@@ -1244,7 +1336,8 @@ function plot(host, points, note, label) {
     shape("path", {d: paths.shade, fill: "#efad55", opacity: 0.16}, svg);
     shape("path", {d: paths.budget, fill: "none", stroke: "#d0b680", "stroke-dasharray": "4 3", "stroke-width": 1.3}, svg);
     shape("path", {d: paths.line, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round"}, svg);
-    shape("text", {x: left + 4, y: y(points[0].reference) - 5, class: "note"}, svg).textContent = note;
+    const first = points.find(p => p.reference !== null);
+    if (first) shape("text", {x: left + 4, y: y(first.reference) - 5, class: "note"}, svg).textContent = note;
 
     trackChart(svg, points, x, y, {left, top, width: width - left - right, height: height - bottom, from, to});
 }
@@ -1286,11 +1379,13 @@ function pointAt(point, event) {
         return;
     }
 
-    const tick = load.points.ticks[point.index], sends = load.points.sends[point.index], speed = load.points.speed[point.index];
+    const work = load.points.work[point.index], tick = load.points.ticks[point.index];
+    const sends = load.points.sends[point.index], speed = load.points.speed[point.index];
     const head = element("b", new Date(tick.at * 1000).toLocaleTimeString());
-    const lines = [tick.value === null ? "No ticks" : tick.value.toFixed(2) + " ms a tick",
+    const lines = [tick.value === null ? "No ticks" : tick.value.toFixed(2) + " ms simulation per tick",
         tick.reference.toFixed(2) + " ms at 1x" + (tick.shift ? " (slowshift)" : ""),
         speed.value.toFixed(2) + "x effective speed", sends.value.toFixed(1) + " updates a second", tick.players + " players"];
+    if (work.value !== null) lines.unshift(work.value.toFixed(2) + " ms loop work per tick", work.reference.toFixed(2) + " ms cadence threshold");
     tip.replaceChildren(head, ...lines.map(text => element("div", text)));
     tip.style.display = "block";
     tip.style.left = Math.max(6, Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 6)) + "px";
@@ -1312,18 +1407,25 @@ function drawLoad() {
     const samples = load.samples.filter(row => row[0] > cutoff);
     const series = (column, reference) => samples.map((row, i) => ({
         at: row[0], start: i ? samples[i - 1][0] : row[0] - load.every,
-        players: row[3], value: row[column], reference: reference ?? row[4], shift: row[4] > load.budget,
+        players: row[3], value: row[column], reference: reference(row), shift: row[4] > load.budget,
     }));
-    load.points = {ticks: series(1), sends: series(2, load.target), speed: series(5, 1)};
+    load.points = {
+        work: series(6, row => row[7]),
+        ticks: series(1, row => row[4]),
+        sends: series(2, () => load.target),
+        speed: series(5, () => 1),
+    };
     const last = load.samples.at(-1);
-    if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2]);
+    if (!load.hasLive) showRates(last?.[1], last?.[5], last?.[2], last?.[6]);
 
-    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Tick time in milliseconds");
+    plot(find("#workChart"), load.points.work, "Cadence threshold", "Smoothed loop work per tick and active threshold in milliseconds");
+    plot(find("#tickChart"), load.points.ticks, "Budget at 1x", "Simulation time per tick in milliseconds");
     plot(find("#speedChart"), load.points.speed, "1x", "Game seconds advanced per real second");
     plot(find("#sendsChart"), load.points.sends, load.target + " a second", "Updates sent to the players a second");
 }
 
-function showRates(ms, speed, sends) {
+function showRates(ms, speed, sends, work) {
+    find("#workNow").textContent = work == null ? "" : work.toFixed(2) + " ms";
     find("#tickNow").textContent = ms == null ? "" : ms.toFixed(2) + " ms";
     find("#speedNow").textContent = speed == null ? "" : speed.toFixed(2) + "x";
     find("#sendsNow").textContent = sends == null ? "" : sends.toFixed(1);
@@ -1380,7 +1482,7 @@ function tile(key, label, value, note, hint) {
         return made;
     });
     box.title = hint || "";
-    box.firstChild.textContent = label;
+    if (box.firstChild.firstChild !== label) box.firstChild.replaceChildren(label);
     box.lastChild.replaceChildren(value, ...(note ? [" ", element("small", note)] : []));
     return box;
 }
@@ -1455,10 +1557,77 @@ function tiers(c) {
                 : "Active characters updated every tick"));
 }
 
+function showCadence(t, work) {
+    const box = find("#cadence");
+    box.hidden = !work;
+    if (!work) return;
+
+    const {reduced, slowshiftEnabled, thresholdMs, settleSeconds, pendingSeconds} = work;
+    const mode = t.slowshift ? "Slowshift"
+        : t.reducedBackground ? "Reduced background work"
+        : "Normal";
+    const action = slowshiftEnabled
+        ? (reduced ? "Resume normal cadence" : "Enter Slowshift")
+        : (reduced ? "Restore background work" : "Reduce background work");
+    const limit = (reduced ? "below " : "above ") + thresholdMs.toFixed(2) + " ms";
+    const remaining = Math.ceil((settleSeconds - pendingSeconds) * 10) / 10;
+
+    box.classList.toggle("shift", reduced);
+    box.querySelector("b").textContent = mode + " · " + t.targetRate + " Hz · " + t.speed + "x speed";
+    box.querySelector("span").textContent = action + " " + limit + " for " + settleSeconds + " s"
+        + (pendingSeconds > 0 ? " (" + remaining.toFixed(1) + " s left)" : "");
+}
+
+// Keep the button mounted through live updates so keyboard focus and an open explanation survive the next reading.
+function backgroundLabel() {
+    const label = element("span", "Background NPCs ");
+    const info = element("span", "");
+    const button = element("button", "i");
+    const tip = element("span", "");
+    info.className = "info";
+    button.type = "button";
+    button.setAttribute("aria-label", "About background NPCs");
+    button.setAttribute("aria-describedby", "npcTip");
+    tip.id = "npcTip";
+    tip.setAttribute("role", "tooltip");
+    tip.hidden = true;
+    tip.append(element("b", "Normal"), " — Routine NPC checks follow the world clock, including 15 Hz during Slowshift.",
+        document.createElement("br"), element("b", "Reduced"), " — With Slowshift disabled, sustained load slows routine NPC decisions ",
+        "and searches. Player actions and combat stay at 30 Hz.");
+    info.append(button, tip);
+    label.append(info);
+    attachTooltip(info, button, tip);
+
+    return label;
+}
+
+function attachTooltip(info, button, tip) {
+    const hide = () => { tip.hidden = true; };
+    const show = () => {
+        tip.hidden = false;
+        const anchor = button.getBoundingClientRect();
+        const left = Math.min(anchor.left - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 16);
+        const above = anchor.bottom + tip.offsetHeight > innerHeight && anchor.top > tip.offsetHeight;
+
+        tip.style.left = Math.max(16, left) - anchor.left + "px";
+        tip.style.top = above ? -tip.offsetHeight + "px" : "100%";
+    };
+
+    button.onfocus = show;
+    button.onclick = () => {
+        button.focus();
+        show();
+    };
+    button.onkeydown = event => { if (event.key === "Escape") hide(); };
+    button.onblur = hide;
+    info.onpointerenter = event => { if (event.pointerType === "mouse") show(); };
+    info.onpointerleave = () => { if (document.activeElement !== button) hide(); };
+}
+
 function clockTiles(t) {
     const mode = tile("mode", "Cadence", t.slowshift ? "Slowshift" : "Normal", t.targetRate + " Hz");
     mode.className = t.slowshift ? "shift" : "";
-    const background = tile("background", "Background NPCs", t.reducedBackground ? "Reduced" : "Normal", "");
+    const background = tile("background", kept("backgroundLabel", backgroundLabel), t.reducedBackground ? "Reduced" : "Normal", "");
     background.className = t.reducedBackground ? "shift" : "";
     return [
         mode,
@@ -1472,10 +1641,10 @@ function clockTiles(t) {
 
 function measurementTiles(t) {
     const used = t.budgetMs ? Math.round(100 * t.ms / t.budgetMs) + "%" : "\u2014";
-    const budget = tile("used", "Budget used at 1x", used, "", "Mean tick time divided by the mean game time per tick");
+    const budget = tile("used", "Simulation at 1x", used, "", "Share of the 1x budget used by simulation alone");
     budget.className = t.budgetMs && t.ms > t.budgetMs ? "shift" : "";
     return [
-        tile("tickMs", "Tick time", t.ms === null ? "\u2014" : t.ms.toFixed(2), t.ms === null ? "" : "ms"),
+        tile("tickMs", "Simulation / tick", t.ms === null ? "\u2014" : t.ms.toFixed(2), t.ms === null ? "" : "ms"),
         tile("ticks", "Ticks a second", rate(t.perSecond, 1), ""),
         tile("effective", "Effective speed", t.effectiveSpeed === null ? "..." : t.effectiveSpeed.toFixed(2) + "x", ""),
         tile("budget", "Mean budget at 1x", t.budgetMs === null ? "\u2014" : t.budgetMs.toFixed(2), t.budgetMs === null ? "" : "ms"),
@@ -1539,7 +1708,8 @@ function processTiles(p) {
 function drawLive(s) {
     const {world: w, tick: t} = s;
     load.hasLive = true;
-    showRates(t.ms, t.effectiveSpeed, t.sendsPerSecond);
+    showRates(t.ms, t.effectiveSpeed, t.sendsPerSecond, s.workload?.workMs);
+    showCadence(t, s.workload);
     if (t.at && t.at > (load.samples.at(-1)?.[0] ?? 0)) sample();
 
     const tick = w ? clockTiles(t) : loading("clock");
