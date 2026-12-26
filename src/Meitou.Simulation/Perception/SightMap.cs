@@ -1354,7 +1354,8 @@ public sealed class SightMap
     /// </summary>
     public float Sees(int looker, int target, Vector3 eye, Vector3 at, float outdoor, float stealth = -1)
     {
-        if (Known(looker) && _player[looker] && !(stealth >= 0 && Contests(looker, target))) return AllRound(looker, target, eye, at, outdoor);
+        if (Known(looker) && _player[looker] && !(stealth >= 0 && Contests(looker, target)))
+            return AllRound(looker, target, eye, at, outdoor);
         stealth = SneakStealth(looker, target, stealth);
         float range = Range(looker, target, outdoor);
         if (!(range > 0)) return 0;
@@ -1388,9 +1389,9 @@ public sealed class SightMap
     }
 
     /// <summary>
-    /// The stealth term the looker tests the sneaker in <paramref name="target"/> with (<see cref="Meitou.Simulation.Player.Orders.Stealth"/>, 0 to 1): for a sneaker it
-    /// contests (<see cref="Contests"/>) the term less the looker's perception share, at least 0; else <paramref name="stealth"/> as given (-1: not
-    /// sneaking). Both the view test and the spot meter's time read it.
+    /// The stealth term the looker tests the sneaker in <paramref name="target"/> with (<see cref="Meitou.Simulation.Player.Orders.Stealth"/>,
+    /// 0 to 1): for a sneaker it contests (<see cref="Contests"/>) the term less the looker's perception share, at least 0; else
+    /// <paramref name="stealth"/> as given (-1: not sneaking). Both the view test and the spot meter's time read it.
     /// </summary>
     public float SneakStealth(int looker, int target, float stealth) =>
         stealth >= 0 && Contests(looker, target) ? MathF.Max(0, stealth - _perception[looker]) : stealth;

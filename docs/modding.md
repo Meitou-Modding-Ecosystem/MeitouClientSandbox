@@ -626,6 +626,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `CharacterSurface.SetValue(character, slot, value)` (zero where none, on portraits and icons too unless set), for surfaces that differ from
   one character to the next, such as dirt up to a water line at a height of `bind`. It may be set every frame, builds no look and is not saved;
   a new world drops every value. A part carries it in the w of its last-frame matrix rows, which the motion vectors do not read.
+  A hook may also write `vec3 meitouCharacterEmissive` (`#define MEITOU_CHARACTER_EMISSIVE 1`, reset to zero before each call): HDR self-lit
+  colour added after lighting and before fog (not on icons), for glowing visors, lenses or overlays.
   Engine API, not in the original.
   **Verified** by `CharacterSurfaceHookTests`: the manifest key and its refusals; the file checks and the renaming; two hooks with the same
   helper name installed and compiled together, a broken one left out, none taken once the text is made; no hook code without a hook.
@@ -734,7 +736,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   before the item-created observers hear of the units. `Filter(world, fill, units)` gets a `StockFill` (tick; the squad whose own fill it is, -1
   for a home stocked by its town, at its build or by the loot respawn, and a squadless one; town site; faction; the SQUAD_TEMPLATE; `Home` for a
   home's containers rather than a shop) and may remove, change or add units; the special items are not offered. One that throws is undone for
-  that fill and disabled, and the filters after it are still asked. **Verified** by `TownArtifactTests` (synthetic town: a building shop's
+  that fill and disabled, and the filters after it are still asked. **Verified** by `StockFillFilterTests` (synthetic town: a building shop's
   fill, a squadless home's, a throwing filter).
 - **Trade prices:** a registered system implementing `ITradePriceFilter` (`Meitou.Simulation.Trading`) is asked
   `Price(World, in TradeDeal, long price)` for every price the game asks: the trade window's stack and unit prices and the coins it takes,
@@ -989,7 +991,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   40, the AI's states 16, 39 and 158. Engine API.
 - **Medical reads** (`MedicalState`, `Meitou.Simulation.Bodies`; pure reads as of the last medical tick, any thread), named after the original's
   `MedicalSystem` tests ([character-stats](game/character-stats.md#medical-tests)): `ProbablyDying`, `CanGetUpWakeUp`, `ReallyHungry`,
-  `CanKick`; `isCrippled` is `Crawling`, `isInBloodlossTrauma` is `BloodKo`. The original's extra blood loss has no counterpart. Engine API.
+  `CanKick`; `isCrippled` is `Crawling`, `isInBloodlossTrauma` is `BloodKo`, and per-tick stump bleed is `ExtraBloodLoss`. Engine API.
 - **Health changes:** a registered system implementing `IHealthChangeObserver` (`Meitou.Simulation.Bodies`) receives `HealthChanged(World, in
   HealthChange)` for every change of a body part's flesh, stun, bandage or splint (`HealthValue`, the part's index in `MedicalState.Parts`, which are in `BodyPartTemplate.PartOrder`) or
   of the blood (part -1) of a character in the world, whatever made it, with before and after and a `HealthChangeKind`: `Hit` (melee, bolt,
@@ -2133,7 +2135,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   load order, for this session only. Without key actions the bindings, the page and `meitou.user.json` are the game's. Engine API, not in the
   original.
 - **Frame:** `AddFrame(frame => ...)` on `ModContext` calls the mod once a frame on the host's thread, after the combat hit feed and before the
-  frame is drawn (not over the title), with `ModFrame`: `Snapshot`, `Tick`, `Selected`, `Shown` (the HUD's character), `Hovered` (under the
+  frame is drawn (not over the title; also under the character editor, `IsOpen("editor")`), with `ModFrame`:
+  `Snapshot`, `Tick`, `Selected`, `Shown` (the HUD's character), `Hovered` (under the
   pointer), `Pointer`, `Ctrl`/`Shift`/`Alt` held now and `Highlight` (the game's Highlight key), `Paused`, `Speed`, `ScreenSize`, `UiScale`,
   `UiVisible`, `CameraEye`, `CameraTarget`, `Project(point)` (a world point's screen pixel, null behind the camera), `Held(button)` (a mouse
   button held now), `MovePoint(pixel)` (the floor or terrain point a right click there sends the selection to, null for none), `OpenScreens` and
@@ -2145,7 +2148,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `Weather` (the weather now, `WeatherState.Clear` before any), `SurfaceWetness` (the rain's wetness of the surfaces, 0 to 1; 0 without a
   GPU), `RegionNameAt(point)` (the weather region's name there, null outside any or before the weather loads) and `IsInteriorAt(point)`
   (`InteriorAt(point)` below is not null). **Verified** by `ModFrameInputStateTests`, `ModEnvironmentAndBuildingTests` and
-  `ModUiStatsDialogueTests` that these are public and read-only; their values not run in the game. Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
+  `ModUiStatsDialogueTests` that these are public and read-only; their values not run in the game. Under the editor
+  **Observed** (Windows, Vulkan offscreen and `--no-gpu`: a mod counting its frames under the character editor). Reads are live; the interior view and camera properties below change view state, not the world. A tick may be in flight, so the callback must not touch the world (commands through
   `Enqueue`), must be cheap and must not keep the frame. A throw is logged, drops that mod's frame and graphics holds, and the callback is not called again. A key action's
   `ModKeyContext.Frame` is the same view at the press. Engine API, not in the original.
   - <a id="interior-view-and-camera"></a>**Interior view and camera** (`ModFrame`, an underground place's view; the original has none):

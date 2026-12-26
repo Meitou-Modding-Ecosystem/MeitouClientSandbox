@@ -1492,8 +1492,8 @@ msgstr "每个目标的攻击人数"
 msgid "Default settings restored."
 msgstr "已恢复默认设置。"
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}。"
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}：\n{2}\n\n请定期查看此页面，以防我们需要更多信息来复现问题。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "该按键已被占用。请另选一个键，或按 Esc 取消。"
@@ -4335,6 +4335,9 @@ msgstr "HDR 输出开启时关闭"
 msgid "FSR 3"
 msgstr "FSR 3"
 
+msgid "FSR 4"
+msgstr "FSR 4"
+
 msgid "Upscaling"
 msgstr "超分辨率"
 
@@ -4728,8 +4731,8 @@ msgstr "64 条光线"
 msgid "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay."
 msgstr "在渲染的帧之间加入生成的帧：帧率接近翻倍，输入延迟略有增加。"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3：任何 GPU，需要 FidelityFX 库。DLSS：Windows 和 RTX 40 系或更新的显卡，需要 Streamline 的帧生成 DLL。"
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3：任何 GPU，需要 FidelityFX 库。DLSS：Windows 和 RTX 40 系或更新的显卡，需要 Streamline 的帧生成 DLL。 FSR 4：RX 9000 或更新型号，需要可选的机器学习帧生成库。"
 
 msgid "MetalFX temporal"
 msgstr "MetalFX 时间性"
@@ -5310,6 +5313,36 @@ msgstr "谢谢"
 
 msgid "COPY LINK"
 msgstr "复制链接"
+
+msgid "OPEN LINK"
+msgstr "打开链接"
+
+msgid "Check my feedback for activity"
+msgstr "检查我的反馈动态"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "在主菜单检查你提交的 GitHub 反馈 issue 是否有新评论或状态变更。"
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "你的反馈有新动态"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "你在 GitHub 上提交的反馈有新动态。点击链接即可打开："
+
+msgid "new comments"
+msgstr "新评论"
+
+msgid "closed"
+msgstr "已关闭"
+
+msgid "reopened"
+msgstr "已重新打开"
+
+msgid "new comments, closed"
+msgstr "新评论，已关闭"
+
+msgid "new comments, reopened"
+msgstr "新评论，已重新打开"
 
 msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
 msgstr "告诉我们出了什么问题或你的想法。它会成为 GitHub 上的公开 issue，附带你的 Meitou 版本、设置和加载顺序。"
@@ -9707,6 +9740,9 @@ msgstr "每日消息"
 msgid "PvP zone: {1}"
 msgstr "PvP 区域：{1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "已离开 PvP 区域：{1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "站在 PvP 区域内的角色可以在没有战争的情况下互相攻击和抢劫，这样做也不会引发战争。"
 
@@ -10101,6 +10137,12 @@ msgstr "从此柜台仓库以单价 c.{2} 出售 {1}。"
 
 msgid "Sells"
 msgstr "出售"
+
+msgid "Sells:"
+msgstr "出售："
+
+msgid "Buys:"
+msgstr "收购："
 
 msgid "Set a unit price above 0 first."
 msgstr "请先设置大于 0 的单价。"
@@ -12150,6 +12192,33 @@ msgstr "冻结离线氏族"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "没有玩家在线的氏族会被暂停，其角色和建筑受到保护。"
 
+msgid "Spawn raids near outposts"
+msgstr "让袭击者在哨站附近出现"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "倒计时结束后，袭击者会出现在目标哨站外围，步行靠近哨站。"
+
+msgid "Raid strength"
+msgstr "袭击强度"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "每多一个哨站，袭击强度就增加 {1}%，最高为 {2}。"
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "哨站每升一级，针对该哨站的袭击强度就增加 {1}%。"
+
+msgid "Raids use the server's base strength."
+msgstr "袭击采用服务器设定的基础强度。"
+
+msgid "{1}-{2}"
+msgstr "{1} 至 {2}"
+
+msgid "Raid size"
+msgstr "袭击规模"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "氏族每多拥有一个哨站，或目标哨站每升一级，袭击方就会尝试多集结 50% 的人手，最多达到平时的三倍。"
+
 msgid "No raids on offline clans"
 msgstr "不袭击离线氏族"
 
@@ -12245,6 +12314,9 @@ msgstr "氏族模式的游戏无法改回合作。"
 
 msgid "Overridden by host"
 msgstr "由主机决定"
+
+msgid "Set when hosting starts"
+msgstr "开始主持时确定"
 
 msgid "Rule"
 msgstr "规则"
@@ -12423,6 +12495,12 @@ msgstr "NPC装备补充"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "被玩家取走穿戴装备的NPC将在指定游戏小时后重新获得衣物、护甲和武器（0：从不）。"
 
+msgid "Boss gear respawn"
+msgstr "首领装备补充"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "被全部或部分搜刮的独特首领只要未被绑架，将在指定游戏小时后重新装备空缺槽位（0：从不）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒馆新兵补充"
 
@@ -12446,6 +12524,12 @@ msgstr "禁用切磋"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "禁用不同氏族成员之间的一对一切磋。"
+
+msgid "Sparring XP"
+msgstr "切磋经验"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "切磋时获得的战斗经验倍率（0：无，1：正常）。"
 
 msgid "Kenshi game files differ"
 msgstr "Kenshi 游戏文件不一致"
@@ -13475,6 +13559,9 @@ msgstr "建筑类型"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "购买城镇房屋、建造前哨站，或在市场标签页或旅店租赁房产后，即可在此管理。"
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "购买城镇房屋或建造前哨站后，即可在此管理。"
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/天"
 
@@ -13534,6 +13621,9 @@ msgstr "已挂牌"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "随时随地管理你拥有和租赁的房产。"
+
+msgid "Manage your owned properties from anywhere."
+msgstr "随时随地管理你拥有的房产。"
 
 msgid "Market listing"
 msgstr "市场挂牌"
@@ -13600,6 +13690,9 @@ msgstr "已毁坏"
 
 msgid "Search property, town, or faction..."
 msgstr "搜索房产、城镇或派系..."
+
+msgid "Search property or town..."
+msgstr "搜索房产或城镇..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "选择一个房产以查看详情并进行远程管理。"
@@ -13759,6 +13852,14 @@ msgstr "在上锁的监狱外获释"
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "如果监狱已上锁，守卫释放你或有人替你缴纳保释金后，你会出现在监狱门外，避免被指控非法入侵。"
 
+msgid "active: {1}"
+msgstr "已启用：{1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} 不可用（参见日志），正在使用 {2}"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
 msgid "Voice"
 msgstr "语音"
 
@@ -13782,3 +13883,385 @@ msgstr "在建造模式及悬停城镇面板时，以白色圆圈和渐变透明
 
 msgid "Limits"
 msgstr "边界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "弩"
+
+msgid "Bags"
+msgstr "背包"
+
+msgid "Limbs"
+msgstr "义肢"
+
+msgid "Food"
+msgstr "食物"
+
+msgid "Medical"
+msgstr "医疗"
+
+msgid "Maps"
+msgstr "地图"
+
+msgid "{1} listed"
+msgstr "{1} 条挂牌"
+
+msgid "No orders"
+msgstr "暂无订单"
+
+msgid "{1} sell"
+msgstr "{1} 卖单"
+
+msgid "{1} buy"
+msgstr "{1} 买单"
+
+msgid "Show only listed"
+msgstr "仅显示已挂牌"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "请在左侧选择物品或房屋以查看市场订单。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "筛选商店、城镇、所有者或品质..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距离"
+
+msgid "No active orders for this item."
+msgstr "该物品暂无活跃订单。"
+
+msgid "No orders match your filter."
+msgstr "没有符合筛选条件的订单。"
+
+msgid "No houses match your filter."
+msgstr "没有符合筛选条件的房屋。"
+
+msgid "Filter house, town, or owner..."
+msgstr "筛选房屋、城镇或所有者..."
+
+
+msgid "Average price"
+msgstr "平均价格"
+
+msgid "Finances today"
+msgstr "今日收支"
+
+msgid "Assessed value"
+msgstr "评估价值"
+
+msgid "Est. daily upkeep"
+msgstr "预计每日维护费"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "前哨站免收维护费。出租房屋的维护费由房东支付。"
+
+msgid "Value or tier"
+msgstr "估值或等级"
+
+msgid "No properties subject to upkeep"
+msgstr "没有需要支付维护费的房产"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "前哨站每日维护费（0-3级） {1,num} / {2,num} / {3,num} / {4,num} 开币"
+
+msgid "Transactions"
+msgstr "交易记录"
+
+msgid "Total"
+msgstr "合计"
+
+msgid "Property upkeep"
+msgstr "房产维护费"
+
+msgid "Building upkeep"
+msgstr "建筑维护费"
+
+msgid "Gross sales"
+msgstr "销售总额"
+
+msgid "Shop fees"
+msgstr "商店手续费"
+
+msgid "Sales tax paid"
+msgstr "已缴销售税"
+
+msgid "Shop proceeds"
+msgstr "商店实收"
+
+msgid "Tax income"
+msgstr "税收收入"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "已支付维护费 c.{1,num}。"
+
+msgid "Paid c.{1,num} in rent."
+msgstr "已支付租金 c.{1,num}。"
+
+msgid "Received c.{1,num} in rent."
+msgstr "已收到租金 c.{1,num}。"
+
+msgid "Fee ledger"
+msgstr "收支明细"
+
+msgid "No transactions yet"
+msgstr "暂无交易"
+
+msgid "Rent refund"
+msgstr "退还租金"
+
+msgid "House purchase"
+msgstr "购买房屋"
+
+msgid "House sale"
+msgstr "出售房屋"
+
+msgid "Income"
+msgstr "收入"
+
+msgid "Expenses"
+msgstr "支出"
+
+msgid "Net"
+msgstr "净额"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "卖回城镇"
+
+msgid "Return to owner"
+msgstr "归还所有者"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "要以 c.{2,num} 的价格将{1}卖回城镇吗？家具和存放的物品也将一并移交。"
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "确定要将{1}无偿归还给{2}的所有者吗？家具和存放的物品也将一并移交。"
+
+msgid "This property can no longer be returned on those terms."
+msgstr "无法再按这些条件归还此房产。"
+
+msgid "Returned {1} to the outpost owner."
+msgstr "已将{1}归还给前哨站所有者。"
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "已将{1}以 c.{2,num} 的价格卖回城镇。"
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "在NPC城镇拥有房屋，每个游戏日需支付房屋估值的{1,num}%作为维护费。"
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "在“房产列表”中，你可以按城镇当前售价的{1,num}%将房屋卖回城镇。"
+
+msgid "Hide robot replies from organics"
+msgstr "对有机体隐藏机器人回复"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "当说话者既不是机器人也没有安装机械肢体时，隐藏针对仅限机器人台词的玩家回复。在原版游戏中，只要小队里有骷髅人，有机体说话者也能说出机器人修理台词。"
+
+
+msgid "{1} is offline."
+msgstr "{1}当前离线。"
+
+msgid "No war on offline clans"
+msgstr "禁止向离线部族宣战"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "无法向没有在线玩家的部族宣战。"
+
+msgid "Simulation downshift"
+msgstr "模拟降频"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高负载时将模拟降至每游戏秒 15 刻：人群中倍速运行帧率更平稳，但生效期间物理、战斗和 AI 步进会变粗略。"
+
+msgid "Camera leash"
+msgstr "镜头范围限制"
+
+msgid "{1,num}% / day"
+msgstr "{1,num}% / 天"
+
+msgid "Clans & Squads"
+msgstr "氏族与小队"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "每位玩家都领导自己的阵营（本服务器每位玩家上限 {1} 名角色）。可在氏族标签页邀请玩家、任命首领或带领选中角色另立门户，并在小队标签页委派各小队的控制权。"
+
+msgid "Trade, Shops & Market"
+msgstr "交易、商店与市场"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "右键点击其他玩家可直接交易开币和物品。建造商店柜台并关联货架和招牌即可售卖或发布收购单，在市场标签页可浏览全服商店、收购单与房产。服务器可能会让闲置订单过期、隐藏无资金订单或限制 NPC 收购价。"
+
+msgid "Renting & Property"
+msgstr "租赁与房产"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "可将城镇房屋、前哨地块或旅馆床铺与箱子按日出租，设置四级建筑权限，或点击转让移交房产。长期不活跃的城镇房屋和空置前哨可能被回收，服务器也可能限制每城购房数或禁止在道路旁建造。"
+
+msgid "Coalitions & PvP"
+msgstr "联盟与 PvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "在阵营标签页组建联盟，共享盟友、建筑修理、联盟聊天、地图标记和首领战利品归属；按住 Alt 拖动可发送地图信号。可在阵营页宣战或议和（双向宣战需双方同意；PvP 区允许自由交战），右键友好玩家可切磋或发起自愿背负。"
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "默认情况下，近战同时仅限一名角色攻击首领，首领离开老巢超过 500 米会撤回。阵营或联盟造成过半总伤害即可获得倒地首领的限时专属搜刮与背负权。服务器可调整攻击槽位、脱战距离、护卫、刷新、补装与潜行击晕保护。"
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "可在全服、阵营、联盟、本地及自定义频道间切换，用 @名称 提及玩家或分享地图坐标；服务器可允许退出全服频道并高亮持有铭刀武器的玩家。近距离语音随距离衰减，输入 /players 可随时静音。"
+
+msgid "Offline & World Rules"
+msgstr "离线与世界规则"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "下线时，城镇或自家基地内的角色会立即离场，其他地方需等待战斗计时结束；服务器可冻结离线阵营、阻止离线袭击与宣战并开启离线牢笼。游戏速度由投票决定，镜头默认限制在阵营附近，服务器还可启用城镇恢复、每日补货、独立商人资金、就地学习蓝图以及战利品或巢穴刷新。"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "在聊天栏输入 /unstuck 可将选中角色从地形或他人前哨移至最近的安全位置。若全灭或想重开，可在暂停菜单选择重启氏族以建立新阵营。"
+
+msgid "Faction tag"
+msgstr "派系标签"
+
+msgid "Always"
+msgstr "始终"
+
+msgid "Player tag dots"
+msgstr "玩家标签圆点"
+
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "在多人游戏中，当同屏玩家角色超过此数量时，将重叠的头顶玩家名称标签替换为小派系圆点。始终表示任意数量均启用；关表示永不启用。"
+
+msgid "Blood"
+msgstr "血液效果"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "显示血泊、血迹、血溅以及武器与衣物上的血污（初始取自 settings.cfg；原版默认：开）。"
+
+msgid "Debug menu"
+msgstr "调试菜单"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "启用用于开发工具和世界修复的 F10（macOS 为 Ctrl+F10）调试菜单快捷键。默认开启。"
+
+msgid "Toggle Console"
+msgstr "切换控制台"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "打开或关闭开发者控制台（按 Delete 或 Backspace 可取消绑定）。"
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "游玩时显示的 FEEDBACK 按钮（可在 HUD 布局编辑中移动）。关闭后仍会在标题界面和 Esc 菜单中显示。"
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "原版模式仅显示游戏自带的加载界面图片，并由最后一个模组的 tips.txt 替换提示。Meitou 模式还会显示模组图片，并合并所有已启用模组 tips.txt 中的提示。"
+
+msgid "Storage size:"
+msgstr "储物尺寸:"
+
+msgid "Max capacity:"
+msgstr "最大容量:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "屏蔽"
+
+msgid "Unignore"
+msgstr "取消屏蔽"
+
+msgid "ignored"
+msgstr "已屏蔽"
+
+msgid "{1} · ignored"
+msgstr "{1} · 已屏蔽"
+
+msgid "Removed buildings"
+msgstr "已移除的建筑"
+
+msgid "Take all"
+msgstr "全部领取"
+
+msgid "Take 1"
+msgstr "领取1个"
+
+msgid "Dismiss"
+msgstr "关闭"
+
+msgid "No items left to claim."
+msgstr "没有剩余可领取的物品。"
+
+msgid "Select a character first."
+msgstr "请先选择一个角色。"
+
+msgid "No room in inventory."
+msgstr "物品栏空间不足。"
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "已移除 {1,num} 座建筑"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "{1,num} 件物品待领取"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "管理员移除了你的 {1,num} 座建筑。点击顶部横幅以领取返还的材料。"
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "管理员移除了你的 {1,num} 座建筑。"
+
+msgid "Decay:"
+msgstr "衰变:"
+
+msgid "{1,num} game hrs"
+msgstr "游戏内 {1,num} 小时"
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "若放置在建筑或前哨站外，将在游戏内 {1,num} 小时后消失。"
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "将在游戏内 {1,num} 小时后消失 (建筑/前哨站外)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "除非位于建筑或前哨站内，否则将在游戏内时间 {1} 后消失。"
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "除非运入材料或开始建造，否则空蓝图将在游戏内时间 {1} 后过期。"
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "该容器及其中所有物品将在游戏内时间 {1} 后消失。"
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "消失警告: 剩余 {1} (游戏内)"
+
+msgid "Decay warning: {1} left"
+msgstr "消失警告: 剩余 {1}"
+
+msgid "Removed when the timer reaches zero."
+msgstr "计时归零后将被移除。"
+
+msgid "Outpost upkeep"
+msgstr "前哨维护费"
+
+msgid "{1,num}/{2,num}/{3,num}/{4,num}"
+msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
+
+msgid "Outposts, Upkeep & Expiry"
+msgstr "前哨、维护费与过期"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "活跃的玩家前哨会在每日午夜按等级缴纳维护费（不会产生负债，可在地块 -> 费用账本查看）。位于建筑或前哨外的独立营地设施、独立家具和空置蓝图在无人使用 72 游戏小时后会过期消失，容器及其内物品也会一并移除。解散氏族的废墟无人认领 72 现实小时后会清除，空置前哨会被移除，服务器也可自动拆解长期不活跃单人阵营的建筑并将返还材料存入可领取的暂存库。"

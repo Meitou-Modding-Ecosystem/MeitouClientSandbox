@@ -161,6 +161,7 @@ shared sightings, which an NPC squad has none of, and the meter is read as 0 for
 **Verified** decompile); the meter runs for a sneaking target only, so it starts empty or as an earlier sneak left it (draining over 260 s). Meitou keeps the looker's
 fight target seen (above). A rival sneaker that a clan's character only hears is sensed as an NPC senses a heard player (attack on sight takes it), but not revealed: hearing
 writes no watcher entry; once it is that character's fight target in view it is detected.
+
 ### Contested sneaking
 
 **Engine** (multiplayer, code mods): the original's player characters see all round and ignore stealth ([summary](#summary), view cone), so they spot

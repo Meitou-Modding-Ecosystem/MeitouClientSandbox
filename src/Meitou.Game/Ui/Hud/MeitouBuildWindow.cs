@@ -362,6 +362,8 @@ internal sealed class MeitouBuildWindow
             DrawActionsPlate(canvas, player, actionsR, ps * actPlace.Scale, interactive);
             if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
                 DrawErrorBanner(canvas, msg, actionsR, ps * actPlace.Scale);
+            else if (interactive && player.Build.DecayWarning is { Length: > 0 } warn)
+                DrawWarningBanner(canvas, warn, actionsR, ps * actPlace.Scale);
         }
 
         canvas.Renderer.PopOpacity();
@@ -827,8 +829,11 @@ internal sealed class MeitouBuildWindow
         float matRowH = 26f * s;
         int matCount = Math.Max(1, building.Materials.Count);
         float timeRowH = 20f * s;
+        bool hasStorageRow = building.HasInventory && (building.StorageCapacity > 0 || building.StorageWidth > 0 && building.StorageHeight > 0);
+        bool hasDecayRow = Building.SiteExpiry.ShowsBuildWarning(player, building);
         float statsPad = 6f * s;
-        float statsH = statsPad * 2f + matCount * matRowH + timeRowH + 4f * s;
+        float extraRows = 1f + (hasStorageRow ? 1f : 0f) + (hasDecayRow ? 1f : 0f);
+        float statsH = statsPad * 2f + matCount * matRowH + timeRowH * extraRows + 4f * s;
         float maxStatsH = (r.Y + r.Height - y - pad) * 0.62f;
         statsH = MathF.Min(statsH, maxStatsH);
 
@@ -913,6 +918,28 @@ internal sealed class MeitouBuildWindow
         float timeH = 20f * s;
         canvas.Renderer.DrawText(Loc.Tr("Estimated build time:"), r.X + pad, y + (timeH - lh) * 0.5f, 11.5f * s, t.GreyedBright);
         canvas.DrawRightText(hrsText, new UiRect(r.X + pad, y, r.Width - pad * 2f, timeH), 11.5f * s, t.PaperLight);
+
+        if (building.HasInventory && (building.StorageCapacity > 0 || building.StorageWidth > 0 && building.StorageHeight > 0))
+        {
+            y += timeH;
+            string label = building.StorageCapacity > 0 ? Loc.Tr("Max capacity:") : Loc.Tr("Storage size:");
+            string value = building.StorageCapacity > 0
+                ? building.StorageCapacity.ToString(CultureInfo.InvariantCulture)
+                : Loc.Tr("{1,num} x {2,num}", building.StorageWidth, building.StorageHeight);
+            canvas.Renderer.DrawText(label, r.X + pad, y + (timeH - lh) * 0.5f, 11.5f * s, t.GreyedBright);
+            canvas.DrawRightText(value, new UiRect(r.X + pad, y, r.Width - pad * 2f, timeH), 11.5f * s, t.PaperLight);
+        }
+
+        if (Building.SiteExpiry.ShowsBuildWarning(player, building))
+        {
+            y += timeH;
+            var decayR = new UiRect(r.X + pad, y, r.Width - pad * 2f, timeH);
+            if (canvas.Input.Hovers(decayR)) canvas.Input.SetTooltip(decayR, Building.SiteExpiry.BuildTooltip());
+
+            var amber = UiTokens.Hex(0xe8b04b);
+            canvas.Renderer.DrawText(Loc.Tr("Decay:"), decayR.X, decayR.Y + (timeH - lh) * 0.5f, 11.5f * s, amber);
+            canvas.DrawRightText(Loc.Tr("{1,num} game hrs", Building.SiteExpiry.DecayHours), decayR, 11.5f * s, amber);
+        }
 
         canvas.Renderer.PopClip();
     }
@@ -1395,6 +1422,23 @@ internal sealed class MeitouBuildWindow
         canvas.DrawCenteredText(fitted, r, px, UiTokens.Hex(0xf2907e));
     }
 
+    /// <summary>
+    /// Draws a compact amber decay warning banner floating right above the actions plate when placing standalone furniture or camp items.
+    /// </summary>
+    static void DrawWarningBanner(KitCanvas canvas, string message, UiRect actionsR, float s)
+    {
+        float px = 11.5f * s;
+        float h = 28f * s;
+        var r = new UiRect(actionsR.X, actionsR.Y - h - 8f * s, actionsR.Width, h);
+        var amber = UiTokens.Hex(0xe8b04b);
+        canvas.Plate(r, 6f, dropShadow: true);
+        canvas.Renderer.Rect(r, amber with { W = 0.14f }, 6f * s, amber with { W = 0.72f }, 1.2f * s);
+        string fitted = canvas.Renderer.FitText(message, r.Width - 16f * s, px);
+        if (fitted != message && canvas.Input.Hovers(r)) canvas.Input.SetTooltip(r, message);
+
+        canvas.DrawCenteredText(fitted, r, px, UiTokens.Hex(0xf5cf7d));
+    }
+
     #endregion
 
     #region World Gizmo, Grid Overlay & Floating Delete X
@@ -1524,6 +1568,7 @@ internal sealed class MeitouBuildWindow
     {
         var build = player.Build;
         var gizmo = build.Gizmo;
+        gizmo.HoverDeleteRect = null;
         if (gizmo.Dragging) return;
 
         var camRight = CameraRight(player);
@@ -1539,7 +1584,7 @@ internal sealed class MeitouBuildWindow
             var q = build.BuildQueue[i];
             var anchor = gizmo.DeleteAnchor(q.Position, build.BoundsSizeOf(q.Building), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x7400u, i), anchor, btnH, removeLabel, removeTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteQueued(build, i);
                 return;
@@ -1551,7 +1596,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(selSite.Position, build.BoundsSizeOf(selData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteFurniture(build, selId);
                 return;
@@ -1562,7 +1607,7 @@ internal sealed class MeitouBuildWindow
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(selLevel), build.BoundsSizeOf(selLevelData), camRight);
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
+                viewportW, viewportH, s, pointerOverPlates, out _))
             {
                 gizmo.DeleteLevelBuilding(selKey);
                 return;
@@ -1574,17 +1619,19 @@ internal sealed class MeitouBuildWindow
             && gizmo.FindSite(hovId) is { } hovSite && build.DataOf(hovSite.Record) is { } hovData)
         {
             var anchor = gizmo.DeleteAnchor(hovSite.Position, build.BoundsSizeOf(hovData), camRight);
-            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
-                gizmo.DeleteFurniture(build, hovId);
+            bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+            if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
+            if (clicked) gizmo.DeleteFurniture(build, hovId);
         }
         else if (gizmo.HoveredLevelKey is { } hovKey && hovKey != gizmo.SelectedLevelKey
             && gizmo.FindLevelPlacement(hovKey) is { } hovLevel && build.DataOf(hovLevel.BuildingId) is { } hovLevelData)
         {
             var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(hovLevel), build.BoundsSizeOf(hovLevelData), camRight);
-            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
-                viewportW, viewportH, s, pointerOverPlates))
-                gizmo.DeleteLevelBuilding(hovKey);
+            bool clicked = DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates, out var deleteRect);
+            if (!pointerOverPlates) gizmo.HoverDeleteRect = deleteRect;
+            if (clicked) gizmo.DeleteLevelBuilding(hovKey);
         }
     }
 
@@ -1592,8 +1639,9 @@ internal sealed class MeitouBuildWindow
     /// Projects one world anchor to screen space and draws an interactive floating X pill with action text and tooltip; returns true on click.
     /// </summary>
     static bool DrawDeleteButtonAt(KitCanvas canvas, PlayerInterface player, ulong id, Vector3 worldAnchor, float height,
-        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates)
+        string label, string tooltip, float viewportW, float viewportH, float s, bool pointerOverPlates, out UiRect? drawnRect)
     {
+        drawnRect = null;
         if (player.Project(worldAnchor) is not { } screen) return false;
 
         float px = 10.5f * s;
@@ -1603,6 +1651,7 @@ internal sealed class MeitouBuildWindow
         if (screen.X < -width || screen.X > viewportW + width || screen.Y < -height || screen.Y > viewportH + height) return false;
 
         var rect = new UiRect(screen.X - width * 0.5f, screen.Y - height * 0.5f, width, height);
+        drawnRect = rect;
         canvas.Input.RegisterHitArea(rect);
 
         var t = canvas.Tokens;

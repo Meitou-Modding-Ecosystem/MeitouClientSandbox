@@ -593,6 +593,36 @@ msgstr "コンテナ"
 msgid "COPY LINK"
 msgstr "リンクをコピー"
 
+msgid "OPEN LINK"
+msgstr "リンクを開く"
+
+msgid "Check my feedback for activity"
+msgstr "フィードバックの更新を確認"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "メインメニューで、送信した GitHub のフィードバック Issue に新しいコメントや状態変更がないか確認します。"
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "フィードバックに新しい動きがあります"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "GitHub のフィードバックに新しい動きがあります。リンクをクリックして開いてください："
+
+msgid "new comments"
+msgstr "新しいコメント"
+
+msgid "closed"
+msgstr "クローズ"
+
+msgid "reopened"
+msgstr "再開"
+
+msgid "new comments, closed"
+msgstr "新しいコメント、クローズ"
+
+msgid "new comments, reopened"
+msgstr "新しいコメント、再開"
+
 msgid "CREDITS"
 msgstr "クレジット"
 
@@ -1104,8 +1134,11 @@ msgstr "盗品として売るアイテム"
 msgid "FSR 3"
 msgstr "FSR 3"
 
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3：どの GPU でも可、FidelityFX ライブラリが必要。DLSS：Windows で RTX 40 以降、Streamline のフレーム生成 DLL が必要。"
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3：どの GPU でも可、FidelityFX ライブラリが必要。DLSS：Windows で RTX 40 以降、Streamline のフレーム生成 DLL が必要。 FSR 4: RX 9000 以降。オプションの機械学習フレーム生成ライブラリが必要。"
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "霧の中では雲の影を弱め、霧の場所が明るいままになるようにします。"
@@ -3492,8 +3525,8 @@ msgstr "テクスチャ品質 0-4（ゲーム）"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "テクスチャ解像度。地形の変更は再起動が必要です。"
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました。"
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "フィードバックありがとうございます！GitHub の Issue #{1} になりました：\n{2}\n\n再現のために追加情報が必要な場合がありますので、定期的に確認してください。"
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "そのキーは予約されています。別のキーを選ぶか、Esc でキャンセルしてください。"
@@ -8892,6 +8925,9 @@ msgstr "今日のメッセージ"
 msgid "PvP zone: {1}"
 msgstr "PvPゾーン: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "PvPゾーンを離れました: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "PvPゾーンにいるキャラクター同士は、戦争中でなくても互いに攻撃し強奪でき、それによって戦争は始まりません。"
 
@@ -9289,6 +9325,12 @@ msgstr "このカウンターの在庫から {1} を単価 c.{2} で販売しま
 
 msgid "Sells"
 msgstr "販売"
+
+msgid "Sells:"
+msgstr "販売:"
+
+msgid "Buys:"
+msgstr "買取:"
 
 msgid "Set a unit price above 0 first."
 msgstr "まず単価を 0 より大きく設定してください。"
@@ -11340,6 +11382,33 @@ msgstr "オフラインのクランを凍結"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "オンラインのプレイヤーがいないクランは停止し、キャラクターと建物が保護されます。"
 
+msgid "Spawn raids near outposts"
+msgstr "襲撃部隊が前哨基地の近くに出現"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "カウントダウンが終わると、襲撃部隊が標的の前哨基地の外に出現し、徒歩で接近します。"
+
+msgid "Raid strength"
+msgstr "襲撃の強さ"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "拠点が1つ増えるごとに襲撃の強さが{1}%上がります。上限は{2}です。"
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "拠点のレベルが1上がるごとに、その拠点への襲撃が{1}%強くなります。"
+
+msgid "Raids use the server's base strength."
+msgstr "襲撃の強さはサーバーの基本設定に従います。"
+
+msgid "{1}-{2}"
+msgstr "{1}～{2}"
+
+msgid "Raid size"
+msgstr "襲撃規模"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "クランの拠点が1つ増えるごと、または標的の拠点のレベルが1上がるごとに、襲撃側が集める兵力の目標が50%ずつ増えます。上限は通常の3倍です。"
+
 msgid "No raids on offline clans"
 msgstr "オフラインのクランへの襲撃なし"
 
@@ -11435,6 +11504,9 @@ msgstr "クランのゲームは協力に戻せません。"
 
 msgid "Overridden by host"
 msgstr "ホストの設定が優先"
+
+msgid "Set when hosting starts"
+msgstr "ホスト開始時に決定"
 
 msgid "Rule"
 msgstr "ルール"
@@ -11613,6 +11685,12 @@ msgstr "NPCの装備補充"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "プレイヤーに装備を奪われたNPCは、指定のゲーム内時間後に服・防具・武器を再び身に着けます（0：なし）。"
 
+msgid "Boss gear respawn"
+msgstr "ボスの装備補充"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "装備をすべてまたは一部奪われたユニークボスは、拉致されていない限り指定のゲーム内時間後に空いた枠を再装備します（0：なし）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒場の新兵補充"
 
@@ -11636,6 +11714,12 @@ msgstr "手合わせを無効化"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "異なるクランのメンバー同士の一対一の手合わせを無効にします。"
+
+msgid "Sparring XP"
+msgstr "手合わせの経験値"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "手合わせで得られる戦闘経験値の倍率（0: なし、1: 通常）。"
 
 msgid "Kenshi game files differ"
 msgstr "Kenshi のゲームファイルが異なります"
@@ -12665,6 +12749,9 @@ msgstr "建物の種類"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "町の家を購入するか、拠点を築くか、市場タブや宿屋で物件を借りると、ここで管理できます。"
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "町の家を購入するか、拠点を築くと、ここで管理できます。"
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/日"
 
@@ -12724,6 +12811,9 @@ msgstr "出品中"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "所有・賃貸中の物件をどこからでも管理できます。"
+
+msgid "Manage your owned properties from anywhere."
+msgstr "所有している物件をどこからでも管理できます。"
 
 msgid "Market listing"
 msgstr "市場出品"
@@ -12790,6 +12880,9 @@ msgstr "廃墟"
 
 msgid "Search property, town, or faction..."
 msgstr "物件、町、勢力を検索..."
+
+msgid "Search property or town..."
+msgstr "物件または町を検索..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "物件を選択すると詳細を確認し、遠隔で管理できます。"
@@ -12952,6 +13045,14 @@ msgstr "施錠中の監獄では門の外で釈放"
 msgid "When guards release you or someone pays your bail, you leave a locked jail outside its door to avoid a trespassing charge."
 msgstr "監獄が施錠されている場合、看守に釈放されたり保釈金が支払われたりすると、不法侵入の罪に問われないよう扉の外に出ます。"
 
+msgid "active: {1}"
+msgstr "有効: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} は利用不可 (ログ参照)、{2} を使用中"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
 msgid "Voice"
 msgstr "ボイス"
 
@@ -12975,3 +13076,385 @@ msgstr "建築モード中および街パネルにカーソルを合わせたと
 
 msgid "Limits"
 msgstr "境界"
+
+
+msgid "Weapons"
+msgstr "武器"
+
+msgid "Crossbows"
+msgstr "クロスボウ"
+
+msgid "Bags"
+msgstr "バッグ"
+
+msgid "Limbs"
+msgstr "義肢"
+
+msgid "Food"
+msgstr "食料"
+
+msgid "Medical"
+msgstr "医療品"
+
+msgid "Maps"
+msgstr "地図"
+
+msgid "{1} listed"
+msgstr "{1}件出品"
+
+msgid "No orders"
+msgstr "注文なし"
+
+msgid "{1} sell"
+msgstr "売り {1}"
+
+msgid "{1} buy"
+msgstr "買い {1}"
+
+msgid "Show only listed"
+msgstr "出品中のみ表示"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "左側からアイテムまたは家を選択して市場の注文を確認してください。"
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "店、町、所有者、品質で絞り込み..."
+
+msgid "Qty"
+msgstr "数量"
+
+msgid "Distance"
+msgstr "距離"
+
+msgid "No active orders for this item."
+msgstr "このアイテムの有効な注文はありません。"
+
+msgid "No orders match your filter."
+msgstr "条件に一致する注文はありません。"
+
+msgid "No houses match your filter."
+msgstr "条件に一致する家はありません。"
+
+msgid "Filter house, town, or owner..."
+msgstr "家、町、所有者で絞り込み..."
+
+
+msgid "Average price"
+msgstr "平均価格"
+
+msgid "Finances today"
+msgstr "本日の収支"
+
+msgid "Assessed value"
+msgstr "評価額"
+
+msgid "Est. daily upkeep"
+msgstr "推定維持費（日額）"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "前哨基地は対象外です。賃貸住宅の維持費は家主が支払います。"
+
+msgid "Value or tier"
+msgstr "評価額または段階"
+
+msgid "No properties subject to upkeep"
+msgstr "維持費のかかる物件はありません"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "前哨基地の1日あたりの維持費（段階0-3） {1,num} / {2,num} / {3,num} / {4,num} キャット"
+
+msgid "Transactions"
+msgstr "取引履歴"
+
+msgid "Total"
+msgstr "合計"
+
+msgid "Property upkeep"
+msgstr "不動産維持費"
+
+msgid "Building upkeep"
+msgstr "建物維持費"
+
+msgid "Gross sales"
+msgstr "売上総額"
+
+msgid "Shop fees"
+msgstr "店舗手数料"
+
+msgid "Sales tax paid"
+msgstr "売上税支払額"
+
+msgid "Shop proceeds"
+msgstr "店舗の手取り"
+
+msgid "Tax income"
+msgstr "税収"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "維持費としてc.{1,num}を支払いました。"
+
+msgid "Paid c.{1,num} in rent."
+msgstr "賃料としてc.{1,num}を支払いました。"
+
+msgid "Received c.{1,num} in rent."
+msgstr "賃料としてc.{1,num}を受け取りました。"
+
+msgid "Fee ledger"
+msgstr "収支台帳"
+
+msgid "No transactions yet"
+msgstr "取引はまだありません"
+
+msgid "Rent refund"
+msgstr "賃料の払い戻し"
+
+msgid "House purchase"
+msgstr "家屋購入"
+
+msgid "House sale"
+msgstr "家屋売却"
+
+msgid "Income"
+msgstr "収入"
+
+msgid "Expenses"
+msgstr "支出"
+
+msgid "Net"
+msgstr "差引額"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "街に売り戻す"
+
+msgid "Return to owner"
+msgstr "所有者に返す"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "{1}をc.{2,num}で街に売り戻しますか？ 家具や保管中のアイテムも引き渡されます。"
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "本当に{1}を{2}の所有者に無償で返しますか？ 家具や保管中のアイテムも引き渡されます。"
+
+msgid "This property can no longer be returned on those terms."
+msgstr "この条件では物件を返せなくなりました。"
+
+msgid "Returned {1} to the outpost owner."
+msgstr "{1}を前哨基地の所有者に返しました。"
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "{1}をc.{2,num}で街に売り戻しました。"
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "NPCの街の家には、ゲーム内の1日ごとに評価額の{1,num}%の維持費がかかります。"
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "「所有・賃貸物件」から、街の現在の販売価格の{1,num}%で家を街に売り戻せます。"
+
+msgid "Hide robot replies from organics"
+msgstr "生身のキャラクターにロボット用の返答を隠す"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "話者がロボットでも義肢装着者でもない場合、ロボット専用の台詞に対するプレイヤーの返答を非表示にします。原作では、部隊にスケルトンがいると生身のキャラクターでもロボット修理の台詞を言えてしまいます。"
+
+
+msgid "{1} is offline."
+msgstr "{1}はオフラインです。"
+
+msgid "No war on offline clans"
+msgstr "オフラインクランへの宣戦布告禁止"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "オンラインのプレイヤーがいないクランには宣戦布告できません。"
+
+msgid "Simulation downshift"
+msgstr "シミュレーション減速"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "高負荷時にシミュレーションをゲーム内1秒あたり15ティックに落とします。人混みでの倍速時にフレームレートが安定しますが、有効中は物理・戦闘・AIの更新が粗くなります。"
+
+msgid "Camera leash"
+msgstr "カメラ範囲制限"
+
+msgid "{1,num}% / day"
+msgstr "{1,num}% / 日"
+
+msgid "Clans & Squads"
+msgstr "クランと部隊"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "各プレイヤーは独自の派閥を率います（このサーバーではプレイヤー1人あたり{1}人）。クランタブから招待・リーダー昇格・選択キャラでの独立ができ、部隊タブで部隊ごとの操作権を委譲できます。"
+
+msgid "Trade, Shops & Market"
+msgstr "取引・店舗・マーケット"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "他プレイヤーを右クリックするとキャットやアイテムを直接取引できます。ショップカウンターに連携在庫と看板を置けば販売や買取注文ができ、マーケットタブで世界中の店舗・注文・物件を閲覧できます。サーバー設定で放置注文の期限切れ、残高不足の非表示、NPC購入価格の上限が適用される場合があります。"
+
+msgid "Renting & Property"
+msgstr "賃貸と不動産"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "町の家、拠点区画、宿のベッドや箱を日額賃貸に出したり、4段階の建物アクセスを設定したり、「譲渡」で所有権を移せます。長期間放置された町の家や空の拠点は回収される場合があり、町ごとの所有上限や道路沿いの建築禁止が設定されることもあります。"
+
+msgid "Coalitions & PvP"
+msgstr "同盟連合とPvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "派閥タブで連合を組むと、同盟関係・建物修理・連合チャット・マップピン・ボス戦利品の権利を共有できます。Altを押しながらドラッグするとワールドピンを出せます。派閥タブで宣戦布告や和平が可能（相互宣戦では双方の同意が必要、PvPゾーンでは自由戦闘）。友好プレイヤーを右クリックすると手合わせや合意の上での担ぎ上げを申し込めます。"
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "標準ではボスへの近接攻撃は同時に1人までで、拠点から500m離れるとボスは帰還します。派閥または連合で総ダメージの過半数を与えると、倒したボスの剥ぎ取りと担ぎ上げの一時独占権を得られます。サーバー設定で攻撃枠・追跡距離・護衛・再出現・装備補充・暗殺保護を変更できます。"
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "全体・派閥・連合・ローカル・カスタムチャンネルを切り替え、@名前でのメンションやマップ位置の共有ができます。サーバー設定により全体チャットの非表示やメイトウ武器所持者の強調表示が可能です。近接ボイスチャットは距離減衰付きで届き、/playersからいつでもミュートできます。"
+
+msgid "Offline & World Rules"
+msgstr "オフラインとワールド設定"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "ログアウト時、町や自拠点では即座に、それ以外では戦闘タイマー後にキャラが世界から離脱します。サーバー設定でオフライン派閥の凍結、オフライン襲撃・宣戦の禁止、オフライン檻の開放が可能です。ゲーム速度は投票制、カメラは標準で自派閥周辺に制限され、町の自動復旧・毎日補充・プレイヤー別商人資金・設計図その場習得・戦利品や巣の再出現が有効になる場合があります。"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "チャットに /unstuck と入力すると、選択中のキャラを地形や他プレイヤーの拠点から最寄りの安全な場所へ移動できます。全滅したときややり直したいときは、ポーズメニューの「クランを再スタート」から新しい派閥を始められます。"
+
+msgid "Faction tag"
+msgstr "勢力タグ"
+
+msgid "Always"
+msgstr "常に"
+
+msgid "Player tag dots"
+msgstr "プレイヤータグのドット化"
+
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "マルチプレイで画面上のプレイヤーキャラがこの人数を超えたとき、重なった頭上のプレイヤー名タグを小さな勢力ドットに置き換えます。「常に」は人数に関係なく使用、「オフ」は使用しません。"
+
+msgid "Blood"
+msgstr "出血表現"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "血だまり・血痕・飛沫および武器・防具の血を表示します（settings.cfg の値を継承、ゲーム既定：オン）。"
+
+msgid "Debug menu"
+msgstr "デバッグメニュー"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "開発者ツールやワールド修復用の F10（macOS では Ctrl+F10）デバッグメニューを有効にします。既定はオン。"
+
+msgid "Toggle Console"
+msgstr "コンソール切替"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "開発者コンソールを開閉します（Delete または Backspace で割り当て解除）。"
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "プレイ中の FEEDBACK ボタン（HUDレイアウト編集で移動可能）。オフでもタイトル画面と Esc メニューには表示されます。"
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "原作準拠ではゲームのロード画像のみ表示し、ヒントは最後の MOD の tips.txt で上書きされます。Meitou では MOD の画像も表示し、有効な全 MOD の tips.txt のヒントを統合します。"
+
+msgid "Storage size:"
+msgstr "保管サイズ:"
+
+msgid "Max capacity:"
+msgstr "最大容量:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "無視"
+
+msgid "Unignore"
+msgstr "無視を解除"
+
+msgid "ignored"
+msgstr "無視中"
+
+msgid "{1} · ignored"
+msgstr "{1} · 無視中"
+
+msgid "Removed buildings"
+msgstr "撤去された建物"
+
+msgid "Take all"
+msgstr "すべて取る"
+
+msgid "Take 1"
+msgstr "1つ取る"
+
+msgid "Dismiss"
+msgstr "閉じる"
+
+msgid "No items left to claim."
+msgstr "受け取れるアイテムはありません。"
+
+msgid "Select a character first."
+msgstr "先にキャラクターを選択してください。"
+
+msgid "No room in inventory."
+msgstr "インベントリに空きがありません。"
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "建物{1,num}件が撤去されました"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "未受取アイテム {1,num}個"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されました。上部のバナーをクリックして資材を受け取ってください。"
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "管理者によってあなたの建物{1,num}件が撤去されました。"
+
+msgid "Decay:"
+msgstr "劣化:"
+
+msgid "{1,num} game hrs"
+msgstr "ゲーム内 {1,num} 時間"
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "建物や拠点の外に設置するとゲーム内 {1,num} 時間で劣化・消滅します。"
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "ゲーム内 {1,num} 時間で消滅 (建物・拠点外)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "建物や拠点の中でない場合、ゲーム内時間で残り {1} で消滅します。"
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "資材の搬入または建築が始まらない場合、空の計画はゲーム内時間で残り {1} で期限切れになります。"
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "この保管庫は中身ごとゲーム内時間で残り {1} で消滅します。"
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "劣化警告: 残り {1} (ゲーム内)"
+
+msgid "Decay warning: {1} left"
+msgstr "劣化警告: 残り {1}"
+
+msgid "Removed when the timer reaches zero."
+msgstr "タイマーがゼロになると撤去されます。"
+
+msgid "Outpost upkeep"
+msgstr "拠点維持費"
+
+msgid "{1,num}/{2,num}/{3,num}/{4,num}"
+msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
+
+msgid "Outposts, Upkeep & Expiry"
+msgstr "拠点・維持費・期限切れ"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "稼働中のプレイヤー拠点は毎日0時にティア別の維持費が差し引かれます（負債なし。区画 -> 料金台帳で確認可能）。建物や拠点外の単独キャンプ用品・単独家具・未着工の建築予定は未使用のままゲーム内72時間で消滅します（収納箱は中身ごと消滅）。解散したクランの廃墟は未確保のまま現実時間72時間で消滅し、空の拠点は撤去されます。サーバー設定により非アクティブな単独派閥の建物が自動解体され、受取用保管庫に資材が返還される場合もあります。"

@@ -447,6 +447,21 @@ sealed class GameMods(GameHost host)
     }
 
     /// <summary>
+    /// <see cref="UpdateModsFrame"/> under the character editor, where the Vulkan and <c>--no-gpu</c> loops do not prepare the world's frame: the mods'
+    /// frames, a pending write of their settings and their faults' notices. The feeds and effects wait for the world's next frame: what empties the
+    /// renderer's lists (the tracers) does not run under the editor; loose pieces queued under <c>--no-objects</c> are dropped here so they do not
+    /// accumulate.
+    /// </summary>
+    internal void UpdateModsEditorFrame()
+    {
+        FlushLuaSettings();
+        UpdateModFrames();
+        host.Gpu?.DebrisPieces.Clear();
+        WriteModSettings();
+        UpdateModFaults();
+    }
+
+    /// <summary>
     /// Once a frame, after the blood: the combat hits the world published since the last frame to the mods' feeds (docs/modding.md "Hit feed"). A new
     /// world gets a new queue, so the old world's hits never reach it.
     /// </summary>

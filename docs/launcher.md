@@ -130,12 +130,13 @@ ad-hoc signed, runtime debug symbols (`*.dbg`, ~250 MB) are dropped.
 Native dependencies off Windows:
 - Bundled from NuGet runtimes (**Verified** in the linux-x64 publish output): `libopenal.so`/`.dylib` (OpenAL Soft 1.23.1),
   `libglfw.so.3`/`.3.dylib` (GLFW 3.4), `libshaderc_shared`.
-- Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR (`amd_fidelityfx_vk.dll`),
-  copied from the vendor SDK zips by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
+- Only in the win-x64 zip: DLSS/Streamline 2.14.16 (`sl.*.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `NvLowLatencyVk.dll`) and FSR 3/4 (SDK 1.1.4 `amd_fidelityfx_vk.dll` and SDK 2.4.0 loader, upscaler and frame-generation DLLs),
+  copied from vendor SDKs by `package-release.ps1`; both load via `NativeLibrary.TryLoad` and report a reason when missing. `FfxApi` also loads the Vulkan loader by name (`vulkan-1.dll`, `libvulkan.1.dylib` on macOS).
 - Only in the linux-x64 zip: the DLSS model `libnvidia-ngx-dlss.so.310.9.16` (NVIDIA DLSS SDK 310.9.16, `lib/Linux_x86_64/rel`) and NGX's
   client library `libmeitou_ngx.so` (the SDK's static `libnvsdk_ngx.a`, linked by `tools/scripts/build-ngx-shim.sh`), with NVIDIA's licence,
   added by `package-release.ps1`; NGX's core comes with the NVIDIA driver.
-- In neither zip: FSR 4's library, which the player supplies ([FSR 4](render-post.md#fsr-4)).
+- Linux also bundles the patched SDK 1.1.4 FSR 3 library (`tools/scripts/build-ffx-linux.sh`). It has no FSR 4 library: AMD ships none for
+  Linux, so the player supplies it ([FSR 4](render-post.md#fsr-4)).
 - Linux: the Vulkan loader (`libvulkan.so.1`) and driver come from the system, as do X11/Wayland and the OpenAL backend
   (PipeWire/PulseAudio/ALSA). **Verified** (KDE on Wayland and X11, RTX 3070 Laptop with the NVIDIA driver, GLFW 3.4): the game starts, loads a large save, renders and plays with sound; other distributions, AMD and Intel GPUs were not run. Case-sensitive file systems need `GameFiles.Resolve` for paths from game data.
 - macOS: no Vulkan loader or MoltenVK is bundled (no `Silk.NET.MoltenVK.Native` reference); the user installs them
@@ -320,7 +321,9 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
   videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
   `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on when no `frameGeneration` is
-  saved yet; a saved on or off is kept. Without Vulkan (a Metal-only
+  saved yet; a saved on or off is kept. The Vulkan frame-generation provider slider offers FSR 3 (0), DLSS (1) and FSR 4 (2),
+  with its independent on/off switch, as in the game's Display settings ([optional ML runtime](render-post.md#fsr-4-frame-generation)).
+  Without Vulkan (a Metal-only
   Mac, a driver that fails `vkCreateInstance`) Apple silicon takes the GPU's name from Metal (`Apple M6`) and other machines go by memory
   and cores alone; off macOS the summary names the failure (`no Vulkan device: <problem>`).
   Apple silicon goes by its GPU (`AppleGpuTiers`, an engine choice): the chip's Geekbench 7 Metal score (Geekbench Browser, M1 to M6: the
@@ -506,7 +509,9 @@ launcher reloads the mod list on completion. Unsubscribing stays in Steam (clien
   `SteamAPI_Init`. Every 0.5 s `WorkshopSyncWatch` runs the callbacks, reads `GetSubscribedItems` and each item's
   `GetItemState` (current = Installed without NeedsUpdate, Downloading or DownloadPending), calls `DownloadItem` for an item that is not current,
   and prints `installed of total` when either changes. It ends once every item is current and neither the subscriptions nor a state has
-  changed for 5 s (an engine choice); then `SteamAPI_Shutdown` and it exits. The mod list is read again at the end. A process that has just
+  changed for 5 s (an engine choice), or stops early when incomplete items remain with no change for 30 s (none pending or downloading), 180 s
+  (queued) or 300 s (downloading); then `SteamAPI_Shutdown` and it exits. The runner redirects standard input (`MEITOU_SYNC_WATCH_PARENT=1`) so
+  the child also stops on EOF if the launcher crashes or is killed. The mod list is read again at the end. A process that has just
   started as Kenshi gets the client's cached answers: **Observed** (Steam restarted, 3 items subscribed on the Workshop since): the first
   `GetSubscribedItems` listed the 10 old items, the next poll 0.5 s later 13, the new ones `Subscribed|NeedsUpdate`, and the client began
   downloading them without a `DownloadItem` (installed after 3.5, 14.6 and 16.2 s). **Observed** (the owner, with updates pending): a sync
@@ -624,8 +629,8 @@ within rounding, sound length matches), and the win-x64 publish contains libvpx 
 
 The Servers page (`ServersPage.cs`) shows the public server list ([replication](replication.md#server-list)) gathered by the game's own
 worker (`Meitou.Online.ServerScan`): a favorite star, each server's name (its address as the tooltip), players, mode,
-mod count, version, relative last-joined time and ping. Favorites stay at the top; clicking any column header sorts by that column
-(and flips direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
+mod count, version, relative last-joined time and ping. Favorites stay at the top; the list opens sorted by players descending,
+and clicking any column header sorts by that column (flipping direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
 out; Refresh reads the list again. Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod

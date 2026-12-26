@@ -46,6 +46,11 @@ public static class BuildingSave
     public const string ShopSignKey = "meitou shop sign";
 
     /// <summary>
+    /// Serialized last-activity Unix timestamps for a shop counter's buy orders (<see cref="BuildSite.ShopOrderTimes"/>).
+    /// </summary>
+    public const string ShopOrderTimesKey = "meitou shop order times";
+
+    /// <summary>
     /// Unix seconds stored as decimal text to outlive the 32-bit GAMESTATE_BUILDING integer range.
     /// </summary>
     const string ExpiryKey = "meitou site expiry";
@@ -54,6 +59,11 @@ public static class BuildingSave
     /// Earlier servers saved a deadline only for campfires.
     /// </summary>
     const string FormerExpiryKey = "meitou campfire expiry";
+
+    /// <summary>
+    /// In-game hour deadline (<see cref="BuildSite.ExpiryGameHours"/>) stored as invariant decimal text to keep full double precision.
+    /// </summary>
+    const string ExpiryHoursKey = "meitou site expiry hours";
 
     /// <summary>
     /// A hibernated building (<see cref="BuildSite.Hibernated"/>), written only when hibernated so normal saves add no keys.
@@ -277,6 +287,7 @@ public static class BuildingSave
         bool complete = state.Bools.GetValueOrDefault("is complete", true);   // absent means complete
         bool townBuilt = state.Bools.GetValueOrDefault(TownBuiltKey);
         string? deadline = state.Strings.GetValueOrDefault(ExpiryKey) ?? state.Strings.GetValueOrDefault(FormerExpiryKey);
+        string? deadlineHours = state.Strings.GetValueOrDefault(ExpiryHoursKey);
         bool hibernated = state.Bools.GetValueOrDefault(HibernatedKey);
         float y = hibernated && state.Floats.TryGetValue(HibernatedYKey, out float hibY)
             ? hibY
@@ -296,6 +307,10 @@ public static class BuildingSave
             MountedOn = links.MountedOn,
             Hibernated = hibernated,
             ExpiryUnixSeconds = long.TryParse(deadline, out long expiry) && expiry > 0 ? expiry : 0,
+            ExpiryGameHours = double.TryParse(deadlineHours, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double expiryHours) && double.IsFinite(expiryHours) && expiryHours > 0
+                ? expiryHours
+                : 0,
             Town = townBuilt ? 0 : links.Town,
             ForeignTown = townBuilt ? Hand.NoTown : links.ForeignTown,
             InNoTown = townBuilt || links.InNoTown,
@@ -317,6 +332,7 @@ public static class BuildingSave
                 ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
             TradeAccess = ReadAccessTier(state, "meitou trade access", Data.Gameplay.AccessTier.Public),
             ShopSign = state.Strings.GetValueOrDefault(ShopSignKey) is { Length: > 0 } sign ? sign : null,
+            ShopOrderTimes = state.Strings.GetValueOrDefault(ShopOrderTimesKey) is { Length: > 0 } orderTimes ? orderTimes : null,
         };
     }
 
@@ -1031,9 +1047,14 @@ public static class BuildingSave
         else state.Ints.Remove("meitou trade access");
         if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
         else state.Strings.Remove(ShopSignKey);
+        if (site.ShopOrderTimes is { Length: > 0 } orderTimes) state.Strings[ShopOrderTimesKey] = orderTimes;
+        else state.Strings.Remove(ShopOrderTimesKey);
         state.Strings.Remove(FormerExpiryKey);
         if (site.ExpiryUnixSeconds > 0) state.Strings[ExpiryKey] = site.ExpiryUnixSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         else state.Strings.Remove(ExpiryKey);
+        if (site.ExpiryGameHours > 0 && double.IsFinite(site.ExpiryGameHours))
+            state.Strings[ExpiryHoursKey] = site.ExpiryGameHours.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        else state.Strings.Remove(ExpiryHoursKey);
 
         if (site.Hibernated)
         {

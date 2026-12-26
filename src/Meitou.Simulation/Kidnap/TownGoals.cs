@@ -590,7 +590,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         bool mine = !me.Town.IsNone && owner.MyTown(world, me.Squad, me.Town);
         bool confiscates = mine && me.Weighs(BitLootStolenGoods)
             && MayRegister(me, me.ReadOnly && TownDutySystem.SiteRegistered(world, me.Town), ref look);
-        if (confiscates && owner.Contraband(world, me.Town) is ({ } cage, var prisoner))
+        if (confiscates && owner.Contraband(world, me.Town, me.Cold) is ({ } cage, var prisoner))
             look.Prisoner = new WatchPick(me.Id, prisoner, cage.Position, cage.Id, null);
 
         bool shoos = me.Weighs(BitShooStrangers | BitShooStrangersPrivate);
@@ -836,7 +836,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// a lift goal has 112, so only a mod's package comes to this.
     /// </summary>
     internal static bool NowhereToTake(World world, int slot) =>
-        world.SystemOf<Crime.ArrestSystem>() is not { Settings.LiftFix: false }
+        world.SystemOf<Crime.ArrestSystem>() is not { LiftFix: false }
         && !AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) && !TakesAnyBodyOn(world, slot);
 
     /// <summary>
@@ -1373,9 +1373,10 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
             if (ask.Target is not { Kind: PlanTarget.Found, Character: { } prisoner }) return null;
 
             var table = world.Characters;
+            var guard = table.Cold(ask.Slot);
             var held = table.IsAlive(prisoner) ? table.Cold(prisoner.Slot) : null;
             var cage = held?.InWhat is { } id ? world.Fixtures.Find(id) : null;
-            bool stolen = held is { Inventory: { } inv } && goals.Owner.CarriesStolen(inv, held.Faction);
+            bool stolen = guard is not null && held is { Inventory: not null } && goals.Owner.CanConfiscate(world, guard, held);
             return state switch
             {
                 StateType.IsAtLocation => cage is not null && world.Fixtures.AtCage(cage, table.Previous[ask.Slot].Position, false, world.Walkability),

@@ -131,6 +131,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.MultiplayerDialog.Joins = host.Servers;
         ui.MultiplayerDialog.Browser.LocalMods = LocalModsHash;
         ui.HostMenu.Connection = host.Replica;
+        ui.ServerSettings = host.Servers.WorldSettings;
         ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }
 
@@ -179,6 +180,8 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         ui.Chat.RememberedOptOuts = remote => GetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote);
         ui.Chat.SetRememberedOptOut = (remote, channel, optedOut) => SetServerList(host.Config.Multiplayer?.ChannelOptOuts, remote, channel, optedOut);
+        ui.Chat.Log.RememberedIgnores = remote => GetServerList(host.Config.Multiplayer?.IgnoredPlayers, remote);
+        ui.Chat.Log.SetRememberedIgnore = (remote, name, ignored) => SetServerList(host.Config.Multiplayer?.IgnoredPlayers, remote, name, ignored);
         ui.Chat.Collapsed = host.Config.ChatCollapsed;
         ui.Chat.SetCollapsed = KeepChatCollapsed;
         ui.ChatPanel.SavedSize = () => (host.Config.FaithfulChatWidth, host.Config.FaithfulChatHeight);

@@ -1465,9 +1465,9 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Dialogue.DialogueRequest? DialogueRequest { get; init; }
     /// <summary>
-    /// The last camera cut to a character starting an announcement (the host acts on each object once; null: none).
+    /// The last camera cut to a character starting an announcement for the viewer's faction (the host acts on each cut once; null: none).
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Public)]
+    [SnapshotBucket(SnapshotBucket.Faction)]
     public Dialogue.CameraCut? CameraCut { get; init; }
     /// <summary>
     /// What the player knows of each placed town (<see cref="PlayerState.Towns"/>).
@@ -1736,6 +1736,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Construction.FactionPropertyEntry> FactionProperties { get; init; } = [];
+
+    /// <summary>
+    /// Recent property payments and income for this faction, including properties since sold.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Data.Save.PropertyTransaction> PropertyLedger { get; init; } = [];
     /// <summary>
     /// The town houses any player's faction owns (<see cref="Locks.FixtureRegistry.PlayedProperties"/>): indoor placement refuses those of another
     /// player's faction.
@@ -2124,6 +2130,7 @@ public sealed record WorldSnapshot(
     internal WorldSnapshot WithViewer(WorldSnapshot faction, WorldSnapshot seat) =>
         this with
         {
+            CameraCut = faction.CameraCut,
             Towns = faction.Towns,
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
@@ -2136,6 +2143,7 @@ public sealed record WorldSnapshot(
             UnlockedBuildings = faction.UnlockedBuildings,
             OwnedTownBuildings = faction.OwnedTownBuildings,
             FactionProperties = faction.FactionProperties,
+            PropertyLedger = faction.PropertyLedger,
             Research = faction.Research,
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,

@@ -286,6 +286,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal BiomeBanner BiomeBanner => field ??= new(this);
 
     /// <summary>
+    /// The top-center banner tracking whether the camera pivot is inside the server's PvP zone.
+    /// </summary>
+    internal PvpZoneBanner PvpZoneBanner => field ??= new(this);
+
+    /// <summary>
     /// The multiplayer banner of the player shops in the town the viewer's characters entered.
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
@@ -418,6 +423,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The standalone multiplayer trade window and Faithful HUD trade deal notification widget (docs/simulation.md "Multiplayer trade").
     /// </summary>
     internal Ui.ExchangeWindow Exchange => field ??= new(this);
+    /// <summary>
+    /// The claimable temporary inventory for admin-dismantled building ingredients and its top banner.
+    /// </summary>
+    internal Ui.DismantleStashWindow DismantleStash => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
@@ -686,6 +695,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool PlaysOnServer => HostMenu.Connection is not null;
 
     /// <summary>
+    /// The world settings of the server the game plays on; null in a run without servers.
+    /// </summary>
+    internal Multiplayer.ServerWorldSettings? ServerSettings { get; set; }
+
+    /// <summary>
     /// Whether the server this client plays on limits building moves whatever <see cref="LimitBuildMoveDistance"/> says
     /// (<see cref="Simulation.Session.WorldRules.LimitBuildingMoves"/>).
     /// </summary>
@@ -718,6 +732,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The button during play (<see cref="UserConfig.FeedbackButton"/>); off, it still shows on the title and with the game menu open.
     /// </summary>
     public bool FeedbackButtonInPlay { get; set; } = true;
+    /// <summary>
+    /// Whether the main menu checks tracked feedback issues on GitHub for new activity (<see cref="UserConfig.FeedbackCheckActivity"/>).
+    /// </summary>
+    public bool FeedbackCheckActivity { get; set; } = true;
 
     /// <summary>
     /// The original's <c>Show names</c> option (<c>FUN_1406e2fd0</c>): off, the name tag keeps only its icons.
@@ -757,6 +775,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
     /// </summary>
     public float PlayerTagRange { get; set; } = UserConfig.DefaultPlayerTagRange;
+
+    /// <summary>
+    /// On-screen player character threshold above which overlapping multiplayer overhead name tags collapse to small faction dots
+    /// (<see cref="UserConfig.PlayerTagDots"/>).
+    /// </summary>
+    public int PlayerTagDots { get; set; } = UserConfig.DefaultPlayerTagDots;
 
     /// <summary>
     /// The <c>font size2</c> option: points added to every GUI font's default height (applied to the painter once it exists).
@@ -868,6 +892,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
 
     /// <summary>
+    /// Whether any of the player's characters would stay in the server's world if the player left now (<see cref="IServerJoin.CharactersStayOnLeave"/>);
+    /// asked when a leave or exit dialog opens.
+    /// </summary>
+    internal bool CharactersStayOnLeave => MultiplayerDialog.Joins?.CharactersStayOnLeave == true;
+
+    /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>;
     /// <paramref name="large"/>: drawn bigger (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
@@ -891,6 +921,21 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Frontend.PendingConfirmation = new(title, "", () => confirm(input.Text), ok, middle, cancel) { TextInput = input };
         FaithfulScreens.Open("message");
         FaithfulScreens.SetText("message", Title.MessageTextInput.Box, initial);
+        UpdateMenuPause();
+    }
+
+    /// <summary>
+    /// A single scrollable message box listing clickable links (<see cref="Title.MessageLinkList"/>); clicking a link opens it in the browser
+    /// without closing the box, and <paramref name="ok"/> closes it.
+    /// </summary>
+    internal void ShowLinks(string title, string intro, IReadOnlyList<Title.MessageLink> links, string ok = "OK")
+    {
+        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), "", () => { }, TitleMenu.UpperTr(ok))
+        {
+            OkOnly = true,
+            Links = new Title.MessageLinkList(Loc.Tr(intro), links),
+        };
+        FaithfulScreens.Open("message");
         UpdateMenuPause();
     }
 
@@ -991,6 +1036,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Width = width;
         Height = height;
         BiomeBanner.PollBiome();
+        PvpZoneBanner.Poll();
         TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();
@@ -1004,6 +1050,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();
         Host.Replica.ModParityPrompt.Poll(this);
+        Host.FeedbackActivity.Poll(this);
     }
 
     /// <summary>
@@ -1924,7 +1971,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// stealth KO; else talk when it has something to say (a trader with no Trade line trades), otherwise nothing (<c>green</c> pointer when allied
     /// to the lead). With only animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
     /// </summary>
-    internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
+    internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection,
+        bool sneak = true)
     {
         var characters = Session.CurrentSnapshot.Characters;
         if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
@@ -1952,7 +2000,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             return ("attk", id, AttackClick(c, selection, lead, tick));
         }
 
-        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
+        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly, sneak);
         if (animalsOnly) return null;
         if (IsViewers(c))
         {
@@ -1971,7 +2019,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             if (!carried) return lead.Id == id ? null : ("lift", id, One(() => Say(new Simulation.Carrying.PickUpOrder([], id) { Tick = tick })));
             return lead.Carrying == id ? ("lift", id, One(() => Say(new Simulation.Carrying.PutDownOrder([doer]) { Tick = tick }))) : null;
         }
-        bool sneaking = c.CanStealthKo;
+        bool sneaking = sneak && c.CanStealthKo;
         if (down) return (c.NoLootGuilt ? "search" : "scavenge", id, loot);
         if (sneaking)
         {
@@ -1998,14 +2046,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<paramref name="animalsOnly"/>) a downed or imprisoned one gives nothing and a standing one is attacked even when it would talk.
     /// </summary>
     (string Pointer, CharacterId Target, Action? Do)? HostileQuickOrder(CharacterSnapshot c, IReadOnlyList<CharacterId> selection,
-        CharacterSnapshot lead, CharacterId doer, Action? loot, bool animalsOnly)
+        CharacterSnapshot lead, CharacterId doer, Action? loot, bool animalsOnly, bool sneak)
     {
         var id = c.Id;
         long tick = Session.CommandTick;
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
-        if (c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+        if (sneak && c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         if (c.Prison is not null) return animalsOnly ? null : ("search", id, loot);
         if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !c.CanTalk)
             return ("attk", id, selection.Count == 0 ? null : AttackClick(c, selection, lead, tick));
@@ -2340,7 +2388,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c) return;
         var view = Session.Camera.Current;
         c = Carrier(c);
-        Session.Camera.Place(new Vector2(c.Position.X, c.Position.Z), view.Yaw, view.Pitch, view.Distance, c.Position.Y);
+        var pos = c.InBed && Host.WorldSync.CharacterFeed.BedPositionNear(Session.CurrentSnapshot.Beds, c.Position) is { } bedPos
+            ? bedPos
+            : c.Position;
+        Session.Camera.Place(new Vector2(pos.X, pos.Z), view.Yaw, view.Pitch, view.Distance, pos.Y);
         Follow = follow ? id : null;
     }
 

@@ -127,6 +127,9 @@ public class ContestedSneakTests
 
     #region Scene
 
+    /// <summary>
+    /// A flat, snapshot-free simulation world for sight tests.
+    /// </summary>
     static SimWorld World() => new(new WorldSettings { Seed = 1, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 0), []);
 
     /// <summary>
@@ -134,6 +137,9 @@ public class ContestedSneakTests
     /// </summary>
     static int Looker(SimWorld world) => Character(world, world.Player.Faction, Vector3.Zero, player: true);
 
+    /// <summary>
+    /// Spawns a sneaking character of <paramref name="faction"/> at <paramref name="at"/> facing +Z.
+    /// </summary>
     static int Character(SimWorld world, int faction, Vector3 at, bool player = false, bool contested = false)
     {
         var cold = new Combatant { Name = $"c{faction}" }.MakeCold();
@@ -145,8 +151,14 @@ public class ContestedSneakTests
         return world.Characters.Spawn(new CharacterHot { Position = at, Health = 100, Yaw = 0 }, cold, 0).Slot;
     }
 
+    /// <summary>
+    /// The looker's eye position in the scene.
+    /// </summary>
     static Vector3 Eye(SimWorld world, int slot) => world.Characters.Next[slot].Position;
 
+    /// <summary>
+    /// The target's position in the scene.
+    /// </summary>
     static Vector3 At(SimWorld world, int slot) => world.Characters.Next[slot].Position;
 
     /// <summary>

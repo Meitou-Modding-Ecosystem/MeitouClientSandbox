@@ -593,6 +593,36 @@ msgstr "BEHÄLTER"
 msgid "COPY LINK"
 msgstr "LINK KOPIEREN"
 
+msgid "OPEN LINK"
+msgstr "LINK ÖFFNEN"
+
+msgid "Check my feedback for activity"
+msgstr "Mein Feedback auf Aktivität prüfen"
+
+msgid "On the main menu, check your submitted GitHub feedback issues for new comments or status changes."
+msgstr "Prüft im Hauptmenü deine eingereichten GitHub-Feedback-Issues auf neue Kommentare oder Statusänderungen."
+
+msgid "NEW ACTIVITY ON YOUR FEEDBACK"
+msgstr "NEUE AKTIVITÄT BEI DEINEM FEEDBACK"
+
+msgid "There is new activity on your feedback on GitHub. Click a link to open it:"
+msgstr "Es gibt neue Aktivität bei deinem Feedback auf GitHub. Klicke auf einen Link, um ihn zu öffnen:"
+
+msgid "new comments"
+msgstr "neue Kommentare"
+
+msgid "closed"
+msgstr "geschlossen"
+
+msgid "reopened"
+msgstr "wieder geöffnet"
+
+msgid "new comments, closed"
+msgstr "neue Kommentare, geschlossen"
+
+msgid "new comments, reopened"
+msgstr "neue Kommentare, wieder geöffnet"
+
 msgid "CREDITS"
 msgstr "MITWIRKENDE"
 
@@ -1103,9 +1133,6 @@ msgstr "HEHLERWARE"
 
 msgid "FSR 3"
 msgstr "FSR 3"
-
-msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs."
-msgstr "FSR 3: jede GPU, benötigt die FidelityFX-Bibliothek. DLSS: Windows mit einer RTX 40 oder neuer, benötigt die Bildgenerierungs-DLLs von Streamline."
 
 msgid "Fade cloud shadows in fog, so foggy places stay lit."
 msgstr "Wolkenschatten im Nebel abschwächen, damit neblige Orte hell bleiben."
@@ -3492,8 +3519,8 @@ msgstr "Texturqualität 0-4 (Spiel)"
 msgid "Texture resolution; terrain changes need a restart."
 msgstr "Texturauflösung; Geländeänderungen erfordern einen Neustart."
 
-msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
-msgstr "Danke für das Feedback! Es ist jetzt Issue #{1} auf GitHub."
+msgid "Thanks for the feedback! It is now issue #{1} on GitHub:\n{2}\n\nPlease check in on it periodically in case we need more info to reproduce it."
+msgstr "Danke für das Feedback! Es ist jetzt Issue #{1} auf GitHub:\n{2}\n\nBitte schau regelmäßig vorbei, falls wir weitere Infos zum Nachstellen brauchen."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrechen."
@@ -8895,6 +8922,9 @@ msgstr "Nachricht des Tages"
 msgid "PvP zone: {1}"
 msgstr "PvP-Zone: {1}"
 
+msgid "Left PvP zone: {1}"
+msgstr "PvP-Zone verlassen: {1}"
+
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Charaktere in der PvP-Zone dürfen einander ohne Krieg angreifen und ausrauben, und das beginnt keinen."
 
@@ -9292,6 +9322,12 @@ msgstr "{1} für je c.{2} aus dem Lager dieser Theke verkaufen."
 
 msgid "Sells"
 msgstr "Verkauft"
+
+msgid "Sells:"
+msgstr "Verkauft:"
+
+msgid "Buys:"
+msgstr "Kauft:"
 
 msgid "Set a unit price above 0 first."
 msgstr "Lege zuerst einen Stückpreis über 0 fest."
@@ -11344,6 +11380,33 @@ msgstr "Offline-Clans einfrieren"
 msgid "A clan with no player online is suspended, its characters and buildings protected."
 msgstr "Ein Clan ohne Spieler online wird angehalten, seine Charaktere und Gebäude sind geschützt."
 
+msgid "Spawn raids near outposts"
+msgstr "Überfälle bei Außenposten starten"
+
+msgid "After the countdown, raiders appear outside the targeted outpost and approach on foot."
+msgstr "Nach Ablauf des Countdowns erscheinen die Angreifer vor dem Zielaußenposten und nähern sich zu Fuß."
+
+msgid "Raid strength"
+msgstr "Angriffsstärke"
+
+msgid "Each extra outpost adds {1}% to raid strength, up to {2}."
+msgstr "Jeder weitere Außenposten erhöht die Angriffsstärke um {1} % auf bis zu {2}."
+
+msgid "Each tier adds {1}% to raids on that outpost."
+msgstr "Jede Stufe verstärkt Angriffe auf diesen Außenposten um {1} %."
+
+msgid "Raids use the server's base strength."
+msgstr "Es gilt die Grundstärke des Servers."
+
+msgid "{1}-{2}"
+msgstr "{1}-{2}"
+
+msgid "Raid size"
+msgstr "Stärke der Überfälle"
+
+msgid "Raids seek 50% more fighters per extra outpost the clan owns or per tier of the target, up to triple strength."
+msgstr "Pro zusätzlichem Außenposten des Clans oder pro Stufe des Ziels sammeln sich bis zu 50 % mehr Angreifer, höchstens das Dreifache."
+
 msgid "No raids on offline clans"
 msgstr "Keine Überfälle auf Offline-Clans"
 
@@ -11439,6 +11502,9 @@ msgstr "Ein Clans-Spiel kann nicht zurück zu Koop wechseln."
 
 msgid "Overridden by host"
 msgstr "Vom Host überschrieben"
+
+msgid "Set when hosting starts"
+msgstr "Wird beim Hosten festgelegt"
 
 msgid "Rule"
 msgstr "Regel"
@@ -11617,6 +11683,12 @@ msgstr "NPC-Ausrüstungsersatz"
 msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
 msgstr "Ein NPC, dem ein Spieler getragene Ausrüstung abgenommen hat, erhält nach so vielen Spielstunden wieder Kleidung, Rüstung und Waffen (0: nie)."
 
+msgid "Boss gear respawn"
+msgstr "Boss-Ausrüstungsersatz"
+
+msgid "A looted or partially looted unique boss re-gears emptied slots after this many game hours unless kidnapped (0: never)."
+msgstr "Ein geplünderter oder teilweise geplünderter einzigartiger Boss rüstet geleerte Plätze nach so vielen Spielstunden neu aus, sofern er nicht entführt wurde (0: nie)."
+
 msgid "Bar recruit respawn"
 msgstr "Bar-Rekruten-Nachschub"
 
@@ -11640,6 +11712,12 @@ msgstr "Sparring deaktivieren"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "Sparring zwischen zwei Mitgliedern verschiedener Clans deaktivieren."
+
+msgid "Sparring XP"
+msgstr "Sparring-EP"
+
+msgid "Multiplier on combat XP gained while sparring (0: none, 1: normal)."
+msgstr "Multiplikator für Kampf-EP beim Sparring (0: keine, 1: normal)."
 
 msgid "Kenshi game files differ"
 msgstr "Kenshi-Spieldateien weichen ab"
@@ -12669,6 +12747,9 @@ msgstr "Gebäudetyp"
 msgid "Buy a town house, build an outpost, or rent a property from the Market tab or an inn to manage it here."
 msgstr "Kaufe ein Stadthaus, baue einen Außenposten oder miete ein Grundstück im Markt-Tab oder in einem Gasthaus, um es hier zu verwalten."
 
+msgid "Buy a town house or build an outpost to manage it here."
+msgstr "Kaufe ein Stadthaus oder baue einen Außenposten, um sie hier zu verwalten."
+
 msgid "c.{1,num}/d"
 msgstr "c.{1,num}/Tag"
 
@@ -12728,6 +12809,9 @@ msgstr "Inseriert"
 
 msgid "Manage your owned and rented properties from anywhere."
 msgstr "Verwalte deine eigenen und gemieteten Grundstücke von überall aus."
+
+msgid "Manage your owned properties from anywhere."
+msgstr "Verwalte deine eigenen Grundstücke von überall aus."
 
 msgid "Market listing"
 msgstr "Markteintrag"
@@ -12794,6 +12878,9 @@ msgstr "Zerstört"
 
 msgid "Search property, town, or faction..."
 msgstr "Grundstück, Stadt oder Fraktion suchen..."
+
+msgid "Search property or town..."
+msgstr "Grundstück oder Stadt suchen..."
 
 msgid "Select a property to view details and manage it remotely."
 msgstr "Wähle ein Grundstück aus, um Details zu sehen und es aus der Ferne zu verwalten."
@@ -12979,3 +13066,404 @@ msgstr "Zeichnet Stadtgrenzen im Baumodus und beim Überfahren des Stadtfensters
 
 msgid "Limits"
 msgstr "Grenzen"
+
+
+msgid "Weapons"
+msgstr "Waffen"
+
+msgid "Crossbows"
+msgstr "Armbrüste"
+
+msgid "Bags"
+msgstr "Taschen"
+
+msgid "Limbs"
+msgstr "Gliedmaßen"
+
+msgid "Food"
+msgstr "Nahrung"
+
+msgid "Medical"
+msgstr "Medizin"
+
+msgid "Maps"
+msgstr "Karten"
+
+msgid "{1} listed"
+msgstr "{1} gelistet"
+
+msgid "No orders"
+msgstr "Keine Aufträge"
+
+msgid "{1} sell"
+msgstr "{1} Verkauf"
+
+msgid "{1} buy"
+msgstr "{1} Kauf"
+
+msgid "Show only listed"
+msgstr "Nur gelistete anzeigen"
+
+msgid "Select an item or Houses on the left to inspect market orders."
+msgstr "Wähle links einen Gegenstand oder Häuser, um Marktaufträge zu prüfen."
+
+msgid "Filter shop, town, owner, or quality..."
+msgstr "Laden, Stadt, Besitzer oder Qualität filtern..."
+
+msgid "Qty"
+msgstr "Menge"
+
+msgid "Distance"
+msgstr "Entfernung"
+
+msgid "No active orders for this item."
+msgstr "Keine aktiven Aufträge für diesen Gegenstand."
+
+msgid "No orders match your filter."
+msgstr "Keine Aufträge entsprechen deinem Filter."
+
+msgid "No houses match your filter."
+msgstr "Keine Häuser entsprechen deinem Filter."
+
+msgid "Filter house, town, or owner..."
+msgstr "Haus, Stadt oder Besitzer filtern..."
+
+
+msgid "Average price"
+msgstr "Durchschnittspreis"
+
+msgid "Finances today"
+msgstr "Finanzen heute"
+
+msgid "Assessed value"
+msgstr "Schätzwert"
+
+msgid "Est. daily upkeep"
+msgstr "Unterhalt pro Tag (ca.)"
+
+msgid "Outposts are exempt. Landlords pay for rented houses."
+msgstr "Außenposten sind befreit. Bei vermieteten Häusern zahlt der Vermieter."
+
+msgid "Value or tier"
+msgstr "Wert oder Stufe"
+
+msgid "No properties subject to upkeep"
+msgstr "Kein Unterhalt fällig"
+
+msgid "Outposts per day (tiers 0-3)  {1,num} / {2,num} / {3,num} / {4,num} cats"
+msgstr "Außenposten pro Tag (Stufen 0-3)  {1,num} / {2,num} / {3,num} / {4,num} Cats"
+
+msgid "Transactions"
+msgstr "Transaktionen"
+
+msgid "Total"
+msgstr "Gesamt"
+
+msgid "Property upkeep"
+msgstr "Immobilienunterhalt"
+
+msgid "Building upkeep"
+msgstr "Gebäudeunterhalt"
+
+msgid "Gross sales"
+msgstr "Bruttoumsatz"
+
+msgid "Shop fees"
+msgstr "Ladengebühren"
+
+msgid "Sales tax paid"
+msgstr "Gezahlte Umsatzsteuer"
+
+msgid "Shop proceeds"
+msgstr "Ladenerlös"
+
+msgid "Tax income"
+msgstr "Steuereinnahmen"
+
+msgid "Paid c.{1,num} in upkeep."
+msgstr "c.{1,num} Unterhalt bezahlt."
+
+msgid "Paid c.{1,num} in rent."
+msgstr "c.{1,num} Miete bezahlt."
+
+msgid "Received c.{1,num} in rent."
+msgstr "c.{1,num} Miete erhalten."
+
+msgid "Fee ledger"
+msgstr "Gebührenbuch"
+
+msgid "No transactions yet"
+msgstr "Noch keine Buchungen"
+
+msgid "Rent refund"
+msgstr "Mieterstattung"
+
+msgid "House purchase"
+msgstr "Hauskauf"
+
+msgid "House sale"
+msgstr "Hausverkauf"
+
+msgid "Income"
+msgstr "Einnahmen"
+
+msgid "Expenses"
+msgstr "Ausgaben"
+
+msgid "Net"
+msgstr "Saldo"
+
+msgid "+c.{1,num}"
+msgstr "+c.{1,num}"
+
+msgid "-c.{1,num}"
+msgstr "-c.{1,num}"
+
+msgid "Sell back to city"
+msgstr "An Stadt zurückverkaufen"
+
+msgid "Return to owner"
+msgstr "An Eigentümer zurückgeben"
+
+msgid "Sell {1} back to the city for c.{2,num}? Furniture and stored items go with the house."
+msgstr "{1} für c.{2,num} an die Stadt zurückverkaufen? Möbel und eingelagerte Gegenstände gehen mit dem Haus an die Stadt."
+
+msgid "Are you sure you want to return {1} to the owner of {2} for free? Furniture and stored items go with it."
+msgstr "Willst du {1} wirklich kostenlos an den Eigentümer von {2} zurückgeben? Möbel und eingelagerte Gegenstände gehen mit über."
+
+msgid "This property can no longer be returned on those terms."
+msgstr "Diese Immobilie kann zu diesen Bedingungen nicht mehr zurückgegeben werden."
+
+msgid "Returned {1} to the outpost owner."
+msgstr "{1} an den Außenpostenbesitzer zurückgegeben."
+
+msgid "Sold {1} back to the city for c.{2,num}."
+msgstr "{1} für c.{2,num} an die Stadt zurückverkauft."
+
+msgid "Houses in NPC towns cost {1,num}% of their assessed value per game day in upkeep."
+msgstr "Für Häuser in NPC-Städten zahlst du pro Spieltag {1,num} % des Schätzwerts als Unterhalt."
+
+msgid "In Properties, sell a house back to the city for {1,num}% of its current city price."
+msgstr "Unter „Grundstücke“ kannst du ein Haus für {1,num} % des aktuellen Stadtpreises an die Stadt zurückverkaufen."
+
+msgid "FSR 4"
+msgstr "FSR 4"
+
+msgid "FSR 3: any GPU, needs the FidelityFX library. DLSS: Windows with an RTX 40 or later, needs Streamline's frame generation DLLs. FSR 4: RX 9000 or later, needs the optional ML frame generation library."
+msgstr "FSR 3: jede GPU, benötigt die FidelityFX-Bibliothek. DLSS: Windows mit einer RTX 40 oder neuer, benötigt die Bildgenerierungs-DLLs von Streamline. FSR 4: RX 9000 oder neuer, benötigt die optionale Bibliothek für ML-Frame-Generierung."
+
+msgid "active: {1}"
+msgstr "aktiv: {1}"
+
+msgid "{1} unavailable (see the log), using {2}"
+msgstr "{1} nicht verfügbar (siehe Protokoll), {2} wird verwendet"
+
+msgid "{1} ({2})"
+msgstr "{1} ({2})"
+
+msgid "Hide robot replies from organics"
+msgstr "Roboter-Antworten für Organische ausblenden"
+
+msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
+msgstr "Blendet Spieler-Antworten auf reine Roboter-Zeilen aus, wenn der Sprecher weder ein Roboter ist noch ein Roboter-Gliedmaß trägt. Im Spiel kann ein organischer Sprecher, dessen Trupp ein Skelett enthält, Roboter-Reparaturzeilen sagen."
+
+
+msgid "{1} is offline."
+msgstr "{1} ist offline."
+
+msgid "No war on offline clans"
+msgstr "Kein Krieg gegen Offline-Clans"
+
+msgid "Wars cannot be declared on a clan with no player online."
+msgstr "Einem Clan ohne Spieler online kann kein Krieg erklärt werden."
+
+msgid "Simulation downshift"
+msgstr "Simulations-Herunterschaltung"
+
+msgid "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Senkt die Simulation unter hoher Last auf 15 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
+
+msgid "Camera leash"
+msgstr "Kamera-Leine"
+
+msgid "{1,num}% / day"
+msgstr "{1,num} % / Tag"
+
+msgid "Clans & Squads"
+msgstr "Clans & Trupps"
+
+msgid "Each player leads their own faction ({1} characters per player on this server). Use the Clan tab to invite players, promote leaders, or split off with selected characters; delegate per-squad control in Squads."
+msgstr "Jeder Spieler führt seine eigene Fraktion ({1} Charaktere pro Spieler auf diesem Server). Über den Clan-Tab kannst du Spieler einladen, Anführer ernennen oder dich mit ausgewählten Charakteren abspalten; die Kontrolle einzelner Trupps vergibst du im Trupps-Tab."
+
+msgid "Trade, Shops & Market"
+msgstr "Handel, Läden & Markt"
+
+msgid "Right-click another player to barter Cats and items directly. Build a Shop Counter with linked Shop Stock and a Shop Sign to sell or post Buy Orders, and browse worldwide shops, orders, and listings in the Market tab. Servers may expire idle orders, hide unfunded ones, or cap NPC prices."
+msgstr "Klicke einen anderen Spieler rechts an, um Cats und Gegenstände direkt zu tauschen. Baue eine Ladentheke mit verknüpftem Ladenlager und Ladenschild, um zu verkaufen oder Kaufaufträge zu erstellen, und durchsuche im Markt-Tab weltweite Läden, Aufträge und Angebote. Server können inaktive Aufträge ablaufen lassen, ungedeckte ausblenden oder NPC-Preise begrenzen."
+
+msgid "Renting & Property"
+msgstr "Miete & Eigentum"
+
+msgid "List town houses, outpost plots, or inn beds and chests for daily rent, set four-tier building access, or click Give to transfer property. Inactive city houses and empty outposts can be reclaimed, and servers may cap houses per town or block road building."
+msgstr "Stelle Stadthäuser, Außenposten-Grundstücke oder Gasthausbetten und -truhen zur Tagesmiete ein, lege vierstufige Gebäudezugriffe fest oder klicke auf Übergeben, um Eigentum zu übertragen. Inaktive Stadthäuser und leere Außenposten können zurückgefordert werden, und Server können Häuser pro Stadt begrenzen oder Straßenbau verbieten."
+
+msgid "Coalitions & PvP"
+msgstr "Koalitionen & PvP"
+
+msgid "Form Coalitions on the Faction tab to share allies, building repairs, Coalition chat, map pins, and boss loot claims; hold Alt and drag to drop world pings. Declare war or peace in Factions (Mutual War needs both sides; PvP zones allow open combat), or right-click a friendly player to spar or offer a consensual pick-up."
+msgstr "Bilde im Fraktionen-Tab Koalitionen, um Verbündete, Gebäudereparaturen, Koalitionschat, Kartenmarkierungen und Bossbeute-Ansprüche zu teilen; halte Alt und ziehe, um Welt-Pings zu setzen. Erkläre unter Fraktionen Krieg oder Frieden (Gegenseitiger Krieg braucht beide Seiten; PvP-Zonen erlauben freien Kampf) oder klicke einen freundlichen Spieler rechts an, um zu sparren oder einvernehmliches Tragen anzubieten."
+
+msgid "By default, one fighter at a time attacks a boss in melee and bosses leash at 500 m from home. Deal over half the damage as a faction or Coalition for temporary exclusive loot and carry rights. Servers can adjust slots, leash, guards, respawns, re-gearing, and stealth-KO protection."
+msgstr "Standardmäßig greift immer nur ein Kämpfer einen Boss im Nahkampf an, und Bosse kehren ab 500 m Entfernung von zu Hause um. Verursache als Fraktion oder Koalition über die Hälfte des Schadens für zeitweilig exklusive Plünder- und Tragerechte. Server können Plätze, Reichweite, Wachen, Respawns, Neuausrüstung und Schutz vor Schleich-K.O. anpassen."
+
+msgid "Switch between Global, Faction, Coalition, Local, and custom channels, mention players with @name, or share map pins; servers can allow Global opt-out and highlight Meitou-weapon carriers. Proximity voice carries nearby speech with distance falloff; use /players to mute anyone."
+msgstr "Wechsle zwischen Global-, Fraktions-, Koalitions-, Lokal- und eigenen Kanälen, erwähne Spieler mit @Name oder teile Kartenpunkte; Server können das Ausblenden von Global erlauben und Träger von Meitou-Waffen hervorheben. Der Umgebungs-Sprachchat überträgt nahe Stimmen mit Entfernungsabfall; mit /players kannst du jeden stummschalten."
+
+msgid "Offline & World Rules"
+msgstr "Offline- & Weltregeln"
+
+msgid "On logout, characters leave at once in towns or your base, or after a combat timer elsewhere; servers can freeze offline factions, block offline raids and wars, and open offline cages. Game speed is voted, cameras default to faction leash, and servers can enable town recovery, daily restock, per-player vendor Cats, learn-in-place blueprints, and loot or nest respawns."
+msgstr "Beim Ausloggen verlassen Charaktere die Welt sofort in Städten oder deiner Basis, sonst nach einem Kampf-Timer; Server können Offline-Fraktionen einfrieren, Offline-Überfälle und -Kriege blockieren sowie Offline-Käfige öffnen. Die Spielgeschwindigkeit wird abgestimmt, Kameras sind standardmäßig an die Fraktion gebunden, und Server können Stadterholung, tägliche Warenauffüllung, Händler-Cats pro Spieler, direktes Lesen von Bauplänen sowie Beute- oder Nest-Respawns aktivieren."
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's outpost to the nearest safe spot. If wiped out or starting over, use Restart Clan in the pause menu to found a fresh faction."
+msgstr "Gib /unstuck im Chat ein, um ausgewählte Charaktere aus Gelände oder dem Außenposten eines anderen Spielers an den nächsten sicheren Ort zu versetzen. Nach einer Auslöschung oder für einen Neuanfang nutze Clan neu starten im Pausenmenü."
+
+msgid "Faction tag"
+msgstr "Fraktionskürzel"
+
+msgid "Always"
+msgstr "Immer"
+
+msgid "Player tag dots"
+msgstr "Spieler-Namenspunkte"
+
+msgid "Replace overlapping overhead player name tags with small faction dots in multiplayer when more than this many player characters are on screen. Always uses dots at any count; Off never uses dots."
+msgstr "Ersetzt überlappende Spielernamen im Mehrspielermodus durch kleine Fraktionspunkte, sobald mehr als diese Anzahl Spielercharaktere im Bild sind. Immer nutzt Punkte bei jeder Anzahl; Aus nutzt nie Punkte."
+
+msgid "Blood"
+msgstr "Blut"
+
+msgid "Shows blood pools, smears, splashes and weapon/clothing blood (seeded from settings.cfg; the game: on)."
+msgstr "Zeigt Blutlachen, Schmier- und Spritzspuren sowie Blut auf Waffen und Kleidung (aus settings.cfg übernommen; Spielstandard: an)."
+
+msgid "Debug menu"
+msgstr "Debug-Menü"
+
+msgid "Enable the F10 (Ctrl+F10 on macOS) debug menu shortcut for developer tools and world repair. On by default."
+msgstr "Aktiviert die Tastenkombination F10 (Strg+F10 unter macOS) für das Debug-Menü mit Entwicklerwerkzeugen und Weltreparatur. Standardmäßig an."
+
+msgid "Toggle Console"
+msgstr "Konsole umschalten"
+
+msgid "Open or close the developer console (Delete or Backspace unbinds it)."
+msgstr "Öffnet oder schließt die Entwicklerkonsole (Entf oder Rücktaste hebt die Belegung auf)."
+
+msgid "The FEEDBACK button during play (movable in HUD layout edit). Off, it still shows on the title screen and in the Esc menu."
+msgstr "Die FEEDBACK-Schaltfläche im Spiel (im HUD-Layout-Editor verschiebbar). Ausgeschaltet erscheint sie weiterhin im Titelbildschirm und im Esc-Menü."
+
+msgid "Faithful shows only the game's loading screen pictures and replaces tips with the last mod's tips.txt. Meitou also shows mod pictures and merges tips from every enabled mod's tips.txt."
+msgstr "Originalgetreu zeigt nur die Ladebilder des Spiels und ersetzt Tipps durch die tips.txt des letzten Mods. Meitou zeigt auch Mod-Bilder und fügt Tipps aus der tips.txt jedes aktiven Mods zusammen."
+
+msgid "Storage size:"
+msgstr "Lagergröße:"
+
+msgid "Max capacity:"
+msgstr "Maximale Kapazität:"
+
+msgid "{1,num} x {2,num}"
+msgstr "{1,num} x {2,num}"
+
+msgid "Ignore"
+msgstr "Ignorieren"
+
+msgid "Unignore"
+msgstr "Nicht mehr ignorieren"
+
+msgid "ignored"
+msgstr "ignoriert"
+
+msgid "{1} · ignored"
+msgstr "{1} · ignoriert"
+
+msgid "Removed buildings"
+msgstr "Entfernte Gebäude"
+
+msgid "Take all"
+msgstr "Alle nehmen"
+
+msgid "Take 1"
+msgstr "1 nehmen"
+
+msgid "Dismiss"
+msgstr "Ausblenden"
+
+msgid "No items left to claim."
+msgstr "Keine Gegenstände mehr abzuholen."
+
+msgid "Select a character first."
+msgstr "Wähle zuerst einen Charakter aus."
+
+msgid "No room in inventory."
+msgstr "Kein Platz im Inventar."
+
+msgid "{1,num} building removed"
+msgid_plural "{1,num} buildings removed"
+msgstr[0] "{1,num} Gebäude entfernt"
+msgstr[1] "{1,num} Gebäude entfernt"
+
+msgid "{1,num} item to claim"
+msgid_plural "{1,num} items to claim"
+msgstr[0] "{1,num} Gegenstand abzuholen"
+msgstr[1] "{1,num} Gegenstände abzuholen"
+
+msgid "{1,num} of your buildings was removed by an admin. Click the banner at the top to claim the ingredients."
+msgid_plural "{1,num} of your buildings were removed by an admin. Click the banner at the top to claim the ingredients."
+msgstr[0] "{1,num} deiner Gebäude wurde von einem Admin entfernt. Klicke auf das Banner oben, um die Zutaten abzuholen."
+msgstr[1] "{1,num} deiner Gebäude wurden von einem Admin entfernt. Klicke auf das Banner oben, um die Zutaten abzuholen."
+
+msgid "{1,num} of your buildings was removed by an admin."
+msgid_plural "{1,num} of your buildings were removed by an admin."
+msgstr[0] "{1,num} deiner Gebäude wurde von einem Admin entfernt."
+msgstr[1] "{1,num} deiner Gebäude wurden von einem Admin entfernt."
+
+msgid "Decay:"
+msgstr "Verfall:"
+
+msgid "{1,num} game hrs"
+msgstr "{1,num} Spielstd."
+
+msgid "Decays after {1,num} in-game hours if placed outside a building or outpost."
+msgstr "Verfällt nach {1,num} Spielstunden, wenn es außerhalb eines Gebäudes oder Außenpostens platziert wird."
+
+msgid "Will decay in {1,num} game hrs (outside building/outpost)"
+msgstr "Verfällt in {1,num} Spielstd. (außerhalb Gebäude/Außenposten)"
+
+msgid "Decays in {1} of in-game time unless inside a building or outpost."
+msgstr "Verfällt in {1} Spielzeit, sofern es nicht in einem Gebäude oder Außenposten steht."
+
+msgid "Empty build plan expires in {1} of in-game time unless materials are delivered or building starts."
+msgstr "Leerer Bauplan läuft in {1} Spielzeit ab, sofern keine Materialien geliefert werden oder der Bau beginnt."
+
+msgid "This container will decay in {1} of in-game time, along with anything inside."
+msgstr "Dieser Behälter verfällt in {1} Spielzeit samt allem Inhalt."
+
+msgid "Decay warning: {1} left (in-game)"
+msgstr "Verfallswarnung: {1} übrig (Spielzeit)"
+
+msgid "Decay warning: {1} left"
+msgstr "Verfallswarnung: {1} übrig"
+
+msgid "Removed when the timer reaches zero."
+msgstr "Wird entfernt, sobald der Timer null erreicht."
+
+msgid "Outpost upkeep"
+msgstr "Außenposten-Unterhalt"
+
+msgid "{1,num}/{2,num}/{3,num}/{4,num}"
+msgstr "{1,num}/{2,num}/{3,num}/{4,num}"
+
+msgid "Outposts, Upkeep & Expiry"
+msgstr "Außenposten, Unterhalt & Ablauf"
+
+msgid "Active player outposts pay daily upkeep by tier at midnight (no debt; check Plots -> Fee ledger). Standalone camp items, standalone furniture outside buildings or outposts, and empty build plans expire after 72 in-game hours once vacant, including containers and their contents. Dissolved clan ruins expire after 72 real hours if unclaimed, empty outposts are removed, and servers can auto-dismantle inactive solo factions' buildings into a claimable stash."
+msgstr "Aktive Spieler-Außenposten zahlen um Mitternacht täglichen Unterhalt je Stufe (keine Schulden; siehe Grundstücke -> Gebührenbuch). Freistehende Lagerobjekte, Möbel außerhalb von Gebäuden oder Außenposten sowie leere Baupläne verfallen nach 72 Spielstunden ohne Nutzung, einschließlich Behältern samt Inhalt. Ruinen aufgelöster Clans verfallen unbeansprucht nach 72 Echtzeitstunden, leere Außenposten werden entfernt, und Server können Gebäude inaktiver Solo-Fraktionen in ein abholbares Lager zerlegen."

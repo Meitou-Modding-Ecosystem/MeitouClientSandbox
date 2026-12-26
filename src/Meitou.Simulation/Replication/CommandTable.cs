@@ -130,6 +130,7 @@ public static class CommandTable
         new(62, typeof(Player.SquadAiCommand), CommandAccess.Seat),
         new(63, typeof(Player.SquadFormationCommand), CommandAccess.Seat),
         new(64, typeof(Player.RenameFactionCommand), CommandAccess.Seat),
+        new(299, typeof(Player.SetFactionTagCommand), CommandAccess.Seat),
         new(216, typeof(Player.SetFactionColourCommand), CommandAccess.Seat),
 
         // Items, inventories, trade and conversations
@@ -239,7 +240,7 @@ public static class CommandTable
 
         // World-wide state a server derives from its seats
         new(133, typeof(Bodies.CameraViewCommand), CommandAccess.World),
-        new(134, typeof(Construction.BuildModeClosed), CommandAccess.World),
+        new(134, typeof(Construction.BuildModeClosed), CommandAccess.Seat),
 
         // The simulation's own commands (deferred by its systems, the navmesh, dialogue effects)
         new(135, typeof(Dialogue.DialogueEvent), CommandAccess.Server),
@@ -349,6 +350,7 @@ public static class CommandTable
         new(223, typeof(Player.UpdateMapPinCommand), CommandAccess.Seat),
         new(224, typeof(Player.UnstuckCommand), CommandAccess.Seat),
         new(227, typeof(Construction.ListHouseForSaleCommand), CommandAccess.Seat),
+        new(298, typeof(Construction.ReturnHouseCommand), CommandAccess.Seat),
         new(228, typeof(Construction.BuyListedHouseCommand), CommandAccess.Seat),
         new(229, typeof(Construction.HouseReclaimCommand), CommandAccess.Seat),
         new(230, typeof(Construction.HouseReclaimCancelCommand), CommandAccess.Seat),
@@ -395,6 +397,7 @@ public static class CommandTable
         new(288, typeof(ChristmasCostume), CommandAccess.Seat),
         new(289, typeof(Ground.SetMapOrigin), CommandAccess.Mod),
         new(290, typeof(Items.SetHeadgearHair), CommandAccess.Seat),
+        new(300, typeof(Construction.DismantleStashCommand), CommandAccess.Seat),
     ];
 
     /// <summary>
