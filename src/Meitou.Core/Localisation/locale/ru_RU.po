@@ -13545,7 +13545,7 @@ msgid "Daily character limit"
 msgstr "Дневной лимит символов"
 
 msgid "The most characters sent to the service in a day (UTC), for every language together. Once it is reached, texts show as they are until the next day. Google and Azure bill by the character; Google's free tier is 500,000 characters a month."
-msgstr "Наибольшее число символов, отправляемых службе за день (UTC), для всех языков вместе. Когда он исчерпан, тексты показываются как есть до следующего дня. Google и Azure берут плату за каждый символ; бесплатный объём Google составляет 500 000 символов в месяц."
+msgstr "Наибольшее число символов, отправляемых сервису за день (UTC), для всех языков вместе. Когда он исчерпан, тексты показываются как есть до следующего дня. Google и Azure берут плату за каждый символ; бесплатный объём Google составляет 500 000 символов в месяц."
 
 msgid "{1} of {2} characters sent today."
 msgstr "Сегодня отправлено {1} из {2} символов."
@@ -13555,7 +13555,7 @@ msgstr "Дневной лимит исчерпан: тексты показыв�
 
 
 msgid "My translation service"
-msgstr "Моя служба перевода"
+msgstr "Мой сервис перевода"
 
 msgid "Also translate game text"
 msgstr "Переводить и текст игры"
@@ -13564,7 +13564,7 @@ msgid "Translates the interface's untranslated texts, item names and description
 msgstr "Переводит также непереведённые тексты интерфейса, названия и описания предметов и диалоги, для модов без перевода на ваш язык и для проверки. Текст показывается как есть, пока не придёт перевод. Это отправляет гораздо больше текста, чем чат."
 
 msgid "Translates other players' chat messages with a translation service of your own, for a server that does not translate chat. If the server does, yours replaces it for what you read. Google and Azure need a key and may charge for each character sent; LibreTranslate is free on your own computer. Click How to set it up for a guide."
-msgstr "Переводит сообщения других игроков в чате через вашу собственную службу перевода, для сервера, который не переводит чат. Если сервер переводит, ваша служба заменяет его перевод в том, что читаете вы. Google и Azure требуют ключ и могут брать плату за каждый отправленный символ; LibreTranslate бесплатна на вашем компьютере. Нажмите Как настроить, чтобы открыть руководство."
+msgstr "Переводит сообщения других игроков в чате через ваш собственный сервис перевода, для сервера, который не переводит чат. Если сервер переводит, ваш сервис заменяет его перевод в том, что читаете вы. Google и Azure требуют ключ и могут брать плату за каждый отправленный символ; LibreTranslate бесплатен на вашем компьютере. Нажмите Как настроить, чтобы открыть руководство."
 
 msgid "{1} characters sent."
 msgstr "Отправлено символов: {1}."
