@@ -115,6 +115,11 @@ static class MachineTranslationSetup
     internal static long CharactersSent => (Running?.CharactersSent ?? 0) + (Chat?.CharactersSent ?? 0);
 
     /// <summary>
+    /// Whether the day's limit is reached: the game text's translation holds texts back, or the shared allowance has nothing left (chat alone).
+    /// </summary>
+    internal static bool LimitReached => Running is { LimitReached: true } || Allowance is { PerDay: > 0 } day && day.Left() == 0;
+
+    /// <summary>
     /// The service's last error, either translation's; null for none.
     /// </summary>
     internal static string? LastError => Running?.LastError ?? Chat?.LastError;
