@@ -140,8 +140,10 @@ Meitou's own, not in the original; display only, like every shown text.
   number (a counter, a timer, the row's own hint) is a new text at each change, and was sent again each time. Google and Azure bill by the
   character, so they send no more a day (UTC) than `MachineTranslationDailyChars` (50,000 by default, 0 no limit; `TranslationAllowance`,
   counted per service in `<data folder>/translations/<service>.usage.json`, a refused request not counted); past it texts show as they are until
-  the next day. The row's hint shows the characters sent, today's count against the limit and the last error; six failed requests in a row stop
-  it until a setting changes. The key is kept only in the user's settings file.
+  the next day. The row's hint shows the characters sent, today's count against the limit and the last error. Each failed request (chat's
+  or the game text's) shows an error notice on screen with its count against `MachineTranslators.MaxFailures` (6) and the error; the sixth in a
+  row stops that translation, says so, and a red *Translation stopped* row under the service says it until a translation setting changes or the
+  game restarts (the count is not kept); a service missing its key shows there too. The key is kept only in the user's settings file.
 
 ## Code mods' catalogues
 
