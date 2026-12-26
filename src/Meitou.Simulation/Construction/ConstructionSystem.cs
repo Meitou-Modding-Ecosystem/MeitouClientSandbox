@@ -377,19 +377,24 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     internal void CheckExpiry(World world, long now)
     {
+        double gameHours = world.GameHours;
         List<BuildSite>? expired = null;
         HashSet<string>? parents = null;
         bool ruinSelected = false;
         foreach (var site in world.Buildings.All)
         {
-            long deadline = SiteLifetime.Deadline(world, site, now, out bool abandoned);
-            if (deadline != site.ExpiryUnixSeconds)
+            var deadline = SiteLifetime.Evaluate(world, site, Data(site.Record), now, gameHours);
+            if (deadline.UnixSeconds != site.ExpiryUnixSeconds || deadline.GameHours != site.ExpiryGameHours)
             {
-                site.ExpiryUnixSeconds = deadline;
+                site.ExpiryUnixSeconds = deadline.UnixSeconds;
+                site.ExpiryGameHours = deadline.GameHours;
                 world.Buildings.Touch();
             }
 
-            if (deadline <= 0 || deadline > now || abandoned && ruinSelected) continue;
+            bool dueUnix = deadline.UnixSeconds > 0 && deadline.UnixSeconds <= now;
+            bool dueHours = deadline.GameHours > 0 && deadline.GameHours <= gameHours;
+            if ((!dueUnix && !dueHours) || deadline.Abandoned && ruinSelected) continue;
+            if (site.Carried is not null || site.Hibernated) continue;
             if (Occupied(world, site) || RentalRefusal(world, site.Id) is not null) continue;
             parents ??= world.Buildings.All
                 .Select(child => child.Container)
@@ -398,7 +403,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (parents.Contains(site.Id)) continue;
 
             (expired ??= []).Add(site);
-            ruinSelected |= abandoned;
+            ruinSelected |= deadline.Abandoned;
         }
 
         if (expired is null) return;
@@ -466,6 +471,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 break;
             case MoveBuilding move:
                 RelocateSite(world, move, faction);
+                break;
+            case DismantleStashCommand stash:
+                DismantleStash.Apply(world, _items, stash);
                 break;
             case DebugPlacePlayerBuildings editorPlace:
                 PlaceEditorSites(world, editorPlace, faction, seat);
@@ -1685,9 +1693,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var reg = world.Buildings;
         if (IsWall(site))
         {
-            foreach (var child in reg.PiecesOf(site.Id)) reg.Remove(child);
+            foreach (var child in reg.PiecesOf(site.Id))
+            {
+                world.Players.Reclaims.ForgetDeed(child.Id);
+                world.Players.Exchange.ForgetSite(child);
+                reg.Remove(child);
+            }
         }
 
+        world.Players.Reclaims.ForgetDeed(site.Id);
+        world.Players.Exchange.ForgetSite(site);
         reg.Remove(site);
         if (!site.TownBuilt) TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, site), site.Owner, this);
         _sweep = true;
@@ -2377,6 +2392,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void Finish(World world, BuildSite site)
     {
+        if (!site.Upgrading && !site.Ruined && !site.TownBuilt && !FreeBuild(world, site) && site.Target > 0)
+            world.Economy?.Built(world, site);
+
         site.Progress = site.Target;
         site.Complete = true;
         site.Destroyed = false;
@@ -3214,6 +3232,144 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         children.Any(o => Data(o.Record) is not ({ IsInteriorFurniture: true } or { IsNode: true }));
 
     /// <summary>
+    /// Summary returned by <see cref="OperatorDismantleBulk"/>.
+    /// </summary>
+    internal readonly record struct BulkDismantleResult(int Buildings, int FurnitureRemoved, int ItemsStashed, int FactionsAffected,
+        int SkippedMounted, int SkippedLeased);
+
+    /// <summary>
+    /// A server operator dismantles player-built buildings matching <paramref name="ownerFilter"/> and/or within <paramref name="radius"/> of
+    /// <paramref name="centre"/> (RCON <c>dismantle --all</c> / <c>--radius</c>): puts every refunded ingredient into each owner faction's
+    /// <see cref="DismantleStash"/>, increments its removed count, and posts an immediate notice to online members.
+    /// </summary>
+    internal BulkDismantleResult OperatorDismantleBulk(World world, PlayerFaction? ownerFilter, Vector2? centre, float? radius) =>
+        DismantleBulk(world, ownerFilter, centre, radius, insideStep: false);
+
+    /// <summary>
+    /// Automatically dismantles all player-built buildings of an inactive, solo, unallied faction during <see cref="World.MaintainServer"/>
+    /// (<c>TablePhase.Inputs</c>), placing refunded ingredients into its <see cref="DismantleStash"/> for collection on login.
+    /// </summary>
+    internal BulkDismantleResult DismantleAbandoned(World world, PlayerFaction owner) =>
+        DismantleBulk(world, owner, centre: null, radius: null, insideStep: true);
+
+    /// <summary>
+    /// Shared implementation for operator and automatic abandoned-building bulk dismantles.
+    /// </summary>
+    BulkDismantleResult DismantleBulk(World world, PlayerFaction? ownerFilter, Vector2? centre, float? radius, bool insideStep)
+    {
+        var reg = world.Buildings;
+        var roots = new List<BuildSite>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in reg.All)
+        {
+            if (candidate.LevelPlacement is not null || candidate.TownBuilt) continue;
+            if (world.Players.Of(candidate.Owner) is null) continue;
+            if (ownerFilter is not null && candidate.Owner != ownerFilter.Index) continue;
+            if (centre is { } c && radius is { } r
+                && Vector2.Distance(new Vector2(candidate.Position.X, candidate.Position.Z), c) > r)
+                continue;
+
+            var site = Root(reg, candidate)!;
+            if (site.LevelPlacement is not null || site.TownBuilt || !seen.Add(site.Id)) continue;
+            if (ownerFilter is not null && site.Owner != ownerFilter.Index) continue;
+            if (world.Players.Of(site.Owner) is null) continue;
+
+            roots.Add(site);
+        }
+
+        if (roots.Count == 0) return default;
+
+        // Dismantle child structures (e.g. turrets mounted on roofs/walls) before their parents so they refund cleanly into their owners' stashes.
+        roots.Sort((a, b) => SiteDepth(reg, b).CompareTo(SiteDepth(reg, a)));
+
+        int buildings = 0, furniture = 0, skippedMounted = 0, skippedLeased = 0;
+        var byFaction = new Dictionary<int, (int Removed, Dictionary<string, int> Items)>();
+        void Run()
+        {
+            foreach (var site in roots)
+            {
+                if (reg.Find(site.Id) is not { } current) continue;
+                if (RentalRefusal(world, current.Id) is not null)
+                {
+                    skippedLeased++;
+                    continue;
+                }
+
+                var children = reg.All.Where(o => o.Container == current.Id).ToList();
+                if (HasMountedBuilding(children))
+                {
+                    skippedMounted++;
+                    continue;
+                }
+
+                if (!byFaction.TryGetValue(current.Owner, out var bucket))
+                    byFaction[current.Owner] = bucket = (0, new Dictionary<string, int>(StringComparer.Ordinal));
+
+                FinishDismantleToStash(world, current, children, bucket.Items);
+                byFaction[current.Owner] = (bucket.Removed + 1, bucket.Items);
+                buildings++;
+                furniture += children.Count;
+            }
+
+            if (buildings > 0) reg.Touch();
+        }
+
+        if (insideStep) Run();
+        else world.RunOperatorStep(Run);
+
+        int totalItems = 0;
+        foreach (var (ownerIndex, (removed, items)) in byFaction)
+        {
+            if (world.Players.Of(ownerIndex) is not { } faction || removed <= 0) continue;
+
+            foreach (var (record, qty) in items)
+            {
+                faction.DismantleStash.Add(record, qty);
+                totalItems += qty;
+            }
+
+            faction.DismantleStash.AddRemoved(removed);
+            world.Post(faction, DismantleStash.NoticeText(removed, items.Count > 0));
+        }
+
+        return new BulkDismantleResult(buildings, furniture, totalItems, byFaction.Count, skippedMounted, skippedLeased);
+    }
+
+    /// <summary>
+    /// Nesting depth of <paramref name="site"/> via <see cref="BuildSite.Container"/> so children dismantle before their parents.
+    /// </summary>
+    static int SiteDepth(BuildingRegistry reg, BuildSite site)
+    {
+        int depth = 0;
+        var cur = site;
+        for (int guard = 0; guard < 16 && cur.Container is { } parentId && reg.Find(parentId) is { } parent; guard++)
+        {
+            depth++;
+            cur = parent;
+        }
+
+        return depth;
+    }
+
+    /// <summary>
+    /// Destroys interior <paramref name="children"/>, refunds <paramref name="site"/> and attached wall pieces into <paramref name="into"/>, and
+    /// removes <paramref name="site"/>.
+    /// </summary>
+    void FinishDismantleToStash(World world, BuildSite site, List<BuildSite> children, Dictionary<string, int> into)
+    {
+        var reg = world.Buildings;
+        foreach (var child in children) Remove(world, child);
+
+        site.Complete = false;
+        site.Progress = 0;
+        site.Dismantling = true;
+        SetBroken(world, site, true);
+        RefundTo(world, site, into);
+        foreach (var c in reg.PiecesOf(site.Id)) RefundTo(world, c, into);
+        Remove(world, site);
+    }
+
+    /// <summary>
     /// Destroys interior <paramref name="children"/>, refunds <paramref name="site"/> and any attached wall pieces, removes <paramref name="site"/>,
     /// and marks the registry changed.
     /// </summary>
@@ -3236,7 +3392,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// m = CONSTANTS <c>min dismantle materials percentage</c> / 100, each a ground item of its own at a random point of the building's bounds.
     /// Engine choice: the bounds are the square of the footprint radius (at least <see cref="RefundSpread"/>) about the building's position.
     /// </summary>
-    void Refund(World world, BuildSite site)
+    void Refund(World world, BuildSite site) => RefundTo(world, site, into: null);
+
+    /// <summary>
+    /// Computes the dismantle refund for <paramref name="site"/>, dropping items onto the ground when <paramref name="into"/> is null or adding
+    /// their counts into <paramref name="into"/> for a <see cref="DismantleStash"/>.
+    /// </summary>
+    void RefundTo(World world, BuildSite site, Dictionary<string, int>? into)
     {
         float m = _constants.MinDismantleMaterialsFraction;
         float r = MathF.Max(Settings.Footprint?.Invoke(site.Record) ?? 0, RefundSpread);
@@ -3247,6 +3409,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (material.Delivered <= 0) continue;
             float u = m + (1 - m) * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, (ulong)i));
             int count = Math.Max(1, (int)(u * material.Delivered));
+            if (into is not null)
+            {
+                into[material.Item] = into.GetValueOrDefault(material.Item) + count;
+                continue;
+            }
+
             for (int k = 0; k < count; k++)
             {
                 if (_items.Create(material.Item, 1) is not { } item) break;

@@ -248,7 +248,15 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// Last real second sampled for server property and loose item maintenance.
     /// </summary>
+    /// <summary>
+    /// Last real-time maintenance pass, in Unix seconds.
+    /// </summary>
     long _lastMaintenance;
+
+    /// <summary>
+    /// Dedicated-server infrastructure maintenance state (<see cref="Construction.InfrastructureMaintenance"/>).
+    /// </summary>
+    readonly Construction.InfrastructureMaintenance _infrastructure = new();
 
     /// <summary>
     /// The animation system (null: none).
@@ -419,6 +427,11 @@ public sealed partial class World : IDisposable
     /// The action log the host follows characters with (null: none): told of each tick boundary (<see cref="ActionLog.Observe"/>).
     /// </summary>
     public ActionLog? ActionLog { get; set; }
+
+    /// <summary>
+    /// Read-only economy observer attached by a dedicated server (null: none). Not saved, not hashed.
+    /// </summary>
+    internal Trading.IEconomyObserver? Economy { get; set; }
 
     /// <summary>
     /// The event lines for the game's log (fights, relations, crimes, deaths; <see cref="EventLog"/>): the host takes them between ticks.
@@ -734,6 +747,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool TalkOverStarterFix { get; set; } = true;
     /// <summary>
+    /// Player replies to robot-only lines are hidden when the talker is neither a robot nor fitted with a robot limb
+    /// (<see cref="Dialogue.DialogueSystem"/>; Fixes settings, Meitou, #1468); off, an organic talker whose squad includes a skeleton is offered
+    /// those replies, as the game does (docs/optional-fixes.md "Robot replies for organic talkers").
+    /// </summary>
+    public bool RobotReplyFix { get; set; } = true;
+    /// <summary>
     /// A freed character's thanks (event 13) cuts in over a line of its own still on show (<see cref="Dialogue.DialogueSystem"/>; Fixes settings,
     /// Meitou, #2060); off, the thanks is dropped while that line shows, as the game does, so a prisoner whose join is in its thanks (Cat in the
     /// Tower of the Dust King) stays where it was freed (docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
@@ -831,6 +850,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
     /// <summary>
+    /// The server's boss re-gear (<c>--boss-regear</c>, Meitou; docs/simulation.md "NPC redress"): a unique boss whose worn gear a player took
+    /// (all or part of it) gets new gear of its record in the emptied slots this many game hours later unless kidnapped
+    /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
+    /// </summary>
+    public float BossRegearHours => Settings.Server?.BossRegearHours ?? 0;
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
     /// </summary>
@@ -919,10 +944,12 @@ public sealed partial class World : IDisposable
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
 
     /// <summary>
-    /// The server's <see cref="ServerScaling.BedrollHealRate"/> for a <paramref name="bedroll"/>, else its <see cref="ServerScaling.BedHealRate"/>
-    /// (Meitou, <c>--bedroll-heal-rate</c>, <c>--bed-heal-rate</c>): what a BF_BED's healing bonus is multiplied by; 1 without a server.
+    /// What a BF_BED's healing bonus is multiplied by for a <paramref name="bedroll"/> or a raised bed:
+    /// <see cref="Bodies.BodyOptions.BedrollHealRate"/> / <see cref="Bodies.BodyOptions.BedHealRate"/> (Advanced settings "Bedroll healing" /
+    /// "Bed healing"; 1 by default).
     /// </summary>
-    public float BedHealRate(bool bedroll) => (bedroll ? Settings.Server?.BedrollHealRate : Settings.Server?.BedHealRate) ?? 1;
+    public float BedHealRate(bool bedroll) =>
+        SystemOf<Bodies.BodySystem>()?.Options is { } bodies ? (bedroll ? bodies.BedrollHealRate : bodies.BedHealRate) : 1;
 
     /// <summary>
     /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
@@ -2037,6 +2064,8 @@ public sealed partial class World : IDisposable
         Players.RecordPresence(now);
         GroundItems.Expire(now);
         SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
+        _infrastructure.StepRealTime(this, now);
+        Players.Exchange.Maintain(this, now);
     }
 
     /// <summary>
@@ -2319,6 +2348,7 @@ public sealed partial class World : IDisposable
 
             TaskStart.CheckStarts(this);
             prof?.Part("task starts");
+            if (Settings.Server is not null && Beat(30, TickPhases.Infrastructure)) _infrastructure.StepGame(this);
             Claims.Now = Tick;
             if (GoalSources.Active)
                 SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
@@ -2766,6 +2796,9 @@ public sealed partial class World : IDisposable
 
         // only while an inn rental rate, link or lease exists
         ("inn rentals", static (World w, ref StateHasher h) => w.Players.InnRentals.Hash(ref h)),
+
+        // only once dedicated-server property upkeep has initialized or stored carries
+        ("property upkeep", static (World w, ref StateHasher h) => w.Players.Upkeep.Hash(ref h)),
 
         ("systems", static (World w, ref StateHasher h) => w.HashSystems(ref h)),
         ("hook faults", static (World w, ref StateHasher h) => w.HashHookFaults(ref h)),

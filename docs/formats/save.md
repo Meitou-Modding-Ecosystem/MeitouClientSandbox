@@ -467,7 +467,13 @@ town house). Optional arrays `innRates` (`{ site, rent }`), `innLinks` (`{ chest
 (`{ site, name, landlord, tenant, rent, due, warned?, endsAt? }`) persist per-bed, per-chest and bed+chest combo
 [inn rentals](../simulation.md#inn-rentals). An optional array `counters` holds the terms of the player shop counters: `{ site, owner, open?, sellToTownsfolk?,
 prices?, orders? }`, `open` its Trade switch (visiting players), `sellToTownsfolk` whether NPC townsfolk may buy from it (default false), a price `{ item, price, grade?, exact? }` (`grade` the quality 0 to 5, left out for any/default; `exact` only that grade), a buy order `{ item, price, count, grade?, exact? }` (`grade` the quality
-asked for, 0 to 5, left out for any; `exact` only that grade); one whose site is gone or no longer `owner`'s is dropped. A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks
+asked for, 0 to 5, left out for any; `exact` only that grade); one whose site is gone or no longer `owner`'s is dropped. Buy-order last-activity Unix
+timestamps persist separately on each counter's `GAMESTATE_BUILDING` (or clan site state) under `meitou shop order times` as a JSON array of
+`[record, grade, exact, utcSeconds]` entries; absent entries indicate legacy orders. An optional object `upkeep` (`{ lastDay, carries?, accounts?, ledger? }`) stores dedicated-server [property upkeep](../simulation.md#property-upkeep)
+billing state: `lastDay` is the last initialized or billed in-game day index (`floor(gameHours / 24)`), and `carries` maps faction string ids to
+fractional town property upkeep remainders in `(0, 1)`. Optional `accounts` rows store that day's payments and receipts by faction id and building key
+or persistent outpost instance id. The optional `ledger` maps faction ids to recent transactions in reverse chronological order.
+Each row stores game hours, transaction kind, display name, signed amount and any fee withheld. A malformed file loads as none, with a console warning; a reclaim or lease whose factions the game lacks
 is dropped.
 
 ### Save requests (`FUN_14047c310`)
@@ -739,6 +745,9 @@ player and NPC platoons; a load note instead of the log). **Observed** on #511's
 saved look.
 
 ### NPC platoons (Meitou mapping)
+
+The optional [NPC shopping](../simulation.md#npc-shopping) budget stores the last purse check as the PLATOON integer
+`meitou shopping day` alongside `money`. Absent before the first eligible check.
 
 A load first gives each placed town the save has no state of a fresh one with its level state's handle, as the import does (`SaveLoader.AddLackingTowns`):
 without one nothing of the town is saved (`started`, discovery, its residents' `hometown`), so it made its residents again at every load. **Observed** (#2047,
@@ -1175,6 +1184,10 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
   made the unique again: the unique table no longer follows it), written only while set.
 - GAMESTATE_CHARACTER `meitou stripped` (string, the worn sections players emptied, comma-separated) and `meitou stripped since` (float, absolute game
   hours), written only while the server's [NPC redress](../simulation.md#npc-redress-meitou-only) waits.
+- [Town recovery](../simulation.md#town-recovery) saves active clocks as absolute game hours (float). GAMESTATE_CHARACTER uses
+  `meitou missing la`, `meitou missing ra`, `meitou missing ll`, `meitou missing rl` and `meitou stranded` with anchor floats
+  `meitou stranded x` and `meitou stranded z`. Town states use `meitou guard shortage`, `meitou police shortage`, `meitou civilian shortage` and
+  `meitou shop shortage`.
 - GAMESTATE_BUILDING `meitou house locked` (bool, a lock-up round locked this home and nothing unlocked it since; the residents' platoons also carry it
   as the original's `homelok`, [platoon blackboard](#platoon-blackboard)).
 - GAMESTATE_BUILDING `meitou lock <layout index>` (int level x 4 + broken x 2 + locked) for each interior cage or container whose lock is locked or broken (their ids are not mapped, see above).
@@ -1347,7 +1360,7 @@ faction the save has none for (an imported save has none: the import drops them)
 without that, a running Bandit Demands raid was gone after a save and load and its squad came back as a plain roaming one. Meitou also writes floats
 `meitou phase start c<i>`, `meitou fight start c<i>`, `meitou arrived c<i>`, `meitou announced c<i>` (absolute game hours; absent:
 not started) and, per campaign platoon, `meitou carry start p<i>` (beside `p<i>`; a cannibal assault's carrier stamp), always, and reads them back
-while the Fixes option **Raids keep their progress** (`PopulationSettings.KeepCampaignClocks`, on by default, read at load) is on (the older
+while the Fixes option **Raids keep their progress** (`PopulationSystem.KeepCampaignClocks`, on by default) is on (the older
 campaign-wide `meitou carry start c<i>` is read onto each platoon and dropped on the next write). A missing key, or every key with the option off, is
 the original's clock after a load: the phase starts at the load's hour, the fight clock is not started (**Verified**, decompile: the campaign load
 `FUN_1409c5b80` sets both the phase start `+0x18` and the fight clock `+0x20` to the current time, and `FUN_1409c70f0` reads the two equal as no

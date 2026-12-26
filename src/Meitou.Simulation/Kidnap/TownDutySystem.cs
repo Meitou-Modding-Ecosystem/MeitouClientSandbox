@@ -1013,9 +1013,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal bool CageTaken(World world, string cage, CharacterId member, int squad)
     {
         foreach (var d in _duties)
-            if (d.Member != member && d.Target == cage && Crime.ArrestSystem.InSquad(world, d.Member, squad)) return true;
+            if (d.Target == cage && OfSquadMate(world, d, member, squad)) return true;
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="duty"/> is another member's of <paramref name="squad"/> than <paramref name="member"/>.
+    /// </summary>
+    static bool OfSquadMate(World world, TownDuty duty, CharacterId member, int squad) =>
+        duty.Member != member && Crime.ArrestSystem.InSquad(world, duty.Member, squad);
 
     /// <summary>
     /// 224 and 274's act-out (<c>Task_TakeIntruderOutside</c> and <c>Task_TakeIntruderOutsideTown</c>, <b>Verified</b>: slots 5 / 7
@@ -2298,9 +2304,27 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var id = world.Characters.IdOf(slot);
 
-        // A carrier's look asks every tick. Visit only cages in reach of its towns before checking reservations.
+        // A carrier's look asks every few ticks. Visit only cages in reach of its towns before checking reservations, and gather the squad's
+        // reservations once a search: each cage asking alone walks every errand and arrest of the world.
+        HashSet<string>? claimed = null;
         return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data,
-            f => CageTaken(world, f.Id, id, carrier.SquadId) || Arrests?.CageReserved(world, f.Id, carrier.SquadId) == true);
+            f => (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id));
+    }
+
+    /// <summary>
+    /// The cages <see cref="CageTaken"/> or <see cref="Crime.ArrestSystem.CageReserved"/> tells <paramref name="member"/> of
+    /// <paramref name="squad"/> are claimed (an errand's machine, no cage, may be among them).
+    /// </summary>
+    HashSet<string> ClaimedCages(World world, CharacterId member, int squad)
+    {
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var d in _duties)
+        {
+            if (d.Target is { } target && OfSquadMate(world, d, member, squad)) claimed.Add(target);
+        }
+
+        Arrests?.AddReservedCages(world, squad, claimed);
+        return claimed;
     }
 
     #endregion
@@ -2404,20 +2428,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Whether the inventory holds an item stolen from <paramref name="faction"/>.
+    /// Whether <paramref name="guard"/> has room to confiscate at least one stolen item from <paramref name="prisoner"/> (#3771).
     /// </summary>
-    internal bool CarriesStolen(Inventory inventory, int faction)
-    {
-        foreach (var item in inventory.Items)
-            if (item.IsStolenFor(faction, data)) return true;
-        return false;
-    }
+    internal bool CanConfiscate(World world, CharacterCold guard, CharacterCold prisoner) =>
+        carry.CanConfiscate(guard, prisoner, world.BagSearchFix);
 
     /// <summary>
     /// <c>AI::findPrisonerWithContraband</c> (<c>FUN_1408cf6a0</c>, goal 212): the first cage of the town, in list order (no distance weighting),
-    /// whose occupant carries a stolen item and is not another errand's. Engine choice: the original's room test for the item is left to the take.
+    /// whose occupant carries a stolen item that <paramref name="guard"/> has room to take and is not another errand's (#3771).
     /// </summary>
-    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town)
+    internal (Fixture? Cage, CharacterId Prisoner) Contraband(World world, CampaignTown town, CharacterCold guard)
     {
         var table = world.Characters;
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
@@ -2427,7 +2447,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                     || HasDutyOn(f.Occupant))
                 continue;
 
-            if (table.Cold(s) is not { Inventory: { } inv } c || !CarriesStolen(inv, c.Faction) || world.Fixtures.TownOfFixture(world, f) != town)
+            if (table.Cold(s) is not { Inventory: not null } c || !CanConfiscate(world, guard, c) || world.Fixtures.TownOfFixture(world, f) != town)
                 continue;
 
             return (f, f.Occupant);
@@ -2456,8 +2476,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         {
             TaskStart.Stand(table, g);
             if ((d.Next += world.TickSeconds) <= CarrySystem.ConfiscateSeconds) return true;
-            carry.Confiscate(gc, table.Cold(p)!, world.BagSearchFix);
-            return End(world, d);
+            int moved = carry.Confiscate(gc, table.Cold(p)!, world.BagSearchFix);
+            return moved > 0 ? End(world, d) : Lost(world, d, g, DutyGoals.KeyOf(d.Planned));
         }
 
         return walking || Lost(world, d, g, DutyGoals.KeyOf(d.Planned));

@@ -225,7 +225,7 @@ public sealed partial class World
     static bool IsInterfaceCommand(SimCommand c) =>
         c is OrderCommand or StopCommand or UnstuckCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
-            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionColourCommand or ChristmasCostume
+            or SquadFormationCommand or HaulReachCommand or RenameFactionCommand or SetFactionTagCommand or SetFactionColourCommand or ChristmasCostume
             or SeenDiscoveriesCommand or AddMapPinCommand or RemoveMapPinCommand or UpdateMapPinCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob or Production.SetJobHaulReach
             or Production.QueueCraft or Production.CancelCraft or Production.MoveCraft or Production.RepeatCrafts or Production.QueueResearch or Production.CancelResearch
@@ -243,6 +243,7 @@ public sealed partial class World
             or Trading.BuyItem or Trading.SellItem or Trading.ReadBlueprint or Trading.ArrangeStock or Trading.CloseTrade or Dialogue.DialogueChoice
             or Dialogue.EndConversation or Dialogue.ConfirmCharacterTrade or Dialogue.CloseCharacterTrade
             or Construction.PlaceBuildings or Construction.CancelSite or Construction.ConfirmDismantle or Construction.PauseSite
+            or Construction.DismantleStashCommand
             or Construction.RenameSite or Trading.SetShopSign or Construction.MoveBuilding
             or Construction.DebugPlacePlayerBuildings or Construction.DebugRemovePlayerBuilding
             or Editing.EditCharacter or Editing.FinishCreation or Editing.InPlayEditorOpened

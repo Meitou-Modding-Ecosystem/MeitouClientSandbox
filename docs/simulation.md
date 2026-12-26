@@ -8,7 +8,8 @@ below do not claim original-game parity. Retain Verified/Observed/Unknown scopes
 
 Control: 30 Hz real time, input/UI/camera continue while paused. The interface's own commands (selection, order toggles, run speed, job lists,
 crafting/research queues, squads, inventory, shops, building settings, the Stop order and every order, [order queue](#order-queue)) apply between ticks while paused
-(`World.ApplyPausedInterfaceCommands`); orders only set tasks, nobody moves or fights until the next tick. Simulation: 1/30 s game time;
+(`World.ApplyPausedInterfaceCommands`); orders only set tasks, nobody moves or fights until the next tick. Of the camera views, one a frame, the queue keeps
+only the last for a tick, so a pause does not pile them up (`CommandQueue.Enqueue`). Simulation: 1/30 s game time;
 accumulate `min(realDt, 0.05)*speed` (the original's cap before the speed multiplier, slows below 20 fps, [game loop](game/game-loop.md#frame-clocks), **Verified**
 `FUN_14082ac70`), speeds 0/1/2/5 (the 2 and 5 are Advanced settings, 1.5-4x and 5-20x in half steps). A safety budget of `ceil(2*speed)` ticks per frame stays above that cap (engine choice; a larger one let a heavy world snowball); excess is dropped and
 `AchievedSpeed` reports it. Control ticks precede simulation ticks; a speed change applies
@@ -276,8 +277,7 @@ platoon of a sleeping faction asks for none, and a squad that sleeps (`Squad.Dor
 (`SeatCameras`; `PopulationSystem.Focus` and the seat-0-only readers are seat 0's alone). A seat's camera counts only within `CameraLeash` (default 2250, the original's own
 pull-in reach, `FUN_1406ae990`) of a character of that seat's own faction: it then asks for the 3 x 3 block round its centre zone (a centre per seat, recentred as the
 original's, `ZoneActivation.Recentres`) and the sector under it is neither refilled nor given a nest top-up within 35 units of it (`InView`, `FocusBlocksNest`: every counting
-camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Still seat 0's alone: build-mode level recalculation, campaign announcements, discovery's
-focus viewer and research costs (`ProductionSystem`). The dialogue's camera range is the conversation's seat's own camera (`PopulationSystem.FocusOf`). `--server` switches the loading pause off (one camera's load must not hold the world).
+camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Each seat's own focus (`PopulationSystem.FocusOf`, or `ViewPosition` before the first focus) also drives its dialogue camera range, build-mode town level recalculation (`BuildModeClosed`), town discovery focus viewers, campaign announcement camera checks and cuts (`AnnouncementCuts`), and faction research bench proximity (`ProductionSystem.FactionFocusZones`). `--server` switches the loading pause off (one camera's load must not hold the world).
 *Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
 second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
 *Caps:* in Clans mode a human faction holds at most `CharactersPerPlayer` (10 by default, `--characters-per-player`) characters per distinct human member in the faction (at least one, seat 0 excluded, offline bound members included via `PlayerRoster.HumanMembersOf`); in Co-op mode the shared faction uses separate Co-op limits (`CoopMaxFactionSize` 30, `CoopMaxSquadSize` 20, `CoopMaxSquads` 10; `--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`), independent of singleplayer Advanced sliders (`SquadManagement.HeadCap`, `SquadSizeCap`, `MaxSquadsCap`). Clients read the server's caps from `WorldRules` (protocol 55; `SquadPanel.FactionHeadCap`, `SquadPanel.SquadSizeCap`) and each faction's member/head/squad counts from `HumanFactionView` (protocol 69). Enforced at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`), clan moves (`ClanMembership`), squad creation/moves (`SquadManagement`) and a code mod's
@@ -304,8 +304,9 @@ combat state or nearby enemies, so offline players' squads never wake zones or f
 `World.DepartOffline`) and at each population check, an unattended character leaves immediately once it is not carried, imprisoned or in a fight (`CharacterCold.InCombat`),
 its combat logout timer (`ServerScaling.LogoutSeconds`, 60 game seconds from leaving combat or being directly fought/targeted) has expired, no awake character of another
 faction fights it, and none that regards it as an enemy aims its task at it or stands within 1500 (the outdoor sight range; an unattended character threatens only whom it
-fights, so logged-off clans do not hold each other). While any of a connected seat's characters would stay in the world on disconnect (`SeatView.CharactersStayOnLeave`,
-protocol 96), the client's leave and exit dialogs warn the player and require confirmation before leaving. Leaving, a character gets out of bed and drops a carried player. A carried NPC
+fights, so logged-off clans do not hold each other). A client's leave and exit dialogs warn, and ask for confirmation, when any of its characters would stay: worked out
+once as the dialog opens (`LeaveCheck`, `IServerJoin.CharactersStayOnLeave`) from what the client shows, with the timer from `WorldRules.LogoutSeconds`, so an enemy
+it was not sent (away from the camera) or a fight before it connected is not counted. Leaving, a character gets out of bed and drops a carried player. A carried NPC
 leaves and returns on its shoulder. A reciprocal NPC carry also follows the carrier's offline freeze. The suspended NPC keeps its squad loaded
 so storage cannot discard its membership. No seat selects a departed character.
 A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
@@ -337,6 +338,9 @@ again when the platoon list is not the length it was made at), so a name costs a
 writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
 (allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
 about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged.
+What belongs to each clan is sorted out once for all of them (`SideSquads`, `ClanParts`, `DialogueSystem.ClanLastUses`): each clan walking every squad, loaded platoon
+and line use for its own was most of the pause with many clans. **Observed** (a public server's save, 2,863 clans, 10,511 files, first capture after the load): 3.8-5.0 s
+before, 1.2 s after, the files differing only as two runs of one build do.
 
 A server's capture is split (`SaveCapture.BeginState`, `PendingCapture.Finish`; stages are counted from the end of the write order, because record numbers and
 handle serials follow it, so only a tail can move). Stage 1, the tail, is converted: the squads' memories, carry links, slaves' owners, order and job targets,
@@ -584,7 +588,7 @@ workers in 64-slot chunks, so a few hundred characters still spread over them (e
 Engine choice, to keep the publish small with ~1,400 characters: the context menu's figures (kidnap and stealth KO chances, shackles) and the AI goal text
 go only to the selected, inspected and pointed character (`PlayerState.Pointed`, set by the host as the mouse moves; while paused, a move onto another
 character publishes again) and the player's (goal text);
-`CanStealthKo` tells the quick order and highlight for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
+`CanStealthKo` tells the quick order (not the Alt highlight, which ignores sneak state) for everyone. A body's part figures (aggregates, worst part, blood shown) are kept until a part's
 `HealthPart.Version` moves. The research view refreshes at once when the finished, queued or paid lists, the queue's order, the bench level, the
 benches' stock (`BenchStockKey`) or the focus zone change, else at most once a second (progress, the other machines' changes), and at once while paused. It is not
 built again at all while every value it reads is the same (`RecordResearchInputs`, compared value by value as a machine's view is: the research state's version, bench level,
@@ -1289,7 +1293,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
   faction's town), then the free platoons of the original's two passes ([campaigns](game/factions-squads-towns.md#campaigns), Start): the loaded sectors' homeless
   squads with no home town, then for the 4 own towns nearest the target their free roaming platoons and the homeless squads homed there, then new
-  unloaded stand-ins from `squads to use` within 700. A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
+  unloaded stand-ins from `squads to use` within 700. [Clans raid scaling](replication.md#server-rules) can gather beyond that minimum.
+  A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
   its home town (a home-less one: the campaign's home, engine stand-in), written so in a save; released while loaded, it is a homeless squad of the
   loaded sector it stands in again. A cancelled start frees its platoons, the new ones included. Not drafted: a town's own squads (residents, bar
   squads) and a save's homeless platoons. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
@@ -1437,9 +1442,11 @@ session has more than one seat) works from it. **Verified** live (docs/replicati
 with one seat it is hidden. Its left column holds the clan's lines, its right one the Leave faction picker while leaving. The players to invite are those whose player or faction name contains the
 search box's text, five at most with a count of the rest (**Engine**); a right click on another player's character offers Invite to Faction
 (one row per player when its faction has several; `ClanSection.InviteVerbs`, **Engine**). **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
-character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, unless it stands inside a building this client shows from outside (roof on), and
-under it the players (the seats that play that faction, `WorldSnapshot.Players`), led by "[Faction]" when there are two or more, and, on the one under
-the pointer when none of them is connected, a grey "[disconnected]" (a character that has not left yet, [Logging off](#server-scaling)).
+character of another clan shows its name within the Player tag range setting (Interface settings, 0 to 3,000 horizontal units, default 3,000; 0 hides them; `UserConfig.PlayerTagRange`) of a living member of the viewer's faction, fading in and out as it enters or leaves range, unless it stands inside a building this client shows from outside (roof on), and
+under it the players of that faction (`WorldSnapshot.Players`), prefixed by its three-letter tag when the faction has two or more players. Hover adds a grey "[disconnected]" when none is connected ([Logging off](#server-scaling)).
+On a server only (**Engine**, `MultiplayerNameTags`), faction colours identify player lines and markers. Hover shows the full tag. Selected
+characters, speakers, the viewer's clan and others get space in that order. Crowded tags can move up one row; when on-screen player characters exceed the Player tag dots slider (`UserConfig.PlayerTagDots`, Interface settings: 0 = Always to 105 = Off in steps of 5, default 20), tags that still overlap can lose the player list, shrink
+to a dot or disappear if even the dot overlaps (otherwise the full tag draws). Carrier stacks, speaking, stealth and mod labels retain their information.
 Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
 The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.
 Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.Subtitles`;
@@ -1511,6 +1518,8 @@ dialogue window commands are refused), the UI's messages and the snapshot (`Worl
 "Commands"); the host's `TreatyCommand` still sets any. A seat of a faction's [leaders](#ownership-and-leadership) declares war for its faction on another
 started human faction alone (`DeclareWarCommand`, any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. In clans mode, **Attack Unprovoked** also declares war when the attack starts
 against another human faction (not with [mutual war](#mutual-war)) (**Observed** in `CombatSystem.Engage` and `Diplomacy.Provoke`). Queuing or cancelling before it starts has no effect on relations.
+In Open War (free clans without mutual war), non-combat hostile acts against another human faction not at war still require declaring war first (`ClanShield`, lifted inside the [PvP zone](#pvp-zone)): looting its private containers, research benches or characters, stealing its owned loose items, picking/cutting/brute-forcing its locks (except torture racks/peelers), bashing its doors (including `LockSystem.WayIn`), stealth knock-outs, kidnapping, caging and corpse disposal all wait blocked with "You are not at war with {1}." (and direct inventory takes refuse).
+With `--no-offline-war` (`ServerScaling.NoOfflineWar`, `OfflineProtection.WarBlocked`), war cannot be declared on an offline human faction ("{1} is offline."), offline allies are not pulled into the defending side, and unprovoked combat against an offline non-war faction is blocked outside the PvP zone.
 Peace takes both: a seat of a faction at war
 offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offering it back, or declines (`DeclinePeaceCommand`); the offering side may
 withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
@@ -1575,6 +1584,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
 - **No war started.** Clans mode without mutual war: an Attack Unprovoked between two characters both in the zone declares no war
   (`Diplomacy.Provoke`), and a member may give it (`Diplomacy.WouldProvoke`).
 - **Shown.** `WorldRules.PvpZone` carries the groups' names (protocol 25); each player faction's war and peace lines on the Faction tab end with "PvP zone: {1}".
+  A top-center click-through banner (`PvpZoneBanner`, Meitou `HudBanners` and Faithful `MultiplayerLayouts.PvpZoneBanner`, Metal untested) stays visible while the camera pivot stands inside the zone and briefly reports leaving it.
   Its Get dropped rows do not know the zone: one for a body carried in it does nothing.
 
 #### Ownership and leadership
@@ -2295,8 +2305,9 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
   `[1, 68, goal]` (68 Lifting is 48's only provider). On the `AutoEveryTicks` beat a serial look keeps each one's finder pick for the think (hashed):
   148's the body the rescue finder (`CarrySystem.FindRescue`) finds while it is not on Hold, carries nothing, goal 106 would lay that body in a bed
   (`BedSystem.WouldPutIn`: no grudge tag, no bounty owed to a police-like rescuer, regarded as friendly) and the carrier's bed search finds a bed
-  (`BedSystem.FindForCarrier`: it leaves out beds other carriers are on their way to, and a squad with no town takes only its own or an ally's beds
-  within `BedSearchRange`, none of the player's; engine choice); 142's the squad leader `CarrySystem.LeaderToRescue` finds down. Engine choices: the
+  (`BedSystem.FindForCarrier`: it leaves out beds other carriers are on their way to, refuses beds rented by another faction, and refuses
+  human-owned beds unless the sleeper belongs to that human faction — for town-bound/hired NPCs as well as townless squads, which also keep
+  their `BedSearchRange` own/ally limit; engine choice); 142's the squad leader `CarrySystem.LeaderToRescue` finds down. Engine choices: the
   picks wait for the beat (up to 15 ticks), the finder runs only while anyone is down, and one not able to lift at all (`CarrySystem.CouldLift`: no
   usable left arm, or the row not in its repertoire) has no pick, while a fight, a crouch or lying down do not change the pick: a resident asleep
   in its bed wants 148 too, as the original's desire tests only Hold and carrying, and once 148 outscores its sleep goal (239 scores 1.25 against
@@ -2650,13 +2661,13 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   stopping with the target up (it ran off, the guard lost it) starts it again at any distance: the order stays queued and is planned again each update,
   its need 7 planning the fight anew (the order step `FUN_140510920` pops it only on its desire or done test; a failed step pops the front only when it
   is the order's own row, `FUN_140506b10` comparing the task type, so the fight row ending pops nothing, **Verified**); only 113 / 95 above or a new order
-  stop it. Meitou fix, Fixes option **Guards give up lost suspects** (`ArrestSettings.LostFix`, on by default, read at load): a fight that stopped
+  stop it. Meitou fix, Fixes option **Guards give up lost suspects** (`ArrestSystem.LostFix`, on by default): a fight that stopped
   while the guard's senses hold no entry of the target (the test `CombatSystem.NothingLeft` ended it by) ends the arrest and the order leaves the queue,
   so a culprit who slipped away unseen is not run down by a guard who knows nowhere to look (#1312); off starts the fight again as the original does.
   The downed target is lifted whether or not a cage is free (240's list B and desire ask for none) and snatched from any carrier outside the
   guard's squad, of his faction too; while a member of his own squad carries it, 240's desire (AI slot 59, `FUN_14059e1a0`: the carrier hand's
   container id and serial, `+0xc` / `+0x10` as `FUN_1400d1c20` writes them, are the guard's platoon's) is 0 and the order leaves the queue, then the 112 behind it with nothing carried (**Verified**). So at a full station
-  guards can pass one body round. Meitou fix, Fixes option **Guards stop passing bodies** (`ArrestSettings.LiftFix`, on by default, read at load):
+  guards can pass one body round. Meitou fix, Fixes option **Guards stop passing bodies** (`ArrestSystem.LiftFix`, on by default):
   240's desire is also 0 while its downed target is carried by another character of the guard's faction or no cage is free for it
   (`ArrestSystem.LiftHeld`, `GuardCage`), so the order leaves the queue unlifted (#339); off lifts as the original does. A hand-over's 213
   (bounty desk, below) is never held: the guard lifts the body whether or not a cage is free and rides on with it, so the player is not left
@@ -3130,14 +3141,44 @@ gather jobs while walking home under 43, and a job that waited on that walk reac
 - Not built: short-term tag 6 of the strip. Town workers run real machines:
   [NPC town machines](game/buildings-production.md#npc-town-machines).
 
+### Infrastructure maintenance
+
+**Engine** (not in the original; `InfrastructureMaintenance` in `Construction/`). Dedicated servers maintain NPC infrastructure and clean up
+abandoned holdings according to `ServerScaling`:
+- **NPC town gates** (`--npc-gate-repair`, default `24` game hours, `0` disables): broken or damaged static-town gate fixtures repair once that
+  many game hours pass since first observation, unless currently being bashed.
+- **NPC doors** (`--npc-door-repair`, default `on`): destroyed or damaged non-gate static-town doors repair once each game day when crossing 03:00,
+  unless currently being bashed.
+- **NPC buildings** (`--npc-building-repair`, default `24` game hours to full, `0` disables): damaged or destroyed NPC-owned `BuildSite`s (and
+  non-ruined static-town buildings with `BuildingConditions` between `0` and `1`) repair gradually while no living character is in combat within
+  60 m (600 world units) and nobody is bashing them.
+- **NPC turrets** (`--npc-turret-repair`, default `48` game hours, `0` disables): broken NPC-owned turret `BuildSite`s repair after that many
+  game hours while out of combat. Static `TownBuilding` turrets have no damage or broken state.
+- **Abandoned city houses** (`--abandoned-house-reclaim`, default `14` real days, `0` disables): player-owned houses in towns no human faction owns
+  are reclaimed via `HouseReclaims` once the owning clan has been offline for at least that many real days (`LastOnlineUtc > 0`; unknown times are
+  skipped). Looked for once a real minute, through the houses only while some clan is past the limit.
+- **Abandoned solo buildings** (`--abandoned-building-dismantle`, default `7` real days, `0` disables): player-built buildings owned by a
+  solo faction (`HumanMembersOf == 1`, including offline bindings) with no active permanent treaty ally or coalition mate (`SideOf`) are
+  automatically dismantled once inactive for at least that many real days (`LastOnlineUtc > 0`). Refunded ingredients go into the faction's
+  claimable `DismantleStash` and players are notified on login. Looked for once a real minute.
+- **Empty outposts** (`--remove-empty-outposts`, default `on`): non-twin, non-hibernated player outposts with no meaningful or occupied sites are
+  removed, clearing `BuildSite.Town` on any leftover temporary camp items so they continue normal expiry. Partially built structures
+  (`Progress > 0` or `Deliverable > 0`), ruins, active upgrades/dismantles, completed non-camp buildings and unexpired non-camp plans keep their
+  outpost alive. Looked for when a building has changed (`BuildingRegistry.Revision`), else once a real minute.
+
 ## Buildings
 
-**Engine**. Multiplayer servers remove player Campfires after 24 real hours and Camp Beds after 48, once vacant. Other empty plans expire
-after 48 hours. Any progress or material delivery protects a partial build indefinitely. Upgrades and dismantling are excluded.
-A dissolved clan's player-built ruins remain claimable for 72 hours before removal starts, one root site per real second, children first.
-Claiming cancels ruin removal. Leased and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on first observation,
-including older saves, and run through pauses and downtime. Both building inspectors show the countdown. GAMESTATE_BUILDING stores Unix
-seconds as text in `meitou site expiry` (also reads `meitou campfire expiry`). BuildingSnapshot sends the deadline in protocol 120.
+**Engine**. Multiplayer servers expire standalone camping structures (`building category` `CAMPING`), standalone furniture (`is interior furniture` or
+`is exterior furniture` with no parent building, wall parent or outpost, and not `creates player town` or `links together`) and empty build plans
+after 72 in-game hours, once vacant (containers expire regardless of contents). Furniture or camp items inside a building or outpost do not expire.
+Any progress or material delivery protects a non-furniture partial build indefinitely; upgrades and dismantling are excluded.
+A dissolved clan's player-built ruins remain claimable for 72 real hours before removal starts, one root site per real second, children first.
+Claiming cancels ruin removal. Leased, carried, hibernated and occupied sites wait. Wall pieces follow their root. No refund. Deadlines start on
+first observation, including older saves; real-time ruin deadlines run through pauses and downtime, while in-game hour deadlines advance with
+`World.GameHours`. Both building inspectors show the countdown, the build window warns for expiring blueprints and standalone ghosts, and container
+inventory windows display a decay warning banner with the remaining countdown. GAMESTATE_BUILDING stores real-time Unix seconds in
+`meitou site expiry` (also reads `meitou campfire expiry`) and in-game hours (`double` `"R"`) in `meitou site expiry hours`. BuildingSnapshot sends
+`ExpiryUnixSeconds` (protocol 120) and `ExpiryGameHours` (protocol 134).
 **Verified** by reading BUILDING headers in `gamedata.base` and `rebirth.mod`: Campfire is `16848-nodes_otto1.mod`, Camp Bed is `16845-nodes_otto1.mod`.
 
 Player construction contract (Faithful UI). Facts: [construction](game/buildings-production.md#construction),
@@ -3673,10 +3714,73 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   with only its dead it comes in held as a boss-respawn squad is
   (`HoldsAwaited`, `KeptForVendor`), saved with no characters it loads as a stand-in marked to be made afresh (`SaveLoader.AwaitsVendor`; else
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
+- Each roam check also checks one loaded, living, started town for standing NPC shop buildings whose shop squad is missing (ignoring surviving
+  housemate squads in the same building), starting the town's `SitePools.MissingShopSince` clock (`meitou shop shortage`) and spawning the missing
+  shop squads after 24 game hours.
 - [RCON `respawnvendor`](dedicated-server.md#rcon) advances each eligible shop's wait by a day, starting it first for an off-duty vendor.
   With `--squads`, a missing shop uses the template the building is the home of now (`FixtureRegistry.HomeTemplate`). A pending request is keyed by town, building and template,
   rechecked after the town places its residents and discarded on a server restart.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
+
+### NPC shopping
+
+Ordinary NPCs share a squad purse. Of these [server options](dedicated-server.md#server-config), only the unwaged allowance is enabled by default.
+[Starting wages](game/economy.md#who-trades) normally apply once. Vendor cash follows [restocking](#daily-restock-meitou-only).
+
+- `dailyNpcWages` restores a shopping squad's cash up to the last positive wage in roster order.
+  `npcShoppingAllowance` independently sets the target for unwaged shopping squads (2,000 cats by default, 0 disables it).
+  The first eligible shopping attempt with matching stock checks the purse once per game day. Surplus cash stays.
+  Changing towns or reloading a save gives no second top-up. Player and vendor purses are excluded.
+- `npcConsumePurchases` lets NPC shoppers consume a purchase immediately, including at a player counter.
+  A full bag no longer blocks the purchase. The seller receives payment and loses one unit as usual.
+  Existing inventory is untouched. Trade observers receive `Delivered = false`.
+- `npcPriceCeiling` (default `0`, disabled; proposed `150`) rejects NPC purchases at player counters and their linked shop-stock storages priced
+  above that percentage of the normal unit market price (`Market.StackPrice` with `Trader.None`), before any daily shopping top-up, payment or stock
+  change. Human-to-human prices and single-player worlds are unaffected.
+
+### Player market cleanup
+
+Opt-in dedicated-server rules (all off by default; single-player worlds unchanged), configured in
+[server config](dedicated-server.md#server-config). All cleanup leaves physical counter stock, sale prices and faction funds intact.
+
+- `marketOrderExpiry` (default `0`, disabled; proposed `7` real days) expires inactive player shop buy orders and rejects trades against them.
+  Activity timestamps (creation, edits and partial fills) persist per counter under `meitou shop order times`
+  ([save keys](formats/save.md#house-market)). Legacy orders without a timestamp are stamped when first seen while the rule is enabled instead of
+  expiring immediately. Filled orders are removed.
+- `hideUnfundedBuyOrders` hides buy orders the owning faction cannot afford at least one unit of, caps advertised and matched quantities to whole
+  affordable units (across merged counters in the same settlement), and invalidates `MarketListingCache` whenever a shop owner's balance changes.
+- `suspendAbandonedShops` suspends player shops owned by dissolved factions or factions inactive for `abandonedHouseReclaim` real days
+  (`PlayerRoster.IsInactive`), removing them from market listings, town notices, townsfolk sales and customer trade panels while preserving their
+  `Enabled` flag, prices, orders, goods and funds. Shops resume automatically when a member reconnects or the owner reopens the counter. Invalid
+  counters (destroyed, removed or transferred) are dropped and their open panels closed.
+
+### Property upkeep
+
+In **Properties**, faction leaders may confirm a return of an owned house, including its furniture and stored items.
+Unlist it first and resolve any pending reclaim, house lease or active inn rental. The server rechecks ownership, recipient and price.
+
+- **Sell back to city** returns a purchased NPC-town house to its city and makes it available for purchase again.
+  `townHouseBuyback` defaults to 75% of the current city price, including the faction multiplier and ruin discount, rounded down to whole cats.
+  Zero disables city buybacks. The ledger records a house sale and the Economy dashboard records a `city_buyback` inflow.
+- **Return to owner** gives a house in another player's outpost back to its current owner for free, independently of the city setting.
+
+Dedicated servers charge `townPropertyUpkeep` (default 1%, 0 disables) on the reference value of player-owned NPC-town real estate
+once per game day. This includes registered purchases, takeovers and admin-placed town houses. A leased house bills its landlord.
+Separately, `outpostUpkeep` charges a fixed daily price per active player-built outpost at its current tier. Clans defaults to
+100, 200, 400 and 800 cats for tiers 0 through 3. Other modes default to zero. Hibernated outposts and placed towns are excluded.
+Sellers receive the full price for counter sales and filled purchase orders, including in player towns.
+
+- `Construction/PropertyUpkeep` initializes without charging, then bills elapsed days at midnight. Fractional cats carry per faction.
+  Payment is capped at available cash. A shortfall clears the fraction and incurs no debt. The last billed day and fractions persist
+  in [the house market save](formats/save.md#house-market).
+- **Properties** shows today's actual payments and shop receipts. Faction payments are divided in proportion to daily fees. The admin map groups
+  the same figures per faction at each marker. The daily report survives saves and resets at game midnight.
+- **Plots → Fee ledger** shows the tier schedule, each outpost's tier and daily fee, and the assessed value and percentage fee for
+  each taxable house, including rented-out houses. The daily estimate precedes fractional carry and the cash cap.
+  The history shows the last 64 settlements per faction across saves, including rent, refunds and house market transfers.
+  Income, expenses and net cover the retained rows. Older receipts retain their original deductions.
+- **Payment notices** combine upkeep and recurring rent by payment type between deliveries and report amounts actually paid or received.
+- **Telemetry** records `property_upkeep` outflows and gross sales under `npc_shop_sale` or `player_shop_counter`.
 
 ### Daily restock (Meitou only)
 
@@ -3687,7 +3791,8 @@ A dedicated server's rule, off by default (`--daily-restock`, `dailyRestock` in 
 - NPC shops restock at midnight each game day regardless of trading or the template interval. A delayed refill still schedules
   the next midnight. Player faction shops keep their template interval.
 - The trader window shows the remaining game time beside the money box (`TradeView.RestockHours`, protocol 30).
-  A building shop still waits while a player is inside and shows 0 once due.
+  Building shops restock even with players inside, waiting only while a container window in the building is open or a stock item is held
+  (showing 0 once due).
 - The [saved deadline](formats/save.md#npc-platoons-meitou-mapping) preserves an overdue midnight on load.
   Other deadlines align to the next midnight.
 
@@ -3754,6 +3859,9 @@ after the unique states are refreshed):
   has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
   killed last). It leaves the world without its bodies that are still in the loaded zones or in view, each split off into a squad of its own
   (`SplitBodies`; a shop squad waiting for its vendor too), so a lone boss carried off does not hold its home in the world.
+  If the boss becomes due while a wiped home squad is still loaded in its town (including with carried or caged corpses that never decay or
+  unload, or before loose-corpse decay), `RemakeWipedHome` splits off its remaining bodies and converts the home into an unloaded regenerating
+  stand-in at the town site so it rebuilds with the boss on the next activation.
   Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
   rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
   characters; with the option on, a load makes such a platoon whose template names a returning unique that is timed, away or has no entry (the unique
@@ -3912,21 +4020,42 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
   when the recruit is hired and open no hire dialogue (**Verified**: the templates in the base data; **Observed**: every Talk with a drifter in a
   live server's dialogue log opened a hire dialogue or the surgeon's, none with a patron).
 
+### Town recovery
+
+Dedicated server rules in [server config](dedicated-server.md#server-config). Timers use game hours, with 0 disabling each rule.
+
+- Each population sweep checks one loaded, living town. The original seeded home and housemate plans set the targets. Occupied player homes,
+  destroyed buildings, missing shop squads, vendor posts and pending platoons are skipped (living shop squads still replenish missing non-vendor
+  guards and civilians). Living squad members count even when unconscious or captive.
+- A town replaces missing military and law enforcement guards after `townGuardRespawn` (72). Bounty and bail dialogue posts and law enforcement
+  leaders use `policeRespawn` (48). Dead unique officers go through the unique respawn registry. Other uniques retain their own rules.
+  Each eligible town restores one missing civilian every `civilianRespawn` hours (8 by default, up to three per game day).
+  Each group times its first observed shortage independently.
+- Each missing or permanently crushed NPC limb gets the cheapest compatible prosthetic by base price after `npcProsthetics` (72).
+  No regrowth. Combat, captivity and being carried delay fitting. Existing prosthetics stay equipped. The Holy Nation is skipped (its guards
+  respawn through town recovery instead).
+- Free, conscious town residents beyond twice their home radius who stay within five metres while idle, wandering or trying to walk
+  return to town after `npcReturnHome` (24). Combat, orders and other tasks interrupt the wait.
+- `prisonerDecay` (12) expires dead NPC prisoners in their cages through normal corpse removal, including removal vetoes.
+  `freeOrphanedSlaves` (true) frees NPC slaves and breaks their shackles when the last confirmed captor dies.
+  Unconscious or unloaded captors alone do not trigger it. Cage locks remain separate.
+
 ### NPC redress (Meitou only)
 
-A dedicated server's rule, 24 game hours by default, 0 to disable (`--npc-redress <hours>`, `npcRedress` in [`meitou.server.json`](dedicated-server.md#server-config);
-`ServerScaling.NpcRedressHours`). In the original an NPC stripped by the player stays so, and on a shared server towns fill with naked, unarmed
-people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
+A dedicated server's rule, 24 game hours by default for ordinary NPCs and 72 game hours (3 days) for unique bosses, 0 to disable either
+(`--npc-redress <hours>`, `npcRedress`, and `--boss-regear <hours>`, `bossRegear` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NpcRedressHours`, `ServerScaling.BossRegearHours`). In the original an NPC stripped by the player stays so, and on a shared
+server towns fill with naked, unarmed people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
 
-- A player's character taking worn clothing, armour or a weapon off an NPC (a right-click take or a drag, down or standing) notes the emptied section and
-  the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again. Backpacks, prosthetics and
-  carried goods are not noted, nor what NPCs take.
+- A player's character taking worn clothing, armour or a weapon off an NPC or unique boss (a right-click take or a drag, down or standing) notes
+  the emptied section and the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again.
+  Taking any single worn piece (partially looted) starts the timer. Backpacks, prosthetics and carried goods are not noted, nor what NPCs take.
 - Once the hours are up, the noted sections that are still empty get gear rolled from its CHARACTER record as a new one's is
   (`CharacterAssembly.WearNewGear`, up to `MaxRolls` rolls, as one can leave a section empty), and bolts with a crossbow when it has none.
   Sections it never wore anything in stay empty.
-- It waits while the NPC is dead, down, carried, imprisoned, enslaved or fighting, and while a player's character is within 300 units (`NearRange`).
-  The hours run on while the NPC is out of the world.
-- Uniques are left out: [boss respawn](#boss-respawn-meitou-only) makes those again.
+- It waits while the character is dead, down, carried/kidnapped, imprisoned, enslaved or fighting, and while a player's character is within
+  300 units (`NearRange`). Recruited characters never re-gear. The hours run on while the character is out of the world.
+- Unique bosses (not `FormerUnique`) use `bossRegear`; ordinary NPCs use `npcRedress`.
 - Saved as `meitou stripped` and `meitou stripped since` ([save keys](formats/save.md)).
 
 ### No takeovers (Meitou only)

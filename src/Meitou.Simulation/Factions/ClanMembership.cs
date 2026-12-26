@@ -531,6 +531,8 @@ static class ClanMembership
         long money = from.Money;
         from.Money = 0;
         target.Money += money;
+        world.Economy?.Record(world, Trading.EconomyEvent.Cash(world.Tick, Trading.EconomyFlowKind.Transfer,
+            Trading.EconomySource.ClanMerge, money, from.Index, target.Index));
         world.Post(target, Loc.Tr("{1} brought {2,num} cats.", seat.Name, money));
     }
 
@@ -686,13 +688,13 @@ static class ClanMembership
     /// count for a squad delegated to current members: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction,
     /// which nobody leaves alone.
     /// </summary>
-    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false, PlayerSeat? excluding = null)
+    internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false)
     {
         if (world.Players.OfCharacter(cold) is not { } faction) return true;
 
         foreach (var seat in world.Players.Seats)
         {
-            if (seat == excluding || seat.Faction != faction || !IsPlayed(world, seat)) continue;
+            if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
             if (readyOnly && seat.LoadingView is not null) continue;
             if (Commands(world, seat, cold.SquadId)) return true;
         }
