@@ -1298,8 +1298,8 @@ sealed partial class PlayerInterface
         var controls = ArrangedBase(hud);
         _topControlsStart = controls.Count;
         AddFrameControls(controls, hud);
-        var top = MyGuiPresentation.HitTest(controls, Mouse.X, Mouse.Y);
-        PointerOverPopupOverlay = _uiHost.HasOverlayNodes && top is not null && UiHost.LayerOf(top) == UiOverlayLayer.Popup;
+        var top = PointerTop(controls);
+        PointerOverPopupOverlay = PopupOverlayAt(controls, Mouse) is not null;
         PointerPanel.PointerOverMyGui = FaithfulScreens.Contains(Mouse) || top is not null;
         PointerPanel.PointerOverButton = top is { Enabled: true } && (top.Type == "Button" || top.Action.Length > 0);
         _uiHost.Hover(top, Mouse);
@@ -1441,10 +1441,7 @@ sealed partial class PlayerInterface
             controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
             if (screen.Id == "title" && MeitouMainMenu && !Frontend.ShowCredits) AddTitleMark(controls);
-            if (NativeMeitouHud
-                && (Ui.Hud.MeitouInventoryWindows.HandlesScreen(screen.Id) || Ui.Hud.MeitouMyGuiScreens.HandlesScreen(screen.Id))
-                && controls.Count > rangeStart)
-                _nativeSkinnedRanges.Add((rangeStart, controls.Count));
+            if (NativeMeitouHud && PaintedNatively(screen.Id) && controls.Count > rangeStart) _nativeSkinnedRanges.Add((rangeStart, controls.Count));
         }
 
         if (addTutorials && !tutorialsAdded) TutorialWindow.AddTutorialPanel(controls);
@@ -1640,10 +1637,55 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The topmost <see cref="UiOverlayLayer.Popup"/> mod overlay control at <paramref name="p"/> in <paramref name="controls"/>, or null.
-    /// Popup overlays draw over <see cref="FaithfulScreens"/> and the native Meitou HUD, so their input is tested before either.
+    /// Popup overlays draw over <see cref="FaithfulScreens"/> and the native Meitou HUD, so their input is tested before either; but not over a
+    /// game window the native Meitou HUD paints itself (<see cref="NativeWindowAt(Vector2)"/>), which takes the pointer where it covers one.
     /// </summary>
-    UiControl? PopupOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
-        _uiHost.HasOverlayNodes && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && UiHost.LayerOf(c) == UiOverlayLayer.Popup ? c : null;
+    UiControl? PopupOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p)
+    {
+        if (!_uiHost.HasOverlayNodes || MyGuiPresentation.HitTest(controls, p.X, p.Y) is not { } c) return null;
+        if (UiHost.LayerOf(c) != UiOverlayLayer.Popup) return null;
+
+        return NativeWindowAt(p) ? null : c;
+    }
+
+    /// <summary>
+    /// The control the pointer is over in <paramref name="controls"/> (hovered, and a button or not): the topmost, unless that is a popup mod
+    /// overlay control under a game window the native Meitou HUD paints over it (<see cref="NativeWindowAt(Vector2)"/>); then the window's.
+    /// </summary>
+    UiControl? PointerTop(IReadOnlyList<UiControl> controls)
+    {
+        var top = MyGuiPresentation.HitTest(controls, Mouse.X, Mouse.Y);
+        if (top is null || !_uiHost.HasOverlayNodes || UiHost.LayerOf(top) != UiOverlayLayer.Popup || !NativeWindowAt(Mouse)) return top;
+
+        return FaithfulScreens.HitTest(Mouse)?.Control;
+    }
+
+    /// <summary>
+    /// Whether a game window the native Meitou HUD paints itself covers <paramref name="p"/> (<see cref="NativeWindowAt(IReadOnlyList{MyGuiScreenFrame}, Vector2)"/>).
+    /// </summary>
+    bool NativeWindowAt(Vector2 p) => NativeMeitouHud && NativeWindowAt(FaithfulScreens.LastFrame, p);
+
+    /// <summary>
+    /// Whether one of <paramref name="screens"/> that the native Meitou HUD paints itself (<see cref="PaintedNatively"/>) covers <paramref name="p"/>.
+    /// <see cref="HudComposer.DrawOverlayLayer"/> draws those after the popup mod overlays (<see cref="DrawGameUi"/>), so they lie over them: a press
+    /// on such a window over a popup overlay is the window's, as it is drawn.
+    /// </summary>
+    internal static bool NativeWindowAt(IReadOnlyList<MyGuiScreenFrame> screens, Vector2 p)
+    {
+        for (int i = 0; i < screens.Count; i++)
+        {
+            if (PaintedNatively(screens[i].Id) && MyGuiPresentation.HitTest(screens[i].Controls, p.X, p.Y) is not null) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the native Meitou HUD paints screen <paramref name="id"/> itself (<see cref="Ui.Hud.MeitouInventoryWindows"/>,
+    /// <see cref="Ui.Hud.MeitouMyGuiScreens"/>), above the popup mod overlays, its controls kept for hit-testing only.
+    /// </summary>
+    internal static bool PaintedNatively(string id) =>
+        Ui.Hud.MeitouInventoryWindows.HandlesScreen(id) || Ui.Hud.MeitouMyGuiScreens.HandlesScreen(id);
 
     /// <summary>
     /// Whether <paramref name="p"/> lies over a <see cref="UiOverlayLayer.Popup"/> mod overlay control.
@@ -2251,8 +2293,8 @@ sealed partial class PlayerInterface
             return true;
         }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
+        if (key == Key.Escape && GameWindowsTakeEscape(NativeMeitouHud, EscapeClosesAll())) return InterfaceEscape(ctrl, shift);
         if (ModKeyInput(key, ctrl, shift)) return true;
-        if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 
         // toggle_camera_grid (Shift+; fixed: a binding carries no modifier, and ; alone is the free camera's).
         if (shift && key == Key.Semicolon && !FaithfulScreens.HasKeyboardFocus)
@@ -2260,14 +2302,8 @@ sealed partial class PlayerInterface
             _cameraGrid = !_cameraGrid;
             return true;
         }
-        if (key == Key.Escape && Build.CancelPlaceDrag()) return true;
-        if (key == Key.Escape && Chat.ClosePopup()) return true;
-        if (key == Key.Escape && Build.Search.Escape()) return true;
-        if (key == Key.Escape && (LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelEscape())) return true;
         if (key == Key.Delete && !FaithfulScreens.HasKeyboardFocus && LevelEditorPanel.DeleteSelected()) return true;
-        // A mod's map mode takes Esc before it closes the map, but not from a text box or a window that holds the keys.
-        if (key == Key.Escape && !FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WorldMap.ModMapKey(key, ctrl, shift)) return true;
-        if (key == Key.Escape) return EscapeKey();
+        if (key == Key.Escape) return InterfaceEscape(ctrl, shift);
         if (FaithfulScreens.HasKeyboardFocus && EditFocusKey(key, ctrl, shift)) return true;
         if (!FaithfulScreens.HasKeyboardFocus) LuaKeyDown?.Invoke(key);
         if (WorldMap.ModMapKey(key, ctrl, shift)) return true;
@@ -2276,6 +2312,31 @@ sealed partial class PlayerInterface
         if (ScreenKey(key, shift) is { } screenTook) return screenTook;
         if (Chat.Open(key)) return true;
         return WindowHotkey(key);
+    }
+
+    /// <summary>
+    /// Whether Esc goes to the game's windows before the mods' key handlers (<see cref="UiRegistration.AddKeyInput"/>): with the native Meitou
+    /// HUD an inventory, prospecting, overview or stats window (<see cref="EscapeClosesAll"/>) is painted above every mod overlay
+    /// (<see cref="HudComposer.DrawOverlayLayer"/>), so it is the top window and Esc closes it first; otherwise the mods have their say first.
+    /// </summary>
+    internal static bool GameWindowsTakeEscape(bool nativeHud, bool gameWindowShown) => nativeHud && gameWindowShown;
+
+    /// <summary>
+    /// Esc past the HUD's and the mods' handlers: ends a drag, the building placement, the chat's popup, the build search or the level editor's
+    /// pick, else a mod's map mode takes it, else <see cref="EscapeKey"/>; always taken.
+    /// </summary>
+    bool InterfaceEscape(bool ctrl, bool shift)
+    {
+        if (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag()) return true;
+        if (Build.CancelPlaceDrag()) return true;
+        if (Chat.ClosePopup()) return true;
+        if (Build.Search.Escape()) return true;
+        if (LevelEditorPanel.Records.Drop() || LevelEditorPanel.LevelEscape()) return true;
+
+        // A mod's map mode takes Esc before it closes the map, but not from a text box or a window that holds the keys.
+        if (!FaithfulScreens.HasKeyboardFocus && EscapeClosesAll() && WorldMap.ModMapKey(Key.Escape, ctrl, shift)) return true;
+
+        return EscapeKey();
     }
 
     /// <summary>

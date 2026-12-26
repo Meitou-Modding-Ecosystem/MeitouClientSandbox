@@ -1647,7 +1647,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   next frame. A root of `UiSlots.Overlay` picks its layer with
   `Layer` (`UiOverlayLayer`): `Hud` (default: over the HUD, under the windows), `Back` (under the HUD and windows, over the name tags,
   floaters and speech; the original's `Back` layer) or `Popup` (over the windows, under the right-click menu and tooltips); input follows the
-  drawing order. `UiFrameContext.Measure(text, font, scale)` (also `UiScreenContext.Frame`) answers a caption's size in pixels as the painter
+  drawing order. With the Meitou HUD, the windows it paints itself (inventory and container windows, prospecting, overview, stats, the trade
+  window) lie over every layer, `Popup` too: a press on one of them over a mod window is the window's, and while an inventory, prospecting,
+  overview or stats window is open Esc closes it before `AddKeyInput` handlers see the key. `UiFrameContext.Measure(text, font, scale)` (also `UiScreenContext.Frame`) answers a caption's size in pixels as the painter
   draws it at that `TextScale` (widest line, lines' height), zero on a host without a painter. Engine API, not in the original. **Observed**
   only by building; not seen in a running game.
 - **Fallback fonts:** `registration.AddFallbackFont(path)` (`UiRegistration`, in `IUiExtension.Register`) adds a TrueType or OpenType font
@@ -1822,7 +1824,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   screen controls). Engine API, not in the original.
 - **Interface keys:** `registration.AddKeyInput(input => taken)` gets each key going down to the game's interface (`UiKeyInput`: `Kind`
   `Down`, `Key`, `Ctrl`, `Shift`, `Alt`, `Modifiers`, `Cancel` (Esc), `OpenScreens`, `Snapshot`, `Tick`, `Enqueue`) before the interface uses
-  it: before Esc cancels a drag, closes the top window or opens the game menu, before window hotkeys, map input and the game's bindings
+  it: before Esc cancels a drag, closes the top window or opens the game menu (with the Meitou HUD, not while one of its inventory,
+  prospecting, overview or stats windows is open: they lie over every mod window, so Esc closes them first), before window hotkeys, map input and the game's bindings
   (key actions included). Returning true takes the key from all of them; the first handler in registration order that takes it ends the
   round. So a mod cancels its pending action on Esc, gives Tab a meaning while its window is open, or captures a key for `Rebind`, only while
   it wants to. Not while a text box has the keys, over the title or while the interface is hidden; keys the host takes before the interface
