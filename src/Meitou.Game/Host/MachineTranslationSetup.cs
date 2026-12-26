@@ -27,7 +27,7 @@ static class MachineTranslationSetup
             "Українська", "Polski", "Čeština", "Türkçe", "Nederlands", "Svenska", "Magyar", "Română", "ไทย", "Tiếng Việt", "Bahasa Indonesia"];
 
     /// <summary>
-    /// The services, by the Advanced page's choice.
+    /// The services, by the Interface page's choice.
     /// </summary>
     internal static readonly TranslatorKind[] Kinds =
         [TranslatorKind.Off, TranslatorKind.LibreTranslate, TranslatorKind.Google, TranslatorKind.Azure];
@@ -38,7 +38,7 @@ static class MachineTranslationSetup
     internal const int DefaultDailyChars = 50_000;
 
     /// <summary>
-    /// The daily limits the Advanced page offers, in characters; 0 for no limit.
+    /// The daily limits the Interface page offers, in characters; 0 for no limit.
     /// </summary>
     internal static readonly int[] DailyLimits = [10_000, DefaultDailyChars, 100_000, 250_000, 500_000, 0];
 
