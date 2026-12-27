@@ -122,6 +122,17 @@ public sealed class ReplicaLink : IDisposable
     /// the host's (<see cref="IsHost"/> says whether the server took it). The caller keeps a key it gave.
     /// </summary>
     public ReplicaLink(IConnection connection, string playerName, IWireRecords records, CommandWire? wire, string? hostToken, PlayerKey? key)
+        : this(connection, playerName, records, wire, hostToken, key, null)
+    {
+    }
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for the player named <paramref name="playerName"/> holding <paramref name="key"/>
+    /// (null: a key made for this link alone) at once, answers the server's challenge with it and, with a <paramref name="hostToken"/> or
+    /// <paramref name="serverPassword"/>, proves them before the key's signature. The caller keeps a key it gave.
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerName, IWireRecords records, CommandWire? wire, string? hostToken, PlayerKey? key,
+        string? serverPassword)
     {
         _connection = connection;
         _records = records;
@@ -129,6 +140,7 @@ public sealed class ReplicaLink : IDisposable
         PlayerId = playerName;
         (_key, _ownsKey) = key is null ? (PlayerKey.Create(), true) : (key, false);
         _hostToken = hostToken is { Length: > 0 } ? hostToken : null;
+        _serverPassword = serverPassword is { Length: > 0 } ? serverPassword : null;
         _writer.Reset();
         HubProtocol.WriteHello(_writer, playerName, Data.Parity.ModParity.Hash, _key.PublicKey);
         _connection.TrySend(_writer.Written);
@@ -263,6 +275,16 @@ public sealed class ReplicaLink : IDisposable
     string? _worldSettings;
 
     /// <summary>
+    /// The client's place in the server's login queue (<see cref="ServerMessage.QueueStatus"/>) while waiting to be seated; null otherwise.
+    /// </summary>
+    public QueueStatus? Queue => Volatile.Read(ref _queue);
+
+    /// <summary>
+    /// <see cref="Queue"/>'s value.
+    /// </summary>
+    QueueStatus? _queue;
+
+    /// <summary>
     /// Frames applied.
     /// </summary>
     public long FramesApplied { get; private set; }
@@ -373,6 +395,7 @@ public sealed class ReplicaLink : IDisposable
                     Seat(HubProtocol.ReadWelcome(_reader));
                     return false;
                 case ServerMessage.Reject:
+                    Volatile.Write(ref _queue, null);
                     RejectReason = _reader.ReadString();
                     State = LinkState.Rejected;
                     return false;
@@ -431,6 +454,9 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.ServerRules:
                     Volatile.Write(ref _serverRules, HubProtocol.ReadServerRules(_reader));
                     return false;
+                case ServerMessage.QueueStatus:
+                    Volatile.Write(ref _queue, HubProtocol.ReadQueueStatus(_reader));
+                    return false;
                 default:
                     return false;
             }
@@ -456,6 +482,7 @@ public sealed class ReplicaLink : IDisposable
     /// </summary>
     void Seat(Welcome welcome)
     {
+        Volatile.Write(ref _queue, null);
         Welcome = welcome;
         Assembler = new ReplicaAssembler(welcome.Seat, _records);
         State = LinkState.Seated;
@@ -587,22 +614,45 @@ public sealed class ReplicaLink : IDisposable
     /// Sends a chat message on <paramref name="channel"/>: the server finds who says it and who hears it (<see cref="ChatReceived"/>, or
     /// <see cref="ChatRefused"/>).
     /// </summary>
-    public bool SendChat(ChatChannel channel, string text) => SendChat(channel, text, 0);
+    public bool SendChat(ChatChannel channel, string text) => SendChat(channel, text, 0, null);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text, IReadOnlyList<ChatItemLink>? items) => SendChat(channel, text, 0, items);
 
     /// <summary>
     /// Sends a chat message on <see cref="ChatChannel.Custom"/> channel <paramref name="channelId"/>.
     /// </summary>
-    public bool SendCustomChat(ushort channelId, string text) => SendChat(ChatChannel.Custom, text, channelId);
+    public bool SendCustomChat(ushort channelId, string text) => SendChat(ChatChannel.Custom, text, channelId, null);
 
     /// <summary>
-    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/>.
+    /// Sends a chat message on <see cref="ChatChannel.Custom"/> channel <paramref name="channelId"/> carrying <paramref name="items"/>.
     /// </summary>
-    bool SendChat(ChatChannel channel, string text, ushort customChannelId)
+    public bool SendCustomChat(ushort channelId, string text, IReadOnlyList<ChatItemLink>? items) =>
+        SendChat(ChatChannel.Custom, text, channelId, items);
+
+    /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text) => SendChat(ChatChannel.Whisper, text, 0, null, recipient);
+
+    /// <summary>
+    /// Sends a private whisper to the player named <paramref name="recipient"/> carrying <paramref name="items"/>.
+    /// </summary>
+    public bool SendWhisper(string recipient, string text, IReadOnlyList<ChatItemLink>? items) =>
+        SendChat(ChatChannel.Whisper, text, 0, items, recipient);
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> with an optional <paramref name="customChannelId"/>, <paramref name="items"/>, and
+    /// <paramref name="recipient"/>.
+    /// </summary>
+    bool SendChat(ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items, string recipient = "")
     {
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WriteChat(_writer, channel, text, customChannelId);
+            HubProtocol.WriteChat(_writer, channel, text, customChannelId, items, recipient);
             return _connection.TrySend(_writer.Written);
         }
     }
@@ -771,13 +821,18 @@ public sealed class ReplicaLink : IDisposable
     string? _hostToken;
 
     /// <summary>
+    /// The server join password to prove once challenged; null without one, or once proven.
+    /// </summary>
+    string? _serverPassword;
+
+    /// <summary>
     /// The server's challenge of this connection; null until it came.
     /// </summary>
     byte[]? _nonce;
 
     /// <summary>
-    /// The server's challenge (pumping thread): answered with the host token's proof when the link has one (first: a host gets in where the
-    /// allowlist or a kick would refuse its identity), then the key's signature.
+    /// The server's challenge (pumping thread): answered with the host token's proof when the link has one (first: a host gets in where a server
+    /// password or a kick would refuse its identity), then the server join password's proof when given, then the key's signature.
     /// </summary>
     void Answer(byte[] nonce)
     {
@@ -786,6 +841,8 @@ public sealed class ReplicaLink : IDisposable
         Volatile.Write(ref _nonce, nonce);
         if (_hostToken is { } token) SendAnswer(ClientMessage.HostAuth, JoinProof.HostAnswer(token, nonce));
         _hostToken = null;
+        if (_serverPassword is { } password) SendAnswer(ClientMessage.PasswordAuth, JoinProof.PasswordAnswer(password, nonce));
+        _serverPassword = null;
         SendAnswer(ClientMessage.Proof, _key.Sign(nonce));
     }
 

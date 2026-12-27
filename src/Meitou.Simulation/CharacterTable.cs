@@ -1145,6 +1145,12 @@ public sealed class CharacterCold
         bool HasStatsObject, object? Armour, long ShownRevision)? CachedHealthParts;
 
     /// <summary>
+    /// Last published viewer-independent inventory grid view (<see cref="CharacterSnapshot.ItemGrid"/>), reused when every grid summary and item
+    /// matches so unchanged inventory grids keep reference identity across sends.
+    /// </summary>
+    internal InventoryView? CachedInventoryView;
+
+    /// <summary>
     /// The key of the turret the character mans this tick (set by the combat system's serial step, docs/simulation.md "Combat", turrets; null: none).
     /// Derived every tick; not saved, not hashed.
     /// </summary>
@@ -2147,6 +2153,12 @@ public sealed class CharacterCold
     internal Population.NpcRecoveryState? Recovery { get; set; }
 
     /// <summary>
+    /// Game hour (<see cref="World.GameHours"/>) when this unhired generic bar recruit's despawn clock started
+    /// (<see cref="Population.BarRecruitRespawn"/>); below 0 when unset. Saved by <see cref="Saving.BarRecruitSave"/>. Hashed only while set.
+    /// </summary>
+    internal double BarRecruitSince { get; set; } = -1;
+
+    /// <summary>
     /// The backing store of <see cref="KidnapVictim"/>.
     /// </summary>
     bool _kidnapVictim;
@@ -2463,6 +2475,11 @@ public sealed class CharacterCold
     /// Hashed with <see cref="Bashing"/>.
     /// </summary>
     public (System.Numerics.Vector2 Goal, byte Mode)? DoorWay { get; set; }
+
+    /// <summary>
+    /// The <see cref="GoalHeight"/> of the walk <see cref="DoorWay"/> takes up again (NaN: it had none). Set with it and, as that height, not hashed.
+    /// </summary>
+    internal float DoorWayHeight { get; set; } = float.NaN;
 
     /// <summary>
     /// What holds the walker on its <see cref="DoorWay"/>, and the provenance of the walk it began on (<see cref="Running"/> then): the way is a step of
@@ -3295,6 +3312,11 @@ public sealed class CharacterTable
     /// </summary>
     internal TaskSlots TaskSlots(CharacterTask task) => new(this, (byte)task);
 
+    /// <summary>
+    /// The living slots whose <see cref="Next"/> task equals <paramref name="first"/> or <paramref name="second"/>, ascending.
+    /// </summary>
+    internal TwoTaskSlots TaskSlots(CharacterTask first, CharacterTask second) => new(this, (byte)first, (byte)second);
+
     #endregion
 
     /// <summary>
@@ -3437,9 +3459,22 @@ public sealed class CharacterTable
     }
 
     /// <summary>
-    /// Copies <paramref name="slot"/> from the next buffer to the previous buffer outside a tick (for load-time adjustments before tick 1).
+    /// Copies <paramref name="slot"/> from the next buffer to the previous buffer: outside a tick for load-time adjustments before tick 1, in one
+    /// for a character made in it, which has no last tick's state, that leaves in the same tick (<c>PopulationSystem.Unload</c>).
     /// </summary>
     internal void SyncPrevious(int slot) => _previous[slot] = _next[slot];
+
+    /// <summary>
+    /// Brings the state being computed level with the last tick's, at a tick boundary: until the next tick begins it is the state of the tick
+    /// before, so <see cref="TryResolveNext"/> misses a character made in the last tick and finds one removed in it. A save calls it before it
+    /// reads the world (<see cref="Saving.SaveCapture.BeginState"/>).
+    /// </summary>
+    internal void Settle()
+    {
+        if (_inTick) throw new InvalidOperationException("the table is settled at a tick boundary only");
+
+        Array.Copy(_previous, _next, _highWater);
+    }
 
     /// <summary>
     /// Adds a character; call only from the serial phases (inputs, commit, slow world) or before the first tick. The slot is the
@@ -3980,6 +4015,11 @@ public sealed class CharacterTable
         if (k.FormerVendor) hasher.Add(0x46566E64);
         if (k.FormerUnique) hasher.Add(0x46556E71);
         k.Stripped?.AddTo(ref hasher);
+        if (k.BarRecruitSince >= 0)
+        {
+            hasher.Add(0x42617252);
+            hasher.Add(k.BarRecruitSince);
+        }
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
         if (k.Ordered) hasher.Add(0x4F72646E);

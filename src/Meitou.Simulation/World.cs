@@ -282,6 +282,10 @@ public sealed partial class World : IDisposable
     /// The ragdoll system (null: none).
     /// </summary>
     Ragdolls.IRagdollSource? _ragdolls;
+    /// <summary>
+    /// Resolved PvP zone configured for Clans servers; null outside a server or when disabled.
+    /// </summary>
+    readonly Factions.PvpZone? _pvpZone;
 
     /// <summary>
     /// A world of <paramref name="settings"/> over <paramref name="walkability"/> running <paramref name="systems"/> in order, on
@@ -310,7 +314,7 @@ public sealed partial class World : IDisposable
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
         if (_production is not null) Furniture.Configure(_production.Database, _production.Furniture);
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
-        PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
+        _pvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hookHolders =
@@ -795,6 +799,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullBagStoreEatFix { get; set; } = true;
     /// <summary>
+    /// Fitted prosthetics add their <c>unarmed damage bonus</c> (<see cref="Bodies.MedicalState.UnarmedDamageBonus"/>) to martial arts blows
+    /// (Fixes settings, Meitou); off, the bonus is shown on the tooltip but ignored, as in the game
+    /// (docs/optional-fixes.md "Prosthetic unarmed damage bonus does nothing").
+    /// </summary>
+    public bool LimbUnarmedDamageFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>
@@ -842,19 +852,26 @@ public sealed partial class World : IDisposable
     /// non-player town's depleted generic bar squads are replenished this many game hours after first found short
     /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
     /// </summary>
-    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnFor(Players.Mode) ?? 0;
+
+    /// <summary>
+    /// The server's bar recruit despawn (<c>--bar-recruit-despawn</c>, Meitou; docs/simulation.md "Bar recruit respawn"): unhired generic bar
+    /// recruits in living non-player towns despawn after this many game hours to free their slot (<see cref="Population.BarRecruitRespawn"/>);
+    /// 0: never, as in the game.
+    /// </summary>
+    public float BarRecruitDespawnHours => Settings.Server?.BarRecruitDespawnFor(Players.Mode) ?? 0;
     /// <summary>
     /// The server's NPC redress (<c>--npc-redress</c>, Meitou; docs/simulation.md "NPC redress"): an NPC whose worn gear a player took gets new
     /// gear of its record in the emptied slots this many game hours after a player last took from it or gave to it
     /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
     /// </summary>
-    public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
+    public float NpcRedressHours => Settings.Server?.NpcRedressFor(Players.Mode) ?? 0;
     /// <summary>
     /// The server's boss re-gear (<c>--boss-regear</c>, Meitou; docs/simulation.md "NPC redress"): a unique boss whose worn gear a player took
     /// (all or part of it) gets new gear of its record in the emptied slots this many game hours later unless kidnapped
     /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
     /// </summary>
-    public float BossRegearHours => Settings.Server?.BossRegearHours ?? 0;
+    public float BossRegearHours => Settings.Server?.BossRegearFor(Players.Mode) ?? 0;
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
@@ -873,11 +890,11 @@ public sealed partial class World : IDisposable
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
 
     /// <summary>
-    /// The server's fixed NPC relations (Meitou, on by default on a server, <c>--npc-relations-change</c> turns it off; docs/simulation.md "Fixed
-    /// NPC relations"): no deed, witnessed crime or dialogue line changes the relation or the war of two factions no human plays
-    /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world.
+    /// The server's fixed NPC relations (Meitou, on by default on a Clans server, <c>--npc-relations-change</c> turns it off; docs/simulation.md
+    /// "Fixed NPC relations"): no deed, witnessed crime or dialogue line changes the relation or the war of two factions no human plays
+    /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world or Co-op.
     /// </summary>
-    public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false };
+    public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false } && Players.Mode == PlayerMode.FreeClans;
 
     /// <summary>
     /// Whether this character is a registered boss outside player control.
@@ -905,11 +922,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float BossGuardRespawnHours => Settings.Server?.BossGuardRespawnHours ?? 0;
     /// <summary>
-    /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
-    /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
+    /// Whether the landlord system is on (Meitou, Clans only, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"):
+    /// houses of outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
     /// </summary>
-    public bool Landlords => Settings.Server?.NoLandlords != true;
+    public bool Landlords => Players.Mode == PlayerMode.FreeClans && Settings.Server?.NoLandlords != true;
 
     /// <summary>
     /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
@@ -922,9 +939,9 @@ public sealed partial class World : IDisposable
     public bool PvpHiddenSlots => Settings.Server is { LocalHiddenSlots: false, SharedHiddenSlots: false };
 
     /// <summary>
-    /// The server's equipment dye mode (<see cref="ServerScaling.DyeAllGear"/>); null outside a server.
+    /// The server's equipment dye mode (<see cref="ServerScaling.DyeAllGearFor"/>); null outside a server.
     /// </summary>
-    public Data.Gameplay.GearDyeMode? ServerDyeAllGear => Settings.Server?.DyeAllGear;
+    public Data.Gameplay.GearDyeMode? ServerDyeAllGear => Settings.Server?.DyeAllGearFor(Players.Mode);
 
     /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
@@ -932,10 +949,10 @@ public sealed partial class World : IDisposable
     internal Trading.ICopyRegister[]? CopyRegisters { get; set; }
 
     /// <summary>
-    /// The server's house cap (Meitou, <c>--max-houses-per-town</c>; docs/simulation.md "House cap"): the most houses one human faction may own or
-    /// rent in one town (<see cref="Construction.HouseCap"/>); 0 without a server or a cap.
+    /// The server's house cap (Meitou, <c>--max-houses-per-town</c>, Clans only; docs/simulation.md "House cap"): the most houses one human faction
+    /// may own or rent in one town (<see cref="Construction.HouseCap"/>); 0 in single player, Co-op, or without a cap.
     /// </summary>
-    public int MaxHousesPerTown => Settings.Server?.MaxHousesPerTown ?? 0;
+    public int MaxHousesPerTown => Settings.Server is { } server && Players.Mode == PlayerMode.FreeClans ? server.MaxHousesPerTown : 0;
 
     /// <summary>
     /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
@@ -952,9 +969,10 @@ public sealed partial class World : IDisposable
         SystemOf<Bodies.BodySystem>()?.Options is { } bodies ? (bedroll ? bodies.BedrollHealRate : bodies.BedHealRate) : 1;
 
     /// <summary>
-    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
+    /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>, Clans only; docs/simulation.md "PvP zone"); null
+    /// without one or outside Clans mode.
     /// </summary>
-    public Factions.PvpZone? PvpZone { get; }
+    public Factions.PvpZone? PvpZone => Players.Mode == PlayerMode.FreeClans ? _pvpZone : null;
     /// <summary>
     /// Meitou's lost blueprint recovery: the copies and sites it tracks, restored under the server's <see cref="BlueprintRecoveryDays"/>
     /// (docs/game/loot-recovery.md).

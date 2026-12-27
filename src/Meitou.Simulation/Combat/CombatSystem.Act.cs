@@ -71,7 +71,7 @@ public sealed partial class CombatSystem
         float str = Eff(c, StatsEnumerated.Strength);
         return (f.Unarmed
             ? DamageFormulas.UnarmedPacket(UnarmedRating(world, slot, c, f), c.Stats.ScaledToughness, str, f.FistsItem,
-                TargetKind.None, null, f.DamageOutput, _combat)
+                TargetKind.None, null, f.DamageOutput, _combat, LimbUnarmedBonus(world, c.Medical))
             : DamageFormulas.Packet(WeaponSkillLevel(c, f), Eff(c, StatsEnumerated.Dexterity), str, f.Weapon!,
                 TargetKind.None, null, f.DamageOutput, _combat)).Sum;
     }
@@ -104,6 +104,12 @@ public sealed partial class CombatSystem
     internal static float UnarmedRating(World world, int slot, CharacterCold c, Fighter fighter) =>
         DamageFormulas.UnarmedRating(c.Stats![StatsEnumerated.MartialArts], IndoorsAttackBonus(fighter.UnarmedBonus, IndoorsMod(world, slot, fighter)),
             c.Medical!.DustAttackPenalty, fighter.EncumbranceFactor, c.Stats.Scale);
+
+    /// <summary>
+    /// The fitted prosthetics' summed <c>unarmed damage bonus</c> when <see cref="World.LimbUnarmedDamageFix"/> is on, else 0.
+    /// </summary>
+    internal static float LimbUnarmedBonus(World world, MedicalState medical) =>
+        world.LimbUnarmedDamageFix ? medical.UnarmedDamageBonus : 0;
 
     /// <summary>
     /// The worn gear's factor of a stat for the readers outside the stat getter (the carry rolls): <c>ranged skill mult</c> for crossbows,
@@ -677,7 +683,7 @@ public sealed partial class CombatSystem
         }
 
         // The periodic pick runs in the deciding state, outside a path chase (FUN_14060d6a0). A failed path still asks for a new target.
-        else if (fighting && CanRepick(in s, cold, now, approaching))
+        else if (fighting && CanRepick(world, i, in s, cold, now, approaching))
         {
             int pick = ChooseTarget(world, i, s, cold);
             s.PickTick = now + PickTicks(world, cold);
@@ -716,16 +722,20 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether the fighter can choose another target. A focused order or a melee path chase keeps its target until the path fails. A basher
     /// (<see cref="CharacterCold.Bashing"/>) keeps it too: its bash is a step of the attack's plan ahead of the melee task (Task_BashDoor before
-    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through. So does one
+    /// Task_MeleeAttack, docs/game/locks.md "Gates"), whose in-fight chooser does not run until the gate or door is through (<b>Verified</b>: only
+    /// Task_MeleeAttack's update <c>FUN_14034ca40</c> runs the fight's, <c>FUN_14060cc50</c> to <c>FUN_14060d6a0</c>, which holds every call of the
+    /// chooser <c>FUN_140666ee0</c>). One between two bashes, stopped by somebody in its way, keeps it as well
+    /// (<see cref="PursuitSystem.BashesFirst"/>): the target behind the door need not be sensed any more. So does one
     /// <paramref name="approaching"/> to swing or told to defend (<see cref="CombatSlot.AskTick"/>): the chooser runs in the deciding state and
     /// state 5 only (FUN_14060c8b0, FUN_1402b3180).
     /// </summary>
-    static bool CanRepick(in CombatSlot s, CharacterCold cold, int now, bool approaching)
+    bool CanRepick(World world, int i, in CombatSlot s, CharacterCold cold, int now, bool approaching)
     {
         if (now < s.PickTick || s.AttackTech >= 0 || s.ReactTech >= 0 || cold.Bashing is not null) return false;
-        if (!s.Picked && !approaching && now >= s.AskTick && (s.Ranged || !PathChasing(cold, s.TargetSlot))) return true;
+        if (PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now)) return true;
+        if (s.Picked || approaching || now < s.AskTick || !s.Ranged && PathChasing(cold, s.TargetSlot)) return false;
 
-        return PursuitSystem.PathImpossible(cold, new CharacterId(s.TargetSlot, s.TargetGeneration), now);
+        return !PursuitSystem.BashesFirst(world, this, cold, in s, i, s.TargetSlot);
     }
 
     /// <summary>
@@ -1401,13 +1411,13 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether a swing at a target that went down, died or was caged or carried plays on before the target is dropped (<b>Verified</b>, the fight
     /// tick <c>FUN_14060d6a0</c>; docs/game/combat.md "Pacing"): the drop waits while the clip's own progress is under the technique's <c>acceptable
-    /// end time</c>, so a kill is followed by the rest of the clip before the next choice. A swing ending now (a stop frame) or a target whose slot
-    /// was reused drops at once.
+    /// end time</c>, so a kill is followed by the rest of the clip before the next choice. A swing ending now (a stop frame), a target removed from
+    /// the world or a target whose slot was reused drops at once.
     /// </summary>
     bool FinishingSwing(in CombatSlot s, ReadOnlySpan<CharacterHot> prev, int now)
     {
         if (s.AttackTech < 0 || s.AttackTicks <= 0 || now >= s.AttackEnd) return false;
-        if ((uint)s.TargetSlot >= (uint)prev.Length || prev[s.TargetSlot].Generation != s.TargetGeneration) return false;
+        if ((uint)s.TargetSlot >= (uint)prev.Length || !prev[s.TargetSlot].Alive || prev[s.TargetSlot].Generation != s.TargetGeneration) return false;
 
         float clip = (now - s.AttackStart) / (float)s.AttackTicks;
         return clip < _techniques[s.AttackTech].EndProgress;
@@ -1579,10 +1589,14 @@ public sealed partial class CombatSystem
     int TimedSlots(World world, int target) => BossSlots(world, target) ?? Math.Clamp(AttackSlots, 1, MaxAttackSlots);
 
     /// <summary>
-    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else.
+    /// The attack slots the server gives <paramref name="target"/> as a boss; null for anyone else or when boss slots follow the game's normal
+    /// count (<c>0</c>).
     /// </summary>
     static int? BossSlots(World world, int target) =>
-        world.Settings.Server is { } server && world.IsNpcBoss(target) ? Math.Clamp(server.BossAttackSlots, 1, MaxAttackSlots) : null;
+        world.Settings.Server is { } server && world.IsNpcBoss(target)
+        && server.BossAttackSlotsFor(world.Players.Mode) is > 0 and int slots
+            ? Math.Clamp(slots, 1, MaxAttackSlots)
+            : null;
 
     /// <summary>
     /// Whether <paramref name="i"/> gets, or already holds, one of its target's attack slots (docs/game/combat.md "Attack slots and circling",

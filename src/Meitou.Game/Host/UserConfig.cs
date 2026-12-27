@@ -192,6 +192,11 @@ sealed class UserConfig
     /// Default voice activation threshold (<see cref="VoiceThreshold"/>).
     /// </summary>
     public const float DefaultVoiceThreshold = 0.12f;
+
+    /// <summary>
+    /// Default indoor/outdoor voice muffling strength (<see cref="VoiceInteriorMuffle"/>): 30% (slight muffling across building walls).
+    /// </summary>
+    public const float DefaultVoiceInteriorMuffle = 0.30f;
     /// <summary>
     /// The range and default of <see cref="PlayerTagRange"/>: horizontal units from the viewer's living characters within which another clan's
     /// overhead name tags show in multiplayer (0 hides them).
@@ -245,7 +250,7 @@ sealed class UserConfig
     public bool FrameGeneration { get; set; }
 
     /// <summary>
-    /// HDR10 output where the display offers it (read at start-up; not with frame generation; docs/render-post.md "HDR output"). Off by default.
+    /// HDR10 output where the display offers it (followed while the game runs; docs/render-post.md "HDR output"). Off by default.
     /// </summary>
     [BenchmarkNeutral]
     public bool Hdr { get; set; }
@@ -1254,6 +1259,13 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixFullBagStoreEat { get; set; } = true;
     /// <summary>
+    /// Fitted prosthetics add their <c>unarmed damage bonus</c> to martial arts attacks (Fixes settings,
+    /// <see cref="Simulation.World.LimbUnarmedDamageFix"/>; off: shown on the item tooltip but never applied, as in the game;
+    /// docs/optional-fixes.md "Prosthetic unarmed damage bonus does nothing").
+    /// </summary>
+    [WorldSetting]
+    public bool FixLimbUnarmedDamage { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
@@ -1694,6 +1706,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public string? VoiceInputDevice { get; set; }
     /// <summary>
+    /// Optional separate sound output for proximity voice chat, by OpenAL's name for it (Audio settings, docs/audio.md "Output device");
+    /// null (default) routes voice chat through the main game output (<see cref="AudioDevice"/>).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? VoiceOutputDevice { get; set; }
+    /// <summary>
     /// Proximity voice playback volume (0..2 = 0%..200%, default 100%; Audio settings).
     /// </summary>
     [BenchmarkNeutral]
@@ -1708,6 +1726,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float VoiceThreshold { get; set; } = DefaultVoiceThreshold;
+    /// <summary>
+    /// Indoor/outdoor voice muffling strength (0..1 = 0%..100%, default 30%; 0% disables muffling; Audio settings).
+    /// </summary>
+    [BenchmarkNeutral]
+    public float VoiceInteriorMuffle { get; set; } = DefaultVoiceInteriorMuffle;
     /// <summary>
     /// The original's Gameplay options (Gameplay settings); null until first used, then taken from the install's settings.cfg.
     /// </summary>
@@ -1750,6 +1773,11 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public FeedbackSettings? Feedback { get; set; }
+    /// <summary>
+    /// The world map's filter checkboxes, as last set; null until the player changes one.
+    /// </summary>
+    [BenchmarkNeutral]
+    public MapFilterSettings? MapFilters { get; set; }
     /// <summary>
     /// What the Multiplayer window remembers: the name, port, mode and save of the Host page and the servers joined; null until it first opens.
     /// </summary>

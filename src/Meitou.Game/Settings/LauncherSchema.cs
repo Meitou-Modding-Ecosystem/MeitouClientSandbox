@@ -88,7 +88,7 @@ static class LauncherSchema
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 5 },   // anti-aliasing at DLSS
             Renderer = VulkanRenderer,
         },
-        Graphics(WorldFrame.FsrVersionSlider, 0, UpscaleOptions.FsrVersions.Length - 1, 1, 2) with   // at FSR 3.1, the options' default
+        Graphics(WorldFrame.FsrVersionSlider, 0, UpscaleOptions.FsrVersions.Length - 1, 1, 0) with   // at Auto, the options' default
         {
             Labels = [.. UpscaleOptions.FsrVersions.Select(f => f.Name)],
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4 },   // anti-aliasing at FSR
@@ -369,6 +369,27 @@ static class LauncherSchema
     }
 
     /// <summary>
+    /// How and where the full screen shows. Not on macOS, where it is always a Space of the window's own (docs/metal-backend.md "The window on
+    /// macOS").
+    /// </summary>
+    static SettingDescription[] ScreenSettings(UserConfig defaults) =>
+    [
+        new()
+        {
+            // The Resolution row is the game's alone: the launcher cannot list the monitor's modes.
+            Key = Key(nameof(UserConfig.ExclusiveFullScreen)), Kind = SettingKind.Toggle, Name = "Exclusive full screen",
+            Description = ExclusiveHint, Default = defaults.ExclusiveFullScreen ? 1 : 0,
+            ShownWhen = new() { Key = Key(nameof(UserConfig.FullScreen)), Value = 1 }, Renderer = VulkanRenderer,
+        },
+        new()
+        {
+            Key = Key(nameof(UserConfig.Monitor)), Kind = SettingKind.Slider, Name = SettingsMenu.MonitorName,
+            Description = SettingsMenu.MonitorHint, Default = defaults.Monitor, Shown = defaults.Monitor, Min = 0,
+            Max = SettingsMenu.LauncherMonitors, Step = 1, OffBelow = 1, OffText = "Automatic", Renderer = VulkanRenderer,
+        },
+    ];
+
+    /// <summary>
     /// Frame generation: the switch, and the provider (FSR 3, DLSS or FSR 4) as a slider of its own key.
     /// </summary>
     static SettingDescription[] FrameGenerationSettings(UserConfig defaults) =>
@@ -391,7 +412,7 @@ static class LauncherSchema
     ];
 
     /// <summary>
-    /// HDR output (docs/render-post.md "HDR output"): the switch, read at start-up, and the picture's white and the display's peak in nits.
+    /// HDR output (docs/render-post.md "HDR output"): the switch (followed while the game runs) and the picture's white and the display's peak in nits.
     /// </summary>
     static SettingDescription[] HdrSettings(UserConfig defaults) =>
     [
@@ -492,19 +513,7 @@ static class LauncherSchema
                 Key = Key(nameof(UserConfig.FullScreen)), Kind = SettingKind.Toggle, Name = "Full screen",
                 Description = FullScreenHint, Default = defaults.FullScreen ? 1 : 0, Off = "Window",
             },
-            new()
-            {
-                // The Resolution row is the game's alone: the launcher cannot list the monitor's modes.
-                Key = Key(nameof(UserConfig.ExclusiveFullScreen)), Kind = SettingKind.Toggle, Name = "Exclusive full screen",
-                Description = ExclusiveHint, Default = defaults.ExclusiveFullScreen ? 1 : 0,
-                ShownWhen = new() { Key = Key(nameof(UserConfig.FullScreen)), Value = 1 }, Renderer = VulkanRenderer,
-            },
-            new()
-            {
-                Key = Key(nameof(UserConfig.Monitor)), Kind = SettingKind.Slider, Name = SettingsMenu.MonitorName,
-                Description = SettingsMenu.MonitorHint, Default = defaults.Monitor, Shown = defaults.Monitor, Min = 0,
-                Max = SettingsMenu.LauncherMonitors, Step = 1, OffBelow = 1, OffText = "Automatic", Renderer = VulkanRenderer,
-            },
+            .. (!OperatingSystem.IsMacOS() ? ScreenSettings(defaults) : []),
             new()
             {
                 Key = Key(nameof(UserConfig.VSync)), Kind = SettingKind.Toggle, Name = "VSync", Description = SettingHints.SliderHint("VSync"),

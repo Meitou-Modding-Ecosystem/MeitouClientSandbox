@@ -68,6 +68,10 @@ dot-magnitude angles stay in 0..pi/2; before, 3.2 rad never triggered and 0.25 r
 4K at zoom 1100 and 2200, plus The Hub `--view hub`): modular shells and `Wall3.mesh` keep intact seams (`aa0` static pixel diff max 0),
 compared with 467 of 970 prior v5 object LODs across decoded game meshes over 1.0 unit and 580 over 0.8 rad (`Storm-House_04_Exterior_BASE.mesh`
 1.384, `Wall3.mesh` 12.355, `Outpost_PRISON_AWNINGS.mesh` 114.681).
+The levels are kept in memory and on disk by the mesh file's content alone (`ObjectLodGen.Load`), so a mesh a code mod writes again under
+another name uses the levels already made; its first build runs on a streaming thread. **Observed** (17 cave pieces of the Excavation mod,
+4,000 to 142,000 triangles, i5-9400F, one thread): 4.2 s for all, of which `MeshSimplifier.Chain` 2.0 s; without the triangle blocks of
+`FoliageLodBuilder.Farthest` and with every step measured, 24.4 s for the same levels.
 
 ## Arrival prefetch
 
@@ -156,7 +160,7 @@ one level and the minimum is 256 texels. Pressure permits up to 16 coarsenings i
 Under `VramGuard` pressure a texture used in a draw may still load *lean*: top side at most 256
 (`WorldTextureCache.LeanSize`), when it fits into the free slots our blocks have for images of that size, or while the driver's figure less the
 room in those slots stays under 94.5% of the budget (`AllowsLean`; the room in the blocks of buffers and render targets does not count, no
-streamed texture goes there). It is refined once the pressure ends. Without it a building's part never counts as loaded, so the whole
+streamed texture goes there). It is refined once the pressure ends (when that is: [engine](engine.md)). Without it a building's part never counts as loaded, so the whole
 building stays out of the picture ([Arriving buildings](#arriving-buildings)), and gear is drawn white. Before lean loading, a 6 GB laptop
 (3.5 GB budget, never back under 80%) drew characters with no texture at all (**Observed**, issue #135 log).
 Zones within 3000 of the camera (`VramGuard.NearReach`) are still laid out and their object meshes decoded under pressure, also while the held use (less

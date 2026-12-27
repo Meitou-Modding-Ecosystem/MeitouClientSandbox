@@ -106,6 +106,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     public string CustomChannelName { get; init; } = "";
 
     /// <summary>
+    /// The recipient's seat name on a <see cref="ChatChannel.Whisper"/> entry (empty for other channels).
+    /// </summary>
+    public string Recipient { get; init; } = "";
+
+    /// <summary>
     /// Identifies the built-in or custom channel of this entry (null for notices).
     /// </summary>
     public ChatTopic? Topic => Channel is { } ch ? new ChatTopic(ch, CustomChannelId) : null;
@@ -192,6 +197,11 @@ sealed class ChatLog(Action<string> announce)
     /// Entries appended, including those that displaced an older line at capacity.
     /// </summary>
     internal int Received { get; private set; }
+
+    /// <summary>
+    /// The sender of the most recent incoming whisper on this server (used by <c>/r</c>); null before any.
+    /// </summary>
+    public string? LastWhisperFrom { get; private set; }
 
     /// <summary>
     /// Records that the chat box is sending this player's <c>/quicksave</c> or <c>/quickload</c>, so the server's next answer of that kind is
@@ -333,10 +343,12 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     public static string ChannelName(ChatChannel channel) => channel switch
     {
+        ChatChannel.Trade => Loc.Tr("Trade"),
         ChatChannel.Local => Loc.Tr("Local"),
         ChatChannel.Faction => Loc.Tr("Faction"),
         ChatChannel.Coalition => Loc.Tr("Coalition"),
         ChatChannel.Custom => Loc.Tr("Custom"),
+        ChatChannel.Whisper => Loc.Tr("Whisper"),
         _ => Loc.Tr("Global"),
     };
 
@@ -358,6 +370,7 @@ sealed class ChatLog(Action<string> announce)
     /// </summary>
     public static bool MatchesTopic(ChatEntry entry, ChatTopic? view, Func<ChatTopic, bool>? inAll)
     {
+        if (entry.Channel == ChatChannel.Whisper) return true;
         if (view is null)
             return entry.IsNotice || entry.IsServer || entry.Topic is not { } topic || inAll is null || inAll(topic);
 
@@ -394,6 +407,7 @@ sealed class ChatLog(Action<string> announce)
         _sentChoices = null;
         _shownAnswer = 0;
         _askedSave = _askedLoad = 0;
+        LastWhisperFrom = null;
 
         if (remote is { Length: > 0 } && RememberedIgnores is { } read)
         {
@@ -438,6 +452,7 @@ sealed class ChatLog(Action<string> announce)
 
         string[] names = [.. ChatPings.HeldSeats(connection).Select(static s => s.Name)];
         var entry = OfferOwn(Delivered(line, names, ownName, own), line);
+        if (entry.Channel == ChatChannel.Whisper && !entry.IsOwn && entry.Sender.Length > 0) LastWhisperFrom = entry.Sender;
 
         Add(entry);
         if (arrival.Epoch == _speechEpoch && entry.IsServer && line.IsAnnouncement) announce(entry.Text);
@@ -456,9 +471,9 @@ sealed class ChatLog(Action<string> announce)
         // Only the server's own announcements have no sender tag.
         bool server = line.SenderTag.Length == 0;
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        bool shout = TryShout(line.Text, out string shouted) && !server;
+        bool shout = TryShout(line.Text, out string shouted, out int shoutStrip) && !server && line.Channel != ChatChannel.Whisper;
         string text = shout ? shouted : line.Text;
-        var mentions = MentionsOf(text, ownName, own, names);
+        var mentions = MentionsOf(text, ownName, own, names, line.Items, shout ? shoutStrip : 0);
         return new ChatEntry(line.Channel, sender, line.SenderTag, text, Stopwatch.GetTimestamp())
         {
             IsAdmin = line.IsAdmin,
@@ -469,6 +484,7 @@ sealed class ChatLog(Action<string> announce)
             Mentions = mentions,
             CustomChannelId = line.CustomChannelId,
             CustomChannelName = line.CustomChannelName,
+            Recipient = line.Recipient,
             LineId = line.Id,
         };
     }
@@ -477,29 +493,67 @@ sealed class ChatLog(Action<string> announce)
     /// Whether <paramref name="text"/> is a shout (starts with <c>#</c> followed by non-whitespace text), returning the stripped, uppercased body in
     /// <paramref name="shouted"/>.
     /// </summary>
-    internal static bool TryShout(string text, out string shouted)
+    internal static bool TryShout(string text, out string shouted) => TryShout(text, out shouted, out _);
+
+    /// <summary>
+    /// Whether <paramref name="text"/> is a shout, also reporting how many leading characters were stripped before <paramref name="shouted"/>.
+    /// </summary>
+    internal static bool TryShout(string text, out string shouted, out int stripped)
     {
         if (text.StartsWith('#'))
         {
             string body = text[1..].TrimStart();
             if (body.Length > 0)
             {
+                stripped = text.Length - body.Length;
                 shouted = body.ToUpper(CultureInfo.CurrentCulture);
                 return true;
             }
         }
 
+        stripped = 0;
         shouted = "";
         return false;
     }
 
     /// <summary>
-    /// Mentions of held seats and shared places in display order.
+    /// Mentions of held seats, shared places, and linked items in display order (non-overlapping, item links taking precedence).
     /// </summary>
-    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, IReadOnlyCollection<string> names)
+    static IReadOnlyList<ChatMention> MentionsOf(string text, string? ownName, bool ownLine, IReadOnlyCollection<string> names,
+        IReadOnlyList<ChatItemLink> items, int shoutStrip)
     {
+        var itemSpans = new List<ChatMention>(items.Count);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            int start = item.Start - shoutStrip;
+            if (start < 0 || item.Length <= 0 || start + item.Length > text.Length) continue;
+
+            itemSpans.Add(new ChatMention(start, item.Length, false, Item: item with { Start = start }));
+        }
+
         var mentions = ChatPings.FindAll(text, names, ownName, ownLine);
-        return [.. mentions.Concat(ChatLocation.FindAll(text)).OrderBy(static m => m.Start)];
+        var places = ChatLocation.FindAll(text);
+        if (itemSpans.Count == 0) return [.. mentions.Concat(places).OrderBy(static m => m.Start)];
+
+        return [.. itemSpans
+            .Concat(mentions.Where(m => !OverlapsAny(itemSpans, m)))
+            .Concat(places.Where(p => !OverlapsAny(itemSpans, p)))
+            .OrderBy(static m => m.Start)];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="span"/> overlaps any span in <paramref name="spans"/>.
+    /// </summary>
+    static bool OverlapsAny(List<ChatMention> spans, ChatMention span)
+    {
+        int end = span.Start + span.Length;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            if (spans[i].Start < end && spans[i].Start + spans[i].Length > span.Start) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -512,6 +566,8 @@ sealed class ChatLog(Action<string> announce)
         ChatRefusal.TooFast => Loc.Tr("You are sending messages too fast."),
         ChatRefusal.NoCoalition => Loc.Tr("Join a coalition to speak in Coalition chat."),
         ChatRefusal.NotInChannel => Loc.Tr("You are not in that channel."),
+        ChatRefusal.PlayerNotFound => Loc.Tr("That player is not online."),
+        ChatRefusal.CannotWhisperSelf => Loc.Tr("You cannot whisper yourself."),
         _ => Loc.Tr("The message could not be sent."),
     };
 
@@ -540,6 +596,11 @@ sealed class ChatLog(Action<string> announce)
     (string Language, ChatTranslationChoice Choice)? _sentChoices;
 
     /// <summary>
+    /// The last number given a line for the player's own translation service.
+    /// </summary>
+    long _ownKeys;
+
+    /// <summary>
     /// Tells the player's chat translation choices to <paramref name="connection"/>'s server once this game's seat has joined, and again when they
     /// change.
     /// </summary>
@@ -566,11 +627,6 @@ sealed class ChatLog(Action<string> announce)
         if (flags.HasFlag(ChatServerFlags.TranslationByGoogle)) text += " " + Loc.Tr("Translations by Google Translate.");
         Guide(text);
     }
-
-    /// <summary>
-    /// The last number given a line for the player's own translation service.
-    /// </summary>
-    long _ownKeys;
 
     /// <summary>
     /// <paramref name="entry"/>, numbered and offered to the player's own translation service (<see cref="MachineTranslationSetup.Chat"/>) when
@@ -641,7 +697,7 @@ sealed class ChatLog(Action<string> announce)
             Text = text,
             Original = entry.Text,
             TranslatedBy = translated.By,
-            Mentions = entry.IsNotice ? [] : MentionsOf(text, ownName, entry.IsOwn, names),
+            Mentions = entry.IsNotice ? [] : MentionsOf(text, ownName, entry.IsOwn, names, [], 0),
         };
     }
 

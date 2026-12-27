@@ -441,7 +441,7 @@ sealed partial class PlayerInterface
             Mode = UiMode,
             FontSizeSetting = _fontSize,
             InterfaceScale = _interfaceScale,
-            MapRoads = WorldMap.DrawFaithfulRoads,
+            MapRoads = WorldMap.DrawFaithfulLines,
         };
 
         // The screens' pictures are read ahead (the overview's map is 43 MB), so that opening a screen only uploads them.
@@ -825,6 +825,16 @@ sealed partial class PlayerInterface
     internal IReadOnlyList<(string Owner, UiMapMarker Marker)> ModMapMarkers(UiMapContext context, Func<string, bool> knownGroup,
         Func<string, string?> imageProblem) =>
         _uiHost.MapMarkers(context, knownGroup, imageProblem);
+
+    /// <summary>
+    /// Whether any UI extension adds lines to the world map.
+    /// </summary>
+    internal bool HasModMapLines => _uiHost.HasMapLines;
+
+    /// <summary>
+    /// The lines the UI extensions add to the world map (<see cref="UiHost.MapLines"/>).
+    /// </summary>
+    internal IReadOnlyList<UiMapLine> ModMapLines(UiMapContext context) => _uiHost.MapLines(context);
 
     /// <summary>
     /// The rows the interface extensions add to <paramref name="target"/>'s right-click menu (<see cref="ModTargetVerbs"/> with the character as
@@ -1252,7 +1262,7 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
-    /// With the native Meitou HUD, the end index in <see cref="_uiBase"/> of the mod overlay controls (every layer), which lead it, under the
+    /// With the native Meitou HUD, the end index in <see cref="_uiBase"/> of the Back and Hud mod overlay controls, which lead it, under the
     /// screens, and are drawn over the HUD's docks and under its windows (<see cref="DrawGameUi"/>); 0 otherwise.
     /// </summary>
     int _modOverlayOverHudEnd;
@@ -1384,10 +1394,6 @@ sealed partial class PlayerInterface
             layers = _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList().ToLookup(UiHost.LayerOf);
             controls.InsertRange(0, layers[UiOverlayLayer.Back]);
             controls.AddRange(layers[UiOverlayLayer.Hud]);
-
-            // The native Meitou HUD draws the game's windows over every overlay layer (DrawGameUi), so its popup overlays go under the
-            // screens here too: the window drawn on top takes the press.
-            if (NativeMeitouHud) controls.AddRange(layers[UiOverlayLayer.Popup]);
             if (NativeMeitouHud) _modOverlayOverHudEnd = controls.Count;
         }
 
@@ -1405,7 +1411,7 @@ sealed partial class PlayerInterface
         if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
         if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
         AddScreens(controls, hud);
-        if (layers is not null && !NativeMeitouHud) controls.AddRange(layers[UiOverlayLayer.Popup]);
+        if (layers is not null) AddPopupOverlays(controls, [.. layers[UiOverlayLayer.Popup]]);
 
         if (controls.Count == 0) return controls;
 
@@ -1460,6 +1466,25 @@ sealed partial class PlayerInterface
         }
 
         if (addTutorials && !tutorialsAdded) TutorialWindow.AddTutorialPanel(controls);
+    }
+
+    /// <summary>
+    /// Adds the popup mod overlays over the screens just added. The native Meitou HUD paints the windows it skins over every control drawn in list
+    /// order, so there they go under the first of those: the press goes to what is drawn on top, a popup over a mod's screen included.
+    /// </summary>
+    void AddPopupOverlays(List<UiControl> controls, IReadOnlyList<UiControl> popups)
+    {
+        int at = _nativeSkinnedRanges.Count > 0 ? _nativeSkinnedRanges[0].Start : controls.Count;
+        controls.InsertRange(at, popups);
+
+        // The screens' starts recorded at or after that place move along.
+        if (_modalControlsStart >= at) _modalControlsStart += popups.Count;
+        if (_messageControlsStart >= at) _messageControlsStart += popups.Count;
+        for (int i = 0; i < _nativeSkinnedRanges.Count; i++)
+        {
+            var (start, end) = _nativeSkinnedRanges[i];
+            if (start >= at) _nativeSkinnedRanges[i] = (start + popups.Count, end + popups.Count);
+        }
     }
 
     /// <summary>
@@ -1555,6 +1580,7 @@ sealed partial class PlayerInterface
         GroundItemPicks.AddItemLabels(_nameTagLayer);
         StealthView.AddNameTags(_nameTagLayer);
         StealthView.AddTaskBars(_nameTagLayer);
+        TownShops.AddNameTags(_nameTagLayer);
         _dialogLayer.Clear();
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
@@ -1652,8 +1678,8 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The topmost <see cref="UiOverlayLayer.Popup"/> mod overlay control at <paramref name="p"/> in <paramref name="controls"/>, or null.
-    /// Popup overlays draw over the native Meitou HUD's docks, and in the Faithful style over <see cref="FaithfulScreens"/>, so their input is
-    /// tested before either; the native HUD's windows draw over them and lie after them in <paramref name="controls"/>, so they win there.
+    /// Popup overlays draw over the native Meitou HUD's docks and over <see cref="FaithfulScreens"/>, so their input is tested before either; the
+    /// windows the native HUD skins draw over them and lie after them in <paramref name="controls"/>, so they win there.
     /// </summary>
     UiControl? PopupOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
         _uiHost.HasOverlayNodes && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && UiHost.LayerOf(c) == UiOverlayLayer.Popup ? c : null;
