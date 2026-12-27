@@ -20,7 +20,8 @@ static class GameRelaunch
         "--interaction-time", "--boss-attack-slots", "--raid-scaling", "--sparring-xp",
         "--admin-pause-key", "--boss-respawn", "--boss-leash",
         "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
-        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius", "--chat-translation", "--chat-translation-url", "--chat-translation-region",
+        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius",
+        "--chat-translation", "--chat-translation-url", "--chat-translation-region",
         "--chat-translation-daily-chars", "--chat-translation-channels", "--server-name", "--public-port",
         "--spawn-towns", "--world-setting", "--adaptive-send-rate",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
@@ -123,7 +124,7 @@ static class GameRelaunch
         {
             string arg = args[i];
             if (DroppedWithValue.Contains(arg)) i++;
-            else if (arg is "--new-game" or "--local-raid-spawns")
+            else if (arg is "--new-game" or "--local-raid-spawns" or "--no-offline-break-ins")
             {
                 if (Host.GameOptions.HasOptionalValue(args, i)) i++;
             }

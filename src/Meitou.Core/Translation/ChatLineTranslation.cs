@@ -163,6 +163,9 @@ public sealed class ChatLineTranslation : IDisposable
 
         try
         {
+            // A burst queued before the limit was reached stops here instead of sending past MaxFailures or raising Stopped again.
+            if (Stopped) return;
+
             if (_remembered.TryGetValue(text, out string? known))
             {
                 if (known.Length > 0) _done.Enqueue((key, known));
@@ -191,7 +194,7 @@ public sealed class ChatLineTranslation : IDisposable
     /// </summary>
     async Task<(TranslationShield Shield, MachineTranslated? Answer)?> AskAsync(string text, CancellationToken stop)
     {
-        var shield = new TranslationShield(text, TranslationShield.GameTokens());
+        var shield = new TranslationShield(text, TranslationShield.ChatTokens());
         if (!shield.HasWords) return null;
         if (Allowance is not null && !Allowance.TryTake(shield.Html.Length)) return null;
 

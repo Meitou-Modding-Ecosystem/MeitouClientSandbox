@@ -59,7 +59,7 @@ public enum ClientMessage : byte
 
     /// <summary>
     /// The answer to the <see cref="ServerMessage.Challenge"/>: the challenge signed with the client's key (<see cref="JoinProof"/>; a length, then
-    /// its bytes). The hub verifies it before the player is anyone: its identity, kicks and the allowlist come after.
+    /// its bytes). The hub verifies it before the player is anyone: its identity, kicks and the server password come after.
     /// </summary>
     Proof = 10,
 
@@ -131,6 +131,12 @@ public enum ClientMessage : byte
     /// <see cref="ServerMessage.AdminGrant"/> of <see cref="AdminAnswer.LoggedOut"/>.
     /// </summary>
     AdminLogout = 36,
+
+    /// <summary>
+    /// The server join password proof, sent before <see cref="Proof"/>: the challenge hashed with the join password
+    /// (<see cref="JoinProof.PasswordAnswer"/>; a length, then its bytes), never the password itself.
+    /// </summary>
+    PasswordAuth = 37,
 }
 
 /// <summary>
@@ -191,12 +197,6 @@ public enum HostRequestKind : byte
     /// Disconnects the player whose identity is the text (<see cref="HostPlayer.PlayerId"/>), and refuses that identity for 10 minutes.
     /// </summary>
     Kick = 4,
-
-    /// <summary>
-    /// Adds the player whose identity is the text to the server's allowlist (docs/replication.md "Identity"), which is made when there is none: from
-    /// then on only the players it lists join.
-    /// </summary>
-    Allow = 5,
 
     /// <summary>
     /// Gives a human faction no present seat plays to a player (a lost key's faction, docs/replication.md "Identity"): the text is the player's identity, a
@@ -295,14 +295,9 @@ public enum HostResult : byte
     Busy = 4,
 
     /// <summary>
-    /// No such player is connected (a kick), plays a seat (the allowlist, a faction given), or is banned or muted (an unban or unmute).
+    /// No such player is connected (a kick), plays a seat (a faction given), or is banned or muted (an unban or unmute).
     /// </summary>
     NoSuchPlayer = 5,
-
-    /// <summary>
-    /// The server's allowlist could not be written (or the server keeps none).
-    /// </summary>
-    NoAllowlist = 6,
 
     /// <summary>
     /// A moderation request from a connection that is neither an admin's nor the host's.
@@ -475,10 +470,16 @@ public enum ServerMessage : byte
     ModManifest = 16,
 
     /// <summary>
+    /// The client's place in the server's login queue (<see cref="QueueStatus"/>): 1-based position, total queued and <see cref="QueueReason"/>.
+    /// Sent while the connection waits to be seated so the client shows progress and does not time out.
+    /// </summary>
+    QueueStatus = 17,
+
+    /// <summary>
     /// A machine translation of a chat line this connection was sent (docs/replication.md "Chat translation"): the line's
     /// <see cref="ChatLine.Id"/>, the translated text and the <see cref="Meitou.Translation.TranslatorKind"/> that made it.
     /// </summary>
-    ChatTranslated = 17,
+    ChatTranslated = 18,
 
     /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
@@ -525,6 +526,16 @@ public enum ChatChannel : byte
     /// A persistent administrator-created or player-created custom channel (<see cref="ChatLine.CustomChannelId"/>).
     /// </summary>
     Custom = 4,
+
+    /// <summary>
+    /// Every seated player, for trading.
+    /// </summary>
+    Trade = 5,
+
+    /// <summary>
+    /// A private message delivered only to the sender and the named recipient (<see cref="ChatLine.Recipient"/>).
+    /// </summary>
+    Whisper = 6,
 }
 
 /// <summary>
@@ -561,6 +572,16 @@ public enum ChatRefusal : byte
     /// The sender has opted out of or is not a member of the channel.
     /// </summary>
     NotInChannel = 6,
+
+    /// <summary>
+    /// The whisper recipient is not seated on the server (or the name is ambiguous).
+    /// </summary>
+    PlayerNotFound = 7,
+
+    /// <summary>
+    /// The sender tried to whisper themselves.
+    /// </summary>
+    CannotWhisperSelf = 8,
 }
 
 /// <summary>
@@ -739,6 +760,16 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     public string CustomChannelName { get; init; } = "";
 
     /// <summary>
+    /// The recipient's seat name on a <see cref="ChatChannel.Whisper"/> line (empty for other channels).
+    /// </summary>
+    public string Recipient { get; init; } = "";
+
+    /// <summary>
+    /// Item links embedded in <see cref="Text"/>, sorted by <see cref="ChatItemLink.Start"/> and non-overlapping.
+    /// </summary>
+    public IReadOnlyList<ChatItemLink> Items { get; init; } = [];
+
+    /// <summary>
     /// The server's number of the line, which a later <see cref="ServerMessage.ChatTranslated"/> names; 0 for a line no translation can follow.
     /// </summary>
     public uint Id { get; init; }
@@ -769,6 +800,35 @@ public sealed record VoicePacket(int Seat, string SenderTag, CharacterId Speaker
 /// <param name="Tick">The world's tick.</param>
 /// <param name="SendRate">How many frames it sends a real second, at every game speed (<see cref="ServerScaling.SendRate"/>).</param>
 public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendRate);
+
+/// <summary>
+/// Why a joining connection is waiting in the server's login queue (<see cref="ServerMessage.QueueStatus"/>). Keys are append-only.
+/// </summary>
+public enum QueueReason : byte
+{
+    /// <summary>
+    /// Waiting for the server's join admission rate to admit the next player.
+    /// </summary>
+    Pacing = 0,
+
+    /// <summary>
+    /// Waiting because the server is currently under heavy tick load and admitting more slowly.
+    /// </summary>
+    Busy = 1,
+
+    /// <summary>
+    /// Waiting for a player slot to open up (<see cref="Hub.HubSettings.MaxPlayers"/> reached).
+    /// </summary>
+    Full = 2,
+}
+
+/// <summary>
+/// A client's place in the server's login queue (<see cref="ServerMessage.QueueStatus"/>).
+/// </summary>
+/// <param name="Position">The client's 1-based place in the queue.</param>
+/// <param name="Total">Total clients currently waiting in the queue.</param>
+/// <param name="Reason">Why the client is waiting.</param>
+public sealed record QueueStatus(int Position, int Total, QueueReason Reason);
 
 /// <summary>
 /// The server's join rules delivered on connect (<see cref="ServerMessage.ServerRules"/>).
@@ -957,10 +1017,40 @@ public static class HubProtocol
     /// Version 133 sends the effective daily outpost prices for tiers 0 through 3 in the world rules.
     /// Version 134 adds <see cref="Construction.BuildingSnapshot.ExpiryGameHours"/> for in-game hour decay of standalone camp items, one-off
     /// furniture and empty build plans.
-    /// Version 135 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
+    /// Version 135 adds <see cref="ServerMessage.QueueStatus"/> (<see cref="QueueStatus"/>) for the server's login queue.
+    /// Version 136 adds <see cref="DebugClearItems"/> for admin removal of dropped ground items.
+    /// Version 137 adds <see cref="ChatItemLink"/> payloads on chat messages (<see cref="ChatLine.Items"/>) and <see cref="Items.HeldItemView.Tooltip"/>.
+    /// Version 138 adds chat translation: <see cref="ChatLine.Id"/>, <see cref="ClientMessage.ChatTranslation"/>,
     /// <see cref="ServerMessage.ChatTranslated"/> and <see cref="ChatServerFlags.Translation"/>.
+    /// Version 139 replaces the allowlist with an optional server join password (<see cref="ClientMessage.PasswordAuth"/>).
+    /// Version 140 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
+    /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
+    /// settlement stock in each bench's craft view.
+    /// Version 141 adds the global trading chat channel (<see cref="ChatChannel.Trade"/>).
+    /// Version 142 adds private whispers (<see cref="ChatChannel.Whisper"/>, <see cref="ChatLine.Recipient"/>,
+    /// <see cref="ChatRefusal.PlayerNotFound"/>, <see cref="ChatRefusal.CannotWhisperSelf"/>).
     /// </summary>
-    public const int Version = 136;
+    public const int Version = 142;
+
+    /// <summary>
+    /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.
+    /// </summary>
+    public const string ServerFullRefusal = "the server is full";
+
+    /// <summary>
+    /// Refusal reason when a server requires a join password and the client sent none.
+    /// </summary>
+    public const string PasswordRequiredRefusal = "this server requires a password";
+
+    /// <summary>
+    /// Refusal reason when the client sent a wrong join password.
+    /// </summary>
+    public const string WrongPasswordRefusal = "wrong server password";
+
+    /// <summary>
+    /// Refusal reason when too many wrong join passwords came from the client's address.
+    /// </summary>
+    public const string PasswordLockedOutRefusal = "too many wrong server passwords; try again later";
 
     /// <summary>
     /// The first <see cref="Version"/> whose servers answer a <see cref="ClientMessage.ModList"/>.
@@ -991,6 +1081,21 @@ public static class HubProtocol
     /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
     /// </summary>
     public const int MaxChatChars = 300;
+
+    /// <summary>
+    /// The most item links carried in one chat message.
+    /// </summary>
+    public const int MaxChatItemLinks = 4;
+
+    /// <summary>
+    /// The longest string field (record id, name, crafter, etc.) inside a <see cref="ChatItemLink"/>.
+    /// </summary>
+    public const int MaxChatItemFieldChars = 128;
+
+    /// <summary>
+    /// The longest <see cref="ChatItemLink.Tags"/> string carried in a chat item link.
+    /// </summary>
+    public const int MaxChatItemTagsChars = 256;
 
     /// <summary>
     /// The longest translation of a chat line kept (a translation may run longer than its line).
@@ -1297,38 +1402,88 @@ public static class HubProtocol
     /// <summary>
     /// Writes a chat message of the player on <paramref name="channel"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text) => WriteChat(writer, channel, text, 0);
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text) => WriteChat(writer, channel, text, 0, null);
 
     /// <summary>
     /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
     /// <see cref="ChatChannel.Custom"/>.
     /// </summary>
-    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId)
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId) =>
+        WriteChat(writer, channel, text, customChannelId, null);
+
+    /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
+    /// <see cref="ChatChannel.Custom"/> and optional <paramref name="items"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items) =>
+        WriteChat(writer, channel, text, customChannelId, items, "");
+
+    /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>, carrying <paramref name="customChannelId"/> for
+    /// <see cref="ChatChannel.Custom"/>, <paramref name="recipient"/> for <see cref="ChatChannel.Whisper"/>, and optional <paramref name="items"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text, ushort customChannelId, IReadOnlyList<ChatItemLink>? items,
+        string recipient)
     {
         writer.WriteByte((byte)ClientMessage.Chat);
         writer.WriteByte((byte)channel);
         writer.WriteString(text);
         if (channel == ChatChannel.Custom) writer.WriteVarUInt(customChannelId);
+        else if (channel == ChatChannel.Whisper) writer.WriteString(Truncate(recipient, MaxChatItemFieldChars));
+        WriteChatItemLinks(writer, items);
     }
 
     /// <summary>
     /// Reads a chat message (the kind byte already taken): its channel and text (empty for none).
     /// </summary>
-    public static (ChatChannel Channel, string Text) ReadChat(WireReader reader) => ((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "");
+    public static (ChatChannel Channel, string Text) ReadChat(WireReader reader)
+    {
+        var (channel, text, _, _, _) = ReadChatPacket(reader);
+        return (channel, text);
+    }
 
     /// <summary>
     /// Reads a chat message (the kind byte already taken), including the custom channel id when <see cref="ChatChannel.Custom"/>.
     /// </summary>
     public static (ChatChannel Channel, string Text, ushort CustomChannelId) ReadChatMessage(WireReader reader)
     {
+        var (channel, text, customId, _, _) = ReadChatPacket(reader);
+        return (channel, text, customId);
+    }
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken), including the custom channel id and any embedded item links.
+    /// </summary>
+    public static (ChatChannel Channel, string Text, ushort CustomChannelId, IReadOnlyList<ChatItemLink> Items) ReadChatFull(WireReader reader)
+    {
+        var (channel, text, customId, items, _) = ReadChatPacket(reader);
+        return (channel, text, customId, items);
+    }
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken), including custom channel id, whisper recipient, and any embedded item links.
+    /// </summary>
+    public static (ChatChannel Channel, string Text, ushort CustomChannelId, IReadOnlyList<ChatItemLink> Items, string Recipient) ReadChatPacket(
+        WireReader reader)
+    {
         var channel = (ChatChannel)reader.ReadByte();
         string text = reader.ReadString() ?? "";
-        if (channel != ChatChannel.Custom) return (channel, text, 0);
+        ushort customId = 0;
+        string recipient = "";
+        if (channel == ChatChannel.Custom)
+        {
+            ulong raw = reader.ReadVarUInt();
+            if (raw == 0 || raw > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
 
-        ulong customId = reader.ReadVarUInt();
-        if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+            customId = (ushort)raw;
+        }
+        else if (channel == ChatChannel.Whisper)
+        {
+            recipient = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+        }
 
-        return (channel, text, (ushort)customId);
+        var items = ReadChatItemLinks(reader);
+        return (channel, text, customId, items, recipient);
     }
 
     /// <summary>
@@ -1348,7 +1503,12 @@ public static class HubProtocol
             writer.WriteVarUInt(line.CustomChannelId);
             writer.WriteString(Truncate(line.CustomChannelName, MaxChannelNameChars));
         }
+        else if (line.Channel == ChatChannel.Whisper)
+        {
+            writer.WriteString(Truncate(line.Recipient, MaxChatItemFieldChars));
+        }
 
+        WriteChatItemLinks(writer, line.Items);
         writer.WriteVarUInt(line.Id);
     }
 
@@ -1367,20 +1527,120 @@ public static class HubProtocol
             IsAnnouncement = (flags & 4) != 0,
             MayTranslate = (flags & 8) != 0,
         };
-        line = line with { Speaker = reader.ReadCharacterId() };
+        var speaker = reader.ReadCharacterId();
+        ushort customId = 0;
+        string customName = "", recipient = "";
         if (channel == ChatChannel.Custom)
         {
-            ulong customId = reader.ReadVarUInt();
-            if (customId == 0 || customId > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
+            ulong raw = reader.ReadVarUInt();
+            if (raw == 0 || raw > ushort.MaxValue) throw new WireException("Invalid custom chat channel id.");
 
-            string customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
-            line = line with { CustomChannelId = (ushort)customId, CustomChannelName = customName };
+            customId = (ushort)raw;
+            customName = Truncate(reader.ReadString() ?? "", MaxChannelNameChars);
+        }
+        else if (channel == ChatChannel.Whisper)
+        {
+            recipient = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
         }
 
+        var items = ReadChatItemLinks(reader);
         ulong id = reader.ReadVarUInt();
         if (id > uint.MaxValue) throw new WireException("Invalid chat line id.");
 
-        return line with { Id = (uint)id };
+        return line with
+        {
+            Speaker = speaker,
+            CustomChannelId = customId,
+            CustomChannelName = customName,
+            Recipient = recipient,
+            Items = items,
+            Id = (uint)id,
+        };
+    }
+
+    /// <summary>
+    /// Writes up to <see cref="MaxChatItemLinks"/> item links attached to a chat message.
+    /// </summary>
+    static void WriteChatItemLinks(WireWriter writer, IReadOnlyList<ChatItemLink>? items)
+    {
+        int count = items is null ? 0 : Math.Min(items.Count, MaxChatItemLinks);
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            var item = items![i];
+            writer.WriteVarUInt((ulong)Math.Max(0, item.Start));
+            writer.WriteVarUInt((ulong)Math.Max(0, item.Length));
+            writer.WriteString(Truncate(item.Record, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Name, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Material, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Company, MaxChatItemFieldChars));
+            writer.WriteVarInt(item.Quantity);
+            writer.WriteFloat(item.Weight);
+            writer.WriteFloat(item.Quality);
+            writer.WriteVarInt(item.Level);
+            writer.WriteFloat(item.Charges);
+            writer.WriteFloat(item.MaxCharges);
+            writer.WriteString(Truncate(item.Crafter, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.CrafterClan, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.CrafterPlayers, MaxChatItemFieldChars));
+            writer.WriteByte(item.Unique ? (byte)1 : (byte)0);
+            writer.WriteVarInt(item.BagItems);
+            writer.WriteString(Truncate(item.Uniform, MaxChatItemFieldChars));
+            writer.WriteString(Truncate(item.Tags, MaxChatItemTagsChars));
+            writer.WriteVarInt(item.Width);
+            writer.WriteVarInt(item.Height);
+        }
+    }
+
+    /// <summary>
+    /// Reads item links attached to a chat message.
+    /// </summary>
+    static IReadOnlyList<ChatItemLink> ReadChatItemLinks(WireReader reader)
+    {
+        int count = reader.ReadByte();
+        if (count == 0) return [];
+        if (count > MaxChatItemLinks) throw new WireException($"Too many chat item links ({count}).");
+
+        var list = new ChatItemLink[count];
+        for (int i = 0; i < count; i++)
+        {
+            int start = (int)Math.Min(reader.ReadVarUInt(), (ulong)MaxChatChars);
+            int length = (int)Math.Min(reader.ReadVarUInt(), (ulong)MaxChatChars);
+            string record = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string name = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string material = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string company = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            int quantity = (int)reader.ReadVarInt();
+            float weight = reader.ReadFloat();
+            float quality = reader.ReadFloat();
+            int level = (int)reader.ReadVarInt();
+            float charges = reader.ReadFloat();
+            float maxCharges = reader.ReadFloat();
+            string crafter = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string crafterClan = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string crafterPlayers = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            bool unique = reader.ReadByte() != 0;
+            int bagItems = (int)reader.ReadVarInt();
+            string uniform = Truncate(reader.ReadString() ?? "", MaxChatItemFieldChars);
+            string tags = Truncate(reader.ReadString() ?? "", MaxChatItemTagsChars);
+            int width = (int)reader.ReadVarInt();
+            int height = (int)reader.ReadVarInt();
+
+            list[i] = new ChatItemLink(start, length, record, name, material, company, quantity, weight, quality, level, charges, maxCharges)
+            {
+                Crafter = crafter,
+                CrafterClan = crafterClan,
+                CrafterPlayers = crafterPlayers,
+                Unique = unique,
+                BagItems = bagItems,
+                Uniform = uniform,
+                Tags = tags,
+                Width = width,
+                Height = height,
+            };
+        }
+
+        return list;
     }
 
     /// <summary>
@@ -1708,13 +1968,35 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Writes the server's mod manifest (<paramref name="manifest"/>, <c>ModParityManifest.Encode</c>'s bytes) for a client it refused.
+    /// Writes a mod manifest message (<paramref name="manifest"/>, <c>ModParityManifest.Encode</c>'s bytes) for a client it refused.
     /// </summary>
     public static void WriteModManifest(WireWriter writer, ReadOnlySpan<byte> manifest)
     {
         writer.WriteByte((byte)ServerMessage.ModManifest);
         writer.WriteVarUInt((uint)manifest.Length);
         writer.WriteBytes(manifest);
+    }
+
+    /// <summary>
+    /// Writes the client's login queue status (<see cref="ServerMessage.QueueStatus"/>).
+    /// </summary>
+    public static void WriteQueueStatus(WireWriter writer, QueueStatus status)
+    {
+        writer.WriteByte((byte)ServerMessage.QueueStatus);
+        writer.WriteVarUInt((uint)Math.Max(0, status.Position));
+        writer.WriteVarUInt((uint)Math.Max(0, status.Total));
+        writer.WriteByte((byte)status.Reason);
+    }
+
+    /// <summary>
+    /// Reads a login queue status message (the kind byte already taken).
+    /// </summary>
+    public static QueueStatus ReadQueueStatus(WireReader reader)
+    {
+        int position = (int)reader.ReadVarUInt();
+        int total = (int)reader.ReadVarUInt();
+        var reason = (QueueReason)reader.ReadByte();
+        return new(position, total, reason);
     }
 
     /// <summary>

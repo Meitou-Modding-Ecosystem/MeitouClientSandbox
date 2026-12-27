@@ -737,14 +737,23 @@ sealed class BuildingSelection(PlayerInterface player)
             && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true }))
         {
             // The player's building with an interior in a town (the original's +0x1f0): a Kenshi_Button2 toggle of width 0.3, Public in Good,
-            // Private in BadBright (slots 82 / 83).
+            // Private in BadBright (slots 82 / 83). Four-tier dropdown only in Clans mode.
             var entryAccess = EntryAccessOf(focus, site, detail);
-            stats.Add(new("Open to public:", AccessTierLabel(entryAccess), PlayerInterface.MainColour,
-                AccessTierColour(entryAccess), EntryAccessTip, Action: "meitou:building-public", ButtonWidth: 0.36f)
+            if (ClansAccess())
             {
-                DropdownOptions = AccessTierOptions(),
-                DropdownSelected = (int)entryAccess,
-            });
+                stats.Add(new("Open to public:", AccessTierLabel(entryAccess), PlayerInterface.MainColour,
+                    AccessTierColour(entryAccess), EntryAccessTip, Action: "meitou:building-public", ButtonWidth: 0.36f)
+                {
+                    DropdownOptions = AccessTierOptions(),
+                    DropdownSelected = (int)entryAccess,
+                });
+            }
+            else
+            {
+                bool isPublic = entryAccess == Data.Gameplay.AccessTier.Public;
+                stats.Add(new("Open to public:", isPublic ? Loc.Tr("Public") : Loc.Tr("Private"), PlayerInterface.MainColour,
+                    isPublic ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour, Action: "meitou:building-public", ButtonWidth: 0.3f));
+            }
         }
         else if (!mine && !IsTurret(focus) && (PublicDayOf(focus, detail) || HasInterior(focus)))
         {
@@ -765,21 +774,24 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Access line of a complete storage, crafting station, or shop counter (four tiers: Private, Ally, Coalition, Public; dropdown in Meitou
-    /// UI, cycling button in Faithful UI).
+    /// The Access line of a complete storage, crafting station, shop counter, or bed (four tiers: Private, Ally, Coalition, Public; dropdown in
+    /// Meitou UI, cycling button in Faithful UI).
     /// </summary>
     void AddAccessLine(Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
     {
-        var machine = site is { Complete: true } ? player.Production.Machine(site.Id) : null;
-        if (site is null || !IsWorkplace(machine)) return;
+        if (!ClansAccess()) return;
 
-        bool isCounter = machine!.Function == Data.World.TownBuildings.ShopFunction;
+        var machine = site is { Complete: true } ? player.Production.Machine(site.Id) : null;
+        bool isBed = site is { Complete: true } && Useable.IsBed(site.Record);
+        if (site is null || !isBed && !IsWorkplace(machine)) return;
+
+        bool isCounter = !isBed && machine!.Function == Data.World.TownBuildings.ShopFunction;
         var tier = isCounter ? site.TradeAccess : site.UseAccess;
         if (!playerSite && tier == Data.Gameplay.AccessTier.Private) return;
 
         string value = AccessTierLabel(tier);
         string colour = AccessTierColour(tier);
-        string tip = isCounter ? CounterAccessTip : AccessTip;
+        string tip = isCounter ? CounterAccessTip : isBed ? BedAccessTip : AccessTip;
         string action = isCounter ? "meitou:building-trade-access" : "meitou:building-public-use";
         stats.Add(playerSite
             ? new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, tip, action, ButtonWidth: 0.36f)
@@ -845,6 +857,11 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The Access line's tooltip for storages and crafting stations.
     /// </summary>
     static string AccessTip => Loc.Tr("Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
+
+    /// <summary>
+    /// The Access line's tooltip for player-built beds.
+    /// </summary>
+    static string BedAccessTip => Loc.Tr("Who may use this bed. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
 
     /// <summary>
     /// The Access line's tooltip for shop counters.
@@ -1550,7 +1567,7 @@ sealed class BuildingSelection(PlayerInterface player)
         {
             player.InterfaceSounds.Sound("General_Click");
             var current = EntryAccessOf(focus, null, detail);
-            var next = ParseOrCycleTier(argument, current);
+            var next = NextEntryTier(argument, current);
             player.Say(new Simulation.Construction.SetSiteAccessTier(focus.Instance, Simulation.Construction.AccessTarget.Entry, next)
             {
                 Tick = player.Session.CommandTick,
@@ -1577,7 +1594,7 @@ sealed class BuildingSelection(PlayerInterface player)
         else if (action == "building-public" && site is not null)
         {
             player.InterfaceSounds.Sound("General_Click");
-            var next = ParseOrCycleTier(argument, site.EntryAccess);
+            var next = NextEntryTier(argument, site.EntryAccess);
             player.Say(new Simulation.Construction.SetSiteAccessTier(id, Simulation.Construction.AccessTarget.Entry, next)
             {
                 Tick = player.Session.CommandTick,
@@ -1653,6 +1670,23 @@ sealed class BuildingSelection(PlayerInterface player)
 
         SetPriority(id, storage, action == "building-put-priority", down: true);
         return true;
+    }
+
+    /// <summary>
+    /// Whether four-tier Clans access controls apply (connected Clans server).
+    /// </summary>
+    bool ClansAccess() => Ui.PlotsTab.ClansMode(player, player.Session.CurrentSnapshot);
+
+    /// <summary>
+    /// Next entry access tier for a building's Open to public control: four-tier dropdown/cycle in Clans mode, two-state Public/Private toggle in
+    /// single player and Co-op.
+    /// </summary>
+    Data.Gameplay.AccessTier NextEntryTier(string argument, Data.Gameplay.AccessTier current)
+    {
+        if (ClansAccess())
+            return ParseOrCycleTier(argument, current);
+
+        return current == Data.Gameplay.AccessTier.Public ? Data.Gameplay.AccessTier.Private : Data.Gameplay.AccessTier.Public;
     }
 
     /// <summary>

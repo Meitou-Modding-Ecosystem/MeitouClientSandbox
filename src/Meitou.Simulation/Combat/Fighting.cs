@@ -96,7 +96,11 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var st = combat.StateOf(new CharacterId(i, n.Generation));
         int t = st.TargetSlot;
         if (t < 0 || t >= table.HighWater || !next[t].Alive || next[t].Generation != st.TargetGeneration) return;
-        if (BashesFirst(world, combat, self, in st, i, t)) return;
+        if (BashesFirst(world, combat, self, in st, i, t))
+        {
+            DropChase(ref n, self!);
+            return;
+        }
 
         Chase(world, table, i, ref n, st, t, dt);
     }
@@ -105,14 +109,26 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     /// Whether an NPC's melee fight waits for the lock system's bash check instead of chasing (docs/game/locks.md "Gates"): its row 4 needs 90
     /// DESTINATION_NOT_BLOCKED_BY_FORTIFICATIONS, so with the route to the target locked the plan walks to the gate and bashes it (121, 123) before the
     /// melee task starts (<b>Verified</b>, TaskData rows 4, 122, 123), and no chase path through the gate fails and marks the target unreachable. When
-    /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>).
+    /// the check plans no bash the lock system gives the target up (<see cref="GiveUp"/>). The same goes for a target shut in a house
+    /// (<see cref="Locks.LockSystem.ShutInHouse"/>): row 4 needs 59 DESTINATION_IS_ACCESSIBLE too, so the plan breaks the door first (85, 81) and a
+    /// target behind it is never marked unreachable (<b>Verified</b>, TaskData; <c>FUN_140597030</c>, <c>FUN_14050d970</c>). The animals' row 227
+    /// needs 59 as well, but 85 is not in their repertoire: here they break the door as a person does (<b>engine choice</b>, docs/game/locks.md
+    /// "Animals").
     /// </summary>
     internal static bool BashesFirst(World world, CombatSystem combat, CharacterCold? self, in CombatSlot st, int s, int t) =>
-        self is not null && PlansThroughLocks(self, st) && combat.Locks is { } locks && locks.BlockedForFight(world, s, t, self);
+        self is not null && combat.Locks is { } locks
+        && (PlansThroughLocks(self, st) && locks.BlockedForFight(world, s, t, self)
+            || PlansThroughDoors(self, st) && Locks.LockSystem.ShutInHouse(world, s, t));
+
+    /// <summary>
+    /// Whether the fighter's melee plan needs a house's door open before the fight (59 DESTINATION_IS_ACCESSIBLE): an NPC person's row 4 and an
+    /// animal's row 227; a player's character (row 5) and a shooter have no such need.
+    /// </summary>
+    internal static bool PlansThroughDoors(CharacterCold cold, in CombatSlot st) => !cold.IsPlayer && !st.Ranged;
 
     /// <summary>
     /// Whether the fighter's melee plan reaches its target through a locked route only by bashing (<see cref="BashesFirst"/>): an NPC person's melee
-    /// row 4 carries 90; a player's character (row 5) and an animal (row 227) do not, and a ranged fight shoots.
+    /// row 4 carries 90; a player's character (row 5) does not, and a ranged fight shoots. An animal's row 227 carries it too, but it chases on here.
     /// </summary>
     internal static bool PlansThroughLocks(CharacterCold cold, in CombatSlot st) => cold is { IsPlayer: false, Fighter.IsAnimal: false } && !st.Ranged;
 
@@ -272,6 +288,18 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         n.Flags = (ushort)(n.Flags & ~PathFlags);
         n.PathCursor = 0;
         cold.PathRequest = 0;
+    }
+
+    /// <summary>
+    /// Ends the fighter's own way to its target, for one whose plan opens a door or gate first (<see cref="BashesFirst"/>): the path it still holds or
+    /// has asked for, its path chase and its footwork's steering. A path failure not read yet is forgotten: it was the way's that is over, and
+    /// <see cref="Chase"/> would give the target up for it once the door is open.
+    /// </summary>
+    internal static void DropChase(ref CharacterHot n, CharacterCold cold)
+    {
+        DropPath(ref n, cold);
+        cold.PathFailed = false;
+        if (cold.Steer is { } steer) (steer.ChaseTarget, steer.Active) = (-1, false);
     }
 
     /// <summary>
@@ -670,6 +698,16 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     readonly List<int> _activeAlerts = [];
 
     /// <summary>
+    /// The squads asked since <see cref="_asked"/> was last cleared, each with the slot left out of its asking (<see cref="WholeSquad"/>: none is).
+    /// </summary>
+    readonly Dictionary<int, int> _asked = [];
+
+    /// <summary>
+    /// The value in <see cref="_asked"/> of a squad whose every member was asked.
+    /// </summary>
+    const int WholeSquad = -1;
+
+    /// <summary>
     /// The answer to being attacked (<c>AI::underMeleeAttack</c>, <see cref="Alert"/>): each attack that alerts its target this pass, then the
     /// protectors those alerts ask to think (<see cref="AskProtectors"/>).
     /// </summary>
@@ -723,6 +761,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             Alert(world, a, t, !st.Ranged);
         }
 
+        _asked.Clear();
         foreach (int a in _fresh) AskProtectors(world, table, a, _alertSlot[a]);
     }
 
@@ -791,6 +830,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     internal void TurretShot(World world, int gunner, int target)
     {
         Alert(world, gunner, target, melee: false);
+        _asked.Clear();
         AskProtectors(world, world.Characters, gunner, target);
     }
 
@@ -804,6 +844,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     {
         var table = world.Characters;
         Alert(world, attacker, target, melee: true);
+        _asked.Clear();
         AskProtectors(world, table, attacker, target);
         var aggro = world.SystemOf<AggroSystem>();
         if (aggro is null || table.Cold(target) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
@@ -854,6 +895,8 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             DecisionSystem.Replan(tc);
         }
 
+        combat.BasherReplans(world, t, tc);
+
         // With its fight off its conversation breaks off (FUN_1406855c0) and a campaign it marches in may start (FUN_140999c30): under a melee
         // attack even while it gets up, under a shot only when not.
         if (fightOff && (melee || !gettingUp)) FightOffAttacked(world, t, a);
@@ -874,20 +917,43 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     /// (<see cref="Ai.AiMind.Replan"/>; a replan trigger, engine stand-in for the original's), whatever their goals: their protect goals then decide
     /// in the chooser (AiSystem.Fights.cs). Others that sense the fight (15, 288) weigh it at their next think. Not those fighting already.
     /// </summary>
-    static void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
+    void AskProtectors(World world, CharacterTable table, int attacker, int attacked)
     {
-        void Mates(int slot)
-        {
-            if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+        AskMates(world, table, attacked);
+        AskMates(world, table, attacker);
+    }
 
-            foreach (var m in squad.Members)
-            {
-                if (m.Slot != slot && table.TryResolveNext(m, out int s) && table.Cold(s) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
-            }
+    /// <summary>
+    /// Asks the squad mates of <paramref name="slot"/> to think, walking each squad once in a pass: another alert in the same squad only adds the
+    /// one the first left out (a battle's squads of thousands were walked again for each alert).
+    /// </summary>
+    void AskMates(World world, CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is not { SquadId: >= 0 and var id } || world.Squads.Find(id) is not { } squad) return;
+
+        if (_asked.TryGetValue(id, out int leftOut))
+        {
+            if (leftOut == WholeSquad || leftOut == slot) return;
+
+            AskToThink(table, leftOut);
+            _asked[id] = WholeSquad;
+            return;
         }
 
-        Mates(attacked);
-        Mates(attacker);
+        foreach (var m in squad.Members)
+        {
+            if (m.Slot != slot && table.TryResolveNext(m, out int s)) AskToThink(table, s);
+        }
+
+        _asked[id] = slot;
+    }
+
+    /// <summary>
+    /// Asks the character in <paramref name="slot"/> to think at the next tick, unless it fights already or has no mind.
+    /// </summary>
+    static void AskToThink(CharacterTable table, int slot)
+    {
+        if (table.Cold(slot) is { InCombat: false, Ai: { } mind }) mind.Replan = true;
     }
 
     #endregion

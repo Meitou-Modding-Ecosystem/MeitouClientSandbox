@@ -9,11 +9,12 @@ namespace Meitou.Simulation.Construction;
 /// <summary>
 /// Dedicated-server daily house and outpost upkeep (docs/simulation.md "Property upkeep"):
 /// <list type="bullet">
-/// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 1%) per in-game day on player-owned NPC-town real estate from its
+/// <item>Charges <see cref="ServerScaling.TownPropertyUpkeepPercent"/> (default 2%) per in-game day on player-owned NPC-town real estate from its
 /// reference value (<see cref="HouseReclaims.ValueOf"/>), tracking fractional remainders in <c>[0, 1)</c> per faction so rounding never drifts.</item>
 /// <item>Charges the configured daily price for each active outpost at its current tier.</item>
-/// <item>Prevents duplicate charges per building per rule, avoids double taxation across save reloads via <see cref="SavedPropertyUpkeep"/>, and
-/// caps deductions at available balance (no negative balances or destructive penalties).</item>
+/// <item>Charges only factions with at least one online member at midnight, prevents duplicate charges per building per rule, avoids double taxation
+/// across save reloads via <see cref="SavedPropertyUpkeep"/>, and caps deductions at available balance (no negative balances or destructive
+/// penalties).</item>
 /// </list>
 /// Inactive in single-player worlds (<see cref="WorldSettings.Server"/> is null).
 /// </summary>
@@ -35,6 +36,18 @@ public sealed class PropertyUpkeep
     /// Sentinel value for <see cref="_lastDay"/> before the first server tick initializes it.
     /// </summary>
     const int UnsetDay = int.MinValue;
+
+    /// <summary>
+    /// Lower bound for Unix day indices (year 2011) used to detect switching between real-day and game-day billing across reloads.
+    /// </summary>
+    const int MinUnixDay = 15_000;
+
+    /// <summary>
+    /// Current billing day index: UTC real day when <see cref="ServerScaling.RealDayBilling"/> is set, else in-game day (<see cref="ShoppingList.DayOf"/>).
+    /// </summary>
+    internal static int CurrentDay(World world) => world.Settings.Server?.RealDayBilling == true
+        ? (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TimeSpan.SecondsPerDay)
+        : ShoppingList.DayOf(world.GameHours);
 
     /// <summary>
     /// Highest fractional remainder persisted in <see cref="_carries"/> so values always remain strictly below 1.
@@ -74,14 +87,15 @@ public sealed class PropertyUpkeep
 
     /// <summary>
     /// Advances upkeep billing for <paramref name="world"/> when running as a server. First observation seeds <see cref="_lastDay"/> without charging
-    /// retroactively; subsequent in-game day rollovers charge each elapsed day once.
+    /// retroactively; subsequent in-game day rollovers charge each elapsed day once for factions with an online member.
     /// </summary>
     internal void Step(World world, PopulationData data, PopulationSystem population)
     {
         if (world.Settings.Server is not { } rules) return;
 
-        int today = ShoppingList.DayOf(world.GameHours);
-        if (_lastDay == UnsetDay)
+        int today = CurrentDay(world);
+        bool realDay = rules.RealDayBilling;
+        if (_lastDay == UnsetDay || realDay != (_lastDay >= MinUnixDay))
         {
             _lastDay = today;
             return;
@@ -92,9 +106,10 @@ public sealed class PropertyUpkeep
         int days = today - _lastDay;
         _lastDay = today;
 
-        decimal rate = Rate(rules.TownPropertyUpkeepPercent);
+        decimal rate = Rate(rules.TownPropertyUpkeepFor(world.Players.Mode));
         var prices = OutpostPrices.For(world);
         if (rate == 0 && prices is null) return;
+        if (!rules.OfflineUpkeep && !world.Players.AnyPresent()) return;
 
         _charges.Clear();
         if (rate > 0) CollectHouses(world, data, rate);
@@ -103,6 +118,7 @@ public sealed class PropertyUpkeep
         foreach (var faction in world.Players.Factions)
         {
             if (!faction.Exists || faction.Dissolved) continue;
+            if (!rules.OfflineUpkeep && !world.Players.HasOnlineMember(faction)) continue;
 
             ApplyPropertyUpkeep(world, faction, HouseReclaims.IdOf(data, faction.Index), days);
         }

@@ -6,6 +6,7 @@ using System.Text;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
+using Meitou.Data.World;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Multiplayer;
 using Meitou.Game.Rendering.Overlays;
@@ -53,6 +54,62 @@ public enum MapStanding
 /// a camp).
 /// </summary>
 public readonly record struct MapFaction(string Name, float Relation, MapStanding Standing, bool Wildlife);
+
+/// <summary>
+/// The world map's filter checkboxes, kept in <c>meitou.user.json</c> (<see cref="Host.UserConfig.MapFilters"/>).
+/// </summary>
+sealed class MapFilterSettings
+{
+    /// <summary>
+    /// Whether the viewer's own character pins show on the map.
+    /// </summary>
+    public bool ShowOwnPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live coalition mate player pins show on the map.
+    /// </summary>
+    public bool ShowCoalitionPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether live permanent ally player pins show on the map.
+    /// </summary>
+    public bool ShowAllyPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether other visible human factions' player pins show on the map.
+    /// </summary>
+    public bool ShowOtherPlayerPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether custom user pins and pinned market outposts show on the map.
+    /// </summary>
+    public bool ShowCustomPins { get; set; } = true;
+
+    /// <summary>
+    /// Whether active tactical pings show on the map.
+    /// </summary>
+    public bool ShowPings { get; set; } = true;
+
+    /// <summary>
+    /// Whether the server's PvP zone red overlay shows on the map (on by default when a PvP zone is configured).
+    /// </summary>
+    public bool ShowPvpZone { get; set; } = true;
+
+    /// <summary>
+    /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
+    /// </summary>
+    public bool ShowRoads { get; set; }
+
+    /// <summary>
+    /// Bitmask of visible other factions' player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3.
+    /// </summary>
+    public int OutpostTierMask { get; set; } = 1 << WorldMap.MaxOutpostTier;
+
+    /// <summary>
+    /// Returns a copy of these filter settings.
+    /// </summary>
+    public MapFilterSettings Copy() => (MapFilterSettings)MemberwiseClone();
+}
 
 /// <summary>
 /// The world map (Overview's MAP tab), after the original's MapScreen (docs/game/ui-screens.md "Map").
@@ -409,6 +466,16 @@ sealed class WorldMap(PlayerInterface player)
     internal const int MaxOutpostTier = 3;
 
     /// <summary>
+    /// Bitmask covering every valid player outpost tier (<c>0..MaxOutpostTier</c>).
+    /// </summary>
+    const int AllOutpostTiersMask = (1 << (MaxOutpostTier + 1)) - 1;
+
+    /// <summary>
+    /// Persisted map filter state loaded from and written back to <see cref="Host.UserConfig.MapFilters"/>.
+    /// </summary>
+    MapFilterSettings _filters = new();
+
+    /// <summary>
     /// Ordered player outpost tiers for filter UIs (highest to lowest) paired with their <c>Kenshi_MapMarkers</c> group names.
     /// </summary>
     internal static readonly (int Tier, string Group)[] OutpostTiers =
@@ -420,14 +487,54 @@ sealed class WorldMap(PlayerInterface player)
     ];
 
     /// <summary>
-    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// Called whenever a persisted map filter option changes.
     /// </summary>
-    internal bool ShowOwnPins { get; set; } = true;
+    internal Action<MapFilterSettings>? FiltersChanged { get; set; }
 
     /// <summary>
-    /// Bitmask of visible player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3 (the highest tier).
+    /// Loads persisted map filter options without firing <see cref="FiltersChanged"/>.
     /// </summary>
-    internal int OutpostTierMask { get; set; } = 1 << MaxOutpostTier;
+    internal void ApplyFilters(MapFilterSettings? filters)
+    {
+        if (filters is null)
+        {
+            _filters = new();
+            return;
+        }
+
+        _filters = filters.Copy();
+        _filters.OutpostTierMask &= AllOutpostTiersMask;
+    }
+
+    /// <summary>
+    /// Map pin visibility toggles shared by Meitou UI and Faithful UI checkboxes.
+    /// </summary>
+    internal bool ShowOwnPins
+    {
+        get => _filters.ShowOwnPins;
+        set
+        {
+            if (_filters.ShowOwnPins == value) return;
+            _filters.ShowOwnPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
+
+    /// <summary>
+    /// Bitmask of visible other factions' player outpost tiers (bits 0..3 for tiers 0..3); defaults to only tier 3 (the highest tier).
+    /// The viewer's own faction's outposts always show.
+    /// </summary>
+    internal int OutpostTierMask
+    {
+        get => _filters.OutpostTierMask;
+        set
+        {
+            int masked = value & AllOutpostTiersMask;
+            if (_filters.OutpostTierMask == masked) return;
+            _filters.OutpostTierMask = masked;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether player outpost tier <paramref name="level"/> is currently enabled by the map filter.
@@ -442,32 +549,100 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// Whether live coalition mate player pins show on the map.
     /// </summary>
-    internal bool ShowCoalitionPins { get; set; } = true;
+    internal bool ShowCoalitionPins
+    {
+        get => _filters.ShowCoalitionPins;
+        set
+        {
+            if (_filters.ShowCoalitionPins == value) return;
+            _filters.ShowCoalitionPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether live permanent ally player pins show on the map.
     /// </summary>
-    internal bool ShowAllyPins { get; set; } = true;
+    internal bool ShowAllyPins
+    {
+        get => _filters.ShowAllyPins;
+        set
+        {
+            if (_filters.ShowAllyPins == value) return;
+            _filters.ShowAllyPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether other visible human factions' player pins show on the map.
     /// </summary>
-    internal bool ShowOtherPlayerPins { get; set; } = true;
+    internal bool ShowOtherPlayerPins
+    {
+        get => _filters.ShowOtherPlayerPins;
+        set
+        {
+            if (_filters.ShowOtherPlayerPins == value) return;
+            _filters.ShowOtherPlayerPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether custom user pins and pinned market outposts show on the map.
     /// </summary>
-    internal bool ShowCustomPins { get; set; } = true;
+    internal bool ShowCustomPins
+    {
+        get => _filters.ShowCustomPins;
+        set
+        {
+            if (_filters.ShowCustomPins == value) return;
+            _filters.ShowCustomPins = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether active tactical pings show on the map.
     /// </summary>
-    internal bool ShowPings { get; set; } = true;
+    internal bool ShowPings
+    {
+        get => _filters.ShowPings;
+        set
+        {
+            if (_filters.ShowPings == value) return;
+            _filters.ShowPings = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
     /// </summary>
-    internal bool ShowRoads { get; set; }
+    internal bool ShowRoads
+    {
+        get => _filters.ShowRoads;
+        set
+        {
+            if (_filters.ShowRoads == value) return;
+            _filters.ShowRoads = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
+
+    /// <summary>
+    /// Whether the server's PvP zone red overlay shows on the map (on by default when a PvP zone is configured).
+    /// </summary>
+    internal bool ShowPvpZone
+    {
+        get => _filters.ShowPvpZone;
+        set
+        {
+            if (_filters.ShowPvpZone == value) return;
+            _filters.ShowPvpZone = value;
+            FiltersChanged?.Invoke(_filters);
+        }
+    }
 
     /// <summary>
     /// Road polyline and no-build corridor colours used on the world map.
@@ -475,6 +650,12 @@ sealed class WorldMap(PlayerInterface player)
     internal static readonly Vector4 RoadColour = new(0.95f, 0.78f, 0.36f, 0.85f),
         RoadOutlineColour = new(0.14f, 0.1f, 0.06f, 0.55f),
         RoadMarginColour = new(0.95f, 0.25f, 0.18f, 0.2f);
+
+    /// <summary>
+    /// Translucent fill and perimeter outline colours for the PvP zone overlay on the world map.
+    /// </summary>
+    internal static readonly Vector4 PvpZoneFillColour = new(0.86f, 0.16f, 0.14f, 0.28f),
+        PvpZoneBorderColour = new(0.96f, 0.26f, 0.22f, 0.85f);
 
     /// <summary>
     /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
@@ -678,6 +859,11 @@ sealed class WorldMap(PlayerInterface player)
     /// The road network for the optional Roads map overlay; the host sets it.
     /// </summary>
     public Func<RoadNetwork?>? MapRoads { get; set; }
+
+    /// <summary>
+    /// The active weather world (areas map and biome groups) for the PvP zone map overlay; the host sets it.
+    /// </summary>
+    public Func<WeatherWorld?>? MapWeather { get; set; }
 
     /// <summary>
     /// A faction (by string id) as the map shows it, null when unknown; the host sets it.
@@ -1003,7 +1189,7 @@ sealed class WorldMap(PlayerInterface player)
         FillFramePlayers(snapshot);
         _pendingControls.Clear();
         var frame = new MapFrame { Controls = _pendingControls, Bounds = bounds, Ui = ui, Level = level, Players = _framePlayers };
-        if (ShowRoads) AddFaithfulRoads(ref frame);
+        if (ShowRoads || player.HasModMapLines) AddFaithfulLines(ref frame);
         PopulateFrame(ref frame, snapshot);
 
         if (_pendingControls.Count > 0) controls.InsertRange(imageIndex + 1, _pendingControls);
@@ -1099,7 +1285,8 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// The discovered towns, the known camps and nests, and the player's outposts filtered by <see cref="OutpostTierMask"/>.
+    /// The discovered towns, the known camps and nests, the viewer's own faction's outposts (always shown), and other factions' outposts filtered by
+    /// <see cref="OutpostTierMask"/>.
     /// </summary>
     void AddPlaces(ref MapFrame frame, WorldSnapshot snapshot)
     {
@@ -1142,13 +1329,15 @@ sealed class WorldMap(PlayerInterface player)
         }
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
-        // town's twin is that town, drawn above with its own marker.
-        if (OutpostTierMask == 0) return;
-
+        // town's twin is that town, drawn above with its own marker. The viewer's own faction's outposts always show regardless of tier filters.
+        int viewerFaction = snapshot.Viewer.Faction;
         for (int i = 0; i < snapshot.Outposts.Count; i++)
         {
             var outpost = snapshot.Outposts[i];
-            if (outpost.Twin || !ShowsOutpostTier(outpost.Level)) continue;
+            if (outpost.Twin) continue;
+
+            bool ownFaction = viewerFaction >= 0 && outpost.Owner == viewerFaction;
+            if (!ownFaction && !ShowsOutpostTier(outpost.Level)) continue;
 
             MapPlacePopulation? pop = null;
             if (!lazy) populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out pop);
@@ -1401,6 +1590,17 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// The code mods' lines (<see cref="UiRegistration.AddMapLines"/>) that show at the map's zoom level, for either style to draw over the roads.
+    /// </summary>
+    internal IEnumerable<UiMapLine> ModLines()
+    {
+        if (!player.HasModMapLines) return [];
+
+        int level = MapZoomLevel;
+        return player.ModMapLines(new UiMapContext(player.Session.CurrentSnapshot, level)).Where(line => level >= line.FromLevel);
+    }
+
+    /// <summary>
     /// The player characters the snapshot holds: the viewer's faction's (<see cref="CharacterColour"/>), and another human faction's (in
     /// multiplayer, those near the viewer) in the viewer's standing to it. Shown at all zoom levels (scaled down slightly when zoomed out).
     /// </summary>
@@ -1566,11 +1766,12 @@ sealed class WorldMap(PlayerInterface player)
     void AddFaithfulFilterCheckboxes(List<UiControl> controls, WorldSnapshot snapshot, float ui)
     {
         bool mp = IsMultiplayer(snapshot);
+        bool clans = IsClans(snapshot);
         var items = new List<(string Name, string Label, bool Checked, string? IconGroup)>();
         if (FaithfulPinsEnabled(mp))
         {
             items.Add(("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins, null));
-            if (mp)
+            if (clans)
             {
                 items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins, null));
                 items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins, null));
@@ -1633,23 +1834,34 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds the one control the roads are painted at, directly over the Faithful map image (<see cref="DrawFaithfulRoads"/>). The network is
-    /// thousands of segments and the open map is arranged every frame, so a segment is no control of its own.
+    /// Adds the one control the roads and the code mods' lines are painted at, directly over the Faithful map image
+    /// (<see cref="DrawFaithfulLines"/>). The network is thousands of segments and the open map is arranged every frame, so a segment is no control
+    /// of its own.
     /// </summary>
-    void AddFaithfulRoads(ref MapFrame frame) =>
+    void AddFaithfulLines(ref MapFrame frame) =>
         frame.Controls!.Add(new("map-roads", UiPainter.MapRoadsType, _mapViewport, "", "", "", true,
             ReadOnlyDictionary<string, string>.Empty, Vector4.Zero, Pickable: false, Clip: _mapViewport));
 
     /// <summary>
-    /// Queues the road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) on <paramref name="overlay"/>, where
-    /// the map image last stood; <see cref="UiPainter.MapRoads"/>.
+    /// Queues the roads, when they show, and over them the code mods' lines on <paramref name="overlay"/>, where the map image last stood;
+    /// <see cref="UiPainter.MapRoads"/>.
     /// </summary>
-    internal void DrawFaithfulRoads(DebugOverlay overlay)
+    internal void DrawFaithfulLines(DebugOverlay overlay)
+    {
+        var bounds = _mapView.ImageBounds(_mapViewport);
+        if (ShowRoads) DrawFaithfulRoads(overlay, bounds);
+
+        foreach (var line in ModLines()) DrawPolyline(overlay, line.Points, bounds, line.Width * UiScale, line.Colour);
+    }
+
+    /// <summary>
+    /// Queues the road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) on <paramref name="overlay"/>.
+    /// </summary>
+    void DrawFaithfulRoads(DebugOverlay overlay, UiRect bounds)
     {
         var roads = MapRoads?.Invoke();
         if (roads is null || roads.Count == 0) return;
 
-        var bounds = _mapView.ImageBounds(_mapViewport);
         float roadThickness = Math.Clamp(bounds.Width / 2200f, 1.4f, 3.2f) * UiScale;
 
         if (player.Session.CurrentSnapshot.Rules.NoRoadBuilding)
@@ -1658,17 +1870,17 @@ sealed class WorldMap(PlayerInterface player)
             for (int r = 0; r < roads.Count; r++)
             {
                 float widthPx = MathF.Max(3f * UiScale, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
-                DrawRoadPolyline(overlay, roads.PointsOf(r), bounds, widthPx, RoadMarginColour);
+                DrawPolyline(overlay, roads.PointsOf(r), bounds, widthPx, RoadMarginColour);
             }
         }
 
-        for (int r = 0; r < roads.Count; r++) DrawRoadPolyline(overlay, roads.PointsOf(r), bounds, roadThickness, RoadColour);
+        for (int r = 0; r < roads.Count; r++) DrawPolyline(overlay, roads.PointsOf(r), bounds, roadThickness, RoadColour);
     }
 
     /// <summary>
-    /// Queues one road polyline on <paramref name="overlay"/>, simplified to steps of 3 pixels, without the segments outside the viewport.
+    /// Queues one polyline of world points on <paramref name="overlay"/>, simplified to steps of 3 pixels, without the segments outside the viewport.
     /// </summary>
-    void DrawRoadPolyline(DebugOverlay overlay, ReadOnlySpan<Vector2> points, UiRect bounds, float thickness, Vector4 colour)
+    void DrawPolyline(DebugOverlay overlay, ReadOnlySpan<Vector2> points, UiRect bounds, float thickness, Vector4 colour)
     {
         if (points.Length < 2) return;
 
@@ -1842,6 +2054,12 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     internal bool IsMultiplayer(WorldSnapshot snapshot) =>
         player.Chat.OnServer || snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
+
+    /// <summary>
+    /// Whether the session is running in Clans multiplayer mode (shows coalition, ally and other-player map filters, legend and pin scopes).
+    /// </summary>
+    internal bool IsClans(WorldSnapshot snapshot) =>
+        IsMultiplayer(snapshot) && snapshot.Viewer.Mode == Simulation.Player.PlayerMode.FreeClans;
 
     /// <summary>
     /// Palette of 5 distinct tints for custom user map pins (<see cref="MapPin.ColourIndex"/>).

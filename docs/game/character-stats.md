@@ -959,6 +959,8 @@ replaced, 3 crushed) and the fitted item (holder `FUN_1400cd3f0`; **Verified** b
 
 The limb's setup (`FUN_1400ce2d0`, **Verified**) reads only its own slot's row, so a field of the other row does nothing and gets no tooltip row: the
 Economy Arm's `athletics mult 1` 1.4 is a value the record keeps from its defaults. Meitou: `LimbReplacement.Multiplier` (#3490).
+With Fixes "Prosthetic unarmed damage bonus" (`World.LimbUnarmedDamageFix`, on by default), Meitou sums `unarmed damage bonus` across fitted arms and
+legs into unarmed blow damage; off ignores it as the original does ([optional-fixes](../optional-fixes.md#prosthetic-unarmed-damage-bonus-does-nothing)).
 
 Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, half up (**Verified**, `FUN_1400ce2d0` -> `FUN_1409b2310` with 5; 70..200 at level 95 gives 195).
 A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
@@ -981,7 +983,7 @@ and a consumer that reads the same offset):
 | `hunger rate` | multiplier of starvation speed | +0x70 | `FUN_1408837a0`, `FUN_14064da70` |
 | `min blood`, `max blood` | blood at weakest / strongest | +0x50 / +0x54 | `FUN_1406440a0` |
 | `speed min skill`, `speed max skill` | run speed at athletics 0 / 100 | +0x4c / +0x48 | `FUN_140883db0` |
-| `walk speed`, `swim speed mult`, `swim offset`, `water avoidance` | movement; water avoidance a becomes a + 1 if a >= 0 else 1 / (1 - a) | +0x64, +0x60, +0x68, +0x6c | `FUN_140886460`, pathfinding |
+| `walk speed`, `swim speed mult`, `swim offset`, `water avoidance` | movement; `swim offset` used by `AnimationClassAnimal` `FUN_1405b57d0` (humans use `FUN_1405b5590`, [pathfinding](pathfinding.md#water-states)); water avoidance a becomes a + 1 if a >= 0 else 1 / (1 - a) | +0x64, +0x60, +0x68, +0x6c | `FUN_140886460`, pathfinding |
 | `vision range mult` | detection range: outdoor vision range = 1500 x this ([perception.md](perception.md#sight)) | +0x74 | AI |
 | `is robot`, `swims`, `carriable`, `single gender`, `gigantic`, `vampiric`, `no hats`, `no shirts`, `no shoes`, `cant enter buildings` (stored inverted) | flags | +0x7c, +0x79, +0x7a, +0x7b, +0x78, +0x7d, +0x7e, +0x7f, +0x80, +0x9c | many |
 

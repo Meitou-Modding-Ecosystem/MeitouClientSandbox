@@ -39,6 +39,12 @@ sealed class ServerHubHost : IDisposable
     public const string AdminPasswordVariable = "MEITOU_ADMIN_PASSWORD";
 
     /// <summary>
+    /// The environment variable holding the server join password (overrides <c>serverPassword</c> in <c>meitou.server.json</c>; never a command
+    /// line argument, which log.txt records).
+    /// </summary>
+    public const string ServerPasswordVariable = "MEITOU_SERVER_PASSWORD";
+
+    /// <summary>
     /// The start of the line logged once the hub accepts connections (the Host dialog's <c>HostLauncher</c> waits for it in the server's log).
     /// </summary>
     public const string ListeningLine = "hub       listening on";
@@ -112,6 +118,10 @@ sealed class ServerHubHost : IDisposable
         IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
+        bool dedicated = !options.StopWithHost;
+        double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
+        int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
+        int maxClients = options.MaxPlayers > 0 ? options.MaxPlayers + Math.Max(0, maxQueue) + 16 : 0;
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
@@ -122,13 +132,17 @@ sealed class ServerHubHost : IDisposable
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
             AdminPassword = ResolveAdminPassword(options),
-            AllowlistFile = Multiplayer.ServerFiles.Allowlist,
+            ServerPassword = ResolveServerPassword(options),
             ModerationFile = Multiplayer.ServerFiles.Moderation,
             RulesFile = Multiplayer.ServerFiles.Rules,
             ChannelsFile = Multiplayer.ServerFiles.Channels,
             PlayerChatChannels = options.PlayerChatChannels,
             GlobalChatOptOut = options.GlobalChatOptOut,
+            MaxClients = maxClients,
             MaxPlayers = options.MaxPlayers,
+            JoinRate = joinRate,
+            MaxQueue = maxQueue,
+            MaxKeyframesPerSend = dedicated ? HubSettings.DefaultMaxKeyframesPerSend : 0,
             ChatLocalRadius = options.ChatLocalRadius,
             MeitouChatHighlight = !options.NoMeitouChatHighlight,
             VoiceEnabled = !options.NoVoice,
@@ -142,7 +156,7 @@ sealed class ServerHubHost : IDisposable
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
 
-        _identity = new ServerIdentity(options, parity);
+        _identity = new ServerIdentity(options, parity, settings.ServerPassword is { Length: > 0 });
         if (listener is UdpServerListener udp) udp.Query = () => _identity.Info;
         if (!options.StopWithHost)
         {
@@ -153,14 +167,15 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
-    /// What the listening line says of the host token and the admin password (whether each is set, never its value) and of the allowlist.
+    /// What the listening line says of the host token, admin password and join password (whether each is set, never its value).
     /// </summary>
     static string SecretsNote(HubSettings settings)
     {
         string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
         if (settings.AdminPassword is { Length: > 0 }) note += ", admin password set";
+        if (settings.ServerPassword is { Length: > 0 }) note += ", server password set";
         if (settings.MaxPlayers > 0) note += $", at most {settings.MaxPlayers} players";
-        return File.Exists(settings.AllowlistFile) ? note + $", only the players listed in {settings.AllowlistFile} join" : note;
+        return note;
     }
 
     /// <summary>
@@ -203,6 +218,13 @@ sealed class ServerHubHost : IDisposable
     /// </summary>
     public static string? ResolveAdminPassword(GameOptions options) =>
         ServerConfigFile.ResolveSecret(AdminPasswordVariable, options.AdminPassword);
+
+    /// <summary>
+    /// The server's join password: <see cref="ServerPasswordVariable"/> when set and non-empty, else <see cref="GameOptions.ServerPassword"/>
+    /// from <c>meitou.server.json</c>; null when neither is set.
+    /// </summary>
+    public static string? ResolveServerPassword(GameOptions options) =>
+        ServerConfigFile.ResolveSecret(ServerPasswordVariable, options.ServerPassword);
 
     /// <summary>
     /// The translator of <c>--chat-translation</c> with its key (<see cref="ChatTranslationKeyVariable"/>, else <c>chatTranslationKey</c>); null when
@@ -298,9 +320,9 @@ sealed class ServerHubHost : IDisposable
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
     /// tick time, for the log.
     /// </summary>
-    public void Frame(World world, double tickMs)
+    public void Frame(World world, double tickMs, bool overloaded = false)
     {
-        _hub.Frame(world);
+        _hub.Frame(world, overloaded);
         _positions?.Sample(_hub, world);
         if (_economy is not null)
         {

@@ -65,11 +65,19 @@ static class ChatInk
     }
 
     /// <summary>
-    /// The sender's name as a line starts with it: "name: ", or "name (translated): " for a line the server translated (the name's tooltip has the
-    /// original, <see cref="TranslationTooltip"/>).
+    /// The sender's name as a line starts with it: "name: ", "name (translated): " for a translated line, or "To/From name: " for whispers.
     /// </summary>
-    public static string NameLabel(ChatEntry entry) =>
-        entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+    public static string NameLabel(ChatEntry entry)
+    {
+        if (entry.Channel == ChatChannel.Whisper)
+        {
+            if (entry.IsOwn) return Loc.Tr("To {1}: ", entry.Recipient);
+
+            return entry.Original is null ? Loc.Tr("From {1}: ", entry.Sender) : Loc.Tr("From {1} (translated): ", entry.Sender);
+        }
+
+        return entry.Original is null ? entry.Sender + ": " : Loc.Tr("{1} (translated): ", entry.Sender);
+    }
 
     /// <summary>
     /// For a line the server translated (<see cref="ChatEntry.Original"/>), who translated it and the line as its sender wrote it; null otherwise.
@@ -119,6 +127,11 @@ static class ChatInk
     }
 
     /// <summary>
+    /// The Trade channel's tag (turquoise, distinct from Global's beige and Local's green).
+    /// </summary>
+    const string TradeTag = "0.35 0.82 0.78";
+
+    /// <summary>
     /// The Local channel's tag (saturated green, distinct from Global's beige).
     /// </summary>
     const string LocalTag = "0.36 0.84 0.42";
@@ -132,6 +145,11 @@ static class ChatInk
     /// The Coalition channel's tag (warm amber gold).
     /// </summary>
     const string CoalitionTag = "0.831 0.651 0.353";
+
+    /// <summary>
+    /// The Whisper channel's tag and soft-tinted body colour (magenta-lavender, distinct from all public channels).
+    /// </summary>
+    const string WhisperTag = "0.92 0.56 0.88", WhisperText = "0.94 0.78 0.92";
 
     /// <summary>
     /// Rotating accent colours for custom chat channels, picked deterministically from the channel id.
@@ -165,10 +183,12 @@ static class ChatInk
     public static string Tag(ChatChannel? channel) => channel switch
     {
         null => PlayerInterface.BadBrightColour,
+        ChatChannel.Trade => TradeTag,
         ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
         ChatChannel.Coalition => CoalitionTag,
         ChatChannel.Custom => CustomTags[0],
+        ChatChannel.Whisper => WhisperTag,
         _ => PlayerInterface.MainColour,
     };
 
@@ -183,6 +203,11 @@ static class ChatInk
     /// The text of a message.
     /// </summary>
     public static string Text => PlayerInterface.MainColour;
+
+    /// <summary>
+    /// The body text colour of <paramref name="entry"/>: soft lavender-pink for whispers, else <see cref="Text"/>.
+    /// </summary>
+    public static string TextOf(ChatEntry entry) => entry.Channel == ChatChannel.Whisper ? WhisperText : Text;
 
     /// <summary>
     /// The time after a line's channel letter (<see cref="Letter"/>): its arrival as "[hh:mm:ss] " on the 24-hour clock; empty for the guide's lines

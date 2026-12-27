@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -718,21 +719,29 @@ public sealed partial class LockSystem
     /// <summary>
     /// The walkers at a locked door (docs/game/locks.md "Locked doors on the way"): the planner's way through (<see cref="WayThrough"/>: out, 80
     /// unlocking its own or 287 bashing; in, 81 bashing, 78 / 140 unlocking its own, or where the restricted rows are offered 285 cutting or 76
-    /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone already works the door;
+    /// picking), then 72 / 74 opening it, so the first with a way goes through (<see cref="StartDoorWay"/>) unless someone at the door works it;
     /// the others stop there, a player's character saying "It's locked." (a lift's or a talk's own walk that no order runs fails instead, its owner
-    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>). A patroller has no way through a gate and no way in
-    /// (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of the player's on a walk of the
-    /// AI's (<see cref="WayThrough"/>): it stops there, saying nothing.
+    /// taking it as a lost walk, <see cref="MovementSystem.FailOwnWalk"/>, as a fight's chase does, <see cref="MovementSystem.FailPath"/>; an NPC's
+    /// chase into a house has the bash check instead, <see cref="ChasesIn"/>). A patroller has
+    /// no way through a gate and no way in (<see cref="PatrolsPast"/>), nor has a member of an AI-run squad living in an outpost through a door of
+    /// the player's on a walk of the AI's (<see cref="WayThrough"/>): it stops there, saying nothing.
     /// </summary>
     void AtLockedDoor(World world, Fixture door, List<int> stopped)
     {
         var table = world.Characters;
-        bool worked = Worked(world, door.Id);
+        bool worked = Worked(world, door, there: true);
         foreach (int slot in stopped)
         {
             var c = table.Cold(slot)!;
             ref var n = ref table.Next[slot];
             if (c.DoorWay is not null) continue;
+            if (ChasesIn(world, slot, c, door))
+            {
+                PursuitSystem.DropChase(ref n, c);
+                FindBasher(world, slot);
+                continue;
+            }
+
             bool none = worked || c.Bashing is not null || Busy(table.IdOf(slot)) || PatrolsPast(world, slot, c, door);
             var way = none ? DoorWayKind.None : WayThrough(world, slot, door.Building, door);
             if (way != DoorWayKind.None)
@@ -742,8 +751,12 @@ public sealed partial class LockSystem
                 continue;
             }
 
+            // A fight's chase has no way through: its path failed, the target is given up and the fight goes on with another. Standing it here took
+            // it off its attack while still in the fight, which nothing took up again (#3830).
+            if (n.Task == (byte)CharacterTask.Attack) MovementSystem.FailPath(ref n, c);
+
             // An order's lift or talk ends at the door as before (the order queue reads no failed path); any other one fails as a walk.
-            if (c.Running is { Source: TaskSource.Order } || !MovementSystem.FailOwnWalk(ref n, c))
+            else if (c.Running is { Source: TaskSource.Order } || !MovementSystem.FailOwnWalk(ref n, c))
             {
                 TaskStart.Stand(table, slot);
                 c.WalkEnd = WalkEnd.Failed;
@@ -752,6 +765,15 @@ public sealed partial class LockSystem
             if (c.IsPlayer && !SquadAutonomy.KeepsPlayerLocks(c)) SayLocked(world, c, door, n.Position);
         }
     }
+
+    /// <summary>
+    /// Whether an NPC stopped at a house's locked <paramref name="door"/> from outside is on a fight's chase, whose path is older than the lock. Its
+    /// way in is the bash check's alone (<see cref="FindBasher"/>, asked at once), for a target shut in there; after any other target it asks for a
+    /// path round the house (59 holds, so no 81 is planned).
+    /// </summary>
+    bool ChasesIn(World world, int s, CharacterCold c, Fixture door) =>
+        Combat is not null && !door.IsGate && c is { IsPlayer: false, InCombat: true, Bashing: null }
+        && world.Characters.Next[s].Task == (byte)CharacterTask.Attack && world.Sight.LocationBuildingOf(s) != door.Building;
 
     /// <summary>
     /// Whether an NPC on 36 Patrolling town has no way through a locked door: the patrol's move goes straight to the movement
@@ -764,22 +786,37 @@ public sealed partial class LockSystem
     /// </summary>
     static bool PatrolsPast(World world, int slot, CharacterCold c, Fixture door)
     {
-        if (c.IsPlayer || c.Ai?.Goal?.Task.Type != TaskType.PatrolTown) return false;
+        if (!Patrols(c)) return false;
 
         return door.IsGate || world.Sight.BuildingOf(slot) != door.Building;
     }
 
     /// <summary>
-    /// Someone is on its way through the door (<see cref="StartDoorWay"/>).
+    /// An NPC on 36 Patrolling town, whose walks have no way through a gate (<see cref="PatrolsPast"/>).
     /// </summary>
-    static bool Worked(World world, string doorId)
+    static bool Patrols(CharacterCold c) => !c.IsPlayer && c.Ai?.Goal?.Task.Type == TaskType.PatrolTown;
+
+    /// <summary>
+    /// Someone is on its way through the door (<see cref="StartDoorWay"/>); with <paramref name="there"/> only someone who has come to it, since a way
+    /// can begin far off (<see cref="HouseOnTheWay"/>).
+    /// </summary>
+    static bool Worked(World world, Fixture door, bool there = false)
     {
         var table = world.Characters;
+        var spot = there ? world.Fixtures.DoorSpotOf(door) : null;
         foreach (int s in table.Slots(ColdColumn.Bashing))
-            if (table.Next[s].Alive && table.Cold(s) is { DoorWay: not null, Bashing: { } id } && id == doorId) return true;
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { DoorWay: not null, Bashing: { } id } || id != door.Id) continue;
+            if (!there || spot is { } at && AtLeaf(door, table.Next[s], at)) return true;
+        }
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a walker stands at the door it is to work (<see cref="DoorPlan.AtDoor"/>; a gate's reach is longer, <see cref="GatePlan.AtGate"/>).
+    /// </summary>
+    static bool AtLeaf(Fixture door, in CharacterHot n, DoorSpot spot) => door.IsGate ? GatePlan.AtGate(n, spot) : DoorPlan.AtDoor(n, spot);
 
     /// <summary>
     /// Says "It's locked." for a walker stopped at <paramref name="door"/>, unless it last said so at that door from within <see cref="OpenReach"/>

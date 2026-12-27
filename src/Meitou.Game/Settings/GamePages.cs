@@ -81,7 +81,7 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// Proximity voice chat volume, microphone gain and activation threshold sliders, made on first use.
     /// </summary>
-    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold;
+    Slider? _voiceVolume, _voiceMicGain, _voiceThreshold, _voiceInteriorMuffle;
 
     /// <summary>
     /// The audio sliders, made on first use.
@@ -228,6 +228,14 @@ sealed class GamePages(SettingsMenu menu)
         () => menu.Config.VoiceThreshold,
         v => menu.Config.VoiceThreshold = Math.Clamp(MathF.Round(v * 50) / 50, 0, 1),
         "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.02f);
+
+    /// <summary>
+    /// Proximity voice indoor/outdoor wall muffling strength slider (0%..100% in 5% steps).
+    /// </summary>
+    Slider VoiceInteriorMuffleSlider => _voiceInteriorMuffle ??= new("Indoor voice muffling", 0, 1,
+        () => menu.Config.VoiceInteriorMuffle,
+        v => menu.Config.VoiceInteriorMuffle = Math.Clamp(MathF.Round(v * 20) / 20, 0, 1),
+        "0.00", Text: v => $"{v * 100:0}%", Scale: 100, Step: 0.05f);
 
     /// <summary>
     /// The corpse flies' range, rounded to 5% and clamped, into the config.
@@ -963,7 +971,8 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, volume, mic gain and activation threshold.
+    /// Proximity voice chat rows on the Audio page: enable toggle, input mode, microphone device, optional voice output device, volume, mic gain
+    /// and activation threshold.
     /// </summary>
     void AddVoiceRows(List<SettingsMenu.Entry> result)
     {
@@ -975,7 +984,11 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Voice mode", () => menu.Config.VoiceActivation, v => menu.Config.VoiceActivation = v,
                 Text: () => menu.Config.VoiceActivation ? "Voice activation" : "Push to talk"), Depth: 1));
         if (InputDeviceRow() is { } input) result.Add(input);
+        if (VoiceOutputDeviceRow() is { } voiceOutput) result.Add(voiceOutput);
         result.Add(new(VoiceVolumeSlider.Label, "Playback volume of other players' proximity voice chat.", Slider: VoiceVolumeSlider, Depth: 1));
+        result.Add(new(VoiceInteriorMuffleSlider.Label,
+            "How much proximity voice chat is muffled across building walls (inside vs outside, or in different buildings). 0%: off.",
+            Slider: VoiceInteriorMuffleSlider, Depth: 1));
         result.Add(new(VoiceMicGainSlider.Label, "Input gain applied to your microphone before transmitting.", Slider: VoiceMicGainSlider, Depth: 1));
         if (menu.Config.VoiceActivation)
         {
@@ -1008,6 +1021,33 @@ sealed class GamePages(SettingsMenu menu)
     {
         menu.Config.VoiceInputDevice = index <= 0 ? null : names[index - 1];
         menu.AudioInputDeviceChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The Voice output device row: Same as game (routed through the main output), then each available OpenAL Soft output device; null without sound.
+    /// </summary>
+    SettingsMenu.Entry? VoiceOutputDeviceRow()
+    {
+        var names = menu.AudioDevices?.Invoke() ?? [];
+        if (names.Count == 0) return null;
+
+        var options = new List<string> { "Same as game" };
+        foreach (var name in names) options.Add(OutputDeviceLabel(name));
+
+        var choice = new SettingsMenu.Choice(() => options, () => SettingsMenu.GpuChoiceIndex(names, menu.Config.VoiceOutputDevice),
+            i => ChooseVoiceOutputDevice(names, i));
+        return new("Voice output device",
+            "Optional separate speakers or headphones for multiplayer proximity voice chat. Same as game: play through the main Output device.",
+            Choice: choice, Depth: 1);
+    }
+
+    /// <summary>
+    /// Saves the voice output chosen in the Voice output device row (0: Same as game) and routes voice playback there.
+    /// </summary>
+    void ChooseVoiceOutputDevice(IReadOnlyList<string> names, int index)
+    {
+        menu.Config.VoiceOutputDevice = index <= 0 ? null : names[index - 1];
+        menu.VoiceOutputDeviceChanged?.Invoke();
     }
 
     /// <summary>
@@ -1361,6 +1401,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry.",
             Toggle: new("Eat from a food store with a full bag", () => menu.WorldConfig.FixFullBagStoreEat,
                 v => menu.SetWorldSwitch(WorldSwitch.FullBagStoreEat, v), Remaster: true, OnOff: true)));
+        result.Add(new("Prosthetic unarmed damage bonus",
+            "Fitted prosthetics add their unarmed damage bonus to martial arts attacks. "
+            + "In the game the stat is shown on the item tooltip but never applied.",
+            Toggle: new("Prosthetic unarmed damage bonus", () => menu.WorldConfig.FixLimbUnarmedDamage,
+                v => menu.SetWorldSwitch(WorldSwitch.LimbUnarmedDamage, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
@@ -1856,7 +1901,8 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Translation service address", MachineTranslationAddressHint(kind),
             Text: new("machine-translation-url", () => config.MachineTranslationUrl,
                 v => SetMachineTranslation(() => config.MachineTranslationUrl = v.Trim()), 200), Depth: 1));
-        result.Add(new("Translation service key", "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
+        result.Add(new("Translation service key",
+            "The service's key. Google and Azure need one; a LibreTranslate server may. Kept only in Meitou's settings file.",
             Text: new("machine-translation-key", () => config.MachineTranslationKey,
                 v => SetMachineTranslation(() => config.MachineTranslationKey = v.Trim()), 200, Secret: true), Depth: 1));
         if (MachineTranslationSetup.Billed(kind))

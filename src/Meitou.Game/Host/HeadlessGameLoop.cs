@@ -432,7 +432,8 @@ sealed class HeadlessGameLoop(GameHost host)
         if (host.LocalWorld is { } pubWorld) pubWorld.PublicOnlyPublish = headlessServer;
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
-        if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
+        if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld)
+            _hub?.Frame(hubWorld, host.Session.TickMs, _workload?.IsOverloaded(hubWorld, host.Session.Simulation) == true);
         if (_hub?.StopRequested == true && !_quit) _quit = (_hostedStop ??= new Multiplayer.HostedServerStop(host)).Step();   // saved first
 
         host.Duel.DuelHoldClock();
@@ -541,7 +542,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (host.ActiveWeather is not { } weather) return;
 
         float hour = host.FrameRunner.ShownHourOfDay();
-        weather.Update(host.Camera.Eye, hour, host.Scene.Clock, held: false);
+        weather.Update(host.Camera, hour, host.Scene.Clock, held: false);
     }
 
     /// <summary>
@@ -553,7 +554,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         var eye = host.Camera.Eye;
         double seconds = host.FrameRunner.ShownGameTime() * WorldFrame.SecondsPerTimeUnit;
-        _effects.Update(seconds, eye, host.Camera.Forward, eye.Y - host.ActiveGround(eye.X, eye.Z), host.ActiveWeather);
+        _effects.Update(seconds, host.Camera, eye.Y - host.ActiveGround(eye.X, eye.Z), host.ActiveWeather);
     }
 
     /// <summary>
