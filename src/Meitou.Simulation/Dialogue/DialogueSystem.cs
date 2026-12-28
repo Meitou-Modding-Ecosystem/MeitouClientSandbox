@@ -48,6 +48,13 @@ public sealed record DialogueEvent(CharacterId Npc, CharacterId Target, int Even
     /// <c>FUN_14034ca40</c>, <b>Verified</b>): the orders its line just gave go too, so "Shek give up chase"'s DA 7 leaves no walk home.
     /// </summary>
     public bool ResetsPlan { get; init; }
+
+    /// <summary>
+    /// The AI_PACKAGE id of the contract whose end fired the event (30), null for any other. The original fires the event while that contract is
+    /// still set and drops it afterwards (<c>FUN_14026a110</c>), so the <c>AI contract</c> of the line it says at once starts nothing when it names
+    /// the same package (<c>FUN_140272240</c>, <b>Verified</b>): the Anti-Slavers' "..." (60805-Dialogue.mod) does not renew their escort.
+    /// </summary>
+    public string? EndedContract { get; init; }
 }
 
 /// <summary>
@@ -322,6 +329,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     readonly CharacterTrading _characterTrading;
 
     /// <summary>
+    /// Confirmed noble charter donation. The normal sale consequences apply without paying the seller.
+    /// </summary>
+    internal void DonateRecruit(World world, CharacterCold recruit, CharacterCold trader, CharacterId customer) =>
+        _characterTrading.Sell(world, recruit, trader, customer);
+
+    /// <summary>
     /// The speakers following their targets while they talk (DA_FOLLOW_WHILE_TALKING).
     /// </summary>
     readonly TalkFollowers _followers;
@@ -432,6 +445,11 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         public CharacterId[]? BailList { get; init; }
 
         /// <summary>
+        /// The contract whose end the first line answers (<see cref="DialogueEvent.EndedContract"/>); null once that line is said.
+        /// </summary>
+        public string? EndedContract { get; set; }
+
+        /// <summary>
         /// The Talk menu's dry run of the pick: conditions post no messages.
         /// </summary>
         public bool DryRun { get; init; }
@@ -513,7 +531,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
                     if (e.Event == UnlockMyCageOrShackles && e.Dialogue is null) Freed(world, e.Npc, e.Target);
                     if (e.Dialogue is { } id)
                     {
-                        if (_dialogue.Node(id) is { IsRoot: true } root) StartBubbles(world, e.Npc, e.Target, root, e.Event);
+                        if (_dialogue.Node(id) is { IsRoot: true } root) StartBubbles(world, e.Npc, e.Target, root, e.Event, ended: e.EndedContract);
                     }
                     else if (Settings.AmbientEvents) FireQueued(world, ThanksCutIn(world, e));
 
@@ -1565,6 +1583,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             hasher.Add(Rng.StableHash(b.Line.StringId));
             hasher.Add(b.DueTick);
             hasher.Add(b.Said);
+            if (b.C.EndedContract is { } ended) hasher.Add(Rng.StableHash(ended));   // only until the first line is said
         }
         foreach (var ((npc, ev), until) in _eventCooldown)
         {

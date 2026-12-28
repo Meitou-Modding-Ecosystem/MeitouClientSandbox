@@ -21,7 +21,7 @@ static class ClanMembership
         if (world.Players.SeatOf(command) is not { } seat) return;
         if (world.Players.Mode != PlayerMode.FreeClans)
         {
-            world.Post(command, Loc.Tr("Clans are only available while every player has a faction of their own."));
+            world.Post(command, Loc.Tr("Separate player factions are only available in Clans mode."));
             return;
         }
 
@@ -76,7 +76,7 @@ static class ClanMembership
         {
             world.Post(command, command is ClanLeaveCommand
                 ? Loc.Tr("Pick at least one character to take with you.")
-                : Loc.Tr("Select characters of your faction to found a clan with."));
+                : Loc.Tr("Select characters of your faction to found a new faction with."));
             return;
         }
 
@@ -100,8 +100,8 @@ static class ClanMembership
         var squad = SettleSplit(world, data, from, clan, movers);
         Release(world, seat);
         Move(world, seat, clan, movers, squad);
-        world.Post(clan, Loc.Tr("{1} founded the clan {2}.", seat.Name, shown));
-        world.Post(from, Loc.Tr("{1} left to found the clan {2}.", seat.Name, shown));
+        world.Post(clan, Loc.Tr("{1} founded the faction {2}.", seat.Name, shown));
+        world.Post(from, Loc.Tr("{1} left to found the faction {2}.", seat.Name, shown));
     }
 
     /// <summary>
@@ -386,8 +386,11 @@ static class ClanMembership
         ForgetJoinedWith(world, seat);
         world.Players.MoveSeat(seat, target);
         world.Players.Invites.RemoveHeldBy(seat.Id);
-        BringMoney(world, seat, from, target);
-        if (wasSolo) MergeSoloAssets(world, data, seat, from, target);
+        if (wasSolo)
+        {
+            BringMoney(world, seat, from, target);
+            MergeSoloAssets(world, data, seat, from, target);
+        }
 
         var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers);
         foreach (var id in brought) world.Characters.Cold(id.Slot)!.JoinedWith = seat.MemberKey;
@@ -526,7 +529,7 @@ static class ClanMembership
     /// </summary>
     static void BringMoney(World world, PlayerSeat seat, PlayerFaction from, PlayerFaction target)
     {
-        if (from == target || from.Money <= 0 || world.Players.SeatsOf(from) > 0) return;
+        if (from == target || from.Money <= 0 || world.Players.SeatsOf(from) > 0 || world.Players.HumanMembersOf(from) > 0) return;
 
         long money = from.Money;
         from.Money = 0;

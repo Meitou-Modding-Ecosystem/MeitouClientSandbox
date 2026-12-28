@@ -129,9 +129,11 @@ sealed class ServerHubHost : IDisposable
     {
         var listener = OpenListener(options, port);
         bool dedicated = !options.StopWithHost;
+        string? adminPassword = ResolveAdminPassword(options);
+
         try
         {
-            if (dedicated || File.Exists(ServerFiles.Database)) _database = new();
+            if (dedicated || File.Exists(ServerFiles.Database)) _database = new(adminPassword, dedicated);
         }
         catch (Exception e)
         {
@@ -140,8 +142,6 @@ sealed class ServerHubHost : IDisposable
         }
 
         double joinRate = options.JoinRate ?? (dedicated ? HubSettings.DefaultJoinRate : 0);
-        int maxQueue = options.MaxQueue ?? (dedicated || options.MaxPlayers > 0 ? HubSettings.DefaultMaxQueue : 0);
-        int pending = maxQueue + HubSettings.HandshakeSlots;
         string? password = ResolveServerPassword(options);
         _identity = new ServerIdentity(options, parity, password is { Length: > 0 });
         if (dedicated) _alerts = DiscordAlerts.Start(options, _identity.Info.Name);
@@ -155,9 +155,10 @@ sealed class ServerHubHost : IDisposable
             ModParity = parity,
             HostToken = ResolveHostToken(options),
             LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
-            AdminPassword = ResolveAdminPassword(options),
+            AdminPassword = adminPassword,
             ServerPassword = password,
             Store = _database,
+            RememberAdmins = dedicated,
             TicketFile = dedicated ? ServerFiles.Database : null,
             Notify = _alerts is null ? null : _alerts.Enqueue,
             ModerationFile = _database is null ? ServerFiles.Moderation : ServerFiles.Database,
@@ -165,11 +166,11 @@ sealed class ServerHubHost : IDisposable
             ChannelsFile = _database is null ? ServerFiles.Channels : ServerFiles.Database,
             PlayerChatChannels = options.PlayerChatChannels,
             GlobalChatOptOut = options.GlobalChatOptOut,
-            MaxClients = options.MaxPlayers > 0 ? options.MaxPlayers + pending : 0,
-            MaxUnseated = options.MaxPlayers > 0 ? 0 : HubSettings.MostPlayers + pending,
+            MaxClients = options.ClientLimit,
+            MaxUnseated = options.MaxPlayers > 0 ? 0 : HubSettings.MostPlayers + options.PendingSlots,
             MaxPlayers = options.MaxPlayers,
             JoinRate = joinRate,
-            MaxQueue = maxQueue,
+            MaxQueue = options.QueueSlots,
             MaxKeyframesPerSend = dedicated ? HubSettings.DefaultMaxKeyframesPerSend : 0,
             ChatLocalRadius = options.ChatLocalRadius,
             MeitouChatHighlight = !options.NoMeitouChatHighlight,
@@ -190,7 +191,7 @@ sealed class ServerHubHost : IDisposable
             _positions = new PlayerPositionHistory();
             _economy = new Administration.EconomyMonitor();
         }
-        if (options.Public) _listing = new ServerListing(options.PublicPort ?? port);
+        if (options.Public) _listing = new ServerListing(options.PublicPort ?? port, options.PublicHost);
     }
 
     /// <summary>
@@ -219,7 +220,7 @@ sealed class ServerHubHost : IDisposable
     {
         if (!SteamTransports.Wanted(options))
         {
-            var udp = options.MaxPlayers > 0 ? null : new UdpOptions { MaxConnections = 0 };
+            var udp = new UdpOptions { MaxConnections = options.UdpLimit };
             return Transports.Listen(options.EffectiveTransport, port, ListenBind(options), udp);
         }
 

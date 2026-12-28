@@ -917,6 +917,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         host.BootHost.CreateSession(_worldGpu.Terrain.HeightAt, walkability, systems, constants);
         host.Render.Grid = host.Sandbox.IsSandbox;
+        if (host.GameOptions.GraphicsStudio is not null)
+        {
+            Scenarios.GraphicsStudio.Setup(host);
+            Scenarios.GraphicsStudio.PlaceCamera(host);
+            _startTarget = host.Session.Camera.Current.Target;
+            return;
+        }
         host.Session.Camera.Place(new Vector2((float)(host.WorldOptions.X ?? host.Scene.Focus.X), (float)(host.WorldOptions.Z ?? host.Scene.Focus.Z)),
             (float)(host.WorldOptions.Yaw ?? 30) * MathF.PI / 180,
             (float)(host.WorldOptions.Pitch ?? Meitou.Data.World.KenshiCamera.InitialPitchDegrees) * MathF.PI / 180,
@@ -1483,7 +1490,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.ScreenAction += e =>
         {
             var rest = host.Input.TakeScreenAction(e);
-            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.OpenFromMenu(e.Widget);
+            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
             else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
         };
 
@@ -2874,7 +2881,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var (kept, width, height) = _photo is { Saving: true } photo
             ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
             : (pixels, picture.Desc.Width, picture.Desc.Height);
-        WritePng(file, width, height, kept);
+        GameScreenshots.WritePng(file, width, height, kept);
         return (width, height);
     }
 
@@ -2882,7 +2889,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// Writes the picture to <paramref name="path"/> as a PNG (its folder made, alpha opaque).
     /// </summary>
     static void WritePicture(MetalContext ctx, GpuTexture picture, string path) =>
-        WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
+        GameScreenshots.WritePng(path, picture.Desc.Width, picture.Desc.Height, OpaquePixels(ctx, picture));
 
     /// <summary>
     /// The picture's pixels (RGBA8 rows from the top) with the alpha made opaque.
@@ -2892,16 +2899,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var pixels = ctx.Readback(picture);
         for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
         return pixels;
-    }
-
-    /// <summary>
-    /// Writes RGBA8 <paramref name="pixels"/> to <paramref name="path"/> as a PNG, its folder made.
-    /// </summary>
-    static void WritePng(string path, int width, int height, byte[] pixels)
-    {
-        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (dir is not null) Directory.CreateDirectory(dir);
-        PngWriter.Write(path, width, height, pixels);
     }
 
     #endregion
@@ -3545,7 +3542,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Gpu.HoverKeys = hoverKeys;
         if (host.ActiveObjects is { } objs) objs.MeitouGhosts = _hud?.NativeMeitouHud == true;
         var outlined = outlines && host.Config.BuildingOutline ? _hud!.BuildingSelection.OutlinedBuildings(hover: true) : [];
-        if (outlines && _hud is not null) _hud.Build.Gizmo.AddOutlines(_hud.Build, outlined);
+        if (outlines && _hud is not null)
+        {
+            _hud.Build.Gizmo.AddOutlines(_hud.Build, outlined);
+            _hud.LevelEditorPanel.AddOutlines(outlined);
+        }
         if (outlines) host.Modding.AppendModOutlines(outlined);
         host.Gpu.OutlinedBuildings = outlined;
         host.Gpu.HoverOutline = _hoverOutline;
@@ -3990,7 +3991,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
     /// <summary>
     /// The screenshot of this frame: the file the control channel asked for, else the next screenshot path
-    /// (<see cref="GameScreenshots.Next"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
+    /// (<see cref="GameScreenshots.Save(string, Action{string})"/>, as on Vulkan). A camera grid hidden for the picture is shown again.
     /// </summary>
     void SaveShot(GpuTexture picture)
     {
@@ -4005,9 +4006,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             // The tiled shot of screens.cfg's multiplier (docs/game/ui-input.md "Screenshots") is not done on Metal.
             if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
                 Console.WriteLine($"shot      screens.cfg multiplier {multiplier} is not done on Metal: saving the window's picture");
-            string file = GameScreenshots.Next(host.Install.Root);
-            WritePicture(_ctx, picture, file);
-            Console.WriteLine($"saved     {file}");
+            var pixels = OpaquePixels(_ctx, picture);
+            if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, picture.Desc.Width, picture.Desc.Height, pixels))
+                is { } saved)
+                Console.WriteLine($"saved     {saved}");
         }
         _hud?.EndScreenshot();
     }

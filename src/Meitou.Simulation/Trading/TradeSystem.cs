@@ -1474,6 +1474,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         // (only an open container window in the building still waits, so looted containers are not cleared under an open window).
         if (shop.Fills > 0 && (world.DailyRestock ? ContainerOpenIn(world, squad.HomeBuilding.Key) : squad.HomeInteriorShown)) return false;
 
+        template = world.Projects.Stock(world, squad.Town, template);
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
         bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;
         if (clearAll) ClearBoxes(world, boxes);
@@ -2711,6 +2712,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var table = world.Characters;
         int from = item.StolenFrom;
         CampaignTown? home = null;
+        Squad? ownerSquad = null;
 
         if (item.Mark.KnowsOwner)
         {
@@ -2718,33 +2720,30 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             if (item.OwnerSquad == table.Cold(seller)!.SquadId) return 1;
 
             from = owner.Faction;
-            home = OwnersHome(world, owner.SquadId);
+            ownerSquad = world.Squads.Find(owner.SquadId);
+            home = ownerSquad is not null ? SquadTown.OwnedHome(world, ownerSquad) : CampaignTown.None;
         }
 
         int shopFaction = shopSquad.Faction;
 
         if (from != shopFaction && from >= 0)
         {
-            if (!Fences(item, shopSquad, terms)
-                || _data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
+            if (!Fences(item, shopSquad, terms)) return 1;
+
+            var traderTown = AiSystem.HeldStatusTown(_data, world, trader);
+            if (ownerSquad is not null
+                && Crime.CrimeSystem.IsProtectedTownShop(world, _data.Relations, _data, ownerSquad, traderTown, shopFaction))
+            {
+                return FenceChance(thievery, stolenFromShopFaction: true);
+            }
+
+            if (_data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
                 return 1;
-            if (!Allied(shopFaction, from) && home != AiSystem.HeldStatusTown(_data, world, trader))
+            if (!Allied(shopFaction, from) && home != traderTown)
                 return NeverCaught;
         }
 
         return FenceChance(thievery, from == shopFaction, item.OwnerSquad >= 0 && item.OwnerSquad == shopSquad.Id);
-    }
-
-    /// <summary>
-    /// The home town of a robbed character's squad (<c>Ownerships::_homeTown</c>): its town, else what the population knows of a homeless squad's
-    /// (<see cref="PopulationSystem.KeptHomeTown"/>); null for a place that is no trader's town.
-    /// </summary>
-    static CampaignTown? OwnersHome(World world, int squadId)
-    {
-        if (world.Squads.Find(squadId) is not { } squad) return CampaignTown.None;
-        if (squad.Town >= 0) return CampaignTown.OfSite(squad.Town);
-
-        return world.SystemOf<PopulationSystem>() is { } population ? population.KeptHomeTown(squad.Id) : CampaignTown.None;
     }
 
     /// <summary>
@@ -2892,7 +2891,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             : section == "backpack_content" ? root.Backpack?.Contents
             : null;
 
-        if (grid is not null && x >= 0 && y >= 0 && x + copy.Width <= grid.Width && y + copy.Height <= grid.Height && units <= grid.LimitOf(copy)
+        if (grid is not null && copy.Width > 0 && copy.Height > 0 && x >= 0 && y >= 0
+            && x <= grid.Width - copy.Width && y <= grid.Height - copy.Height && units <= grid.LimitOf(copy)
             && grid.IsFree(section, x, y, copy.Width, copy.Height))
         {
             copy.Section = section;

@@ -238,7 +238,10 @@ materials for four game hours. A player machine with two or more use nodes is me
 passed over), and its operator or hauler walks to that node; for a machine inside a building the worker must also stand on that building's
 floor, as the node does (`IWalkability.InteriorNear`, engine choice). **Observed** (original 1.0.68, #1180: a Copper Alloy Bench against a
 Storm House's inner wall, a worker on its operate job standing against the wall outside, about 33 from the nearest node, within the reach
-rule above once stopped): the worker walked round through the door and worked the bench from inside.
+rule above once stopped): the worker walked round through the door and worked the bench from inside. The arrival rule is one for a bench and a
+storage (**Verified**: every Building slot `FUN_14059c6d0` asks is the same function in the vtables of `CraftingBuilding`, `StorageBuilding` and
+`UseableStuff`), so a machine inside a building with fewer than two use nodes is not worked through its wall either, nor is a site built
+(`SiteReach.ThroughWall`, engine choice: the worker stands in the room, within 2 of it at the machine's height, or on a building's floor).
 A rock's operator walks to the original's point above (`ProductionSystem.RockGoal`: `RefitSnap` with cube 150 and extent 10 where the
 walkability knows its faces, else the closest walkable point in X/Z) and faces the rock's bounds centre (a rock's origin can lie off its pile).
 It has arrived within 10 (20 once stopped) of its mesh's footprint (the convex hull of its vertices as the instance places them, seen from
@@ -642,8 +645,9 @@ It runs once a frame while the held building has sockets, and not at all for any
 
 ### Town range ring
 
-Meitou only (the original draws no town range): when `Show town limits` is on (default, Interface settings and Meitou UI build mode),
-each own or permitted allied outpost in build mode and the town shown by the hovered bottom-right town panel draw their radius
+Meitou only in play; the original circles its towns in the [level editor](level-editor.md) alone. When `Show town limits` is on (default,
+Interface settings and Meitou UI build mode), each own or permitted allied outpost in build mode, every level town whose circle comes
+within 5000 of the camera while the level editor is open, and the town shown by the hovered bottom-right town panel draw their radius
 ([centre and radius](#placement), "Centre, radius and placement-time merge") as a white circle on the ground with a 6-unit inward-fading
 ground strip and a 20-unit tall vertical white gradient wall fading to transparent at the top. In Clans, placing or moving a building adds a red band
 at each nearby foreign outpost's [placement limit](#placement) for that building, including the outer buffer of a permitted ally.
@@ -660,7 +664,10 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   and an owner, and the target is in the research manager's set at +0x130 (`FUN_14082ea60`; taken to be the unlocked
   buildings, **Observed**). **Downgrade target** (slot 78): the first BUILDING whose `upgrades to` names this record.
 - **Upgrade** (slot 75): record := target, the name-dirty byte +0x19f set, complete and paused cleared (+0x160/+0x161),
-  progress capped at 50 material units (`FUN_1402a49e0`), the new record's construction state applied, then each material
+  progress capped at 50 material units (`FUN_1402a49e0`), the new record's construction state applied (`FUN_14055ba20`: every entry's
+  required amount set anew, 0 for an item the new record does not list, its delivered amount never touched, so materials beyond a lower record's
+  need count again on the next upgrade and in the refund; a save holds the delivered amounts by entry index and a load fills only the entries of
+  the current record, `FUN_140555650`), then each material
   still owed (`FUN_14054a450` lists the entries with required - delivered > 0) is taken from the building's own inventory, int(required - delivered)
   units each, one item destroyed per unit, doors given the new record's `doors` record,
   mesh, physics and window rebuilt, an outdoor building's navmesh area rebuilt. Nothing completes it there (slot 64 `FUN_1405609e0` completes only a
@@ -681,8 +688,8 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   then its bounds are queued for navmesh regeneration (`FUN_1404d2c80`). A piece without a target keeps its record. Slots
   76/78 are generic, but the panel offers no downgrade ([ui](ui-screens.md)).
 - Meitou (`UpgradeSite` / `DowngradeSite`, `ConstructionSystem.CanUpgrade` / `CanDowngrade`, chain lookup
-  `BuildingUpgrades`): the site's record, name, rate, target and materials swapped, delivered amounts carried over per item
-  (engine reading of the re-applied state), complete and paused cleared, progress capped at 50 / 80; a downgrade whose
+  `BuildingUpgrades`): the site's record, name, rate, target and materials swapped, delivered amounts carried over in full per
+  item (`CarriedOver`), complete and paused cleared, progress capped at 50 / 80; a downgrade whose
   delivered materials cover the lower record finishes at once. An upgrade then pulls what is still owed from its own stock
   (`PullOwn`: the machine's storage, then input and output stock). A machine gets a new one for the new record that keeps the
   stock of the same items, storage items that fit, a farm's crop, a bench's queue and the power switches. The rest drops at the
@@ -1092,13 +1099,19 @@ building, 300 on a stool or a partition, 120 on a fence).
   instead, id `<town id>.STOCK`, with every field of the record and its instances (snap nodes, use nodes, lights), a new price and, where it
   referred to another copied building, that building's copy (the Hive doorway plugs' `snaps to` the hut). A house's price is set against the player's houses by walkable floor area (Small Shack 5 Building
   Material, Storm House 16, Longhouse 24, L-House 35, Snailhouse 40); furniture, cages and machines copy the price of the player's piece of the same
-  use. Records are never changed, so towns and their sale prices stay as the game has them, except tier V defensive wall and gate scale:
+  use. Records are never changed, so towns and their sale prices stay as the game has them, except tier V defensive wall and gate scale and vertex colours:
   **Verified** (`gamedata.base` and all 701 vanilla `*.zone` files), `Defensive Wall V` (`2940-Walls2.mod`), its Short/Connector/Wedge subsections
   (`3017/3020/3021-walls.mod`), and `Defensive Gate V` (`2935-Walls2.mod`) keep the same `link length` as tiers III and IV (300, 47, 255;
   `Wall5.mesh` Z length 300.0, `Wall5_Section1.mesh` 47.5 vs `Wall4.mesh` 304.8, `Wall4_Section01.mesh` 47.6) and appear in 0 of 701 zone files, but
   leave `scale` at 1 instead of 0.85 (tiers III, IV and `Defensive Wall Ramp V` all use 0.85). Upgrading IV to V in place at scale 1 stretches each
   segment 45 units into the next and Z-fights (#4050). `StockBuildings` sets their `scale` to 0.85 when it lists them and leaves records claimed
-  by a mod's research or given another scale untouched.
+  by a mod's research or given another scale untouched. Lines built as tier V before v0.54.0 have their pieces 300 apart, so each changed record keeps
+  a copy at scale 1 (`<id>.FULLSIZE`, in no research or menu; ramps snap to it too) and `FullSizeWalls` loads those walls as it: a wall whose end meets the
+  next one only at full size, the wall that continues it, and the short pieces, connectors and wedges at its joints (#4113). A save names the game's
+  own record, with the size in a [Meitou key](../formats/save.md). The tier V meshes also have vertex colours nobody finished: each wall piece runs
+  from black at one end to white at the other, and walkway, gate and ramp are mostly black (tiers III and IV have none of it). The original multiplies
+  the texture by them ([materials](../formats/runtime-materials.md)), so a row of walls would show a dark end at every joint. Engine choice (#4188):
+  `StockBuildings` marks the materials of the walls it lists with the bool `meitou no vertex colours`, and `BuildingMaterial` draws those without them.
 - A building some research already lists, from a data file or a code mod's data phase, is left to that mod: nothing more lists it, nor anything of the
   table that refers to it unless that is a mod's unlock too; its copy is still made, so a save holding one keeps it.
 - Setting "Research town buildings" (Advanced, off by default, `World.StockBuildings`): off, the build menu, placement, wall pieces and upgrades leave
@@ -1220,7 +1233,8 @@ The Meitou Crafting overview queues one bill per recipe click. A fixed bill star
 in its queue position at zero. A stock bill pauses at its target and resumes below the target, or at or below its optional unpause threshold.
 The bench works the first runnable row and shows its output and progress. When none can run, operators stop and haulers stop fetching inputs.
 Stock counts use the selected bench's settlement and owner, including machine inputs, storage and
-finished output. An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
+finished output, indoors and out (a bench or storage in a building belongs to the building's outpost).
+An isolated bench uses its own premises. Character inventories and items on the ground are excluded.
 
 **Details** edits the bill and lists the output's unlocks, record source and ingredient quantities. Its output previews show armour on a compatible
 body or other items in their ground pose, alongside the inventory icon. The scrollable per-item and bill-total ingredient lists share inventory icons.
@@ -1656,7 +1670,8 @@ type to equal `itemtype limit` (and the item in `limit inventory` when listed); 
 code 6 of `FUN_140713d20`) asks the inventory section (`FUN_14074bc30`), which the building gives type 7 "any" unless `itemtype limit` is WEAPON
 (Meitou reads it as the item being a weapon) (`FUN_140554530`), and a
 `limit inventory` list restricts it to the listed items. So a General Storage Chest (ITEM) takes armour and weapons by hand while haulers never fill
-it with them. Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player). 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
+it with them. A town's container of either function has the same section, so a ruin's copper alloy storage takes nothing but its plates, from the player or from the
+[artifact](economy.md#artifacts) distribution (whose add is the section's, `FUN_14074c8b0`, **Verified**). Meitou: `MachineData.Accepts` (AI) and `TakesByHand` (player); for a container fixture `ContainerAccess.Takes`. 184 Ditching loot (`FUN_14059b040`) asks any `UseableStuff` (vfunc
 `0x300`), so a function 13 store answers by its own slot `0x4a0` `FUN_140296ee0`, the inventory's section test and room (`FUN_14074afa0`): it takes
 stolen goods of any type a player could put in (**Verified**, decompile; `MachineData.TakesLoot`, [184](ai-tasks.md)).
 
@@ -1723,7 +1738,7 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   evaluates 89 on the machine target (`ProductionSystem.CarriesOutputOf` and a storage of `TownDutySystem.OutputStore`, the ditch's search for the output's stacks), so a worker of 189,
   NPC or player-faction, plans 113 and the ditch step 93 (`AiSystem.RunsDitchStep`, the Ditch errand) before operating again. A player's operate job is not planned: its
   operator hauls through `ProductionSystem.StartHaul` (with Auto haul), which takes carried output to a storage only after it took a full output or while the output stays
-  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; room for a unit is enough at a crafting bench, whose operator keeps the finished item, [Blocked output](#blocked-output), and at any other machine with "Workers carry what no storage takes", [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
+  full (engine choice, #388), and from a target with too little room straight on to the next one that takes the rest (#4040), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; room for a unit is enough at a crafting bench, whose operator keeps the finished item, [Blocked output](#blocked-output), and at any other machine with "Workers carry what no storage takes", [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
 - **Made with the zone** (**Verified**, decompile: the building factory `FUN_14057cc70` switches on the functionality's `function`, 1 and 4 constructing through the ProductionBuilding
   constructor `FUN_1402a3750`, a farm through `FUN_1400e8420`): every building of a loaded zone is made as the class of its functionality, so every NPC mine, well, refinery and farm has its
   sections and progress from the start, loaded from its saved GAMESTATE_BUILDING and INVENTORY_STATE ([production](#production) save keys; **Observed** in two saves: NPC quarry mines with

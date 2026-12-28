@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
@@ -51,6 +52,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Each site's resident state, by site index.
     /// </summary>
     SiteState[] _states;
+
+    /// <summary>
+    /// Apply the last admin selection in the slow world, where withdrawing residents is safe.
+    /// </summary>
+    Progression.DebugHubTier? _hubTier;
 
     /// <summary>
     /// The zones the towns are centred in (a town is made when its zone is active).
@@ -212,7 +218,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// A town site's resident state: its status, the tick it unloads at, its load number and its squads.
     /// </summary>
-    sealed class SiteState
+    sealed class SiteState(WildSquadSites? wild = null, int site = -1)
     {
         /// <summary>
         /// Where its residents are in their life.
@@ -229,7 +235,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         /// <summary>
         /// Its resident squads' ids.
         /// </summary>
-        public readonly List<int> Squads = [];
+        public readonly SiteSquads Squads = new(wild, site);
         /// <summary>
         /// A nest's top-up is being built.
         /// </summary>
@@ -392,6 +398,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     public IWorldStates States => ReferenceEquals(_data.States, IWorldStates.None) ? _live : _data.States;
 
     /// <summary>
+    /// The world states a platoon's squad is made by, the ones it was planned with: for one made for a campaign against a human faction as that
+    /// faction sees them, the same answers that let the campaign start (<see cref="WorldStatesPass"/>); else the shared ones.
+    /// </summary>
+    IWorldStates StatesOf(Platoon p) => IWorldStates.SeenBy(States, p.PlannedAgainst);
+
+    /// <summary>
     /// The live world states take the unique table, the player's faction, the code mods' values and the world's variables (serial; every tick, again
     /// after a look's unique refresh, and before the loading screen's builds).
     /// </summary>
@@ -488,6 +500,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is DebugResetPopulation) _resetAsked = true;
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
+            else if (c is Progression.DebugHubTier tier) _hubTier = tier;
+            else if (c is Progression.ProjectOrder project) world.Projects.Apply(world, this, project);
             else if (c is Trading.ExchangeCommand trade) world.Players.Exchange.Apply(world, _data, trade);
             else if (c is Trading.ShopOrderCommand shopOrder) world.Players.Exchange.ApplyOrder(world, _data, shopOrder);
             else if (c is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
@@ -694,6 +708,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         if (_resetAsked) ResetPopulation(world);
         _resetAsked = false;
+        if (_hubTier is { } tier)
+        {
+            _hubTier = null;
+            world.Projects.SetTier(world, this, tier);
+        }
 
         MeetFactions(world);
         TopUpNest(world);
@@ -803,9 +822,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Applies the host's session commands and the debug spawns among <paramref name="commands"/>, in their order, and nothing else of the
-    /// population's inputs: the paused interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no spawns) and an
-    /// operator's (<see cref="World.ApplyOperatorCommands"/>).
+    /// Applies the host's session commands, the debug spawns and the chosen shop signs among <paramref name="commands"/>, in their order, and
+    /// nothing else of the population's inputs: the paused interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>, which takes no
+    /// spawns) and an operator's (<see cref="World.ApplyOperatorCommands"/>).
     /// </summary>
     internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
     {
@@ -814,6 +833,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (SessionCommands.Is(command)) SessionCommands.Apply(world, this, _data, command);
             else if (command is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (command is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
+            else if (command is Trading.SetShopSign sign) Trading.ShopSigns.Set(world, _data, sign);
         }
     }
 
@@ -1451,7 +1471,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         List<ZoneCoordinate>? gone = null;
         foreach (var (zone, t) in _loadedUntil) if (t < now) (gone ??= []).Add(zone);
         if (gone is not null) foreach (var zone in gone) _loadedUntil.Remove(zone);
-        world.LoadedZones = Ready(world, _loadedUntil.Keys);
+        world.LoadedZones = ReadyZones(world);
 
         // The requested zones, not only the loaded ones: the original keeps a building's collision while its zone is requested or loaded, and a
         // requested zone's gather dropped to make room could be gathered again at each look and never load, its characters frozen (#1860).
@@ -1551,7 +1571,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// loaded flags only once every zone of the load list is accepted, state 4 to 5, <b>Verified</b>). Characters, corpses and zone content follow
     /// this set; the squads' own relevance and the host's navmesh loading follow the requested one.
     /// </summary>
-    HashSet<ZoneCoordinate> Ready(World world, IEnumerable<ZoneCoordinate> requested) => [.. requested.Where(z => Accepted(world, z))];
+    HashSet<ZoneCoordinate> ReadyZones(World world)
+    {
+        var ready = new HashSet<ZoneCoordinate>(_loadedUntil.Count);
+        foreach (var zone in _loadedUntil.Keys)
+        {
+            if (Accepted(world, zone)) ready.Add(zone);
+        }
+
+        return ready;
+    }
 
     /// <summary>
     /// Whether a requested zone is ready: the host's navmesh for it exists (<see cref="ZoneGate"/>; none set: yes) and its buildings', map
@@ -1604,7 +1633,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void Ask(ZoneCoordinate zone, long until)
     {
         if (!zone.IsInsideGrid) return;
-        if (!_loadedUntil.TryGetValue(zone, out long was) || was < until) _loadedUntil[zone] = until;
+
+        ref long deadline = ref CollectionsMarshal.GetValueRefOrAddDefault(_loadedUntil, zone, out bool found);
+        if (!found || deadline < until) deadline = until;
     }
 
     /// <summary>

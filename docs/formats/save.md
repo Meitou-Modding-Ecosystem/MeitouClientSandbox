@@ -124,7 +124,8 @@ terrain-relative, and reads absolute `world Y pos` back for its own buildings; t
 Its doors get the door keys of [locks](../game/locks.md#save-keys), each door's own `construction progress<i>` and `is complete<i>` among
 them: the original writes every door of every building, unfinished ones too (**Verified**, `FUN_140552320`; its quicksave of an unfinished
 Small Shack holds the door's keys), and loads a door whose `construction progress<i>` is missing at progress 0. Meitou writes a finished
-building's registered doors, and an unfinished one's doors as whole (their target, complete). Meitou-only `meitou parent` (instance id) names a parent the handle cannot.
+building's registered doors, and an unfinished one's doors as whole (their target, complete). Meitou-only `meitou parent` (instance id) names a parent the handle cannot;
+of several level buildings with that id (it is unique only within a zone) the nearest to the site (`TownLookup.HostKeyOf`).
 
 **Machine inventory sections** (Meitou `Saving/MachineSave`). A building's items lie in one INVENTORY_STATE, in the sections its class makes when
 it is set up from its data (vtable slot 139; **Verified** by decompile, the names from the literals "in" `1416b19dc`, "out" `14168a268`, "in1"
@@ -149,6 +150,8 @@ cells and what finds no room is lost, as in the original's loader ([loading a sa
 A player storage's put and take priorities (Meitou's setting) are the GAMESTATE_BUILDING ints `meitou put priority` and `meitou take priority`
 (`StoragePriority` numbers, Forbidden -3 to Critical 4), written only when not Normal (0); a missing or unknown value reads as Normal (`Saving/MachineSave`). A player storage marked as shop stock (`Machine.ShopStock`) has the GAMESTATE_BUILDING bool `meitou shop stock` (true), written only when set (`Saving/MachineSave`). A player building's own name (Meitou's
 Rename) is the GAMESTATE_BUILDING string `meitou custom name`, written only when set; `name` keeps the record's name (`Saving/BuildingSave`).
+A tier V defensive wall, wall piece or gate has the GAMESTATE_BUILDING bool `meitou full size`: whether it stands at the scale 1 of before v0.54.0.
+Without the key its size is told by its joints ([stock buildings](../game/buildings-production.md), `Saving/FullSizeWalls`).
 A player building marked for [public use](../simulation.md#public-use) has the GAMESTATE_BUILDING bool `meitou public use` (true), written only when
 set; a missing key reads as private (`Saving/BuildingSave`).
 **Observed** (headless, that save under the install's load order, which lacks all 68 of its mods): saves 1, 2 and 3 of an unchanged load write
@@ -188,6 +191,12 @@ damage left (`FixtureRegistry.Condition`, [modding](../modding.md) "Damaging tow
 dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a level-file ruin a mod stood up:
 its saved `destroyed` false then holds, as a repair's does (`FixtureRegistry.SavedDestroyed`); dropped when it is ruined again. **Verified** by
 `TownBuildingDamageTests` (save/read round trips). The original ignores both keys.
+**Bought or taken over**: a level building a human faction bought or was given, in this session or an earlier one, is written with `destroyed` as it
+is now, also once it is back with its city: a town override can have stood it up since its record was written. A rebuild site goes with the house to
+its city (Meitou bool `meitou town construction`, with `construction progress`, `is complete` and `<i>construction mats`), and a load makes it again
+for the city too, also in a replaced town (`FixtureRegistry.ChangedSince`). When a town override or a code mod sets the building's ruin state the site
+ends, and the next save has a finished building: the bool dropped, progress and materials full (`FixtureRegistry.WriteEndedRebuilds`).
+
 **Taken over** (Meitou bool `meitou taken over` on a GAMESTATE_BUILDING, absent: none): a code mod gave the player the building with its contents
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null
 `residents` link as for a bought house; the loader registers it as the player's property (any building, not only a house) and keeps its interior, where a
@@ -479,8 +488,8 @@ next rent is due, `warned` the tenant was told it is overdue, `endsAt` the hour 
 town house). Optional arrays `innRates` (`{ site, rent }`), `innLinks` (`{ chest, bed }`) and `innLeases`
 (`{ site, name, landlord, tenant, rent, due, warned?, endsAt? }`) persist per-bed, per-chest and bed+chest combo
 [inn rentals](../simulation.md#inn-rentals). An optional array `counters` holds the terms of the player shop counters: `{ site, owner, open?, sellToTownsfolk?,
-prices?, orders? }`, `open` its Trade switch (visiting players), `sellToTownsfolk` whether NPC townsfolk may buy from it (default false), a price `{ item, price, grade?, exact? }` (`grade` the quality 0 to 5, left out for any/default; `exact` only that grade), a buy order `{ item, price, count, grade?, exact? }` (`grade` the quality
-asked for, 0 to 5, left out for any; `exact` only that grade); one whose site is gone or no longer `owner`'s is dropped. Buy-order last-activity Unix
+prices?, orders? }`, `open` its Trade switch (visiting players), `sellToTownsfolk` whether NPC townsfolk may buy from it (default false), a price `{ item, price, grade?, exact? }` (`grade` the quality 0 to 5, left out for any/default; `exact` only that grade), a buy order `{ item, price, count, grade?, exact?, permanent? }` (`grade` the quality
+asked for, 0 to 5, left out for any; `exact` only that grade; `permanent` true: stays open without decrementing until storage is full or funds run out); one whose site is gone or no longer `owner`'s is dropped. Buy-order last-activity Unix
 timestamps persist separately on each counter's `GAMESTATE_BUILDING` (or clan site state) under `meitou shop order times` as a JSON array of
 `[record, grade, exact, utcSeconds]` entries; absent entries indicate legacy orders. An optional object `upkeep` (`{ lastDay, carries?, accounts?, ledger? }`) stores dedicated-server [property upkeep](../simulation.md#property-upkeep)
 billing state: `lastDay` is the last initialized or billed in-game day index (`floor(gameHours / 24)`), and `carries` maps faction string ids to
@@ -856,12 +865,13 @@ PLATOON keys (**Verified**):
   slaves obeying that squad (`SlaveMaster`), keeping read entries the save still holds whose master it does not know (a character it did not write,
   or a slave still waiting for its listed master); at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
   handle, which decides only for an unlisted slave or one whose listing platoon is gone.
-- A platoon moved out of a house the player bought: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
+- A platoon moved out of a house the player bought, or a code mod took over or ruined: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and
   `hometown` as they were (**Observed**: Squin's `Shek Kingdom_15`, the Longhouse's residents, has the Longhouse as `homebuilding` and `owned0`,
   `owned stuff count` 1 and `persistent` true in a new Rebirth game, and in the same game once it is bought, a null `homebuilding`, `owned stuff count`
   0 and no `owned0`, `persistent` false, `is resident` true, `sqt` 1 and the same `hometown`). Meitou writes a save's platoon so when its saved home
-  is a house bought since (`SaveCapture.WriteMovedOut`; it moves out again at each load, `AiSystem.Evict`), and a platoon it made itself with the
+  is a house bought, taken over or ruined so since, or it moved out of it and the house stands again or is its city's again (`SaveCapture.WriteMovedOut`; it moves out
+  again at each load, `AiSystem.Evict`), and a platoon it made itself with the
   home `Evict` gave it and not persistent when it got none (`Squad.MovedOut`). A platoon with `is resident`, `sqt` 1, `persistent` false, a null `homebuilding`
   and no `dead` loads as moved out (`Platoon.MovedOut`, [purchases](../simulation.md#town-house-purchases)). That an old `homebuilding` kept in the save made the original's
   former residents shoo the player out of a house bought in MeitouClient is an inference from the saves and the shoo goal's rules, not tested.
@@ -1202,7 +1212,7 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
 - GAMESTATE_CHARACTER handle `isindoors`: the building the character is in, on top of it too (`isIndoors`), null outdoors; read back with
   `floor` (`FUN_140626f50`). Meitou writes the building's save handle for `SightMap.LocationOf`, null when the save holds none.
 - GAMESTATE_CHARACTER float `age`: the character's age (1 for people, an animal's growth, [animals](../game/animals.md#ageing)); **Verified** in vanilla saves.
-- GAMESTATE_CHARACTER `meitou kidnapped` (bool, held by a kidnapper: no sentence, no bail; not the original's `kidn`), `meitou recognition` (float 0..1, bounty recognition meter). The escaped and [kidnap victim](../game/carry-loot.md#the-kidnap-victim-flag) flags are the original's `escap` and `kidn` (above; `CrimeSave` writes them always). Older Meitou saves wrote `meitou escaped` and the recently-wanted seconds as `meitou recently wanted`; each is read when the original's key (`escap`, `disguiseblown`) is missing and dropped on save.
+- GAMESTATE_CHARACTER `meitou kidnapped` (bool, held by a kidnapper: no sentence, no bail; not the original's `kidn`), `meitou recognition` (float 0..1, bounty recognition meter), `meitou access pass` (float, the game hour a released prisoner's [access pass](../game/economy.md#112-how-a-bounty-is-gained) runs out). The escaped and [kidnap victim](../game/carry-loot.md#the-kidnap-victim-flag) flags are the original's `escap` and `kidn` (above; `CrimeSave` writes them always). Older Meitou saves wrote `meitou escaped` and the recently-wanted seconds as `meitou recently wanted`; each is read when the original's key (`escap`, `disguiseblown`) is missing and dropped on save.
 - GAMESTATE_CHARACTER `meitou former vendor` (bool, a vendor the server's [vendor respawn](../simulation.md#vendor-respawn-meitou-only) replaced: it trades
   no more), written only while set.
 - GAMESTATE_CHARACTER `meitou former unique` (bool, a unique's old body after the server's [boss respawn](../simulation.md#boss-respawn-meitou-only)
@@ -1393,7 +1403,8 @@ without that, a running Bandit Demands raid was gone after a save and load and i
 not started) and, per campaign platoon, `meitou carry start p<i>` (beside `p<i>`; a cannibal assault's carrier stamp), always, and reads them back
 while the Fixes option **Raids keep their progress** (`PopulationSystem.KeepCampaignClocks`, on by default) is on (the older
 campaign-wide `meitou carry start c<i>` is read onto each platoon and dropped on the next write). A missing key, or every key with the option off, is
-the original's clock after a load: the phase starts at the load's hour, the fight clock is not started (**Verified**, decompile: the campaign load
+the original's clock after a load (the bool `meitou made for p<i>`, a squad made for the campaign and not drafted, which asks the enemy clan's
+[world states](../simulation.md), is no clock and always read): the phase starts at the load's hour, the fight clock is not started (**Verified**, decompile: the campaign load
 `FUN_1409c5b80` sets both the phase start `+0x18` and the fight clock `+0x20` to the current time, and `FUN_1409c70f0` reads the two equal as no
 fight yet); the arrival and announcement hours (Meitou's own, read by nothing but the state hash) and the carry stamps are not started, as a
 new campaign's (**Observed**, decompile: the load reads no other clock, and the original's carry stamp lives in the assault package, which it

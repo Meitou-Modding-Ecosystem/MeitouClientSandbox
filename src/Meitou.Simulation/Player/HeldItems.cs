@@ -699,6 +699,8 @@ sealed class HeldItems(PopulationData? data)
                 && InventoryCommands.MainClosed(target.Owner)) refusal = "";   // a live animal's grid (the original leaves it out of the window)
         if (refusal is null && target.Machine is { Data.IsStorage: true } storage && !storage.Data.TakesByHand(item.Record, item.Type))
             refusal = "Invalid container type.";
+        if (refusal is null && target.Container is { } container && !ContainerAccess.Takes(world, data?.Db, into.Site, container, item))
+            refusal = "Invalid container type.";
         if (refusal is null && InventoryCommands.LimbSlotOf(target.Section) is >= 0 and var limbSlot)
             refusal = LimbRefusal(target, item, limbSlot);
         return refusal;
@@ -989,7 +991,9 @@ sealed class HeldItems(PopulationData? data)
         if (seat.Held is not { } held) return;
         var table = world.Characters;
         if (held.From.Holder == ItemHolder.Stock || held.From == ItemOwner.Of(give.Target) || !table.TryResolveNext(give.Target, out int s)
-                || table.Cold(s) is not { Inventory: { } into } taker || !MayLeave(world, held) || !Reaches(world, seat, held, s))
+                || table.Cold(s) is not { Inventory: { } into } taker
+                || (held.From.Holder != ItemHolder.Nowhere && (!taker.IsPlayer || !seat.Faction.Includes(taker)))
+                || !MayLeave(world, held) || !Reaches(world, seat, held, s))
         {
             ReturnHeldItem(world, seat);
             return;

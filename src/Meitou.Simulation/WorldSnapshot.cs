@@ -768,6 +768,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// Each job's stuck cause, aligned with <see cref="Jobs"/> (<see cref="CharacterCold.StuckJobs"/>); empty when none is shown.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Production.JobStuck> JobsStuck { get; internal set; } = [];
     /// <summary>
     /// The path being followed from the next waypoint, for selected and inspected characters only (the host's F11 path view draws it).
@@ -1027,6 +1028,11 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool InBed { get; internal set; }
     /// <summary>
+    /// Where the bed it lies in stands, which the camera looks at (<c>FUN_1405ce680</c>); null out of a bed or while that bed is not in the world.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Vector3? BedPosition { get; internal set; }
+    /// <summary>
     /// Held in a cage or restraint (<see cref="CharacterCold.InSomething"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1035,6 +1041,7 @@ public sealed class CharacterSnapshot
     /// The floor of the bed or cage it is in, when that stores one (<see cref="Locks.Fixture.Floor"/>): the original gives a character held in one
     /// that building's floor (docs/formats/collision.md "Floor number"); null otherwise.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public Locks.FixtureFloor? HeldFloor { get; internal set; }
     /// <summary>
     /// Imprisoned in a cage whose lock is open (unlocked, broken or level 0): the escape tutorial's success.
@@ -1632,6 +1639,7 @@ public sealed record WorldSnapshot(
     /// <summary>
     /// The town buildings' conditions below whole that code mods' damage left (<see cref="Locks.FixtureRegistry.Condition"/>), by building key.
     /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyDictionary<string, float> TownBuildingConditions { get; init; } =
         System.Collections.ObjectModel.ReadOnlyDictionary<string, float>.Empty;
     /// <summary>
@@ -2002,6 +2010,33 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public (double X, double Z) MapOriginCameraOffset { get; init; }
+    /// <summary>
+    /// The map feature zone overrides in force (<see cref="Ground.WorldMapFeatures.Edits"/>), replicated from the level editor's Terrain Features
+    /// tool; the same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.MapFeatureZoneEdit> MapFeatureEdits { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="MapFeatureEdits"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long MapFeatureEditsRevision { get; init; }
+    /// <summary>
+    /// The fog volume overrides in force (<see cref="Ground.WorldFogVolumes.Edits"/>), replicated from the level editor's Terrain Fog tool; empty
+    /// while unedited (<see cref="FogVolumeEditsActive"/> distinguishes an empty override from unedited).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.FogFeature> FogVolumeEdits { get; init; } = [];
+    /// <summary>
+    /// Whether <see cref="FogVolumeEdits"/> overrides the install's <c>fogfeatures.dat</c>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool FogVolumeEditsActive { get; init; }
+    /// <summary>
+    /// How often <see cref="FogVolumeEdits"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long FogVolumeEditsRevision { get; init; }
     /// <summary>
     /// The state of every town building of the level data: its town, owner, destroyed flag and the name a save or town override gave it
     /// (<see cref="Publishing.LevelBuildingState"/>); the same list while unchanged.

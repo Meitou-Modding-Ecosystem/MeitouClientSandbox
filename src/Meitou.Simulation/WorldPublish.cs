@@ -531,6 +531,11 @@ public sealed partial class World
             MapOrigin = GroundViews.MapOrigin,
             MapOriginShiftSeq = GroundViews.MapOriginShiftSeq,
             MapOriginCameraOffset = GroundViews.MapOriginCameraOffset,
+            MapFeatureEdits = GroundViews.MapFeatureEdits,
+            MapFeatureEditsRevision = GroundViews.MapFeatureEditsRevision,
+            FogVolumeEdits = GroundViews.FogVolumeEdits,
+            FogVolumeEditsActive = GroundViews.FogVolumeEditsActive,
+            FogVolumeEditsRevision = GroundViews.FogVolumeEditsRevision,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
             PlayedTownBuildings = Fixtures.PlayedProperties(this),
@@ -618,7 +623,7 @@ public sealed partial class World
             CameraCut = _dialogues?.PublishCut(faction),
             Towns = faction.Towns,
             Camps = faction.Camps,
-            KnownFactions = FactionViews.KnownOf(faction, census.Dissolved),
+            KnownFactions = FactionViews.KnownOf(faction),
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
             FactionHeads = census.Heads,
@@ -1329,6 +1334,7 @@ public sealed partial class World
         s.WorkingShackles = cold?.Shackles is { Work: Locks.ShackleWork.Pick or Locks.ShackleWork.Cut };
         s.Engineering = cold is { SkillInUse: StatsEnumerated.Engineering } && cold.SkillInUseTick >= Tick - 1;
         s.InBed = cold is { InSomething: Locks.HeldState.Bed };
+        s.BedPosition = s.InBed && cold!.InWhat is { } bed ? Fixtures.Find(bed)?.Position : null;
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
         s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }

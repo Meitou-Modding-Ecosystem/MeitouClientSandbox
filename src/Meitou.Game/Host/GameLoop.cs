@@ -947,7 +947,7 @@ sealed class GameLoop(GameHost host)
     void OnScreenAction(MyGuiEvent e)
     {
         var rest = host.Input.TakeScreenAction(e);
-        if (rest == HostInput.ScreenActionRest.Options && _panel is not null) _panel.OpenFromMenu(e.Widget);
+        if (rest == HostInput.ScreenActionRest.Options && _panel is not null) _panel.Visible = true;
         else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
     }
 
@@ -957,8 +957,8 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnTicked(ActionState actions)
     {
-        // The duel is for filming: Esc must not close it. The terrain sandbox has no game menu: Esc opens the settings (close the window to leave).
-        if (actions.Pressed(InputAction.Quit) && host.GameOptions.TerrainSandbox is not null)
+        // The duel is for filming: Esc must not close it. The terrain sandbox and graphics studio have no game menu: Esc opens the settings.
+        if (actions.Pressed(InputAction.Quit) && (host.GameOptions.TerrainSandbox is not null || host.GameOptions.GraphicsStudio is not null))
         {
             if (_panel is not null) _panel.Visible = true;
         }
@@ -2181,6 +2181,7 @@ sealed class GameLoop(GameHost host)
 
         var list = host.Config.BuildingOutline ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
         host.Player.Build.Gizmo.AddOutlines(host.Player.Build, list);
+        host.Player.LevelEditorPanel.AddOutlines(list);
         host.Modding.AppendModOutlines(list);
         return list;
     }
@@ -2702,7 +2703,7 @@ sealed class GameLoop(GameHost host)
             host.AgentChannel.SaveControlShot(_display.Context, picture, size.X, size.Y, topDown: topDown);
         }
         else if (shot && GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
-            SaveSupersampled(_display.Context, multiplier, size.X, size.Y);
+            SaveTiles(_display.Context, multiplier, size.X, size.Y);
         else if (shot) SaveScreenshot(_display.Context, picture, size.X, size.Y, topDown: topDown);
         if (shot) host.Player.EndScreenshot();
         host.CharacterEditor.SaveStudioShot(_display.Context);
@@ -2805,30 +2806,24 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Next"/>).
+    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Save(string, Action{string})"/>).
     /// </summary>
     void SaveScreenshot(GpuContext context, GpuTexture picture, int width, int height, bool topDown = false)
     {
-        var file = GameScreenshots.Next(host.Install.Root);
-        FramebufferCapture.SavePng(context, picture, file, width, height, topDown);
-        Console.WriteLine($"saved     {file}");
+        var pixels = FramebufferCapture.ReadPicture(context, picture, width, height, topDown);
+        if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, width, height, pixels)) is { } saved)
+            Console.WriteLine($"saved     {saved}");
     }
 
     /// <summary>
-    /// The tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no interface, n x n tiles
-    /// of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one picture n times the window in
-    /// each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile is drawn <see cref="TileGuard"/>
-    /// pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at the tile's border; its temporal
-    /// history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the original zeroes the adaptation
-    /// rate.
+    /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no
+    /// interface, n x n tiles of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one
+    /// picture n times the window in each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile
+    /// is drawn <see cref="TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
+    /// the tile's border; its temporal history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the
+    /// original zeroes the adaptation rate. Saved via <see cref="GameScreenshots.Save(string, Action{string})"/>.
     /// </summary>
-    void SaveSupersampled(GpuContext context, int n, int width, int height) => SaveTiles(context, n, width, height,
-        GameScreenshots.Next(host.Install.Root));
-
-    /// <summary>
-    /// Draws and saves the tiled shot (<see cref="SaveSupersampled"/>) into <paramref name="file"/>.
-    /// </summary>
-    void SaveTiles(GpuContext context, int n, int width, int height, string file)
+    void SaveTiles(GpuContext context, int n, int width, int height)
     {
         var post = host.Gpu.Post!;
         int warm = post.WarmupFrames, guard = TileGuard(width, height), tw = width + 2 * guard, th = height + 2 * guard;
@@ -2862,10 +2857,8 @@ sealed class GameLoop(GameHost host)
             post.Target = live;
             post.ResetHistory();
         }
-        var dir = Path.GetDirectoryName(Path.GetFullPath(file));
-        if (dir is not null) Directory.CreateDirectory(dir);
-        Data.Textures.PngWriter.Write(file, n * width, n * height, picture);
-        Console.WriteLine($"saved     {file} ({n * width} x {n * height}, multiplier {n})");
+        if (GameScreenshots.Save(host.Install.Root, file => GameScreenshots.WritePng(file, n * width, n * height, picture)) is { } saved)
+            Console.WriteLine($"saved     {saved} ({n * width} x {n * height}, multiplier {n})");
     }
 
     /// <summary>
@@ -2880,9 +2873,7 @@ sealed class GameLoop(GameHost host)
             ? DrawLarger(_display.Context, (int)MathF.Round(size.X * scale), (int)MathF.Round(size.Y * scale), scale)
             : (FramebufferCapture.ReadPicture(_display.Context, picture, size.X, size.Y, topDown), size.X, size.Y);
         var (kept, w, h) = _photo.Cropped(pixels, width, height);
-        var dir = Path.GetDirectoryName(Path.GetFullPath(file));
-        if (dir is not null) Directory.CreateDirectory(dir);
-        Data.Textures.PngWriter.Write(file, w, h, kept);
+        GameScreenshots.WritePng(file, w, h, kept);
         return (w, h);
     }
 

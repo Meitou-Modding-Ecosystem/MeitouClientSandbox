@@ -79,6 +79,11 @@ public sealed partial class FixtureRegistry
     readonly List<string> _buildings = [];
 
     /// <summary>
+    /// Fixture registration changes outside the player-building pass also have to be checked at the next structural revision.
+    /// </summary>
+    internal Construction.SiteJournal BuildingChanges { get; } = new();
+
+    /// <summary>
     /// The sites whose buildings are registered.
     /// </summary>
     readonly HashSet<int> _sites = [];
@@ -939,10 +944,10 @@ public sealed partial class FixtureRegistry
     #region Registration
 
     /// <summary>
-    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> (engine choice: a walk to a use
-    /// node at the volume's edge stopped a unit outside it).
+    /// How far outside the room's volume a character may stand and still be in it for <see cref="InStoreRoom"/> and a worker of a player's
+    /// site (<see cref="Construction.SiteReach.ThroughWall"/>; engine choice: a walk to a use node at the volume's edge stopped a unit outside it).
     /// </summary>
-    const float StoreRoomMargin = 2;
+    internal const float StoreRoomMargin = 2;
 
     /// <summary>
     /// The node type of a bed's use node.
@@ -1163,13 +1168,14 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property, public flag, room and lamps go; whoever lies in
-    /// its beds or sits in its cages is let out first (<see cref="LetAllOut"/>).
+    /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property with its rebuild site, public flag, room and
+    /// lamps go; whoever lies in its beds or sits in its cages is let out first (<see cref="LetAllOut"/>).
     /// </summary>
     internal void RemoveBuilding(World world, string building)
     {
         LetAllOut(world, building);
         Unregister(world, building);
+        TakeSite(world, building);
 
         // A bought house also has a runtime placement in the renderer and navmesh until PublishedEmptied drops it.
         if (_properties.Remove(building, out var property))
@@ -1328,8 +1334,10 @@ public sealed partial class FixtureRegistry
     {
         _byBuilding[building] = list;
         _buildings.Add(building);
+        BuildingChanges.Note(building);
         foreach (var f in list)
         {
+            f.BuildingOrder = IdsRevision;
             _all.Add(f);
             _byId[f.Id] = f;
         }
@@ -2000,6 +2008,7 @@ public sealed partial class FixtureRegistry
     {
         if (!_byBuilding.Remove(buildingInstance, out var list)) return;
         _buildings.Remove(buildingInstance);
+        BuildingChanges.Note(buildingInstance);
         RemoveSeats(world, buildingInstance);
         foreach (var f in list)
         {
