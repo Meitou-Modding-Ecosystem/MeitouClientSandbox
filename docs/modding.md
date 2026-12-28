@@ -248,7 +248,8 @@ settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod bui
   `GameDatabase.Files`. Writing to `Data` directly is unsupported: it is not checked, counted or in the navmesh key. Not offered: `Harmony`
   (patch in `Initialize`), saved settings and `Dependency<T>` (a framework cannot serve its dependents here). `Edit` and `Remove` take only a
   record loaded before the mod: change a record the mod adds on the object `Add` returned, and check `Data.Find` before changing one an
-  earlier mod may have removed.
+  earlier mod may have removed. A record's `Name` is in the player's language: compare ids or `BaseName`, as a change that hangs on `Name`
+  differs between languages, and a server then refuses a player of another language.
 - A throw in `EditData`, or a change that fails the check, merges none of the mod's changes and leaves the mod out for the session (a notice,
   as a refused mod). A mod whose required dependency was left out or skipped there, directly or through others, is skipped and then refused.
   Changes are never undone: when a mod (or a dependency) is refused later, in `Initialize` or its checks, its merged changes stay for the
@@ -267,8 +268,9 @@ settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod bui
   earlier's code loaded, even if the earlier then fails to initialize.
 - `GameDatabase.CodeEdits` holds a fingerprint of each mod's merged changes (the same on every machine and in every language for the same
   changes: rooted paths under the mod's folder, the game install or its Workshop folder normalize to machine-independent tokens and filename
-  slashes normalize to `/`); the navmesh cache key takes them ([simulation](simulation.md#navmesh)) as it stamps the data files, so a mod whose
-  changes differ from one start to the next rebuilds the navmesh at every start.
+  slashes normalize to `/`; names and the string fields a translation sets ([localisation](formats/localisation.md)) are left out,
+  as a mod copies them in the player's language); the navmesh cache key takes them ([simulation](simulation.md#navmesh)) as it stamps the data
+  files, so a mod whose changes differ from one start to the next rebuilds the navmesh at every start.
 - The game's own runs read the data with the phase; `--no-population` runs it but no `Initialize` (no population is made),
   `--list-starts` runs it before listing the starts, and
   `--data-check`, the launcher and the developer tools read the data files without it.
@@ -720,8 +722,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Engagements:** a registered system implementing `ICombatEngageFilter` (`Meitou.Simulation.Combat`) is asked `Allows(World, in EngageAsk)`
   whether a fighter may take on a target: the tick, attacker, target, `Kind`, whether the target is the player's pick (an attack order the
   player gave, or the current target such an order named) and whether the fight is a defence. `EngageKind.Start` is every fight start
-  (`CombatSystem`'s single start: the player's order, a defence, a goal's or squad's join, an arrest, an NPC order's assault, a loaded attack
-  order), asked serially once the game's own tests pass; refused, the fighter does not fight. `Choice` is every candidate of a target choice (a
+  (`CombatSystem`'s single start: the player's order, a defence, a goal's or squad's join, an arrest, an NPC order's assault, Attack All),
+  asked serially once the game's own tests pass; refused, the fighter does not fight. The check of Attack All and of an assault asks it too, before
+  the start: refused, the order waits in the queue. `Choice` is every candidate of a target choice (a
   fighter choosing whom to fight next, `CombatSystem.BestAttackerOf` for a joiner, a manned turret's gunner choosing whom to shoot), asked on
   any thread; refused, it is passed over for the next best. A turret's Shoot At target is asked as the player's pick: refused, the turret
   chooses as if no order were given while the order goes on. The aggro look and an assault choose without it: what they pick starts a fight,
@@ -2019,7 +2022,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (FCS type BUILDING) whole: its parts and materials as the game builds them. The game's turrets are such records, so a mod can draw one it
   carries; `turret` (optional) is the simulation's key for that turret, and the barrel is turned to where it aims. `DrawTurret(key,
   record, transform, angles)` (and with a `carrier`) draws a turret record the mod aims itself: `angles` are its parts' turns in radians
-  in `TurretGun.Parts` order, as `TurretRig.Turn` fills them. A key not drawn in a
+  in `TurretGun.Parts` order, as `TurretRig.Turn` fills them (given
+  the turret's whole rotation when it leans, else its yaw). A key not drawn in a
   frame is gone. `Lamps(lamps)` shows `WorldLight`s (world space) this frame as moving lamps, in the list the characters' lanterns are
   in: each is lit by its own `Rule` (a `Night` lamp only by night), counts toward the renderer's lamp limit and casts the traced lamp
   shadows; lamps not shown again in a frame are gone, and nothing of them reaches the simulation. The meshes are real objects with
@@ -2934,9 +2938,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Damaging town buildings** (engine API, not in the original; serial phases): `world.Fixtures.DamageBuilding(world, building, amount, attacker)`
   lowers a town building's condition (its key; 0 to 1 of whole, `Condition(building)`, 1 when none is kept) by `amount` for faction `attacker` (-1
   none); at 0 it becomes a ruin. `SetRuined(world, building, destroyed)` ruins one at once (condition 0) or stands a ruin up whole (a level-file
-  ruin too), registered again with its doors, fixtures and item slots. The squads living in a ruin a mod makes move out as from a building the
-  player takes over (another house of their town for sale, never the ruin, else none), and a shop over its stock containers moves to their new
-  home's, else to a squad stock, keeping its fill count and restock time. A ruin goes as an override's does
+  ruin too, and a house an earlier owner left half rebuilt), registered again with its doors, fixtures and item slots. The squads living in a ruin a
+  mod makes move out as from a building the player takes over (another house of their town for sale, never a ruin, else none), and a shop over its
+  stock containers moves to their new home's, else to a squad stock, keeping its fill count and restock time; a squad away from the world then moves
+  out when it comes back, and a save keeps who moved out and where to. A ruin goes as an override's does
   ([buildings](game/buildings-production.md#ruined-by-residents): its doors, furniture and item slots with what they hold; drawn, pathed and lit
   as a ruin). `CanRuin(world, building)` says which they take: a building of a registered town that is not the player's and has a ruin (a
   `destroyed mesh`, or a wall gate); the calls return false, changing nothing, for any other, in a parallel phase, for a ruin (damage) or one

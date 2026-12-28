@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
@@ -42,12 +43,12 @@ public sealed partial class ProductionSystem
     /// Cached operator counts by site during an open <see cref="ProductionJobRound"/> (null outside a round), built once per look in
     /// <see cref="PrepareJobChecks"/> so worker checks avoid rescanning <see cref="ColdColumn.Operator"/> per job.
     /// </summary>
-    Dictionary<string, int>? _roundOperators;
+    OperatorCounts? _roundOperators;
 
     /// <summary>
-    /// Reused dictionary backing <see cref="_roundOperators"/> across look rounds.
+    /// Reused index backing <see cref="_roundOperators"/> across look rounds.
     /// </summary>
-    readonly Dictionary<string, int> _roundOperatorPool = new(StringComparer.Ordinal);
+    readonly OperatorCounts _roundOperatorPool = new();
 
     /// <summary>
     /// Gives each player character named a job of the order's type on its site (when the site exists); a type a code mod offers on buildings goes
@@ -503,9 +504,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Nearby chairs and suppliers, shared across workers until the layout changes.
+    /// The seats (<see cref="MachineRegistry.Seats"/>) within an idle character's walk (<see cref="FindSeat"/>), shared across workers until the
+    /// layout changes.
     /// </summary>
-    readonly MachineNeighborhood _chairs = new(SeatRange);
+    readonly MachineNeighborhood _chairs = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
     /// Supplier buckets cover the horizontal projection of the item finder's sphere.
@@ -523,7 +525,8 @@ public sealed partial class ProductionSystem
     readonly MachineNeighborhood _putTargetsInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
 
     /// <summary>
-    /// How far (X/Z) from where it idles a character sits down on a chair (engine choice: the original's sitter looks in its home town only).
+    /// How far (X/Z) from where it idles a character sits down on a chair that is not of the player town it stands in, such as one in a bought
+    /// house (engine choice: the original's sitter looks in the player town it stands in only, <see cref="SeatTown"/>).
     /// </summary>
     public const float SeatRange = 600;
 
@@ -538,7 +541,7 @@ public sealed partial class ProductionSystem
     /// with the jobs switch on and not sneaking (the tail has no slave test); Sleep and Sit not while it holds position, carries someone or is selected. <see cref="SquadAi.Ditch"/>: carried items a
     /// storage or machine takes go there (242; only with no queued orders). <see cref="SquadAi.Sleep"/>: an injured character lies in the bed the bed search
     /// finds (153, whose target finder it is, <b>Verified</b>; <see cref="Locks.FixtureRegistry.FindBed"/>) until healed (then 257 gets it up).
-    /// <see cref="SquadAi.Sit"/>: a free chair (275). The one it is on is kept while it holds (a bed within
+    /// <see cref="SquadAi.Sit"/>: a free chair (275, <see cref="FindSeat"/>). The one it is on is kept while it holds (a bed within
     /// <see cref="Locks.FixtureRegistry.BedSearchRange"/>). Distances are from the character.
     /// </summary>
     internal (TaskType Type, string Site)? ImplicitPick(World world, int slot)
@@ -582,16 +585,81 @@ public sealed partial class ProductionSystem
         // around does (Ai.IdleSeatPolicy); the building's own flag is not asked, so the player's people still sit in their private houses.
         if ((options & SquadAi.Sit) != 0)
         {
+            CampaignTown? town = null;
             if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { Public: true } kept
-                && Gap(kept.Position, at) <= SeatRange)
+                && SeatInReach(world, slot, cold, kept, at, ref town))
                 return (TaskType.SitAround, seat);
 
-            var seats = _chairs.Within(world, SiteStamp(world), world.Machines.Seats, at, world.Machines.SeatsRevision);
-            if (NearestSite(world, cold, at, SeatRange, seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
-                return (TaskType.SitAround, free);
+            if (FindSeat(world, slot, cold, at, ref town) is { } free) return (TaskType.SitAround, free);
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The town whose seats an idle character takes wherever they stand in it: the one it stands in when its side owns it (275's finder
+    /// <c>FUN_1408caf00</c>, <b>Verified</b>: the character's current town, vfunc 0x78, owned by a player's faction); none otherwise.
+    /// </summary>
+    CampaignTown SeatTown(World world, int slot, CharacterCold cold)
+    {
+        if (_towns is not { } towns) return CampaignTown.None;
+
+        var town = Ai.AiSystem.StatusTownNow(towns, world, slot, cold);
+        return !town.IsNone && world.Players.SideOwns(cold, town.Owner(world, towns)) ? town : CampaignTown.None;
+    }
+
+    /// <summary>
+    /// Whether an idle character at <paramref name="at"/> goes to the seat <paramref name="site"/>: one of <paramref name="town"/>
+    /// (<see cref="SeatTown"/>; <c>FUN_1408cebe0</c> keeps the pieces whose town it is, <see cref="TownLookup.TownOf"/>, whatever their distance)
+    /// within the bound of a job's walk (<c>FUN_1405a3370</c>, docs/game/ai-tasks.md "Perma-jobs", Range), or any within <see cref="SeatRange"/>.
+    /// The town is asked for with the first seat it matters to (null before).
+    /// </summary>
+    bool SeatInReach(World world, int slot, CharacterCold cold, BuildSite site, Vector3 at, ref CampaignTown? town)
+    {
+        if (Gap(site.Position, at) <= SeatRange) return true;
+        if (!InFinderRange(site.Position, at)) return false;
+
+        var own = town ??= SeatTown(world, slot, cold);
+        return !own.IsNone && TownLookup.TownOf(world, site) == own;
+    }
+
+    /// <summary>
+    /// The seat an idle character sits down on (275's finder <c>FUN_1408caf00</c>, <b>Verified</b>): in reach (<see cref="SeatInReach"/>), one it
+    /// may use, open to the public itself, not one it just found no way to (<c>FUN_1405b0290</c>) and not taken by another, walkers to it included.
+    /// The nearest, ties to the lower site id (engine choice: the original takes the first of an arbitrary order). Null when there is none.
+    /// </summary>
+    string? FindSeat(World world, int slot, CharacterCold cold, Vector3 at, ref CampaignTown? town)
+    {
+        if (world.Machines.Seats.Count == 0) return null;
+
+        var seats = _chairs.WithinFor(world, SiteStamp(world), world.Machines.Seats, at, world.Players.OfCharacter(cold)?.Index ?? -1,
+            includeOpen: true, world.Machines.SeatsRevision);
+
+        // Outside a look round (the tick thread) the operators are counted once for this search, with the first seat that could do.
+        bool counted = false;
+        string? best = null;
+        float bestGap = float.MaxValue;
+        for (int k = 0; k < seats.Count; k++)
+        {
+            var m = seats[k];
+            if (Site(world, m) is not { Complete: true, Public: true } site) continue;
+
+            float gap = Gap(site.Position, at);
+            if (gap > bestGap || (gap == bestGap && string.CompareOrdinal(m.Site, best) > 0) || !SeatInReach(world, slot, cold, site, at, ref town))
+                continue;
+            if (!world.Players.MayUse(cold, site) || cold.IsUnreachable(site.Id, world.Tick)) continue;
+            if (_roundOperators is null)
+            {
+                BuildRoundOperators(world);
+                counted = true;
+            }
+            if (!Free(world, slot, cold, site, m)) continue;
+
+            (best, bestGap) = (m.Site, gap);
+        }
+
+        if (counted) _roundOperators = null;
+        return best;
     }
 
     /// <summary>
@@ -644,47 +712,94 @@ public sealed partial class ProductionSystem
     /// </summary>
     void BuildRoundOperators(World world)
     {
-        var counts = _roundOperatorPool;
-        counts.Clear();
-        var table = world.Characters;
-        foreach (int i in table.Slots(ColdColumn.Operator))
-        {
-            ref readonly var n = ref table.Next[i];
-            if (!n.Alive || table.Cold(i) is not { } cold) continue;
-
-            string? s1 = cold.OperateSite is { } opSite && OnOperateTask(in n, cold, opSite, world.Machines.Find(opSite)) ? opSite : null;
-            string? s2 = null, s3 = null, s4 = null;
-            if (cold.Ai is { } mind)
-            {
-                if (mind.WorkPost is { } post) s2 = WorkSiteId(post);
-                if (mind.WorkOperate is { } op) s3 = WorkSiteId(op);
-                if (mind.PretendAt is { Kind: Meitou.Data.World.HomeSpotKind.Workstation, Piece: { } piece }
-                    && mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax
-                    && (CharacterTask)n.Task == CharacterTask.Idle)
-                {
-                    s4 = TownWorkPrefix + piece;
-                }
-            }
-
-            if (s1 is not null) IncrementOperator(counts, s1);
-            if (s2 is not null && !string.Equals(s2, s1, StringComparison.Ordinal)) IncrementOperator(counts, s2);
-            if (s3 is not null && !string.Equals(s3, s1, StringComparison.Ordinal) && !string.Equals(s3, s2, StringComparison.Ordinal))
-                IncrementOperator(counts, s3);
-            if (s4 is not null && !string.Equals(s4, s1, StringComparison.Ordinal) && !string.Equals(s4, s2, StringComparison.Ordinal)
-                && !string.Equals(s4, s3, StringComparison.Ordinal))
-            {
-                IncrementOperator(counts, s4);
-            }
-        }
-
-        _roundOperators = counts;
+        _roundOperatorPool.Gather(world);
+        _roundOperators = _roundOperatorPool;
     }
 
     /// <summary>
-    /// Increments the operator count for <paramref name="site"/> in <paramref name="counts"/>.
+    /// Operators per site for a single read-only sweep. Keep town keys separate so an AI workstation or layout piece needs no prefixed string.
     /// </summary>
-    static void IncrementOperator(Dictionary<string, int> counts, string site) =>
-        counts[site] = counts.GetValueOrDefault(site) + 1;
+    internal sealed class OperatorCounts
+    {
+        /// <summary>
+        /// Player-built sites, indexed by site id.
+        /// </summary>
+        readonly Dictionary<string, (int Last, int Count)> _sites = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Town workplaces and pieces, indexed by their unprefixed keys.
+        /// </summary>
+        readonly Dictionary<string, (int Last, int Count)> _town = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Operators counted for a site, excluding the additional pretend users of training dummies, which are checked live.
+        /// </summary>
+        public int Count(string site)
+        {
+            if (!IsTownWork(site)) return _sites.GetValueOrDefault(site).Count;
+
+            var key = site.AsSpan(TownWorkPrefix.Length);
+            return _town.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(key, out var entry) ? entry.Count : 0;
+        }
+
+        /// <summary>
+        /// Each character contributes once to every site it works, even when it also holds that site as an AI post.
+        /// </summary>
+        public void Gather(World world)
+        {
+            _sites.Clear();
+            _town.Clear();
+
+            var table = world.Characters;
+            foreach (int i in table.Slots(ColdColumn.Operator))
+            {
+                ref readonly var next = ref table.Next[i];
+                if (!next.Alive || table.Cold(i) is not { } cold) continue;
+
+                if (next.Task == (byte)CharacterTask.Operate && cold.OperateSite is { } site)
+                {
+                    var machine = world.Machines.Find(site);
+                    if (OnOperateTask(in next, cold, site, machine)) AddSite(i, site, machine);
+                }
+
+                if (cold.Ai is not { } mind) continue;
+
+                if (mind.WorkPost is { } post) AddWorkplace(i, post);
+                if (mind.WorkOperate is { } work && !ReferenceEquals(work, mind.WorkPost)) AddWorkplace(i, work);
+                if (PretendPiece(in next, cold) is { } piece) Add(_town, piece, i);
+            }
+        }
+
+        /// <summary>
+        /// Counts a work post or an AI's current workplace under the same id as <see cref="WorkSiteId"/>.
+        /// </summary>
+        void AddWorkplace(int slot, TownBuilding building)
+        {
+            if (building.RuntimeKey is { } site) AddSite(slot, site, null);
+            else Add(_town, building.Key, slot);
+        }
+
+        /// <summary>
+        /// Uses a machine's cached key when it has one. A workplace can be held before its machine exists.
+        /// </summary>
+        void AddSite(int slot, string site, Machine? machine)
+        {
+            if (IsTownWork(site)) Add(_town, machine?.Place ?? WorkplaceKey(site), slot);
+            else Add(_sites, site, slot);
+        }
+
+        /// <summary>
+        /// Within a single slot's turn, a second mention of the same key counts no extra operator.
+        /// </summary>
+        static void Add(Dictionary<string, (int Last, int Count)> counts, string key, int slot)
+        {
+            ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out bool exists);
+            if (exists && entry.Last == slot) return;
+
+            entry.Last = slot;
+            entry.Count++;
+        }
+    }
 
     /// <summary>
     /// The training dummy's gain per second of the continuous entry (<b>Verified</b>, <c>UseableStuff</c> vfunc 0x4b0: <c>FUN_1408c64f0</c> with
@@ -1237,6 +1352,8 @@ public sealed partial class ProductionSystem
                 ? Nothing
                 : null;
         }
+        if (IsShopCounter(m))
+            return OperatorsOf(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= 1 ? Nothing : null;
         if (!m.Data.Operable) return Nothing;
         if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
         if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
@@ -1624,7 +1741,7 @@ public sealed partial class ProductionSystem
     /// A loose stack (not the character's own kit) the storage takes, room aside.
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
-        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && !store.Closed
+        IsLoose(item) && !store.Closed
             && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
 
     /// <summary>
@@ -1636,15 +1753,17 @@ public sealed partial class ProductionSystem
             && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
-    /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13) also
-    /// what the carrier wears: its mover <c>FUN_140340da0</c> goes over the finder's own list (<c>FUN_140748bc0</c>), worn weapons and armour
-    /// included. Into a function 2 one (<c>FUN_140343780</c>) no item whose worn flag (<c>+0x129</c>) is set, but where it holds weapons
-    /// (<paramref name="type"/>) also the one on the back (<c>FUN_140747e00</c>). <b>Verified</b>. The original does not ask whether that one is
-    /// stolen; here only stolen ones are asked about (engine choice), and a fitted limb stays on.
+    /// Whether 184 Ditching loot moves the item out of where its carrier has it (#3578). Into a <paramref name="general"/> storage (function 13)
+    /// also what the carrier wears: its mover <c>FUN_140340da0</c> goes over the finder's own list (<c>FUN_140748bc0</c>,
+    /// <see cref="Kidnap.TownDutySystem.LootOf"/>), worn weapons and armour included. A bag goes whole with what it holds: neither the list, the
+    /// mover nor the store's add (<c>FUN_140745c80</c>) asks for its contents. Into a function 2 one (<c>FUN_140343780</c>) no item whose worn flag
+    /// (<c>+0x129</c>) is set, but where it holds weapons (<paramref name="type"/>) also the one on the back (<c>FUN_140747e00</c>).
+    /// <b>Verified</b>. The original does not ask whether that one is stolen; here only stolen ones are asked about (engine choice), and a fitted
+    /// limb stays on.
     /// </summary>
     internal static bool MovesLoot(Items.ItemInstance item, bool general, FcsRecordType type) =>
-        !item.LockedOn && item.Contents is null
-            && (IsLoose(item) || (general ? !InventoryCommands.IsLimbSection(item.Section)
+        !item.LockedOn
+            && (InventoryCommands.IsGridSection(item.Section) || (general ? !InventoryCommands.IsLimbSection(item.Section)
                 : type == FcsRecordType.Weapon && item.Section == "back"));
 
     /// <summary>

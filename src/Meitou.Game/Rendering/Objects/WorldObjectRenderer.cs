@@ -210,6 +210,27 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Optional synthetic indoor room volume for the graphics test studio (<see cref="Scenarios.GraphicsStudio"/>): supplies <see cref="InteriorFor"/>
+    /// and <see cref="GiInteriorFocus"/> so DDGI room probes and traced indoor lamps operate inside the Cornell Box.
+    /// </summary>
+    internal InteriorVolume? StudioRoom { get; set; }
+
+    /// <summary>
+    /// Optional explicit material overrides for synthetic/studio placements, keyed by placement id or mesh path.
+    /// </summary>
+    internal Dictionary<string, SurfaceMaterial>? StudioMaterials { get; set; }
+
+    /// <summary>
+    /// The object mesh cache (exposed for registering procedural studio meshes).
+    /// </summary>
+    internal ObjectMeshCache MeshCache => _meshes;
+
+    /// <summary>
+    /// The object texture cache (exposed for registering procedural studio textures).
+    /// </summary>
+    internal WorldTextureCache TextureCache => _textureCache;
+
+    /// <summary>
     /// Finds the textures of a mesh's parts (the <see cref="DebrisRenderer"/> shares it).
     /// </summary>
     public MaterialResolver Resolver => _resolver;
@@ -747,8 +768,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             {
                 DropGhost(slot);
                 slot.Parts = parts;
-                slot.Base = [.. parts.Where(p => !p.Interior)];
-                foreach (var p in slot.Base) slot.Instances.Add(_streamer.MakeLoose(p));
+                slot.Base = [.. parts.Where(p => !p.RenderHidden)];
+                foreach (var p in slot.Base) slot.Instances.Add(_streamer.MakeLoose(p, inWorld: false));
             }
             slot.State = state;
             for (int i = 0; i < slot.Instances.Count; i++)
@@ -757,6 +778,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 var inst = slot.Instances[i];
                 inst.Placed = slot.Base[i] with { Transform = transform };
                 inst.Transform = transform;
+                if (inst.Gpu is null && inst.Mesh.Status == ObjectMesh.State.Resident && Resolve(inst))
+                    _streamer.Loose.Unresolved.Remove(inst);
                 inst.Centre = inst.Gpu is { } gpu ? Vector3.Transform(gpu.Centre, transform) : transform.Translation;
             }
         }
@@ -775,14 +798,24 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The ghosts' instances into the batches at their LOD levels, tinted by their state (or drawn in normal colours with white highlight + outline
-    /// masks when <see cref="MeitouGhosts"/> is set); an instance whose mesh was unloaded waits for it again.
+    /// Sun direction of the last main-view colour pass, reused by <see cref="DrawSelectionMasks"/> so post-process ghost previews match scene lighting.
+    /// </summary>
+    Vector3 _lastLightDir = Vector3.UnitY;
+
+    /// <summary>
+    /// The ghosts' instances into the batches at their LOD levels (Faithful mode), or directly into the post-process ghost mask
+    /// (<see cref="RecordGhostOutline"/>) when <see cref="MeitouGhosts"/> is set so Meitou ghosts and usage-node markers render with smooth true
+    /// alpha blending after GI, AO and upscaling without writing dithered depth into the scene.
     /// </summary>
     void DrawGhosts(Vector3 eye, Vector4[] frustum, long now)
     {
+        if (InReflection) return;
+
         bool meitou = MeitouGhosts;
         foreach (var slot in _ghostSlots)
         {
+            if (HasPendingGhostPart(slot)) continue;
+
             int tint = slot.State switch
             {
                 GhostState.Valid => BatchKind.Ghost,
@@ -790,9 +823,6 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 GhostState.UseNode => BatchKind.GhostMarker,
                 _ => BatchKind.GhostQueued,
             };
-            bool marker = slot.State == GhostState.UseNode;
-            bool queued = slot.State is GhostState.Queued or GhostState.QueuedSelected;
-            float coverage = meitou && !marker ? (queued ? 0.82f : 1.0f) : 0.65f;
             foreach (var inst in slot.Instances)
             {
                 if (inst.Gpu is not { } gpu) continue;
@@ -807,11 +837,27 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 DrawnInstances++;
                 int level = Math.Max(gpu.Curve.Select(Math.Max(value, 0) * LodBias), gpu.MinLevel);
 
-                Add(gpu, inst.Materials!, level, inst.Transform, 0, coverage, value, ghost: tint);
-                if (meitou && !marker)
-                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, inst.Centre, inst.Radius);
+                if (meitou)
+                {
+                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, BackCulled(inst.Placed), inst.Centre,
+                        inst.Radius);
+                    continue;
+                }
+
+                Add(gpu, inst.Materials!, level, inst.Transform, 0, 0.65f, value, ghost: tint);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether any loadable part of <paramref name="slot"/> has not finished resolving yet (prevents partial interior debris from flashing before
+    /// its building shell resolves).
+    /// </summary>
+    static bool HasPendingGhostPart(GhostSlot slot)
+    {
+        foreach (var inst in slot.Instances)
+            if (inst.Gpu is null && inst.Mesh.Status != ObjectMesh.State.Failed) return true;
+        return false;
     }
 
     /// <summary>
@@ -1399,9 +1445,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         // A part's look comes from the material the layout chose (which differs per town), else from the resolver's candidates.
         var key = inst.Placed.MeshPath;
-        var mkey = inst.Placed.Material is { } spec
-            ? (key.ToLowerInvariant(), inst.Placed.FarmPlant ? "farm" : "spec", spec.StringId)
-            : (key.ToLowerInvariant(), inst.Placed.Source.StringId, inst.Placed.Owner.StringId);
+        var mkey = StudioMaterials is { } sm && sm.ContainsKey(inst.Placed.PlacementId)
+            ? (key.ToLowerInvariant(), "studio", inst.Placed.PlacementId)
+            : inst.Placed.Material is { } spec
+                ? (key.ToLowerInvariant(), inst.Placed.FarmPlant ? "farm" : "spec", spec.StringId)
+                : (key.ToLowerInvariant(), inst.Placed.Source.StringId, inst.Placed.Owner.StringId);
         bool made = !_materialSets.TryGetValue(mkey, out var set);
         if (made) _materialSets[mkey] = set = MakeMaterials(inst.Placed, gpu);
         inst.Materials = set!;
@@ -1423,11 +1471,16 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         var result = new ObjectPartMaterial[gpu.Parts.Count];
         string source = $"'{placed.Source.Name}'", owner = $"'{placed.Owner.Name}'";
-        var chosen = placed.Material is not { } spec
+        SurfaceMaterial? studio = null;
+        if (StudioMaterials is { } sm)
+            _ = sm.TryGetValue(placed.PlacementId, out studio) || sm.TryGetValue(placed.MeshPath, out studio);
+        var chosen = studio ?? (placed.Material is not { } spec
             ? null
             : placed.FarmPlant
                 ? BuildingMaterial.FromFarmSpec(spec)
-                : BuildingMaterial.FromSpec(spec);
+                : spec.Type == Data.Fcs.FcsRecordType.MaterialSpecsClothing
+                    ? MaterialResolver.Clothing(spec)
+                    : BuildingMaterial.FromSpec(spec));
         for (int i = 0; i < gpu.Parts.Count; i++)
         {
             var m = chosen ?? _resolver.Candidates(placed.MeshPath, new OgreSubMesh { MaterialName = gpu.Parts[i].MaterialName })
@@ -1435,6 +1488,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                         StringComparison.Ordinal) ? 1 : 0))
                 .FirstOrDefault();
             m = GlassBottles.Apply(m, placed.MeshPath, [placed.Source.StringId, placed.Owner.StringId], _assets);
+            m = ApplySidecarPbr(m);
             bool border = m?.BorderAddressing ?? false;
 
             // A map nothing can read is not loaded (<see cref="Material"/> never reads it): the normal map only with tangents, for an ALPHA
@@ -1468,9 +1522,38 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     && !placed.FarmPlant && !placed.Interior
                     && !(m?.Foliage ?? false) && !(m?.Emissive ?? false) && m?.Alpha != AlphaSource.Opacity,
                 MetalMap = m?.Metal is null ? null : _textureCache.Get(m.Metal, border, deferred: true),
+                MetalMap2 = wantSecond && m?.Metal2 is not null ? _textureCache.Get(m.Metal2, border, deferred: true) : null,
+                EmissiveMap = m?.EmissiveMap is null ? null : _textureCache.Get(m.EmissiveMap, border, deferred: true),
             };
         }
         return new ObjectMaterialSet(result);
+    }
+
+    /// <summary>
+    /// Each layer can have its own mask and packing. An unmodified layer keeps the record's decoder, even when its neighbour uses PBR.
+    /// </summary>
+    SurfaceMaterial? ApplySidecarPbr(SurfaceMaterial? m)
+    {
+        if (m is null || m.ExplicitVanilla || !PbrMaterialMode.AnyObjectPbr) return m;
+
+        var first = PbrBinding.Resolve(_assets, m.Pbr, m.Diffuse, m.Metal, m.EmissiveMap);
+        var second = PbrBinding.Resolve(_assets, m.Pbr, m.Diffuse2, m.Metal2);
+        if (first.Spec == m.Pbr && first.Mask == m.Metal && first.Emissive == m.EmissiveMap
+            && second.Spec == m.Pbr && second.Mask == m.Metal2) return m;
+
+        // The draw has one emissive multiplier. A MEWA second layer can be the sole scalar source beside an ORM or vanilla first layer.
+        var spec = first.Spec;
+        if (first.Emissive is null && !spec.Channels.HasMaskEmissive && second.Spec.Channels.HasMaskEmissive)
+            spec = spec with { EmissiveMult = second.Spec.EmissiveMult };
+
+        return m with
+        {
+            Pbr = spec,
+            PbrChannels2 = m.Diffuse2 is null ? null : second.Spec.Channels,
+            Metal = first.Mask,
+            Metal2 = second.Mask,
+            EmissiveMap = first.Emissive,
+        };
     }
 
     /// <summary>
@@ -1528,8 +1611,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     into.Add(inst);
 
         // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
+        // Placement ghosts, offscreen icon props and stage props have InWorld = false so GI and traced shadows ignore them.
         foreach (var inst in _streamer.Loose.Real)
-            if (inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
+            if (inst.InWorld && inst.Gpu is not null && inst.Materials is not null && Vector3.Distance(inst.Centre, eye) - inst.Radius <= range
                 && !LeftOutOfRays(inst.Placed) && !Arriving(inst)) into.Add(inst);
     }
 
@@ -1557,7 +1641,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     static void AddStanding(List<ObjectStreamer.Instance> instances, Vector3 at, float reach, List<Vector4> spheres)
     {
         foreach (var inst in instances)
-            if (inst.Gpu is not null && Vector3.Distance(inst.Centre, at) - inst.Radius <= reach) spheres.Add(new Vector4(inst.Centre, inst.Radius));
+            if (inst.InWorld && inst.Gpu is not null && Vector3.Distance(inst.Centre, at) - inst.Radius <= reach)
+                spheres.Add(new Vector4(inst.Centre, inst.Radius));
     }
 
     /// <summary>
@@ -1903,12 +1988,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// The loaded mask of a building or one of its layout objects (building id / item id).
     /// </summary>
-    public InteriorVolume? InteriorFor(string placementId) => _streamer.Rooms.For(placementId);
+    public InteriorVolume? InteriorFor(string placementId) =>
+        StudioRoom is { } sr && placementId.StartsWith(sr.PlacementId, StringComparison.Ordinal) ? sr : _streamer.Rooms.For(placementId);
 
     /// <summary>
     /// The loaded mask of a building or one of its layout objects (building id / item id); includes ruins when <paramref name="ruins"/> is set.
     /// </summary>
-    public InteriorVolume? InteriorFor(string placementId, bool ruins) => _streamer.Rooms.For(placementId, ruins);
+    public InteriorVolume? InteriorFor(string placementId, bool ruins) =>
+        StudioRoom is { } sr && placementId.StartsWith(sr.PlacementId, StringComparison.Ordinal) ? sr : _streamer.Rooms.For(placementId, ruins);
 
     /// <summary>
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
@@ -1978,6 +2065,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     internal Vector3? GiInteriorFocus(Vector3 target)
     {
+        if (StudioRoom is { } sr) return new Vector3(target.X, Math.Clamp(target.Y, sr.YMin, sr.YMax), target.Z);
         if (InteriorView.Count == 0) return null;
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
@@ -2179,7 +2267,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// Whether building <paramref name="placementId"/> is currently closed (not in <see cref="InteriorView"/> and not an open construction site).
     /// </summary>
     internal bool IsClosedBuilding(string placementId) =>
-        !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
+        (StudioRoom is null || placementId != StudioRoom.PlacementId)
+        && !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
 
     /// <summary>
     /// Whether a building placed inside another (<see cref="PlacedMesh.Contained"/>) is hidden: the building whose hull holds it shows its outside
@@ -2275,7 +2364,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// id,
     /// <see cref="PlacedMesh.ContainerId"/>) when its volume is one of those containing the point.
     /// </summary>
-    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer) => _streamer.Rooms.At(p, margin, prefer);
+    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer) =>
+        StudioRoom is { } sr && sr.Contains(p, margin) ? sr : _streamer.Rooms.At(p, margin, prefer);
 
     /// <summary>
     /// Whether the interior view leaves a building part out: an interior part (or inside-only furniture) of a building seen from outside, or, in the
@@ -2286,6 +2376,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     bool InteriorHidden(PlacedMesh p)
     {
         if (OutOfIsolation(p)) return true;
+        if (StudioRoom is { } sr && (p.ParentPlacementId ?? p.PlacementId).StartsWith(sr.PlacementId, StringComparison.Ordinal)) return false;
         if (InteriorDebug.HideMesh is { } hide && p.Kind == PlacedKind.BuildingPart && p.MeshPath.Contains(hide, StringComparison.OrdinalIgnoreCase))
             return true;
         if (p.Kind != PlacedKind.BuildingPart) return false;
@@ -2381,7 +2472,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// What <see cref="InteriorHidden"/> leaves out whatever the viewed floor: an interior part of a building not in the interior view.
     /// </summary>
     bool OutsideHidden(PlacedMesh p) =>
-        OutOfIsolation(p) || p.Kind == PlacedKind.BuildingPart && p.Interior && !InteriorView.ContainsKey(p.ParentPlacementId ?? p.PlacementId);
+        OutOfIsolation(p) || p.Kind == PlacedKind.BuildingPart && p.Interior
+        && (StudioRoom is null || !(p.ParentPlacementId ?? p.PlacementId).StartsWith(StudioRoom.PlacementId, StringComparison.Ordinal))
+        && !InteriorView.ContainsKey(p.ParentPlacementId ?? p.PlacementId);
 
     /// <summary>
     /// A point's last <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> answer, kept by the asker (a character): good while the interiors are the
@@ -2502,6 +2595,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         if (Moving.Count > 0 && !_landmarksOnly && _casters != DepthCasters.Still) DrawMoving(real, eye, frustum, options, now);
 
         // The placement ghost (Build mode): its parts at the cursor, dithered and tinted green or red; not in a shadow or the landmarks-only pass.
+        if (!_depthPass && !InReflection) _lastLightDir = light;
         if (_ghostsDrawn && !_depthPass && !_landmarksOnly) DrawGhosts(eye, frustum, now);
         if (!NoDistant && !_landmarksOnly && still) DrawTowns(eye, frustum, now);
 
@@ -2688,6 +2782,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         if (inst.TerrainMode && options.Textures)
         {
+            // Selected TERRAIN-mode map features (level editor) also feed the selection mask so they show an outline.
+            if (!_depthPass && _selecting.Count > 0 && inst.Materials is { } materials && SelectingKey(inst.Placed) is { } selectedTerrainKey)
+            {
+                var blend = gpu.Curve.Blend(lodValue * LodBias);
+                if (gpu.MinLevel > 0) blend = new LodBlend(Math.Max(blend.Lower, gpu.MinLevel), Math.Max(blend.Upper, gpu.MinLevel), blend.T);
+                _selectionDraws.Add(new(selectedTerrainKey, gpu, materials, blend, inst.Transform, w, value, BackCulled(inst.Placed), false,
+                    inst.Centre, inst.Radius));
+            }
+
             // The terrain shader's path: one draw each, no fading, the level the game would pick.
             int level = gpu.Curve.Select(lodValue * LodBias);
             var g = gpu.Manual[level] ?? gpu;
@@ -2797,15 +2900,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// w).
     /// </summary>
     void AddLevels(GpuObjectMesh gpu, ObjectMaterialSet materials, LodBlend blend, Matrix4x4 m, float weight, float near, bool backCull, bool site,
-        bool highlight = false, bool cut = false)
+        bool highlight = false, bool cut = false, int ghost = 0)
     {
         if (!blend.IsBlending)
         {
-            Add(gpu, materials, blend.Lower, m, 0, weight >= 0.999f ? 2 : weight, near, backCull, site, highlight: highlight, cut: cut);
+            Add(gpu, materials, blend.Lower, m, 0, weight >= 0.999f ? 2 : weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
             return;
         }
-        Add(gpu, materials, blend.Upper, m, 0, blend.T * weight, near, backCull, site, highlight: highlight, cut: cut);
-        Add(gpu, materials, blend.Lower, m, blend.T * weight, weight, near, backCull, site, highlight: highlight, cut: cut);
+        Add(gpu, materials, blend.Upper, m, 0, blend.T * weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
+        Add(gpu, materials, blend.Lower, m, blend.T * weight, weight, near, backCull, site, highlight: highlight, cut: cut, ghost: ghost);
     }
 
     /// <summary>
@@ -3189,7 +3292,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 else
                 {
                     var pm = b.Materials.Parts[Math.Min(i, b.Materials.Parts.Length - 1)];
-                    Material(ref d, gp, pm, options);
+                    Material(ref d, gp, pm, options, untextured: b.Ghost == 4);
 
                     // The placement ghost: usage-node markers (4) always use the flat green tint (no surface texture); Faithful mode tints via positive
                     // RGB; Meitou mode uses negative-x sentinel modes for normal colours + white sheen.
@@ -3211,7 +3314,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                     }
 
                     // A part whose diffuse map is not resident yet is drawn plain grey (pop-in the benchmark counts).
-                    if (!_depthPass && options.Textures && d.Diffuse == 0 && pm.WantsDiffuse) _untexturedDraws++;
+                    if (!_depthPass && options.Textures && b.Ghost != 4 && d.Diffuse == 0 && pm.WantsDiffuse) _untexturedDraws++;
                     bool dithered = d.Push.AlphaSource == (int)AlphaSource.Opacity;
                     d.TwoSided = pm.Material is { DoubleSided: true };
                     d.Solid = !_depthPass && !b.Fading && !b.Cut && d.Push.AlphaThreshold == 0f && !dithered;
@@ -3262,12 +3365,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// A part's material into a draw: the texture keys the options and the part's vertex streams allow, and the push block's material fields.
+    /// Set <paramref name="untextured"/> for usage-node markers so their placeholder missing-texture diffuse is ignored.
     /// </summary>
-    static void Material(ref ObjDraw d, GpuObjectPart gp, ObjectPartMaterial pm, WorldRenderOptions options)
+    static void Material(ref ObjDraw d, GpuObjectPart gp, ObjectPartMaterial pm, WorldRenderOptions options, bool untextured = false)
     {
         var m = pm.Material;
         uint diffuse = pm.Diffuse;
-        bool textured = options.Textures && diffuse != 0;
+        bool textured = !untextured && options.Textures && diffuse != 0;
         uint normalId = textured ? pm.Normal : 0;
         bool normal = options.NormalMaps && textured && normalId != 0 && gp.HasTangents;
         uint diffuse2 = textured ? pm.Diffuse2 : 0;
@@ -3277,37 +3381,58 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         // bottle's own (GlassBottles) with the glass switch off.
         bool seeThrough = alpha == AlphaSource.Opacity && textured && diffuse2 != 0 && (GlassBottles.Enabled || m?.BuiltInGlass != true);
         bool dual = textured && diffuse2 != 0 && gp.HasColours && alpha != AlphaSource.Opacity;
+
         d.Diffuse = textured ? diffuse : 0;
         d.Normal = normalId;
         d.Diffuse2 = dual || seeThrough ? diffuse2 : 0;
         d.Normal2 = dual ? pm.Normal2 : 0;
         d.Metal = textured ? pm.Metal : 0;
+        d.Metal2 = dual ? pm.Metal2 : 0;
+        d.EmissiveTex = textured ? pm.EmissiveTex : 0;
+
         bool noCutMap = alpha == AlphaSource.NormalAlpha && normalId == 0 || alpha == AlphaSource.Opacity && !seeThrough;
         if (!textured || noCutMap) alpha = AlphaSource.None;
 
-        // The cut-out and emissive masks are the normal map's alpha: sampled whenever the map exists (the lighting checks for tangents itself).
-        bool cut = alpha == AlphaSource.NormalAlpha;
-        bool emissive = textured && normalId != 0 && (m?.Emissive ?? false);
-        var tile = m?.Tile ?? Vector2.One;
+        MaterialChannels(ref d, m, textured, dual, normal, alpha);
         ref var pc = ref d.Push;
         pc.NormalSwizzled = pm.Swizzled ? 1u : 0u;
         pc.HasDiffuse = textured ? 1u : 0u;
-        pc.HasNormal = normal || cut || emissive ? 1u : 0u;
         pc.HasDual = dual ? 1u : 0u;
         pc.Triplanar = textured && (m?.Triplanar ?? false) ? 1u : 0u;
-        pc.Tile = tile;
-        pc.AlphaSource = (int)alpha;
-        pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3);
-        pc.GreyChannel = textured ? m?.GreyChannel ?? -1 : -1;
+        pc.Tile = m?.Tile ?? Vector2.One;
         pc.Tint = m?.Tint ?? Vector3.One;
-        pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
-        pc.Emissive = emissive ? 1u : 0u;
         pc.UseVertexColour = gp.HasColours && (m?.VertexColours ?? false) ? 1u : 0u;
         pc.Specular = textured ? m?.SpecularMult ?? 1 : 0.3f;
-        pc.Spare = (pm.Dust ? MeshSurface.Dust : 0u) | (m?.Foliage ?? false ? MeshSurface.Foliage : 0u)
+
+        uint emissiveMultBits = PbrMaterialMode.PackEmissiveMult8(m?.EmissiveMult ?? PbrMaterialMode.DefaultRgbEmissiveMult) << 24;
+        pc.Spare = emissiveMultBits | (pm.Dust ? MeshSurface.Dust : 0u) | (m?.Foliage ?? false ? MeshSurface.Foliage : 0u)
             | (m?.Dust ?? false ? MeshSurface.TriplanarDust : 0u)
             | (textured && MetalTextures.Enabled && MetalTextures.Holds(m?.Diffuse) ? MeshSurface.MetalByTexture : 0u)
             | (seeThrough && m!.BuiltInGlass ? MeshSurface.Glass : 0u);
+    }
+
+    /// <summary>
+    /// Each layer's PBR selectors ride above a channel byte in the existing push block. A missing second descriptor inherits the first.
+    /// </summary>
+    static void MaterialChannels(ref ObjDraw d, SurfaceMaterial? m, bool textured, bool dual, bool normal, AlphaSource alpha)
+    {
+        var first = textured ? m?.PbrChannels ?? PbrChannels.None : PbrChannels.None;
+        var second = dual ? m?.PbrChannels2 ?? first : PbrChannels.None;
+        bool pbr = first.IsPbr || second.IsPbr;
+        int grey = textured ? Math.Clamp(m?.GreyChannel ?? -1, -1, 3) : -1;
+
+        // Cut-outs and the legacy EMISSIVE fallback use normal alpha even without tangents or normal-map lighting.
+        bool emissive = textured && (pbr || d.Normal != 0) && (m?.Emissive ?? false);
+        bool normalEmission = emissive && d.Normal != 0 && d.EmissiveTex == 0 && !first.HasMaskEmissive;
+
+        ref var pc = ref d.Push;
+        pc.HasNormal = normal || alpha == AlphaSource.NormalAlpha || normalEmission ? 1u : 0u;
+        pc.Emissive = emissive ? 1u : 0u;
+        pc.AlphaSource = (int)alpha;
+        pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
+        pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3) | (int)(first.Packed << 8);
+        pc.GreyChannel = (grey & 0xFF) | (int)(second.Packed << 8);
+        pc.FadeMode |= (pbr ? 8 : 0) | (m?.OpenGlNormals ?? false ? 32 : 0);
     }
 
     /// <summary>
@@ -3374,8 +3499,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             pc.Normal = Texture(d.Normal);
             pc.Diffuse2 = Texture(d.Diffuse2);
             pc.Normal2 = Texture(d.Normal2);
-            pc.MetalMap = d.Metal == 0 ? 0 : Texture(d.Metal) + 1;
-            pc.Spare = (pc.Spare & 0xFFu) | (_scaffoldGrid is { Key: not 0 } grid ? (Texture(grid.Key) + 1) << 8 : 0);
+            pc.MetalMap = PackMetalMaps(d.Metal, d.Metal2);
+            pc.FadeMode = (pc.FadeMode & 0xFFFF) | (d.EmissiveTex == 0 ? 0 : (int)(((Texture(d.EmissiveTex) + 1u) & 0xFFFFu) << 16));
+            pc.Spare = (pc.Spare & 0xFF0000FFu) | (_scaffoldGrid is { Key: not 0 } grid ? ((Texture(grid.Key) + 1u) & 0xFFFFu) << 8 : 0u);
             var part = d.Part;
             bool solid = d.Solid && solidSegment != 0;
             bool noBlend = colourPass;
@@ -3617,10 +3743,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         public uint FirstInstance, Instances;
 
         /// <summary>
-        /// The texture keys (<see cref="WorldTexture.Key"/>, 0: none) of the diffuse and normal maps, of the second set and of the metalness map;
-        /// <see cref="RecordDraws"/> turns them into bindless indices.
+        /// The texture keys (<see cref="WorldTexture.Key"/>, 0: none) of the diffuse and normal maps, of the second set, of the metalness/ORM maps
+        /// and of an optional RGB emissive map; <see cref="RecordDraws"/> turns them into bindless indices.
         /// </summary>
-        public uint Diffuse, Normal, Diffuse2, Normal2, Metal;
+        public uint Diffuse, Normal, Diffuse2, Normal2, Metal, Metal2, EmissiveTex;
 
         /// <summary>
         /// The push constants (the texture indices patched in when recorded).
@@ -3952,6 +4078,17 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Packs the primary and dual-texture metalness/PBR mask bindless indices into one 32-bit push word (low 16 bits = metal1 + 1, high 16 bits
+    /// = metal2 + 1; 0 means unbound).
+    /// </summary>
+    uint PackMetalMaps(uint metal, uint metal2)
+    {
+        uint lo = metal == 0 ? 0u : (Texture(metal) + 1u) & 0xFFFFu;
+        uint hi = metal2 == 0 ? 0u : (Texture(metal2) + 1u) & 0xFFFFu;
+        return lo | (hi << 16);
+    }
+
+    /// <summary>
     /// Whether held draw <paramref name="d"/> is drawn as glass this frame: a glass bottle with the scene's copy.
     /// </summary>
     bool DrawnAsGlass(in ObjDraw d) => IsGlass(d) && _glassSceneIndex is not null;
@@ -3985,8 +4122,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.Normal = Texture(d.Normal);
         pc.Diffuse2 = Texture(d.Diffuse2);
         pc.Normal2 = glass ? _glassSceneIndex!.Value : Texture(d.Normal2);
-        pc.MetalMap = d.Metal == 0 ? 0 : Texture(d.Metal) + 1;
-        pc.Spare &= glass ? 0xFFu : 0xFFu & ~MeshSurface.Glass;
+        pc.MetalMap = PackMetalMaps(d.Metal, d.Metal2);
+        pc.FadeMode = (pc.FadeMode & 0xFFFF) | (d.EmissiveTex == 0 ? 0 : (int)(((Texture(d.EmissiveTex) + 1u) & 0xFFFFu) << 16));
+        pc.Spare = (pc.Spare & 0xFF000000u) | (pc.Spare & (glass ? 0xFFu : 0xFFu & ~MeshSurface.Glass));
 
         var part = d.Part;
         ref var n = ref part.BlendedNative;

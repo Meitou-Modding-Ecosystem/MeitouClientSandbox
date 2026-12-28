@@ -149,6 +149,7 @@ public sealed class TownBuildingBuilder
         string gun = record.GetReferences("gun turret").Select(r => r.TargetStringId).FirstOrDefault() ?? "";
         var post = new TurretPost(resolved.Position, YawOf(b.Rotation), fn.GetFloat("use range", 10), gun, MountedOn(_instances, state))
         {
+            Rotation = UnitOf(b.Rotation),
             Floor = state?.GetInt("floornum") ?? 0,
             Contained = NamesBuilding(state, "isInsideBuilding") || NamesBuilding(state, "mounted"),
         };
@@ -160,7 +161,7 @@ public sealed class TownBuildingBuilder
     /// What the building's layouts put in it; with no contents laid out (or no layouts or state) only whether it has <c>interior</c> parts.
     /// </summary>
     TownBuildingContents ContentsOf(ResolvedBuilding resolved, GameRecord? state) =>
-        _contents && _layouts is not null && state is not null
+        _contents && _layouts is not null && (state is not null || resolved.Placement.InteriorLayout is not null)
             ? TownBuildingContents.Lay(_db, _layouts, resolved, state, _beds, _functions)
             : new TownBuildingContents { Furnished = resolved.Record.GetReferences("interior").Count > 0 };
 

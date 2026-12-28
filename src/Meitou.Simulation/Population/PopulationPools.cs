@@ -301,9 +301,9 @@ public sealed partial class PopulationSystem
         if (_wildSites is null) return -1;
         if (p is { Saved: { Wild: WildKind.Nest, WildSite: >= 0 } sp } && sp.WildSite < _wildSites.Count) return sp.WildSite;
 
-        foreach (int i in _wildLoaded)
+        foreach (int i in _wildMembership.Of(squad.Id))
         {
-            if (_wildSites[i].Kind == WildKind.Nest && _wildStates[i].Squads.Contains(squad.Id)) return i;
+            if (_wildSites[i].Kind == WildKind.Nest && _wildLoaded.Contains(i)) return i;
         }
 
         return -1;
@@ -885,6 +885,76 @@ public sealed partial class PopulationSystem
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
 
     /// <summary>
+    /// Stand down the overflow watch and staff whose civic building is being removed. Include saved platoons still waiting to load.
+    /// </summary>
+    internal void WithdrawResidents(World world, TownSite site, string watch, int tier)
+    {
+        var local = _states[site.Index].Squads;
+        foreach (var p in world.Platoons.All.ToArray())
+        {
+            if (p.Origin != site.Index || !p.Pinned || p.Wild) continue;
+            var home = p.State == PlatoonState.Loaded ? world.Squads.Find(p.SquadId)?.HomeBuilding : HomeOf(world, p, site);
+            if (!Retire(home, p.TemplateId)) continue;
+
+            local.Remove(p.SquadId);
+            Despawn(world, p);
+        }
+
+        foreach (int id in local.ToArray())
+        {
+            if (world.Squads.Find(id) is not { } squad || !Retire(squad.HomeBuilding, squad.TemplateId)) continue;
+
+            foreach (var member in squad.Members)
+            {
+                Trading.ItemsGone.Note(world, member);
+                RemoveMember(world, member);
+            }
+
+            world.Squads.Remove(id);
+            ForgetSquad(id);
+            local.Remove(id);
+        }
+
+        bool Retire(TownBuilding? home, string template)
+        {
+            if (home is null) return template == watch;
+
+            return Progression.HubDistrict.IsPublic(home)
+                && int.TryParse(home.InstanceId.AsSpan(Progression.HubDistrict.Prefix.Length), out int post) && post > tier;
+        }
+    }
+
+    /// <summary>
+    /// Count a town's residents once, including pinned platoons restored from a save or a previous visit. Those can load after the town itself.
+    /// </summary>
+    internal int LivingResidents(World world, TownSite site, string template, string? home = null)
+    {
+        int count = 0;
+        var local = TownSquads(site.Index);
+        foreach (int id in local)
+        {
+            if (world.Squads.Find(id) is not { Dead: false } squad || squad.TemplateId != template) continue;
+            if (home is not null && squad.HomeBuilding?.Key != home) continue;
+
+            count += squad.Members.Count(m => Living(world, m));
+        }
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Origin != site.Index || p.TemplateId != template || p.Dead || !p.Pinned || p.Wild) continue;
+            bool loaded = p.State == PlatoonState.Loaded;
+            if (loaded && local.Contains(p.SquadId)) continue;
+
+            var building = loaded ? world.Squads.Find(p.SquadId)?.HomeBuilding : HomeOf(world, p, site);
+            if (home is not null && building?.Key != home) continue;
+
+            count += LivingOf(world, p);
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// One new pinned bar squad of <paramref name="template"/> in the loaded town at <paramref name="site"/> (the server's bar recruit respawn,
     /// <see cref="BarRecruitRespawn"/>), placed at a guard node or the town's centre as <see cref="AddBarSquads"/> places one. Null when the
     /// template plans no one. Serial.
@@ -1167,10 +1237,12 @@ public sealed partial class PopulationSystem
     {
         var customizers = CustomizersOf(world);
         long tick = world.Tick;
+        var states = StatesOf(p);
         for (int t = 0; t < 8; t++)
         {
             ulong key = Rng.Mix(SeedSalts.RoamingPool ^ (ulong)p.Id << 8 ^ (ulong)world.Tick << 24 ^ (ulong)t << 56);
-            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick);
+            var built = BuildRoamer(p.TemplateId, p.Faction, key, world.Seed, p.Position, p.MemberCap, p.SpawnOverrides, p.Origin, customizers, tick,
+                states);
             if (built is not null) return (built, key);
         }
 
@@ -1501,9 +1573,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     internal void ForgetSquad(int id)
     {
-        if (_wildStates is null) return;
-
-        foreach (var state in _wildStates) state.Squads.Remove(id);
+        // Removing the squad also removes its filing, so consume the sites backwards.
+        var sites = _wildMembership.Of(id);
+        for (int i = sites.Count - 1; i >= 0; i--) _wildStates[sites[i]].Squads.Remove(id);
     }
 
     /// <summary>

@@ -252,7 +252,8 @@ sealed class ExchangeWindow(PlayerInterface player)
 
         for (int i = 0; i < deal.Rows.Count; i++)
         {
-            if (deal.Rows[i].Kind is ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty)
+            if (deal.Rows[i].Kind is ExchangeRowKind.RemoveMember or ExchangeRowKind.RemoveItem or ExchangeRowKind.RemoveProperty
+                or ExchangeRowKind.RemoveTech)
                 return true;
         }
 
@@ -376,7 +377,7 @@ sealed class ExchangeWindow(PlayerInterface player)
         b.Properties[BannerRoot] = new Dictionary<string, string> { ["Colour"] = BannerTint(status.Colour) };
 
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = c.Name == BannerOpenButton }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = c.Name is BannerRoot or BannerOpenButton }));
         if (_bannerLayout.Find(BannerRoot) is { } placed) nextY += placed.Position.Height + CarryOfferBanner.FaithfulBannerGap;
     }
 

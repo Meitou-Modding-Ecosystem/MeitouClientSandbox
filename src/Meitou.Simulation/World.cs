@@ -811,6 +811,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LimbUnarmedDamageFix { get; set; } = true;
     /// <summary>
+    /// Taking off or swapping a prosthetic leg while standing drops the character straight into crawling without the 3 s knock-out timer
+    /// (<see cref="Bodies.MedicalContext.NoProstheticLegKo"/>; Fixes settings, Meitou); off, posture 0 to 2 writes the 3 s knock-out as in the game,
+    /// which allows triggering playing dead and repeated toughness XP by removing and refitting a leg
+    /// (docs/optional-fixes.md "Removing a prosthetic leg knocks the character out").
+    /// </summary>
+    public bool ProstheticLegKoFix { get; set; } = true;
+    /// <summary>
     /// A player's dog plays with a severed limb in short legs round its squad, and on Hold leaves limbs alone (Fixes settings, Meitou); off, it runs
     /// off with it in legs of 1000-1400 whatever its orders, as in the game (docs/optional-fixes.md "Dogs run off with limbs").
     /// </summary>
@@ -821,15 +828,28 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LeftoverSkipFix { get; set; } = true;
     /// <summary>
+    /// Town guards defend non-hostile resident shops of another faction in their own town, witness crimes against them, answer their alarms, and
+    /// neighbouring shops treat goods stolen from them as local (Fixes settings, Meitou); off, guards ignore them and neighbouring shops fence their
+    /// goods at 100% chance when the shop's faction is <c>Adventurer</c>, as in the game
+    /// (docs/optional-fixes.md "Town guards ignore resident shops of another faction").
+    /// </summary>
+    public bool TownProtectsShopsFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>
     public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
     /// <summary>
     /// The server's vendor respawn (<c>--vendor-respawn</c>, Meitou, off by default; docs/simulation.md "Vendor respawn"): a town shop without its
-    /// vendor for a game day gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in the game.
+    /// vendor for <see cref="VendorRespawnHours"/> gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in
+    /// the game.
     /// </summary>
-    public bool VendorRespawn => Settings.Server?.VendorRespawn == true;
+    public bool VendorRespawn => VendorRespawnHours > 0;
+
+    /// <summary>
+    /// How many game hours a town shop goes without its vendor before a new one comes (<see cref="ServerScaling.VendorRespawnHours"/>; 0: off).
+    /// </summary>
+    public double VendorRespawnHours => Settings.Server?.VendorRespawnHours ?? 0;
     /// <summary>
     /// The server's daily restock (<c>--daily-restock</c>, Meitou, off by default; docs/simulation.md "Daily restock"): NPC shops restock
     /// at midnight (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.
@@ -1359,6 +1379,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Ground.WorldMaps Maps { get; } = new();
     /// <summary>
+    /// The map feature zone overrides in force (level editor Terrain Features, docs/game/level-editor.md), set by
+    /// <see cref="Ground.DebugSetMapFeatureZones"/> and kept with the save.
+    /// </summary>
+    public Ground.WorldMapFeatures MapFeatures { get; } = new();
+    /// <summary>
+    /// The placed fog volume overrides in force (level editor Terrain Fog, docs/game/level-editor.md), set by
+    /// <see cref="Ground.DebugSetFogVolumes"/> and kept with the save.
+    /// </summary>
+    public Ground.WorldFogVolumes FogVolumes { get; } = new();
+    /// <summary>
     /// The values code mods set on their world states (docs/modding.md "World states"), to read; null until the first, so a world without one is the
     /// game's. Values are set only through the claimed <see cref="ModWorldState"/> handles.
     /// </summary>
@@ -1375,6 +1405,11 @@ public sealed partial class World : IDisposable
     /// Global multiplayer market for player-owned town houses (<see cref="Construction.HouseMarket"/>).
     /// </summary>
     public Construction.HouseMarket HouseMarket { get; } = new();
+
+    /// <summary>
+    /// Clans public works and badge rentals.
+    /// </summary>
+    internal Progression.ClanProjects Projects { get; } = new();
 
     /// <summary>
     /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
@@ -2098,6 +2133,8 @@ public sealed partial class World : IDisposable
         Terrain.Take(due);
         Terrain.MoveStanding(Characters, before);
         Maps.Take(due);
+        MapFeatures.Take(due);
+        FogVolumes.Take(due);
     }
 
     /// <summary>
@@ -2114,6 +2151,7 @@ public sealed partial class World : IDisposable
         SystemOf<Construction.ConstructionSystem>()?.CheckExpiry(this, now);
         _infrastructure.StepRealTime(this, now);
         Players.Exchange.Maintain(this, now);
+        Projects.Maintain(this, now);
     }
 
     /// <summary>
@@ -2829,6 +2867,12 @@ public sealed partial class World : IDisposable
 
         // only once a map patch is in force
         ("map patches", static (World w, ref StateHasher h) => { if (w.Maps.Any) w.Maps.Hash(ref h); }),
+
+        // only once a map feature zone is edited
+        ("map features", static (World w, ref StateHasher h) => { if (w.MapFeatures.Any) w.MapFeatures.Hash(ref h); }),
+
+        // only once fog volumes are edited
+        ("fog volumes", static (World w, ref StateHasher h) => { if (w.FogVolumes.Any) w.FogVolumes.Hash(ref h); }),
 
         // only while a code mod's world state has a value
         ("mod states", static (World w, ref StateHasher h) => w.HashModStates(ref h)),

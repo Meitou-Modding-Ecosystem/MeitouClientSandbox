@@ -316,6 +316,11 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     public TownData Town { get; private set; } = Record;
 
     /// <summary>
+    /// Set a project's absolute radius multiplier from the original record. Reused population data must start the next world at the original size.
+    /// </summary>
+    internal void SetRadiusMultiplier(float multiplier) => Town = Town with { TownRadiusMult = multiplier };
+
+    /// <summary>
     /// The <c>override town</c> that took the town's place (docs/game/factions-squads-towns.md "Town overrides"; saved as <c>replacementTown</c>);
     /// null: none.
     /// </summary>
@@ -587,6 +592,24 @@ public sealed class PopulationData
     }
 
     /// <summary>
+    /// The one way to find which level building a bare instance id means: of the buildings with instance id or key <paramref name="instance"/>
+    /// (instance ids are unique only within a zone), the one nearest <paramref name="near"/> (X/Z) with its town's centre; null when no town has one.
+    /// Never qualify the id with the zone <paramref name="near"/> lies in, as a house on a zone border can be the next zone's.
+    /// </summary>
+    internal (TownBuilding Building, Vector3 Town)? NearestBuilding(string instance, Vector3 near)
+    {
+        (TownBuilding, Vector3)? nearest = null;
+        float best = float.MaxValue;
+        foreach (var (building, town) in BuildingsNamed(instance))
+        {
+            float d = Vector2.DistanceSquared(new(building.Position.X, building.Position.Z), new(near.X, near.Z));
+            if (d < best) (best, nearest) = (d, (building, town));
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
     /// Both names accepted by a host lookup, once each.
     /// </summary>
     IEnumerable<(string Name, TownBuilding Building, Vector3 Town)> BuildingNames()
@@ -787,24 +810,39 @@ public sealed class PopulationData
     internal int SitesVersion => _siteFactionsVersion;
 
     /// <summary>
-    /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel
-    /// phases may ask: two threads at worst make it twice.
+    /// The placed towns but the nest markers and the null ones in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when
+    /// a site's town was replaced. The parallel phases may ask: two threads at worst make it twice.
     /// </summary>
-    internal TownSiteIndex TownIndex
-    {
-        get
-        {
-            var made = _townIndex;
-            if (made is not null && made.Version == _siteFactionsVersion) return made;
+    internal TownSiteIndex TownIndex =>
+        IndexOf(ref _townIndex, static type => type is not (TownType.NestMarker or TownType.Null));
 
-            return _townIndex = new TownSiteIndex(Sites, _siteFactionsVersion);
-        }
+    /// <summary>
+    /// <see cref="TownIndex"/> over the placed towns that are no nest, the null ones among them: the towns a building may belong to
+    /// (<see cref="Construction.TownLookup.NearestKey"/>).
+    /// </summary>
+    internal TownSiteIndex NonNestIndex =>
+        IndexOf(ref _nonNestIndex, static type => type is not (TownType.Nest or TownType.NestMarker));
+
+    /// <summary>
+    /// The index kept in <paramref name="kept"/>, made again when a site's town was replaced since.
+    /// </summary>
+    TownSiteIndex IndexOf(ref TownSiteIndex? kept, Predicate<TownType> counts)
+    {
+        var made = kept;
+        if (made is not null && made.Version == _siteFactionsVersion) return made;
+
+        return kept = new TownSiteIndex(Sites, _siteFactionsVersion, counts);
     }
 
     /// <summary>
     /// The last <see cref="TownIndex"/>.
     /// </summary>
     TownSiteIndex? _townIndex;
+
+    /// <summary>
+    /// The last <see cref="NonNestIndex"/>.
+    /// </summary>
+    TownSiteIndex? _nonNestIndex;
 
     /// <summary>
     /// The last answer of <see cref="PlacedSitesOwnedBy"/>.
@@ -842,7 +880,8 @@ public sealed class PopulationData
     {
         foreach (var s in Sites)
         {
-            if (s.Replacement is not null || s.UnknownReplacement is not null) SetReplacement(s.Index, null);
+            if (s.Replacement is not null || s.UnknownReplacement is not null || s.Town.TownRadiusMult != s.Record.TownRadiusMult)
+                SetReplacement(s.Index, null);
         }
 
         Guests.Clear();
@@ -934,6 +973,15 @@ public sealed class PopulationData
             if (!targets.TryGetValue(zone, out var ofZone)) targets[zone] = ofZone = new(StringComparer.Ordinal);
             return ofZone;
         }
+    }
+
+    /// <summary>
+    /// Refresh the published town limits even if all the building plots were blocked.
+    /// </summary>
+    internal void ResizeTown(TownSite site, float multiplier)
+    {
+        site.SetRadiusMultiplier(multiplier);
+        Interlocked.Increment(ref _buildingsRevision);
     }
 
     /// <summary>
