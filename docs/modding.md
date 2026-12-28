@@ -1559,6 +1559,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   while a tick may be in flight (it must not touch the world), so a mod writes a file of its own beside the save; a throw is logged and the
   listener is not called again. The folder a load or import read is `world.Start.SaveFolder` (World ready). Data kept per character is keyed by the
   characters' lasting ids (Character ids, below), not by `CharacterId`, which is new for every world.
+  **Verified** by `ModSaveRetentionTests`: when an existing outer sidecar cannot be read, the host keeps an owned copy of its original bytes for
+  that world and mod, and every later capture copies them unchanged, even into a fresh output dictionary, calling neither that mod's system
+  writers nor its world-state writer. Other mods and worlds are unaffected; missing files and valid outer files keep their normal behavior.
+  Retention uses weak world keys, so it does not keep discarded worlds alive. **Observed** on load: the player sees a notice that the mod's save
+  data could not be read (`meitou-mods/<id>.dat`) and the original file is kept unchanged, and the read failure's cause is logged.
 - **Character ids:** `world.LastingIds.GetOrGive(character)` gives a character a `LastingId` (a non-zero 64-bit value) the first time any mod asks
   and returns the same one after: it stays with the character for life, across saves and loads, squad moves, recruiting, being taken captive and
   renames, and while an NPC's platoon leaves the world and comes back, where `CharacterId` is new for every world. All mods share the one id, so
@@ -1702,7 +1707,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   to a faithful screen (its id as the interface registers it, e.g. `stats`, `inventory`, `dialogue`, `bench`, or its kind: a pinned inventory
   is `inventory`) or the HUD (`UiScreens.Hud`; the time controls are `TimeMoneyPanel`), laid out against the arranged widget named
   `anchorWidget` by `UiAnchorPlacement`: `Inside` its rectangle (clipped to it), or in a rectangle of its size just `Above`, `Below`, `Left` or
-  `Right` of it (clipped to the screen only, so it may lie outside the window). The node's `Placement`, flow and styles work as in the overlay; it
+  `Right` of it (clipped to the screen only, so it may lie outside the window). The node's `Placement`, flow and styles work as in the overlay
+  (a skin's parts and the smallest size a text is drawn at follow the Interface scale setting, on the classic HUD up to 100 %; the text itself has
+  the node's own `TextScale`); it
   is drawn over the screen after its own controls, and a node's `Action` names an action of `RegisterAction`, run on a click (the screen's
   click sound first) with the pointer as `Position` and `Start` (screen pixels; earlier builds left a click's `Position` zero). A node (or a
   parent) asking `Pointer` `Release` or `Drag` holds a left press as on the overlay: its press runs at the
@@ -1888,7 +1895,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   uses it.
   - `CharacterCold.ModHold = new CharacterHold(carrier) { Lean }`: the mod holds the character in place, beside the game's own holds (a
     shoulder, a bed, a cage). Its own movement, separation and facing stop, and the snapshot draws it where the mod puts it each tick, leaned
-    by `Lean` (`CharacterSnapshot.HeldBy` names the carrier).
+    by `Lean` (`CharacterSnapshot.HeldBy` names the carrier). When a system of the mod is stopped after an error, everyone the mod's carriers
+    hold or have aboard is let go before the next tick, out of a cage or bed too, their orders dropped, and stands on walkable ground near there;
+    so are the characters of offline players and of squads out of the world (`StoppedModHolds`).
   - `CharacterCold.ModClip = new ModClip(name, until)`: the character plays that clip, whatever its task, while the tick is at most
     `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works. `Name` is an ANIMATION record's
     name (a clip only a COMBAT_TECHNIQUE names is not found). Optional: `Start` (a tick) drives the clip's time from the elapsed game seconds
@@ -2914,7 +2923,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   with `PlayerTown.ModTags`).
 - **Taking over buildings** (engine API, not in the original; serial phases and `IWorldReady`): `world.Fixtures.TakeOverBuilding(world,
   building)` gives a town building (its key) to the player without emptying it, at no cost: the purchase's ownership change ([simulation](simulation.md)
-  "Town house purchases": owner, doors and fixtures the player's, doors opened, private), the loose items inside pass to the player (picking them up
+  "Town house purchases": owner, doors and fixtures the player's, doors opened, private), what an earlier owner built in it and the loose items inside pass to the player (picking them up
   is no theft), the residents' camp on it goes, the squads living in it move out as from a bought house, and a shop squad trading from its
   containers moves its shop to its new home's containers, else to a squad stock (the old containers keep the goods; fill count and restock time
   carry over). A ruined house has nothing to keep and is taken as a purchase is (emptied, a construction site). It returns false, changing

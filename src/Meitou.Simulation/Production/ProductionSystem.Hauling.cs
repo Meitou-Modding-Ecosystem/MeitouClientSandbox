@@ -134,6 +134,26 @@ public sealed partial class ProductionSystem
             && (job.Option.Item == done.Record || CanFit(inv, job.Option.Item));
 
     /// <summary>
+    /// Before an operator walks to <paramref name="site"/>, starts a fetch (or an unload to make room for it) right away when <paramref name="m"/>
+    /// lacks an input the character does not already carry (#4038: prevents walking from the mine to an empty processor and back for the stone
+    /// just mined).
+    /// </summary>
+    bool FetchBeforeWalk(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul)
+    {
+        if (!Settings.AutoHaul || autoHaul || cold.Inventory is not { } inv) return false;
+        if (m.Inputs.Length == 0 || m.Craft is { NextCraft: null } || Array.Exists(m.Inputs, i => i.Invalid) || IsOutputFull(m)) return false;
+        if (m.Farm is { } farm && (farm.Growth >= 1 || farm.Death >= m.Data.Farm!.DeathThreshold)) return false;
+
+        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
+        foreach (var input in m.Inputs)
+        {
+            if (Refills(input, unstocked) && CarriesLoose(inv, input.Item)) return false;
+        }
+
+        return FetchInput(world, cold, inv, at, site, m, unloaded: false, RunningJobReach(cold));
+    }
+
+    /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
     /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
     /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
@@ -602,17 +622,25 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// <c>Task_EmptyMachine</c> with flag 0 (row 92, <c>FUN_14033cd10</c>, <b>Verified</b>) at a bench: of its listed records (<see cref="RidOf"/>) the
     /// first the town wants (<see cref="FillDemand.Count"/>) is taken up to that count, else, as at any bench (class 6), 1 of the last the character
-    /// has room for; a unit at a time while there is room. Returns the units moved.
+    /// has room for; a unit at a time while there is room. With <see cref="World.LeftoverSkipFix"/> (Meitou) a wanted one it has no room for
+    /// is passed over, and with none it can take the finished item goes before the leftovers, so the bench gets room; without, the take fails on it
+    /// and is planned again the same way, as in the original, so the operator stands at the full bench. Returns the units moved.
     /// </summary>
     int TakeWanted(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, List<(InputSlot? Slot, string Item)> listed)
     {
+        bool skipped = false;
         foreach (var (slot, item) in listed)
         {
             if (_items.Create(item, 1) is not { } one) continue;
 
             int wanted = FillDemand.Count(world, _towns, cold, at, one, m.Site, m.Data.Id);
-            if (wanted > 0) return TakeListed(world, inv, m, slot, item, wanted);
+            if (wanted <= 0) continue;
+            if (!world.LeftoverSkipFix || inv.HasRoomFor(one)) return TakeListed(world, inv, m, slot, item, wanted);
+
+            skipped = true;
         }
+
+        if (skipped && listed.Find(e => e.Slot is null).Item is { } done && CanFit(inv, done)) return TakeListed(world, inv, m, null, done, 1);
 
         var last = listed.LastOrDefault(e => CanFit(inv, e.Item));
         return last.Item is null ? 0 : TakeListed(world, inv, m, last.Slot, last.Item, 1);
@@ -822,14 +850,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one with a human
-    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction. <b>Engine</b>: also a storage marked for public
-    /// use that <paramref name="reach"/> (the faction's Haul to storage, <see cref="Player.PlayerRoster.StoreReachOf"/>) takes.
+    /// The storage finder's owner test (<see cref="FinderOwns"/>). <b>Engine</b>: also a storage marked for public use that
+    /// <paramref name="reach"/> (the faction's Haul to storage, <see cref="Player.PlayerRoster.StoreReachOf"/>) takes.
     /// </summary>
     static bool StoresFor(World world, CharacterCold by, BuildSite storage, Player.StoreReach reach) =>
-        reach.TakesPublic(storage)
-        || storage.Owner == by.Faction
-        || world.Players.IsHuman(storage.Owner) && world.Players.WithWhom(world, by)?.Index == storage.Owner;
+        reach.TakesPublic(storage) || FinderOwns(world, by, storage.Owner);
+
+    /// <summary>
+    /// The storage finder's owner test of a storage or machine alike (<c>FUN_14059acd0</c>, <b>Verified</b>): <paramref name="owner"/> is the
+    /// character's own faction, or, for one with a human faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), that faction.
+    /// Safe in parallel phases.
+    /// </summary>
+    internal static bool FinderOwns(World world, CharacterCold by, int owner) =>
+        owner == by.Faction || world.Players.IsHuman(owner) && world.Players.WithWhom(world, by)?.Index == owner;
 
     /// <summary>
     /// Whether two points are within the squared 3D distance the original's storage and fill finders take in the default ROAM_FAR range mode
