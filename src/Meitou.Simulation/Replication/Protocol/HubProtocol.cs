@@ -107,6 +107,11 @@ public enum ClientMessage : byte
     ChatTranslation = 17,
 
     /// <summary>
+    /// Read, submit or answer a private support ticket.
+    /// </summary>
+    Ticket = 18,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -482,6 +487,11 @@ public enum ServerMessage : byte
     ChatTranslated = 18,
 
     /// <summary>
+    /// One private support ticket and the recipient's navigation state.
+    /// </summary>
+    Ticket = 19,
+
+    /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
     /// </summary>
     HostGrant = 33,
@@ -526,11 +536,6 @@ public enum ChatChannel : byte
     /// A persistent administrator-created or player-created custom channel (<see cref="ChatLine.CustomChannelId"/>).
     /// </summary>
     Custom = 4,
-
-    /// <summary>
-    /// Every seated player, for trading.
-    /// </summary>
-    Trade = 5,
 
     /// <summary>
     /// A private message delivered only to the sender and the named recipient (<see cref="ChatLine.Recipient"/>).
@@ -1026,11 +1031,16 @@ public static class HubProtocol
     /// Version 140 adds crafting bills: <see cref="Production.AdjustCraftBill"/>, <see cref="Production.EditCraftBill"/>, a bill's id and settings
     /// on <see cref="Production.QueueCraft"/>, grouped <see cref="Production.MoveCraft"/> and <see cref="Production.CancelCraft"/>, and the bills and
     /// settlement stock in each bench's craft view.
-    /// Version 141 adds the global trading chat channel (<see cref="ChatChannel.Trade"/>).
+    /// Version 141 added the global trading chat channel (removed in 146).
     /// Version 142 adds private whispers (<see cref="ChatChannel.Whisper"/>, <see cref="ChatLine.Recipient"/>,
     /// <see cref="ChatRefusal.PlayerNotFound"/>, <see cref="ChatRefusal.CannotWhisperSelf"/>).
+    /// Version 143 adds the buildings of replaced towns: <see cref="Locks.RuinedBuilding.Swapped"/>, <see cref="Locks.RuinedBuilding.Gone"/> and
+    /// <see cref="Meitou.Data.World.BuildingPlacement.FurnitureOwner"/>.
+    /// Version 144 adds private support tickets.
+    /// Version 145 adds the zone-dormant flag (<see cref="CharacterSnapshot.Dormant"/>).
+    /// Version 146 removes the global Trade chat channel.
     /// </summary>
-    public const int Version = 142;
+    public const int Version = 146;
 
     /// <summary>
     /// Refusal reason when the server has reached <see cref="Hub.HubSettings.MaxPlayers"/> or its login queue is full.

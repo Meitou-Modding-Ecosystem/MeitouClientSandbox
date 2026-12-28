@@ -25,6 +25,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--new-game [start]` | start name | `Wanderer` | Jumps straight into a new game with your squad at its starting town. |
+| `--replay <file.mrep>` | file path | | Opens a saved `.mrep` replay directly in the standalone replay viewer ([replay](replay.md)). |
 | `--world-setting <key>=<value>` | `key=number\|bool` | defaults | With `--new-game`: sets a per-world advanced difficulty option by its key (`ht`, `cod`, `gdm`, `ps`, `rs`, `bs`, `nnm`, `bl`, `ep`); repeatable. |
 | `--list-starts` | | | Lists all available game starts and exits. |
 | `--mods-cfg <file>` | file path | `data/mods.cfg` | Loads enabled mods, load order, language, and code mods from a custom file instead of `data/mods.cfg` (relative paths resolve from the working directory; exits with code `2` if missing). Overrides `MEITOU_MODS_CFG`. Read-only: the launcher still writes `data/mods.cfg`. A client that must change its mods to join a server starts itself again with `--mods-cfg <data folder>/mp-session/mods.cfg` ([replication](replication.md#mod-parity)). |
@@ -50,7 +51,9 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
 | `--local-raid-spawns [on\|off]` | `on`, `off` | on in clans, off in co-op | [Spawn hostile raids outside player outposts after the countdown](replication.md#server-rules). |
 | `--raid-scaling <mode>` | `outposts`, `tier`, `off` | `outposts` | Clans only. [Scale raid size by the clan's outpost count or the target's tier](replication.md#server-rules). |
-| `--no-offline-raids` | | off | Block hostile campaigns against offline factions and recall active raids. |
+| `--adaptive-patrol-spawns` | `on`, `off` | on | Allow closer [wild patrol spawns](dedicated-server.md#server-config) away from cameras on crowded servers. |
+| `--raid-budget` | `<n>` | 20 | Server-wide limit on marching and assaulting player raids. Zero holds new starts. |
+| `--no-offline-raids` | `[on\|off]` | on | Block hostile campaigns against offline factions and recall active raids. |
 | `--no-offline-break-ins [on\|off]` | `on`, `off` | on | Stop NPCs from bashing doors, gates or walls, or picking/cutting locks, to enter an offline faction's base ([server rules](replication.md#server-rules)). |
 | `--no-offline-war` | | off | With `--server`: block war declarations and unprovoked attacks against offline human factions ([war and peace](simulation.md#war-and-peace)). |
 | `--offline-cages-open` | | off | With `--server`: an offline clan's locked cages, poles and peelers do not hold other clans' player characters ([offline cages](simulation.md#server-scaling)). |
@@ -68,6 +71,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--max-coalition-factions <n>` | 0-64 | `0` (unlimited) | With `--server`: maximum human factions allowed in one [coalition](simulation.md#coalitions-and-n-to-n-wars) (`0`: no cap). |
 | `--boss-loot-claim-seconds <s>` | 0-600 | `120` | With `--server`: exclusive loot/carry claim window on a downed unique boss for the solo faction or coalition that dealt strictly more than 50% of its damage received (`0`: disabled; [boss loot claim](simulation.md#boss-loot-claim)). |
+| `--logout-near-enemies <s>` | 0-3600 | `0` (no limit) | With `--server`: how many game seconds an enemy that only stands near keeps a character in the world after its player left ([logging off](simulation.md#logging-off)). |
 | `--allow-non-latin-names` | | off | Allow any script in new faction and building names. By default servers accept Latin letters, digits, spaces and punctuation. Existing names stay. Faction names need at least three characters including a letter or digit either way. |
 | `--no-sparring` | | off | In Clans, disable sparring. Otherwise select one fighter and right-click another clan’s fighter to invite them to fight until KO. |
 | `--sparring-xp <x>` | 0-10 | `0.5` | In Clans, multiplier on combat XP gained while sparring (0: none, 1: normal). |
@@ -90,7 +94,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--rent-grace-hours <hours>` | 0-2400 | `24` (0 immediate) | With `--server`: game hours an overdue house lease or inn rental rent is retried before ending ([renting](simulation.md#renting)). |
 | `--real-day-billing` | | off | With `--server`: bill NPC-town property upkeep, outpost upkeep, house leases and inn rentals per real UTC day (24 real hours) instead of per in-game day ([property upkeep](simulation.md#property-upkeep), [renting](simulation.md#renting)). |
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
-| `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
+| `--vendor-respawn` | | off | With `--server`: a town shop (a slave shop too) whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-attack-slots <n>` | 0-5 | `1` in Clans, `0` in Co-op | With `--server`, maximum simultaneous melee attackers per NPC boss (`0`: use normal game and race attack slots). A swinging or staggered boss still has one slot. |
 | `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead, imprisoned or unconscious for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
 | `--boss-leash <metres>` | 0-500 | `500` in Clans, `0` in Co-op | With `--server`, [bosses and guards](simulation.md#boss-pursuit-meitou-only) chase within this radius of home. 0 disables the limit. |
@@ -136,12 +140,14 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--chat-translation-url <url>` | http(s) address | LibreTranslate `http://localhost:5000`, Azure's global endpoint | With `--listen`: the LibreTranslate server or the Azure endpoint. |
 | `--chat-translation-region <region>` | text | none | With `--listen`: the Azure Translator resource's region. |
 | `--chat-translation-daily-chars <n>` | 0-100000000 | `16000` | With `--listen`: the most characters sent to the service a UTC day; 0 no limit. |
-| `--chat-translation-channels <names>` | `global`, `trade`, `local`, `faction`, `coalition`, `custom` | `global,trade,local` | With `--listen`: the channels whose lines are translated, comma-separated. |
+| `--chat-translation-channels <names>` | `global`, `local`, `faction`, `coalition`, `custom` | `global,local` | With `--listen`: the channels whose lines are translated, comma-separated. |
 | `--spawn-towns` | list | none | With `--server`, offer additional [starting towns](dedicated-server.md#server-config) at character creation, e.g. `--spawn-towns "Heft,Shark"`. |
 | `--no-landlords` | | off (Clans only) | With `--server` in Clans: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. Inactive in Co-op and single player. |
 | `--no-road-building` | | off | With `--server`: blocks placing or moving exterior buildings within 25 m (250 world units) beyond any road's half-width ([server rules](replication.md#server-rules)); interior furniture and non-obstacle camp items stay allowed. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
+| `--ticket-webhook <url>` | Discord webhook | off | Dedicated [ticket notifications](dedicated-server.md#admin-tickets-and-discord). Prefer `ticketWebhook` in the server config. |
+| `--moderation-webhook <url or outbox>` | Discord webhook or `outbox` | off | Dedicated [ban and warning notices](dedicated-server.md#admin-tickets-and-discord). Prefer `moderationWebhook` in the server config. |
 | `--send-rate <n>` | integer | `15` | With `--listen`, target updates per real second at every game speed (`ServerScaling.SendRate`). |
 | `--adaptive-send-rate <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Below 15 actual ticks per second, send twice every three ticks ([server config](dedicated-server.md#server-config)). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). A world already in clans stays in clans. |
@@ -157,7 +163,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--bots <n>` | integer | `0` | With `--connect`: runs `n` bot clients in this process instead of the game (no world, window or sound; the install and its mods are loaded for the game data), until `--quit-after` or a signal. Each joins as player `bot-0000`, `bot-0001`, ... (a restart takes the same seats), keeps its view on its characters and now and then selects and moves them. |
 | `--bot-order <seconds>` | number | `6` | With `--bots`: the mean time between a bot's orders. |
 | `--nav-prebake <set>` | `none`, `towns`, `all` | `towns` | With `--server`: the zones whose navmesh is loaded from the cache or built in the background from boot, behind the zones the players need: `towns` the zones of the level's towns, `all` every zone with land too (about 3,000 zones, 2.5 MB each: ~7.5 GB), `none` only on demand. It stops at the server's navmesh zone budget (a third of the memory the process may use), past which the zones unwanted the longest are dropped ([server scaling](simulation.md#server-scaling)). |
-| `--nav-background-rebuild <on\|off>` | on/off | `on` | Dedicated servers keep compatible cached zones playable across navmesh builder revisions during a [gradual refresh](dedicated-server.md#server-config). Off requires a current mesh on first load. |
+| `--nav-background-rebuild <on\|off>` | on/off | `on` | Dedicated servers keep compatible cached zones playable during a [gradual refresh](dedicated-server.md#server-config). Off requires a current mesh on first load. |
 | `--nav-prebake-radius <n>` | integer | `0` | With `--nav-prebake towns`: also the land zones within `n` zones of a town's zones (`1`: ~1,900 zones instead of ~390). |
 | `--ragdoll-proxy <on\|off>` | `on`, `off` | `on` | With `--server`: a whole-body ragdoll is a single root body on the server and a replica runs the articulated ragdolls itself; `off`: the server simulates every ragdoll as a single player's game does ([ragdolls](simulation.md#ragdolls), [on a replica](replication.md#ragdolls-on-a-replica)). |
 | `--animation-proxy <on\|off>` | `on`, `off` | `on` | With `--server`: the server runs only gameplay-coupled animation steps (drawn facing, combat strafing, relocating root motion, movement-disabling holds and posture timers) and publishes compact `AnimationIntent` instead of blended layers; a replica runs `AnimationSystem` locally ([animations on a replica](replication.md#animations-on-a-replica)). |
