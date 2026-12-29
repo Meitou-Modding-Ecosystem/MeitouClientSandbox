@@ -3447,6 +3447,9 @@ msgstr "セーブ作成時の MOD リストとロード順を使う"
 msgid "Take the mods and their load order from this save:"
 msgstr "このセーブから MOD とそのロード順を取り込む："
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "セーブに記録されている MOD とロード順で起動します。"
+
 msgid "Tech level:"
 msgstr "技術レベル："
 
@@ -8285,6 +8288,15 @@ msgstr "希望者: {1}"
 msgid "Speed forced by admin {1}"
 msgstr "管理者 {1} が速度を固定中"
 
+msgid "The server's owner has set the speed"
+msgstr "サーバーの所有者が速度を設定しています"
+
+msgid "The slowest speed asked for counts"
+msgstr "希望された中で最も遅い速度になります"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "サーバーの負荷が高いため、{1}倍より速くできません"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+クリック: 全員に固定 (もう一度で解除)"
 
@@ -8792,6 +8804,12 @@ msgstr "リーダーのみ"
 msgid "Leave"
 msgstr "脱退"
 
+msgid "Let yourself control this squad."
+msgstr "自分がこの部隊を操作できるようにします。"
+
+msgid "You chose not to control this squad."
+msgstr "この部隊を操作しないように設定しています。"
+
 msgid "Let {1} control this squad."
 msgstr "{1}にこの部隊を操作させます。"
 
@@ -8899,7 +8917,6 @@ msgstr "売却"
 
 msgid "Buy order"
 msgstr "買い注文"
-
 
 msgid "Add to offer"
 msgstr "提示に追加"
@@ -9053,7 +9070,6 @@ msgstr "布"
 
 msgid "Character {1} of {2}"
 msgstr "キャラクター {1} / {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "{1}（{2}）に有効な買い注文があります。"
@@ -11861,7 +11877,6 @@ msgstr "レベルエディター"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "レベルエディターは現在 {1} -> Tools -> Level editor に移動しました。\n\nプレイヤーが建築した建物には、まず Meitou UI の建物モードにある 3D 移動・回転ギズモをお試しください。また、エディターバーを開いた状態で任意の建物をクリックすると Transform ウィンドウが開きます。\n\nEnter キーで閉じます。"
 
-
 msgid "Can't build too close to a road."
 msgstr "道路に近すぎる場所には建築できません。"
 
@@ -11894,7 +11909,6 @@ msgstr "2段ポートレート"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "十分なスペースがある場合、大人数の部隊でも通常サイズのポートレートを2段で表示します。"
-
 
 msgid "Offline ({1})"
 msgstr "オフライン ({1})"
@@ -13043,7 +13057,6 @@ msgstr "建築モード中および街パネルにカーソルを合わせたと
 msgid "Limits"
 msgstr "境界"
 
-
 msgid "Weapons"
 msgstr "武器"
 
@@ -13103,7 +13116,6 @@ msgstr "条件に一致する家はありません。"
 
 msgid "Filter house, town, or owner..."
 msgstr "家、町、所有者で絞り込み..."
-
 
 msgid "Average price"
 msgstr "平均価格"
@@ -13227,7 +13239,6 @@ msgstr "生身のキャラクターにロボット用の返答を隠す"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "話者がロボットでも義肢装着者でもない場合、ロボット専用の台詞に対するプレイヤーの返答を非表示にします。原作では、部隊にスケルトンがいると生身のキャラクターでもロボット修理の台詞を言えてしまいます。"
-
 
 msgid "{1} is offline."
 msgstr "{1}はオフラインです。"
@@ -15791,7 +15802,6 @@ msgstr "このサービスにはキーが必要です。"
 msgid "The game's language"
 msgstr "ゲームの言語"
 
-
 msgid "Translate into"
 msgstr "翻訳先の言語"
 
@@ -15813,10 +15823,8 @@ msgstr "Azure のリージョン"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator リソースのリージョン（例: westeurope）。グローバルなリソースでは空のままにします。"
 
-
 msgid "Translations by Google Translate."
 msgstr "翻訳: Google 翻訳。"
-
 
 msgid "Last error: {1}"
 msgstr "最後のエラー: {1}"
@@ -15862,7 +15870,6 @@ msgstr "今日は{2}文字中{1}文字を送信しました。"
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "1日の上限に達しました。翌日(UTC)までテキストは元のまま表示されます。"
-
 
 msgid "My translation service"
 msgstr "自分の翻訳サービス"
@@ -16029,7 +16036,6 @@ msgstr "再開する在庫数"
 msgid "Bill total ({1,num})"
 msgstr "製作指示の合計（{1,num}）"
 
-
 msgid "Other stations"
 msgstr "その他の作業台"
 
@@ -16084,7 +16090,6 @@ msgstr "1体のボスを同時に近接攻撃できる最大人数（0: 通常�
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、カスタムピン、ピン通知、道路）。"
 
-
 msgid "Server queue"
 msgstr "サーバー待機列"
 
@@ -16114,7 +16119,6 @@ msgstr "空き枠を確認しています..."
 
 msgid "Time in queue: {1}"
 msgstr "待機時間: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "本当によろしいですか？"
@@ -16532,7 +16536,6 @@ msgstr "サーバーがナビメッシュを再構築しているため、キャ
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "ナビメッシュを構築しているため、キャラクターは一時停止しています。しばらくお待ちください。"
 
-
 msgid "Gizmo axis"
 msgstr "ギズモ軸"
 
@@ -16729,7 +16732,6 @@ msgstr "古いバージョンをアンインストール中..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "アンインストールしたバージョン数：{1}。"
-
 
 msgid "Assets"
 msgstr "資産"
@@ -16938,11 +16940,23 @@ msgstr "/hub で復興掲示板を開きます。"
 msgid "/titles opens chat badges."
 msgstr "/titles でチャットバッジを開きます。"
 
+msgid "Construction ends {1}"
+msgstr "建設完了予定 {1}"
+
+msgid "Choose a donation amount"
+msgstr "寄付する量を選択"
+
+msgid "Hub contributions"
+msgstr "ハブへの寄付"
+
+msgid "+{1} Cats per vendor"
+msgstr "商人1人につき +{1} キャット"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "ハブで運び手を選択してください。クランの資金を使えるのはリーダーだけです。"
 
-msgid "{1} clans"
-msgstr "クラン数 {1}"
+msgid "Contributing clans {1}"
+msgstr "貢献したクラン数 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "{2}を最大{1}個寄付しますか？"
@@ -16980,8 +16994,8 @@ msgstr "ハブが段階{1}に到達しました。"
 msgid "The Hub received {1} × {2}."
 msgstr "ハブに{2}を{1}個届けました。"
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "段階{1}・衛兵{2}人・住宅{3}軒・商人{4}人"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "段階 {1} · 衛兵 {2}人 · 住宅 {3}軒 · 商人 {4}人"
 
 msgid "Veteran"
 msgstr "古参兵"
@@ -17066,3 +17080,15 @@ msgstr "縁取りの色付け"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "縁取られたキャラクター、建物、物の見えている部分を縁取りの色で染める。オフにすると縁取りだけが残る。"
+
+msgid "Shop guard radius"
+msgstr "店の護衛の行動半径"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "戦闘と応急処置の範囲（メートル）。店主はその3分の1、その他の従業員は3分の2。店内は常に範囲に含まれます。0で無制限。"
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "エラーのためランチャーを終了します: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windowsがランチャーのファイルをブロックしたため、ランチャーを終了します。スマート アプリ コントロールは署名のないプログラムを止めます。ランチャーを使うには、Windows セキュリティの「アプリとブラウザーの制御」でスマート アプリ コントロールをオフにしてください。Windowsのバージョンによっては、Windowsを再インストールしないと再び有効にできません。"

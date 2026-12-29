@@ -4414,6 +4414,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var draws = CollectionsMarshal.AsSpan(_meshDraws);
         BucketMeshDraws(draws, pass, indirect, colourPass, splitColour, PrepassMaxDistance * DistanceScale);
 
+        if (directDistant && _gpuResult.Split)
+            WarmDistantNoBlend(draws, noBlendMesh!, noBlendSegment, state, targets.Formats, label);
+
         // Pass 1 (splitColour only - DirectSolid & Colour): emit solid early-Z draws grouped by (program, cull) before fading/cut-out draws.
         if (splitColour)
         {
@@ -4456,6 +4459,26 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             if (splitColour && d.Material.AlphaThreshold == 0f) _solidBuckets[bucket].Add(i);
             _mainBuckets[bucket].Add(i);
         }
+    }
+
+    /// <summary>
+    /// A near view can have only the solid draws of the non-blended meshes. Prepare their distant pipeline with the same part during warm-up
+    /// so the first zoom out does not compile it. DirectSolid filled the solid buckets from this draw list before the depth and equal passes.
+    /// </summary>
+    void WarmDistantNoBlend(ReadOnlySpan<MeshDraw> draws, ReflectedProgram program, int segment, DrawState state, AttachmentFormats formats,
+        string label)
+    {
+        if (_mainBuckets[2].Count != 0 || _mainBuckets[3].Count != 0) return;
+
+        var solid = _solidBuckets[2].Count > 0 ? _solidBuckets[2] : _solidBuckets[3];
+        if (solid.Count == 0) return;
+
+        var part = draws[solid[0]].Part;
+        ref var native = ref part.ColourNoBlendNative;
+        if (native.SegA == segment || native.SegB == segment) return;
+
+        Current(ref native, part, program);
+        PipelineFor(ref native, program, segment, state, formats, label);
     }
 
     /// <summary>
@@ -4633,13 +4656,14 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             AddImpostorDraws(job, false, viewProjection, targets, state, coverage, indirect, _meshDraws.Count + _rockDraws.Count,
                     prepass ? ImpostorPass.Prepass : ImpostorPass.AfterPrepass);
         }
-        if (job.Count > 0) Gpu.Record(label, job);
-        else job.Release();
+        // Prepare the follow-up billboard job before submitting or releasing job: Gpu.Record releases the job (synchronously on Metal, on a worker
+        // on Vulkan), so reading job.Frame/Rows afterward would be a use-after-release.
+        MeshJob? billboards = null;
         if (equal && _impostorDraws.Count > 0 && (!billboardPrepass || _impostorDraws.Exists(static d => d.Asset.RockOf is not null)))
         {
             // The billboards are not in the prepass (their fragment stage has its own discard), or only the rocks' are not: their own segment, with
             // the scene's depth test and write.
-            var billboards = _meshJobs.Rent();
+            billboards = _meshJobs.Rent();
             (billboards.Owner, billboards.Targets, billboards.State, billboards.Program, billboards.Count) = (this, targets, sceneState, p, 0);
             billboards.PerProgramFrameBind = _nativeFrame.NeedsPerProgramBind;
             (billboards.FeedbackSet, billboards.FeedbackProgA, billboards.FeedbackProgB) = (default, -1, -1);
@@ -4647,7 +4671,15 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
             for (int a = 0; a < 4; a++) billboards.Rows[a] = job.Rows[a];
             AddImpostorDraws(billboards, false, viewProjection, targets, sceneState, coverage, indirect, _meshDraws.Count + _rockDraws.Count,
                 billboardPrepass ? ImpostorPass.RocksOnly : ImpostorPass.Scene);
-            Gpu.Record("foliage billboards", billboards);
+        }
+
+        if (job.Count > 0) Gpu.Record(label, job);
+        else job.Release();
+
+        if (billboards is not null)
+        {
+            if (billboards.Count > 0) Gpu.Record("foliage billboards", billboards);
+            else billboards.Release();
         }
     }
 

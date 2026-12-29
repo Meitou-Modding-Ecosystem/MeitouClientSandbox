@@ -123,6 +123,14 @@ machine while other unsigned files loaded; its verdict is per-file cloud reputat
 then shows a message box (`GameConsole.ExplainBlocked`) saying to turn Smart App Control off, and closes. Code signing every Windows
 binary in `package-release.ps1` is the real fix (not set up).
 
+## Launcher errors
+
+The launcher has no console, so an error nothing catches would close it without a word, above all one before its window opens (its native
+libraries refused or not writable). `StartFailure` writes the error to `launcher-error.txt` in the launcher's home folder and shows it in a
+message box on Windows, in the launcher's language. For a file Smart App Control refused the box says how to turn that off, as the game's does. It is
+told by the error's code (`0x800711C7`) or by Windows' own message for it: the released launcher is Native AOT, whose runtime gives a refused native
+library only that message.
+
 ## Game zips per runtime
 
 `release.yml` and `nightly.yml` run `tools/scripts/package-release.ps1 -Rid <rid>` on one runner per RID (win-x64 on Windows, linux-x64 on Ubuntu,
@@ -603,7 +611,7 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 and game exit. A newer join shows the server and player count, refreshed every 30 seconds while active. Clicking checks again before
 using [Join](#servers). An unanswered query shows *Unavailable* and leaves Continue available to retry. History records connection
 attempts, not confirmed seats. For a local save it starts the played version with
-`--load <folder>` and the save's CAMERA mod order in a separate `--mods-cfg <data folder>/continue-mods.cfg`. Missing installed mods,
+`--load <folder>` and the save's CAMERA mod order (the button's tooltip says so) in a separate `--mods-cfg <data folder>/continue-mods.cfg`. Missing installed mods,
 no mod list, an unreadable save or conflicting start arguments stop the launch with a status message.
 
 ## News

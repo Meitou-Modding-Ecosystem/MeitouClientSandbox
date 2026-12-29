@@ -109,7 +109,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         IsViewers(c) ? !LeftToOthers(c) : Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer;
 
     /// <summary>
-    /// Whether <paramref name="c"/> is in a squad the viewer's faction left to other players only (<see cref="Simulation.SquadView.Controllers"/>).
+    /// Whether <paramref name="c"/> is in a squad the viewer's faction left to other players only (<see cref="Simulation.SquadView.Controllers"/>)
+    /// or the viewer stepped back from as its owner (<see cref="Simulation.SquadView.OwnerSteppedBack"/>).
     /// The server refuses the viewer such a character's selection and orders, so a click on it shows it as another faction's.
     /// </summary>
     bool LeftToOthers(Simulation.CharacterSnapshot c)
@@ -117,7 +118,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var snapshot = Session.CurrentSnapshot;
         foreach (var squad in snapshot.PlayerSquads)
         {
-            if (squad.Controllers is not null && squad.Id == c.SquadId) return !ClanSection.ViewerControls(snapshot, squad);
+            if (squad.Id == c.SquadId) return !ClanSection.ViewerControls(snapshot, squad);
         }
 
         return false;
@@ -355,6 +356,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The game database loaded by the client scene (available on both host and replica clients), for browsing tradeable items and records.
     /// </summary>
     internal Func<Data.GameDatabase?>? GameDb { get; set; }
+
+    /// <summary>
+    /// The shared Hub restoration dialog and its in-town shortcut.
+    /// </summary>
+    internal Multiplayer.HubWindow HubWindow => field ??= new(this);
 
     /// <summary>
     /// The Feedback and Admin help shortcuts in both UI styles and the feedback form.
@@ -1083,6 +1089,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         PvpZoneBanner.Poll();
         TownShops.Poll();
+        HubWindow.Poll();
         foreach (string failure in MachineTranslationSetup.TakeFailureNotices()) Notice(failure, error: true);
         MessageRoller.PollNotice();
         Chat.Poll();
@@ -2321,14 +2328,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// another faction's character: the original's select skips the clear for the dead and puts them in the object slot instead
     /// (<c>FUN_1407f9000</c>, <c>FUN_1407f7f20</c>, docs/game/ui-input.md "Selection").
     /// </summary>
-    bool DeadOwn(CharacterId id) => Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { Body.Dead: true };
+    bool DeadOwn(CharacterId id) => Session.CharacterOf(id) is { Body.Dead: true };
 
     /// <summary>
     /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
     /// another faction's), or any non-player character while admin NPC control is on.
     /// </summary>
-    bool Own(CharacterId id) =>
-        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && MaySelect(c));
+    bool Own(CharacterId id) => !Independent(id) && Session.CharacterOf(id) is { } c && MaySelect(c);
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).
@@ -2571,14 +2577,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal IReadOnlyList<CharacterSnapshot> OrderTakers(IReadOnlyList<CharacterId> ids)
     {
-        var characters = Session.CurrentSnapshot.Characters;
         var takers = new List<CharacterSnapshot>(ids.Count);
         foreach (var id in Takers(ids, Viewers))
-            if (characters.FirstOrDefault(o => o.Id == id) is { } c) takers.Add(c);
+            if (Session.CharacterOf(id) is { } c) takers.Add(c);
 
         return takers;
 
-        CharacterSnapshot? Viewers(CharacterId id) => characters.FirstOrDefault(o => o.Id == id && IsViewers(o));
+        CharacterSnapshot? Viewers(CharacterId id) => Session.CharacterOf(id) is { } c && IsViewers(c) ? c : null;
     }
 
     /// <summary>

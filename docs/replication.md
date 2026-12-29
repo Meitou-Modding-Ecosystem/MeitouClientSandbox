@@ -327,14 +327,14 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `Crafts` | Faction | options of the stations in `CraftStations`, unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
 | `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
-| `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, speed buttons, sunrise, sunset, days a year, and `TickMs`: the host's smoothed world tick time, rounded to 0.5 ms, which F11 shows first); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |
+| `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, what holds a server's clock, speed buttons, sunrise, sunset, days a year, and `TickMs`: the host's smoothed world tick time, rounded to 0.5 ms, which F11 shows first); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |
 | `Rules` | Public | `WorldRules`: the seed, the `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
 | `RulesRevision` | Public | counts the changes of `Rules` |  |
 | `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
 | `Players` | Public | the session's seats: seat number, faction index, the player's name, whether nobody holds it (`SeatListing`; no identity: "Moderation"); the overview's Clan tab lists them | compared with the last list without building one; the same list while unchanged |
 | `Treaties` | Public | `FactionRelations.Treaties` |  |
 | `FactionDirectory` | Public | every faction of the world's faction list by its place: record id, name, whether it is a pseudo faction (`FactionEntry`); what a replica, which has no `PopData`, names factions by | cached by the relations instance and `FactionRelations.Total`; the same list while unchanged |
-| `Sites` | Public | the placed towns by site index: id, name, position, secret (`SiteView`); with `Towns` (the viewer's knowledge by the same index) what a replica's `towns` and map name towns by, and the town block its build ghosts are tested against | made with `LevelViews`, again with the level data |
+| `Sites` | Public | the placed towns by site index: id, name, position, secret, and the TOWN that took the town's place with its faction (`SiteView`); with `Towns` (the viewer's knowledge by the same index) what a replica's `towns` and map name towns by, and the town block its build ghosts are tested against. A client's own placed towns take that version (`BuildingSync.ShownTowns`), so the map shows a town that changed hands | made with `LevelViews`, again with the level data or when a town changes version |
 | `FactionsRevision` | Public | counts the changes of `HumanFactions` and `Treaties` |  |
 | `WeatherRegions` | Public | `IWeatherSource.Regions` (the host's `WeatherWorld.Snapshot()`), asked once a game minute | the same list while unchanged; empty without a weather source |
 | `WeatherRegionsRevision` | Public | counts the changes of `WeatherRegions` |  |
@@ -540,11 +540,12 @@ of the faction and a BUILDING with `is sign` whose family the building has a spo
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
-**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction, or
+**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction (squad control also the owner's own), or
 `SquadControlCommand.OfflineMembers` (-1) with `Allowed = false` to clear unseated offline controllers; applied by `Leadership` in the
 population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
 the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
-null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`).
+null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`),
+and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 157).
 
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is
@@ -658,7 +659,8 @@ name. Without either, an interactive launch opens the title to ask for a name be
   with recovery below 80% of the threshold. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
   speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
-  red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
+  red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click, and saying that the slowest vote counts when they
+  differ, and from `ClockMode.Hold` that the operator's `speed` runs the clock or that the server is too busy when `LoadSpeedLimit` holds it, #4234), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed (a player with no vote has none again after it; in free clans only an admin's pause is sent), a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
@@ -710,7 +712,7 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 | `Sound` Blocked, `BlockSpark` | `CombatSystem.ApplyBlocked` on the server. A visible block only ends the replica's wait for hit evidence. | yes |
 | `Sound` Hit | a blow's strike frame within reach (`max(AttackDistance, 3) + 7`, up to 3 candidate victims) followed by a hit reaction: a stumble clip layer (a definition with `Stumbles`), a rise of `BloodAmounts`, or damage; each piece of evidence is used once; a stumble with no blow seen is `hit-from-stumble` | no |
 | `Sound` Down | `Body.Unconscious` or `Dead` turning on | no |
-| `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
+| `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged and once dead: the medical update that draws the blood skips the dead, `FUN_1405c7d40`, **Verified**) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); pools and smears only from one down or low, drips from the others; smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
 | `Blood` splash | a hit reaction | no |
 | `Blood` explosion marks | a bomb's burst cannot be told from the state | yes (`Bursts` stream) |
 | `Floater` (damage, XP, `Ate {1}`...), `CombatHit` | the exact numbers are the server's | yes |
@@ -1438,7 +1440,7 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   prediction the server refused is corrected there) or after `clamp(3 x round trip + 4 x send interval + 0.5, 0.75, 5)` seconds (scaling with `_timeline.Interval` so slow ticks and sends do not prematurely revert clicks). Relative and toggle commands (`ActiveSquadCommand` with `-1`, toggle `SelectCommand` and `OrdersCommand`, and `RunSpeedCommand`) are resolved to their concrete target against the current echoed snapshot when queued so replaying them over a snapshot that already includes them stays idempotent until they settle. A character selected or inspected ahead of the server has none of the details the server sends
   such a character (`Hud`, `ItemGrid`, `Skills`...) until its snapshot comes, so the echo gives its copy the ones it last came with (`SeatDetailMemory`: all own characters and up to 256 recently inspected non-own NPCs/other-clan characters, keeping the `OverlayUnits.Details` members but the world-drawn `Path`, `PathExact` and `RangedLine`,
   the grid for own characters, closed/hidden slots, shackle/kit/ko/kidnap/activity lines), and the
-  panels show those (as they were when it was last selected or inspected) until the server's come, instead of drawing blank. `ReplicaSession.FastTrackUi` also promotes arrived character UI/selection/inspection/detail state (`Hud`, `HealthParts`, `Skills`, `Bounties`, `Status`, `ItemGrid`, `Orders`, `Jobs`, `Selected`, `Inspected`, ...) and world UI/inspector state (`InspectedBuilding`, `Machines`, `Trade`, `Conversation`, `CharacterTrade`, `DialogueRequest`, `Research`, `Crafts`, `PlayerSquads`, `Outposts`, `MapPins`, `Viewer`, ...) directly from `_connection.Latest` past `ReplicaTimeline` while keeping 3D world positions, poses, and animations smoothly interpolated. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
+  panels show those (as they were when it was last selected or inspected) until the server's come, instead of drawing blank; the inspector's bars then take the server's figures at once (`ClientSession.PanelsAreCurrent`, #4227). `ReplicaSession.FastTrackUi` also promotes arrived character UI/selection/inspection/detail state (`Hud`, `HealthParts`, `Skills`, `Bounties`, `Status`, `ItemGrid`, `Orders`, `Jobs`, `Selected`, `Inspected`, ...) and world UI/inspector state (`InspectedBuilding`, `Machines`, `Trade`, `Conversation`, `CharacterTrade`, `DialogueRequest`, `Research`, `Crafts`, `PlayerSquads`, `Outposts`, `MapPins`, `Viewer`, ...) directly from `_connection.Latest` past `ReplicaTimeline` while keeping 3D world positions, poses, and animations smoothly interpolated. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
   `seats` and the `latency` command judge the server by.
 - **Held item, inventory and trade echo** (`InventoryEcho`, `InventoryGridHelper`): drag lifts/placements/swaps/stack combines/returns/drops/gives,
   right-click quick moves and auto-equip (weapons, armour, crossbows, bags, prosthetics), machine input/output/craft-output/storage transfers,
@@ -1742,6 +1744,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   (`ServerScaling.PvpZone`), where human factions harm each other without a war and start none.
 - `learnInPlace` reads blueprints and map items where they lie and keeps them from moving (`ReadBlueprint`, key 211; protocol 19;
   [Learn in place](game/loot-recovery.md#learn-in-place)).
+- `vendorLeash` (`--vendor-leash <metres>`, 0-500, default 30 in Clans, 0 in Co-op) limits [shop squad pursuit and aid](simulation.md#shop-pursuit-meitou-only).
 - `vendorRespawn` (`--vendor-respawn [hours]`, 0-2400, default 0 = off; bare flag or `true` = 12) gives a town shop a new vendor that many game hours after its own went ([vendor respawn](simulation.md#vendor-respawn-meitou-only));
   server only: clients see the new character.
 - `dailyRestock` (`--daily-restock`) restocks NPC traders at midnight each game day
@@ -1868,7 +1871,7 @@ page opens on the first bad one) and `ServerRules.Arguments` turns the set rules
 default). The keys older builds kept directly under `multiplayer` (`freezeOffline`, `noOfflineRaids`, `freeCamera`, `mutualWar`, `learnInPlace`,
 `interactionTime`, `motd`) are moved there the first time the window opens (`ServerRules.AdoptOlderSettings`).
 
-- **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `dailyRestock`,
+- **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
   `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
@@ -1877,7 +1880,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,
-  `freeBuildingMoves` and `forceCameraLeash` (a hosted server stops with its host, never limits building moves and forces the leash unless
+  [`startStats`](dedicated-server.md#server-config), `freeBuildingMoves` and `forceCameraLeash` (a hosted server stops with its host, never limits building moves and forces the leash unless
   Free camera is on), and the network and prebake options.
 
 ## Chat

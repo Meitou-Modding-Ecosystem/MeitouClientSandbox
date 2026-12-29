@@ -3447,6 +3447,9 @@ msgstr "Взять список модов и порядок загрузки, �
 msgid "Take the mods and their load order from this save:"
 msgstr "Взять моды и их порядок загрузки из этого сохранения:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Запускает игру с модами и порядком загрузки, записанными в сохранении."
+
 msgid "Tech level:"
 msgstr "Тех. уровень:"
 
@@ -8291,6 +8294,15 @@ msgstr "Просят: {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Скорость задана админом {1}"
 
+msgid "The server's owner has set the speed"
+msgstr "Скорость задал владелец сервера"
+
+msgid "The slowest speed asked for counts"
+msgstr "Учитывается самая медленная из выбранных скоростей"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Сервер слишком загружен, чтобы идти быстрее {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+щелчок: задать для всех (повторно, чтобы отменить)"
 
@@ -8798,6 +8810,12 @@ msgstr "Только лидеры"
 msgid "Leave"
 msgstr "Выйти"
 
+msgid "Let yourself control this squad."
+msgstr "Разрешить себе управлять этим отрядом."
+
+msgid "You chose not to control this squad."
+msgstr "Вы решили не управлять этим отрядом."
+
 msgid "Let {1} control this squad."
 msgstr "Разрешить {1} управлять этим отрядом."
 
@@ -8905,7 +8923,6 @@ msgstr "Продать"
 
 msgid "Buy order"
 msgstr "Заявка на покупку"
-
 
 msgid "Add to offer"
 msgstr "Добавить к предложению"
@@ -9059,7 +9076,6 @@ msgstr "Ткань"
 
 msgid "Character {1} of {2}"
 msgstr "Персонаж {1} из {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "У поселения {1} ({2}) есть активные заказы на покупку."
@@ -11869,7 +11885,6 @@ msgstr "Редактор уровней"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "Редактор уровней теперь находится в {1} -> Инструменты -> Редактор уровней.\n\nДля построек игрока сначала попробуйте интерфейс Meitou с 3D-гизмо перемещения/поворота в режиме Постройки или нажмите на любое здание при открытой панели редактора, чтобы открыть окно Transform.\n\nНажмите Enter, чтобы закрыть."
 
-
 msgid "Can't build too close to a road."
 msgstr "Нельзя строить слишком близко к дороге."
 
@@ -11902,7 +11917,6 @@ msgstr "Портреты в два ряда"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Сохранять обычный размер портретов в два ряда для больших отрядов, если хватает места."
-
 
 msgid "Offline ({1})"
 msgstr "Офлайн ({1})"
@@ -13051,7 +13065,6 @@ msgstr "Рисует границы города белым кругом с пр
 msgid "Limits"
 msgstr "Границы"
 
-
 msgid "Weapons"
 msgstr "Оружие"
 
@@ -13111,7 +13124,6 @@ msgstr "Нет домов по вашему фильтру."
 
 msgid "Filter house, town, or owner..."
 msgstr "Фильтр по дому, городу или владельцу..."
-
 
 msgid "Average price"
 msgstr "Средняя цена"
@@ -13235,7 +13247,6 @@ msgstr "Скрывать реплики роботов для органиков
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Скрывает варианты ответа игрока на реплики только для роботов, если говорящий не робот и не имеет протезов. В оригинале органик, в отряде которого есть скелет, может произносить реплики о ремонте робота."
-
 
 msgid "{1} is offline."
 msgstr "{1} не в сети."
@@ -15807,7 +15818,6 @@ msgstr "Этому сервису нужен ключ."
 msgid "The game's language"
 msgstr "Язык игры"
 
-
 msgid "Translate into"
 msgstr "Переводить на"
 
@@ -15829,10 +15839,8 @@ msgstr "Регион Azure"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Регион ресурса Azure Translator, например westeurope. Пусто для глобального ресурса."
 
-
 msgid "Translations by Google Translate."
 msgstr "Перевод: Google Переводчик."
-
 
 msgid "Last error: {1}"
 msgstr "Последняя ошибка: {1}"
@@ -15878,7 +15886,6 @@ msgstr "Сегодня отправлено {1} из {2} символов."
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "Дневной лимит исчерпан: тексты показываются как есть до следующего дня (UTC)."
-
 
 msgid "My translation service"
 msgstr "Мой сервис перевода"
@@ -16045,7 +16052,6 @@ msgstr "Возобновить при"
 msgid "Bill total ({1,num})"
 msgstr "Итого по заказу ({1,num})"
 
-
 msgid "Other stations"
 msgstr "Другие станки"
 
@@ -16100,7 +16106,6 @@ msgstr "Максимальное число бойцов ближнего боя
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Переключить слои карты и категории меток (свои, пользовательские метки, пинги, дороги)."
 
-
 msgid "Server queue"
 msgstr "Очередь на сервер"
 
@@ -16130,7 +16135,6 @@ msgstr "Проверка наличия свободного места..."
 
 msgid "Time in queue: {1}"
 msgstr "Время в очереди: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "Вы точно уверены?"
@@ -16548,7 +16552,6 @@ msgstr "Ваш персонаж приостановлен, пока серве�
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Ваш персонаж приостановлен, пока строится навигационная сетка. Пожалуйста, подождите."
 
-
 msgid "Gizmo axis"
 msgstr "Ось гизмо"
 
@@ -16745,7 +16748,6 @@ msgstr "Удаление старых версий..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Удалено версий: {1}."
-
 
 msgid "Assets"
 msgstr "Активы"
@@ -16954,11 +16956,23 @@ msgstr "/hub открывает доску восстановления."
 msgid "/titles opens chat badges."
 msgstr "/titles открывает значки чата."
 
+msgid "Construction ends {1}"
+msgstr "Завершение строительства {1}"
+
+msgid "Choose a donation amount"
+msgstr "Выберите размер взноса"
+
+msgid "Hub contributions"
+msgstr "Взносы на развитие Хаба"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} катов у каждого торговца"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Выберите носильщика в Хабе. Только лидеры могут тратить деньги клана."
 
-msgid "{1} clans"
-msgstr "Кланов {1}"
+msgid "Contributing clans {1}"
+msgstr "Участвующие кланы {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "Пожертвовать до {1} × {2}?"
@@ -16996,7 +17010,7 @@ msgstr "Хаб достиг уровня {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб получил {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "Уровень {1} · Стража {2} · Дома {3} · Торговцы {4}"
 
 msgid "Veteran"
@@ -17082,3 +17096,15 @@ msgstr "Заливка обводки"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "Окрашивает видимые части обведенных персонажей, зданий и предметов в цвет обводки. Если выключено, остается только обводка."
+
+msgid "Shop guard radius"
+msgstr "Радиус действия охраны магазина"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Радиус боя и оказания первой помощи в метрах. У продавцов он составляет 1/3 от заданного, у прочих работников 2/3. Магазин всегда входит в зону. 0 снимает ограничение."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Лаунчер закрывается из-за ошибки: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows заблокировала файл лаунчера, поэтому он закрывается. Интеллектуальное управление приложениями останавливает программы без подписи. Чтобы пользоваться лаунчером, отключите его в разделе «Управление приложениями и браузером» программы «Безопасность Windows». В некоторых версиях Windows его нельзя снова включить без переустановки Windows."

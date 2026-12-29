@@ -95,6 +95,10 @@ sealed class ClanProjects
     internal void RestoreDistrict(World world, PopulationData data)
     {
         if (_state is { Tier: > 0 } state && Rules(world)?.Hub == true) _works.Restore(world, data, state);
+        if (_works.Available) return;
+
+        foreach (var path in HubRoad.Descents) path.Close(world);
+        foreach (var (_, road) in HubRoad.Streets) road.Close(world);
     }
 
     /// <summary>
@@ -221,6 +225,12 @@ sealed class ClanProjects
             state.TitlePause = 0;
         }
     }
+
+    /// <summary>
+    /// A fixed addition to the vendor's trading balance. Never compounded by saves, tier changes or stock refreshes.
+    /// </summary>
+    internal int VendorBonus(World world, int site) =>
+        _state is { Tier: > 0 } state && Rules(world)?.Hub == true && _works.Serves(site) ? ProgressionView.VendorBonus(state.Tier) : 0;
 
     /// <summary>
     /// Extra Hub inventory enters the ordinary restock, never a second fill of the same shop.

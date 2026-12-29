@@ -2996,6 +2996,9 @@ msgstr "套用某个存档创建时的模组列表与加载顺序"
 msgid "Take the mods and their load order from this save:"
 msgstr "从这个存档套用模组及其加载顺序："
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "使用存档中保存的模组及其加载顺序启动。"
+
 msgid "Mods of the save '{1}' applied."
 msgstr "已套用存档「{1}」的模组。"
 
@@ -9103,6 +9106,15 @@ msgstr "选择者：{1}"
 msgid "Speed forced by admin {1}"
 msgstr "管理员 {1} 已锁定速度"
 
+msgid "The server's owner has set the speed"
+msgstr "速度由服务器所有者设定"
+
+msgid "The slowest speed asked for counts"
+msgstr "以所选速度中最慢的为准"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "服务器负载过高，无法快于 {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+单击：为所有人锁定（再次单击解除）"
 
@@ -9607,6 +9619,12 @@ msgstr "仅限首领"
 msgid "Leave"
 msgstr "退出"
 
+msgid "Let yourself control this squad."
+msgstr "允许自己控制这支小队。"
+
+msgid "You chose not to control this squad."
+msgstr "你已选择不控制这支小队。"
+
 msgid "Let {1} control this squad."
 msgstr "允许{1}控制这支小队。"
 
@@ -9714,7 +9732,6 @@ msgstr "出售"
 
 msgid "Buy order"
 msgstr "求购单"
-
 
 msgid "Add to offer"
 msgstr "添加到报价"
@@ -9865,7 +9882,6 @@ msgstr "布甲"
 
 msgid "Character {1} of {2}"
 msgstr "角色 {1} / {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "{1}（{2}）有正在进行的收购订单。"
@@ -10673,7 +10689,6 @@ msgstr "{1}附近"
 
 msgid "Location"
 msgstr "位置"
-
 
 msgid "Drop item here to add it to your offer."
 msgstr "将物品拖放到此处以添加到报价中。"
@@ -12671,7 +12686,6 @@ msgstr "关卡编辑器"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "关卡编辑器现在位于 {1} -> 工具 -> 关卡编辑器。\n\n对于玩家建造的建筑，建议先尝试 Meitou 界面中建筑模式的 3D 移动/旋转操作杆，或在打开编辑器栏时点击任意建筑以打开 Transform 窗口。\n\n按 Enter 键关闭。"
 
-
 msgid "Can't build too close to a road."
 msgstr "不能在离道路太近的地方建造。"
 
@@ -12704,7 +12718,6 @@ msgstr "双行头像"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "空间充足时，为较大的小队在两行中保留正常大小的头像。"
-
 
 msgid "Offline ({1})"
 msgstr "离线 ({1})"
@@ -13850,7 +13863,6 @@ msgstr "在建造模式及悬停城镇面板时，以白色圆圈和渐变透明
 msgid "Limits"
 msgstr "边界"
 
-
 msgid "Weapons"
 msgstr "武器"
 
@@ -13910,7 +13922,6 @@ msgstr "没有符合筛选条件的房屋。"
 
 msgid "Filter house, town, or owner..."
 msgstr "筛选房屋、城镇或所有者..."
-
 
 msgid "Average price"
 msgstr "平均价格"
@@ -14034,7 +14045,6 @@ msgstr "对有机体隐藏机器人回复"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "当说话者既不是机器人也没有安装机械肢体时，隐藏针对仅限机器人台词的玩家回复。在原版游戏中，只要小队里有骷髅人，有机体说话者也能说出机器人修理台词。"
-
 
 msgid "{1} is offline."
 msgstr "{1}当前离线。"
@@ -16598,7 +16608,6 @@ msgstr "此服务需要密钥。"
 msgid "The game's language"
 msgstr "游戏语言"
 
-
 msgid "Translate into"
 msgstr "翻译为"
 
@@ -16620,10 +16629,8 @@ msgstr "Azure 区域"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator 资源的区域，例如 westeurope。全局资源留空。"
 
-
 msgid "Translations by Google Translate."
 msgstr "翻译由 Google 翻译提供。"
-
 
 msgid "Last error: {1}"
 msgstr "上次错误：{1}"
@@ -16669,7 +16676,6 @@ msgstr "今天已发送 {1}/{2} 个字符。"
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "已达到每日上限：文本将按原样显示，直到第二天(UTC)。"
-
 
 msgid "My translation service"
 msgstr "我的翻译服务"
@@ -16833,7 +16839,6 @@ msgstr "恢复时的库存量"
 msgid "Bill total ({1,num})"
 msgstr "制作指令合计（{1,num}）"
 
-
 msgid "Other stations"
 msgstr "其他工作台"
 
@@ -16888,7 +16893,6 @@ msgstr "可同时近战攻击一名首领的最大人数（0：与原版相同�
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "切换地图图层和标记类别（己方、自定义标记、战术信号、道路）。"
 
-
 msgid "Server queue"
 msgstr "服务器队列"
 
@@ -16918,7 +16922,6 @@ msgstr "正在检查空位..."
 
 msgid "Time in queue: {1}"
 msgstr "排队时间：{1}"
-
 
 msgid "Are you really sure?"
 msgstr "你真的确定吗？"
@@ -17330,7 +17333,6 @@ msgstr "服务器正在重建导航网格，您的角色暂时处于休眠状态
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "正在生成导航网格，您的角色暂时处于休眠状态，请稍候。"
 
-
 msgid "Gizmo axis"
 msgstr "操作轴方向"
 
@@ -17527,7 +17529,6 @@ msgstr "正在卸载旧版本..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "已卸载版本数：{1}。"
-
 
 msgid "Assets"
 msgstr "资产"
@@ -17736,11 +17737,23 @@ msgstr "/hub 打开重建公告板。"
 msgid "/titles opens chat badges."
 msgstr "/titles 打开聊天徽章。"
 
+msgid "Construction ends {1}"
+msgstr "预计于 {1} 建成"
+
+msgid "Choose a donation amount"
+msgstr "选择捐赠数量"
+
+msgid "Hub contributions"
+msgstr "枢纽镇捐赠"
+
+msgid "+{1} Cats per vendor"
+msgstr "每位商人的资金增加 {1} 开币"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "在枢纽城选择搬运者。只有首领可以动用氏族资金。"
 
-msgid "{1} clans"
-msgstr "{1} 个氏族"
+msgid "Contributing clans {1}"
+msgstr "参与贡献的氏族数 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "最多捐献 {1} × {2}？"
@@ -17778,8 +17791,8 @@ msgstr "枢纽城已升至 {1} 级。"
 msgid "The Hub received {1} × {2}."
 msgstr "枢纽城收到 {1} × {2}。"
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "第 {1} 级 · {2} 名守卫 · {3} 栋房屋 · {4} 名商人"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "等级 {1} · 守卫 {2} 人 · 住宅 {3} 栋 · 商人 {4} 人"
 
 msgid "Veteran"
 msgstr "老兵"
@@ -17864,3 +17877,15 @@ msgstr "描边着色"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "将被描边的角色、建筑和物品的可见部分染上描边的颜色。关闭时只保留描边。"
+
+msgid "Shop guard radius"
+msgstr "商店守卫活动半径"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "战斗和急救范围（米）。店主的活动半径为设定值的三分之一，其他店员为三分之二。店内始终在范围内。设为 0 则不限制。"
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "启动器因错误必须关闭：{1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows 阻止了启动器的一个文件，因此启动器必须关闭。智能应用控制会阻止没有签名的程序。要使用启动器，请在“Windows 安全中心”的“应用和浏览器控制”中关闭智能应用控制。在某些 Windows 版本上，不重装 Windows 就无法重新开启它。"

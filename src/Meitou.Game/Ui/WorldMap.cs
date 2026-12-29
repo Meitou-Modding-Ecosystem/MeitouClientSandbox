@@ -542,6 +542,29 @@ sealed class WorldMap(PlayerInterface player)
     internal bool ShowsOutpostTier(int level) => (OutpostTierMask & (1 << Math.Clamp(level, 0, MaxOutpostTier))) != 0;
 
     /// <summary>
+    /// Whether the outpost tier boxes can change anything on this map: always in Clans, else only while an outpost of another faction stands
+    /// (the viewer's own always show, and a placed town's twin is drawn as that town). Both map styles leave the boxes out otherwise.
+    /// </summary>
+    internal bool OffersOutpostTiers(WorldSnapshot snapshot)
+    {
+        if (IsClans(snapshot)) return true;
+
+        for (int i = 0; i < snapshot.Outposts.Count; i++)
+        {
+            var outpost = snapshot.Outposts[i];
+            if (!outpost.Twin && !IsViewersOutpost(snapshot, outpost)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="outpost"/> belongs to the viewer's own faction.
+    /// </summary>
+    static bool IsViewersOutpost(WorldSnapshot snapshot, OutpostSnapshot outpost) =>
+        snapshot.Viewer.Faction >= 0 && outpost.Owner == snapshot.Viewer.Faction;
+
+    /// <summary>
     /// Toggles visibility of player outpost tier <paramref name="level"/> on the map.
     /// </summary>
     internal void ToggleOutpostTier(int level) => OutpostTierMask ^= 1 << Math.Clamp(level, 0, MaxOutpostTier);
@@ -1330,14 +1353,12 @@ sealed class WorldMap(PlayerInterface player)
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
         // town's twin is that town, drawn above with its own marker. The viewer's own faction's outposts always show regardless of tier filters.
-        int viewerFaction = snapshot.Viewer.Faction;
         for (int i = 0; i < snapshot.Outposts.Count; i++)
         {
             var outpost = snapshot.Outposts[i];
             if (outpost.Twin) continue;
 
-            bool ownFaction = viewerFaction >= 0 && outpost.Owner == viewerFaction;
-            if (!ownFaction && !ShowsOutpostTier(outpost.Level)) continue;
+            if (!IsViewersOutpost(snapshot, outpost) && !ShowsOutpostTier(outpost.Level)) continue;
 
             MapPlacePopulation? pop = null;
             if (!lazy) populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out pop);
@@ -1783,7 +1804,8 @@ sealed class WorldMap(PlayerInterface player)
         }
 
         items.Add(("MapFilterRoads", Loc.Tr("Roads"), ShowRoads, null));
-        for (int i = 0; i < OutpostTiers.Length; i++)
+        int tiers = OffersOutpostTiers(snapshot) ? OutpostTiers.Length : 0;
+        for (int i = 0; i < tiers; i++)
         {
             var (tier, group) = OutpostTiers[i];
             items.Add(("MapFilterOutpostTier" + tier, Loc.Tr("Tier {1}", tier), ShowsOutpostTier(tier), group));
@@ -1934,7 +1956,7 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// The characters of the viewer's faction that are another player's: selected by another seat of the faction
     /// (<see cref="WorldSnapshot.SeatSelections"/>), or in a squad the faction delegated to other players without the viewer
-    /// (<see cref="SquadView.Controllers"/>). Empty in a single player's game.
+    /// (<see cref="SquadView.Controllers"/>) or the viewer stepped back from as its owner. Empty in a single player's game.
     /// </summary>
     HashSet<CharacterId> OthersCharacters()
     {
@@ -1946,9 +1968,11 @@ sealed class WorldMap(PlayerInterface player)
             if (selection.Seat != seat) others.UnionWith(selection.Selected);
         }
 
+        bool owns = ClanSection.OwnsFaction(snapshot);
         foreach (var squad in snapshot.PlayerSquads)
         {
-            if (squad.Controllers is { } controllers && !controllers.Contains(seat)) others.UnionWith(squad.Members);
+            bool steppedBack = owns && squad.OwnerSteppedBack;
+            if (steppedBack || squad.Controllers is { } controllers && !controllers.Contains(seat)) others.UnionWith(squad.Members);
         }
 
         return others;

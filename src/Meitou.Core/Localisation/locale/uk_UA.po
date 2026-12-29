@@ -3434,6 +3434,9 @@ msgstr "Узяти список модів і порядок завантаже�
 msgid "Take the mods and their load order from this save:"
 msgstr "Узяти моди та їхній порядок завантаження з цього збереження:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Запускає гру з модами та порядком завантаження, записаними у збереженні."
+
 msgid "Tech level:"
 msgstr "Технологічний рівень:"
 
@@ -8266,6 +8269,15 @@ msgstr "Запит від {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Швидкість примусово задав адміністратор {1}"
 
+msgid "The server's owner has set the speed"
+msgstr "Швидкість задав власник сервера"
+
+msgid "The slowest speed asked for counts"
+msgstr "Враховується найповільніша з обраних швидкостей"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Сервер надто завантажений, щоб іти швидше за {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+клік: примусово для всіх (ще раз, щоб відпустити)"
 
@@ -8772,6 +8784,12 @@ msgstr "Лише лідери"
 
 msgid "Leave"
 msgstr "Вийти"
+
+msgid "Let yourself control this squad."
+msgstr "Дозволити собі керувати цим загоном."
+
+msgid "You chose not to control this squad."
+msgstr "Ви вирішили не керувати цим загоном."
 
 msgid "Let {1} control this squad."
 msgstr "Дозволити {1} керувати цим загоном."
@@ -13040,7 +13058,6 @@ msgstr "Малює межі міста білим колом зі стіною, 
 msgid "Limits"
 msgstr "Межі"
 
-
 msgid "Weapons"
 msgstr "Зброя"
 
@@ -13100,7 +13117,6 @@ msgstr "Немає будинків за вашим фільтром."
 
 msgid "Filter house, town, or owner..."
 msgstr "Фільтр за будинком, містом або власником..."
-
 
 msgid "Average price"
 msgstr "Середня ціна"
@@ -13224,7 +13240,6 @@ msgstr "Приховувати репліки роботів для органі
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Приховує варіанти відповіді гравця на репліки лише для роботів, якщо співрозмовник не є роботом і не має роботизованої кінцівки. В оригінальній грі органічний персонаж, у загоні якого є скелет, може вимовляти репліки про ремонт роботів."
-
 
 msgid "{1} is offline."
 msgstr "{1} не в мережі."
@@ -15796,7 +15811,6 @@ msgstr "Цьому сервісу потрібен ключ."
 msgid "The game's language"
 msgstr "Мова гри"
 
-
 msgid "Translate into"
 msgstr "Перекладати на"
 
@@ -15818,10 +15832,8 @@ msgstr "Регіон Azure"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Регіон ресурсу Azure Translator, наприклад westeurope. Порожньо для глобального ресурсу."
 
-
 msgid "Translations by Google Translate."
 msgstr "Переклад: Google Перекладач."
-
 
 msgid "Last error: {1}"
 msgstr "Остання помилка: {1}"
@@ -15867,7 +15879,6 @@ msgstr "Сьогодні надіслано {1} з {2} символів."
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "Денний ліміт вичерпано: тексти показуються як є до наступного дня (UTC)."
-
 
 msgid "My translation service"
 msgstr "Мій сервіс перекладу"
@@ -16088,7 +16099,6 @@ msgstr "Максимальна кількість бійців ближньог�
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Перемикати шари карти й категорії міток (власні, власні мітки, сигнали, дороги)."
 
-
 msgid "Server queue"
 msgstr "Черга на сервер"
 
@@ -16118,7 +16128,6 @@ msgstr "Перевірка наявності вільного місця..."
 
 msgid "Time in queue: {1}"
 msgstr "Час у черзі: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "Ви точно впевнені?"
@@ -16536,7 +16545,6 @@ msgstr "Ваш персонаж призупинений, поки сервер 
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Ваш персонаж призупинений, поки будується навмеш. Будь ласка, зачекайте."
 
-
 msgid "Gizmo axis"
 msgstr "Вісь маніпулятора"
 
@@ -16733,7 +16741,6 @@ msgstr "Видалення старих версій..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Видалено версій: {1}."
-
 
 msgid "Assets"
 msgstr "Активи"
@@ -16942,11 +16949,23 @@ msgstr "/hub відкриває дошку відбудови."
 msgid "/titles opens chat badges."
 msgstr "/titles відкриває значки чату."
 
+msgid "Construction ends {1}"
+msgstr "Завершення будівництва {1}"
+
+msgid "Choose a donation amount"
+msgstr "Виберіть розмір внеску"
+
+msgid "Hub contributions"
+msgstr "Внески на розвиток Хабу"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} катів у кожного торговця"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Виберіть носія в Хабі. Лише лідери можуть витрачати кошти клану."
 
-msgid "{1} clans"
-msgstr "Кланів {1}"
+msgid "Contributing clans {1}"
+msgstr "Клани-учасники {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "Пожертвувати до {1} × {2}?"
@@ -16984,8 +17003,8 @@ msgstr "Хаб досяг рівня {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "Хаб отримав {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "Рівень {1} · Варта {2} · Будинки {3} · Торговці {4}"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "Рівень {1} · Вартові {2} · Будинки {3} · Торговці {4}"
 
 msgid "Veteran"
 msgstr "Ветеран"
@@ -17070,3 +17089,15 @@ msgstr "Заливка обведення"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "Зафарбовує видимі частини обведених персонажів, будівель і предметів у колір обведення. Якщо вимкнено, лишається тільки обведення."
+
+msgid "Shop guard radius"
+msgstr "Радіус дії охорони крамниці"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Радіус бою та надання першої допомоги в метрах. Для продавців він становить 1/3 від заданого, для решти працівників 2/3. Крамниця завжди входить до зони. 0 знімає обмеження."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Лаунчер закривається через помилку: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows заблокувала файл лаунчера, тому він закривається. Інтелектуальне керування програмами зупиняє програми без підпису. Щоб користуватися лаунчером, вимкніть його в розділі «Керування програмами та браузером» програми «Безпека у Windows». У деяких версіях Windows його не можна знову увімкнути без перевстановлення Windows."

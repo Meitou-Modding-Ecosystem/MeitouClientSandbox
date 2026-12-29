@@ -575,7 +575,7 @@ public sealed partial class World
             EmptiedHousesRevision = Fixtures.EmptiedRevision,
             GroundItems = GroundItems.Published(),
             GroundItemsRevision = GroundItems.Revision,
-            Doors = Fixtures.PublishedDoors(),
+            Doors = Fixtures.PublishedDoors(this),
             Containers = _slowContainers.Of(this, () => Fixtures.ContainerSpots),
             TheftContainers = _theftContainers.Of(this),
             Beds = Fixtures.BedSpots,
@@ -691,7 +691,8 @@ public sealed partial class World
         };
 
     /// <summary>
-    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies.
+    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies, but
+    /// not of those out of the world with their player offline (<see cref="Shown"/>).
     /// Runs on a worker in a send's capture (<see cref="ScanFaction"/>): reads only, no cache, no mod, no
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
@@ -714,7 +715,7 @@ public sealed partial class World
                 for (int k = 0; k < slots.Count; k++)
                 {
                     int s = slots[k];
-                    if (!current[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+                    if (!Shown(current, s) || table.Cold(s) is not { IsPlayer: true } cold) continue;
 
                     pips ??= [];
                     var pos = current[s].Position;
@@ -730,7 +731,7 @@ public sealed partial class World
 
         foreach (int s in table.Slots(ColdColumn.Player))
         {
-            if (!current[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+            if (!Shown(current, s) || table.Cold(s) is not { IsPlayer: true } cold) continue;
             if (cold.Faction == faction.Index) continue;
 
             bool isCoal = relations.IsCoalitionMate(faction.Index, cold.Faction);
@@ -1054,6 +1055,8 @@ public sealed partial class World
             Leader = squad.Leader,
             Controllers = ControllersOf(squad, faction),
             OfflineControllers = OfflineControllersOf(squad, faction),
+            OwnerSteppedBack = faction.Roles.OwnerSteppedBack(squad.Id),
+            OwnersOwn = faction.Roles.ControllersOf(squad.Id) is not null && Factions.ClanMembership.IsOwnersOwn(this, faction, squad.Id),
             JoinedWithSeats = joined,
         };
     }
@@ -2477,7 +2480,7 @@ public sealed partial class World
             cold.MedicJob, cold.RescueJob,
             med.NeedsSplint(race, 50), med.KoTimer, med.PlayingDead, med is { StayingLow: true, Prone: true, Crawling: false }, robot)
         { NeedsOrganicAid = organic, NeedsRepairs = robotNeed, BeingEaten = med.EatenCountdown > 0, Coma = med.Coma, Crawling = med.Crawling,
-            RightArmDisabled = summary.Aggregates.RightArmDisabled, Bleeding = cold.WaterState == 0 ? med.Bleeding : 0 };
+            RightArmDisabled = summary.Aggregates.RightArmDisabled, Bleeding = cold.WaterState == 0 && !med.Dead ? med.Bleeding : 0 };
     }
 
     #endregion

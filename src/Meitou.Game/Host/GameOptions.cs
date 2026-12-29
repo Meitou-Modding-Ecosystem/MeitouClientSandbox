@@ -256,6 +256,11 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// Shop guard radius in metres, or null to follow the server mode.
+    /// </summary>
+    public float? VendorLeash { get; set; }
+
+    /// <summary>
     /// Server pursuit radius in metres for bosses and guards at home, or null to follow the server mode (500 in Clans, 0 in Co-op). Zero disables.
     /// </summary>
     public float? BossLeash { get; set; }
@@ -425,6 +430,12 @@ sealed class GameOptions
     /// Additional starting towns offered at character creation, by comma-separated name or record id.
     /// </summary>
     public string? SpawnTowns { get; set; }
+
+    /// <summary>
+    /// The stats of the players' start characters, one level or a range (<c>--start-stats</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.StartStats"/>); null keeps the game start's own.
+    /// </summary>
+    public Simulation.Population.StartStats? StartStats { get; set; }
 
     /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
@@ -611,7 +622,8 @@ sealed class GameOptions
     public bool Server;
     /// <summary>
     /// <c>--nav-prebake</c>: with <c>--server</c>, the zones whose navmesh is built or loaded at boot (<see cref="Simulation.ServerScaling.NavPrebake"/>);
-    /// null: the server settings' default.
+    /// null: the server settings' default, and none on a server the Host game window started (<see cref="StopWithHost"/>), which shares its
+    /// machine with the host's own game: its zones are made when a character first needs them, as in a single player's game.
     /// </summary>
     public Simulation.Navigation.NavPrebakeSet? NavPrebake;
     /// <summary>
@@ -801,6 +813,11 @@ sealed class GameOptions
     /// Allows new faction and building names in any script.
     /// </summary>
     public bool AllowNonLatinNames;
+
+    /// <summary>
+    /// Records anonymous fights, knockouts, deaths and goods taken between players (<c>--combat-data</c>; <see cref="Host.CombatData"/>).
+    /// </summary>
+    public bool CombatData;
 
     /// <summary>
     /// Optional dedicated administration HTTP port.
@@ -1181,6 +1198,7 @@ sealed class GameOptions
           --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
+          --combat-data              dedicated server: record anonymous fights, knockouts, deaths and goods taken between players (docs/dedicated-server.md "Combat data")
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --local-raid-spawns [on|off]  Spawn raids outside player outposts after the countdown (default on in clans only).
           --clan-progression <on|off>  Enable Clans progression (default off).
@@ -1229,6 +1247,7 @@ sealed class GameOptions
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
+          --vendor-leash <metres>   with --server: shop squad radius, 0-500 (Clans 30, Co-op 0, 0 disables)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
@@ -1242,6 +1261,7 @@ sealed class GameOptions
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
+          --start-stats <n|n-n>      with --server: every stat of a new player's characters starts at that level, 1-100, or is rolled in that range (default: the game start's)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -1290,7 +1310,7 @@ sealed class GameOptions
           --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
-          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
+          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns, none under --stop-with-host)
           --nav-background-rebuild <on|off>  dedicated server: use older compatible meshes during gradual rebuilds (default on)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --nav-zone-budget <n>      dedicated server: start reclaiming unused navmesh zones above n loaded zones (default based on memory)
@@ -1500,6 +1520,9 @@ sealed class GameOptions
 
         if (g.NavZoneBudget is not null && (!g.Server || g.StopWithHost))
             throw new ArgumentException("--nav-zone-budget requires a dedicated server");
+
+        if (g.CombatData && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
@@ -1783,6 +1806,12 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--vendor-leash":
+                g.VendorLeash = float.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.VendorLeash is >= 0 and <= Simulation.ServerScaling.MaxVendorLeash) break;
+
+                throw new ArgumentException("--vendor-leash must be from 0 to 500");
+
             case "--boss-leash":
                 g.BossLeash = float.Parse(Next(), CultureInfo.InvariantCulture);
                 if (g.BossLeash is >= 0 and <= Simulation.ServerScaling.MaxBossLeash) break;
@@ -1868,6 +1897,9 @@ sealed class GameOptions
                 break;
             case "--spawn-towns":
                 g.SpawnTowns = Next();
+                break;
+            case "--start-stats":
+                g.StartStats = ParseStartStats(Next());
                 break;
             case "--no-landlords":
                 g.NoLandlords = true;
@@ -2036,6 +2068,9 @@ sealed class GameOptions
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
+                break;
+            case "--combat-data":
+                g.CombatData = true;
                 break;
             case "--admin-port":
                 g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -2324,6 +2359,13 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The level or range of <c>--start-stats</c> <paramref name="value"/> (<see cref="Simulation.Population.StartStats.Parse"/>).
+    /// </summary>
+    static Simulation.Population.StartStats ParseStartStats(string value) =>
+        Simulation.Population.StartStats.Parse(value)
+        ?? throw new ArgumentException("--start-stats must be a level from 1 to 100 or a range of them, e.g. 15 or 10-20");
+
+    /// <summary>
     /// The rate of <c>--join-rate</c> <paramref name="value"/>: 0 (unlimited) or up to <see cref="Simulation.Replication.Hub.HubSettings.MostJoinRate"/>.
     /// </summary>
     static double ParseJoinRate(string value)
@@ -2417,6 +2459,7 @@ sealed class GameOptions
             NoTakeovers = NoTakeovers,
             NpcRelationsChange = NpcRelationsChange,
             NoBossAssassination = NoBossAssassination,
+            VendorLeash = VendorLeash,
             BossLeashOverride = BossLeash,
             BossGuardFactor = BossGuards,
             BossGuardRespawnHours = BossGuardRespawn,
@@ -2425,6 +2468,7 @@ sealed class GameOptions
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
             SpawnTowns = SpawnTowns,
+            StartStats = StartStats,
             NoLandlords = NoLandlords,
             NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,
@@ -2441,7 +2485,7 @@ sealed class GameOptions
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
-            NavPrebake = NavPrebake ?? defaults.NavPrebake,
+            NavPrebake = NavPrebake ?? (StopWithHost ? Simulation.Navigation.NavPrebakeSet.None : defaults.NavPrebake),
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : NavZoneBudget ?? defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,

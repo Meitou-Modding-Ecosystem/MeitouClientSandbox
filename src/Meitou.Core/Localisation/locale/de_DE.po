@@ -3441,6 +3441,9 @@ msgstr "Die Modliste und Ladereihenfolge übernehmen, mit der ein Spielstand ers
 msgid "Take the mods and their load order from this save:"
 msgstr "Die Mods und ihre Ladereihenfolge aus diesem Spielstand übernehmen:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Startet mit den Mods und der Ladereihenfolge, die im Spielstand gespeichert sind."
+
 msgid "Tech level:"
 msgstr "Techstufe:"
 
@@ -8282,6 +8285,15 @@ msgstr "Gewünscht von {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Geschwindigkeit vom Admin {1} erzwungen"
 
+msgid "The server's owner has set the speed"
+msgstr "Der Betreiber des Servers hat die Geschwindigkeit festgelegt"
+
+msgid "The slowest speed asked for counts"
+msgstr "Es zählt die langsamste gewünschte Geschwindigkeit"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "Der Server ist zu ausgelastet, um schneller als {1}x zu laufen"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Umschalt+Klick: für alle erzwingen (erneut zum Aufheben)"
 
@@ -8789,6 +8801,12 @@ msgstr "Nur Anführer"
 msgid "Leave"
 msgstr "Verlassen"
 
+msgid "Let yourself control this squad."
+msgstr "Dich selbst diesen Trupp steuern lassen."
+
+msgid "You chose not to control this squad."
+msgstr "Du hast dich entschieden, diesen Trupp nicht zu steuern."
+
 msgid "Let {1} control this squad."
 msgstr "{1} diesen Trupp steuern lassen."
 
@@ -8896,7 +8914,6 @@ msgstr "Verkaufen"
 
 msgid "Buy order"
 msgstr "Kaufauftrag"
-
 
 msgid "Add to offer"
 msgstr "Zum Angebot hinzufügen"
@@ -9050,7 +9067,6 @@ msgstr "Stoff"
 
 msgid "Character {1} of {2}"
 msgstr "Charakter {1} von {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "{1} ({2}) hat aktive Kaufaufträge."
@@ -11859,7 +11875,6 @@ msgstr "Leveleditor"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "Der Leveleditor befindet sich jetzt unter {1} -> Werkzeuge -> Leveleditor.\n\nFür selbst gebaute Gebäude probiere zuerst die Meitou-UI für das 3D-Verschiebe-/Dreh-Gizmo im Gebäudemodus aus, oder klicke bei geöffneter Editorleiste auf ein beliebiges Gebäude, um das Transform-Fenster zu öffnen.\n\nZum Schließen Enter drücken."
 
-
 msgid "Can't build too close to a road."
 msgstr "Kann nicht zu nah an einer Straße gebaut werden."
 
@@ -11892,7 +11907,6 @@ msgstr "Zweireihige Porträts"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Normale Porträtgrößen bei größeren Trupps auf zwei Reihen beibehalten, wenn genug Platz vorhanden ist."
-
 
 msgid "Offline ({1})"
 msgstr "Offline ({1})"
@@ -13033,7 +13047,6 @@ msgstr "Zeichnet Stadtgrenzen im Baumodus und beim Überfahren des Stadtfensters
 msgid "Limits"
 msgstr "Grenzen"
 
-
 msgid "Weapons"
 msgstr "Waffen"
 
@@ -13093,7 +13106,6 @@ msgstr "Keine Häuser entsprechen deinem Filter."
 
 msgid "Filter house, town, or owner..."
 msgstr "Haus, Stadt oder Besitzer filtern..."
-
 
 msgid "Average price"
 msgstr "Durchschnittspreis"
@@ -13232,7 +13244,6 @@ msgstr "Roboter-Antworten für Organische ausblenden"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Blendet Spieler-Antworten auf reine Roboter-Zeilen aus, wenn der Sprecher weder ein Roboter ist noch ein Roboter-Gliedmaß trägt. Im Spiel kann ein organischer Sprecher, dessen Trupp ein Skelett enthält, Roboter-Reparaturzeilen sagen."
-
 
 msgid "{1} is offline."
 msgstr "{1} ist offline."
@@ -15800,7 +15811,6 @@ msgstr "Dieser Dienst braucht einen Schlüssel."
 msgid "The game's language"
 msgstr "Sprache des Spiels"
 
-
 msgid "Translate into"
 msgstr "Übersetzen ins"
 
@@ -15822,10 +15832,8 @@ msgstr "Azure-Region"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Die Region der Azure-Translator-Ressource, etwa westeurope. Leer bei einer globalen Ressource."
 
-
 msgid "Translations by Google Translate."
 msgstr "Übersetzungen von Google Übersetzer."
-
 
 msgid "Last error: {1}"
 msgstr "Letzter Fehler: {1}"
@@ -15871,7 +15879,6 @@ msgstr "{1} von {2} Zeichen heute gesendet."
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "Das Tageslimit ist erreicht: Texte werden bis zum nächsten Tag (UTC) unverändert angezeigt."
-
 
 msgid "My translation service"
 msgstr "Mein Übersetzungsdienst"
@@ -16038,7 +16045,6 @@ msgstr "Fortsetzen bei"
 msgid "Bill total ({1,num})"
 msgstr "Auftrag gesamt ({1,num})"
 
-
 msgid "Other stations"
 msgstr "Andere Stationen"
 
@@ -16093,7 +16099,6 @@ msgstr "Maximale Anzahl Nahkampf-Angreifer, die gleichzeitig einen Boss angreife
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Kartenebenen und Markierungskategorien umschalten (eigene, eigene Markierungen, Pings, Straßen)."
 
-
 msgid "Server queue"
 msgstr "Server-Warteschlange"
 
@@ -16123,7 +16128,6 @@ msgstr "Prüfe auf einen freien Platz..."
 
 msgid "Time in queue: {1}"
 msgstr "Zeit in der Warteschlange: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "Bist du dir wirklich sicher?"
@@ -16541,7 +16545,6 @@ msgstr "Dein Charakter ist inaktiv, während der Server das Navmesh neu erstellt
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Dein Charakter ist inaktiv, während das Navmesh erstellt wird. Bitte warten."
 
-
 msgid "Gizmo axis"
 msgstr "Gizmo-Achse"
 
@@ -16738,7 +16741,6 @@ msgstr "Ältere Versionen werden deinstalliert..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Deinstallierte Versionen: {1}."
-
 
 msgid "Assets"
 msgstr "Güter"
@@ -16941,11 +16943,23 @@ msgstr "/hub öffnet die Aufbautafel."
 msgid "/titles opens chat badges."
 msgstr "/titles öffnet die Chatabzeichen."
 
+msgid "Construction ends {1}"
+msgstr "Bauende am {1}"
+
+msgid "Choose a donation amount"
+msgstr "Spendenmenge wählen"
+
+msgid "Hub contributions"
+msgstr "Beiträge für den Hub"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} Cats pro Händler"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Wähle einen Träger in The Hub. Nur Anführer können Clangeld ausgeben."
 
-msgid "{1} clans"
-msgstr "Clans {1}"
+msgid "Contributing clans {1}"
+msgstr "Beteiligte Clans {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "Bis zu {1} × {2} spenden?"
@@ -16983,8 +16997,8 @@ msgstr "The Hub hat Stufe {1} erreicht."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub erhielt {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "Stufe {1} · {2} Wachen · {3} Häuser · {4} Händler"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "Stufe {1} · Wachen {2} · Häuser {3} · Händler {4}"
 
 msgid "Veteran"
 msgstr "Veteran"
@@ -17075,3 +17089,15 @@ msgstr "Umrandung einfärben"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "Färbt die sichtbaren Teile umrandeter Figuren, Gebäude und Gegenstände in der Farbe der Umrandung. Aus lässt nur die Umrandung."
+
+msgid "Shop guard radius"
+msgstr "Radius der Ladenwachen"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Reichweite für Kampf und Erste Hilfe in Metern. Händler erhalten 1/3, sonstiges Personal 2/3. Der Laden zählt immer dazu. 0 hebt die Grenze auf."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "Der Launcher muss wegen eines Fehlers beendet werden: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows hat eine Datei des Launchers blockiert, daher muss er beendet werden. Smart App Control hält Programme ohne Signatur auf. Um den Launcher zu benutzen, schalte Smart App Control in der Windows-Sicherheit unter App- und Browsersteuerung aus. Unter manchen Windows-Versionen lässt es sich ohne eine Neuinstallation von Windows nicht wieder einschalten."
