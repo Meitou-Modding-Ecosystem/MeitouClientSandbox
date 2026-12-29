@@ -10544,6 +10544,12 @@ msgstr "Perfuratrizes de cobre nas configurações Avançadas"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Perfuratrizes de cobre nas configurações Avançadas está ativado"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Arrastar formação e Formações avançadas de esquadrão nas configurações Avançadas"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Arrastar formação e Formações avançadas de esquadrão nas configurações Avançadas estão ativados"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} alugado por {2,num} c. por dia."
 

@@ -10128,6 +10128,12 @@ msgstr "Taladros de cobre en los ajustes Avanzados"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Taladros de cobre en los ajustes Avanzados está activado"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Arrastrar formación y Formaciones avanzadas de escuadrón en los ajustes Avanzados"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Arrastrar formación y Formaciones avanzadas de escuadrón en los ajustes Avanzados están activados"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} alquilado por {2,num} c. al día."
 

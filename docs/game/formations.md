@@ -4,6 +4,8 @@ Two Advanced settings, both off by default: **Formation drag** (`UserConfig.Form
 squad formations** (`UserConfig.SquadFormations`). Neither is in the original game. The world keeps both as `World.FormationDrag` and
 `World.SquadFormations` (copied on a world swap). Code: `Game/Formations` (input, figures, Squads tab controls), `Simulation/Movement/Formations`
 (layout maths). Ported from the Formations code mod (Meitou-Modding-Ecosystem/Formations); idea from the Meitou Discord.
+That mod is built in (`CoveredMods.Formations`): enabled, it is not run, since it took the right press before the engine and kept
+shapes of its own, and both settings are turned on once.
 
 ## Formation drag
 

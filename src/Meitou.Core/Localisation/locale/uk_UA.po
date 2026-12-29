@@ -10105,6 +10105,12 @@ msgstr "Мідні бури в розширених налаштуваннях"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Мідні бури в розширених налаштуваннях увімкнено"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Стрій перетягуванням і Розширені строї загонів у розширених налаштуваннях"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Стрій перетягуванням і Розширені строї загонів у розширених налаштуваннях увімкнено"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} орендовано за к.{2,num} на день."
 

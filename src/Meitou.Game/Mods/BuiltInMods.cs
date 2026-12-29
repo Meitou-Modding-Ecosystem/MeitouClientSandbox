@@ -51,6 +51,8 @@ static class BuiltInMods
         new(CoveredMods.SquadLimits, "its limits are now Max faction size, Max squad size and Max squads in the Advanced settings",
             (config, mod, _) => SquadLimitModSettings.Adopt(config, mod)),
         new(CoveredMods.CopperDrills, "Copper drills in the Advanced settings is on", (config, _, _) => config.CopperDrills = true),
+        new(CoveredMods.Formations, "Formation drag and Advanced squad formations in the Advanced settings are on",
+            (config, _, _) => (config.FormationDrag, config.SquadFormations) = (true, true)),
     ];
 
     /// <summary>

@@ -10124,6 +10124,12 @@ msgstr "고급 설정의 구리 드릴"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "고급 설정의 구리 드릴 켜짐"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "고급 설정의 대형 드래그와 분대별 대형"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "고급 설정의 대형 드래그와 분대별 대형 켜짐"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1}을(를) 하루 {2,num}캣에 대여했습니다."
 

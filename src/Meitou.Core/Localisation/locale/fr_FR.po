@@ -10128,6 +10128,12 @@ msgstr "Foreuses à cuivre dans les réglages Avancés"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Foreuses à cuivre dans les réglages Avancés est activé"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Glisser en formation et Formations d'escouade avancées dans les réglages Avancés"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Glisser en formation et Formations d'escouade avancées dans les réglages Avancés sont activés"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} loué pour {2,num} c. par jour."
 

@@ -10128,6 +10128,12 @@ msgstr "Trivelle per rame nelle impostazioni Avanzate"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Trivelle per rame nelle impostazioni Avanzate è attivo"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Trascina in formazione e Formazioni di squadra avanzate nelle impostazioni Avanzate"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Trascina in formazione e Formazioni di squadra avanzate nelle impostazioni Avanzate sono attivi"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} affittato per {2,num} c. al giorno."
 

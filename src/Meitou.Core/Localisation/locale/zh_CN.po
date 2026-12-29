@@ -10934,6 +10934,12 @@ msgstr "高级设置中的铜矿钻机"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "高级设置中的铜矿钻机已开启"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "高级设置中的拖动布阵和分队独立阵型"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "高级设置中的拖动布阵和分队独立阵型已开启"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "已租用 {1}，每天 {2,num} 凯特币。"
 

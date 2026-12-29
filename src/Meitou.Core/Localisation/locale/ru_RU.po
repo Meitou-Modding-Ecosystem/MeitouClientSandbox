@@ -10132,6 +10132,12 @@ msgstr "Медные буры в расширенных настройках"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Медные буры в расширенных настройках включены"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Построение протяжкой и Строй для каждого отряда в расширенных настройках"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Построение протяжкой и Строй для каждого отряда в расширенных настройках включены"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} арендовано за {2,num} к. в день."
 

@@ -10122,6 +10122,12 @@ msgstr "Kupferbohrer in den erweiterten Einstellungen"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "Kupferbohrer in den erweiterten Einstellungen ist an"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "Formation ziehen und Erweiterte Truppformationen in den erweiterten Einstellungen"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "Formation ziehen und Erweiterte Truppformationen in den erweiterten Einstellungen sind an"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1} für {2,num} C. pro Tag gemietet."
 

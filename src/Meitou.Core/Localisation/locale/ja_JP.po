@@ -10124,6 +10124,12 @@ msgstr "詳細設定の銅鉱石採掘機"
 msgid "Copper drills in the Advanced settings is on"
 msgstr "詳細設定の銅鉱石採掘機がオン"
 
+msgid "Formation drag and Advanced squad formations in the Advanced settings"
+msgstr "詳細設定の隊形ドラッグと部隊ごとの隊形"
+
+msgid "Formation drag and Advanced squad formations in the Advanced settings are on"
+msgstr "詳細設定の隊形ドラッグと部隊ごとの隊形がオン"
+
 msgid "{1} rented for c.{2,num} a day."
 msgstr "{1}を1日{2,num}キャットで借りました。"
 

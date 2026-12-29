@@ -122,10 +122,18 @@ public static class CoveredMods
         ]);
 
     /// <summary>
+    /// The Formations code mod (Meitou-Modding-Ecosystem/Formations, matched by its code mod id whatever its version), whose drag and squad shapes
+    /// are Formation drag and Advanced squad formations (docs/game/formations.md). Left running beside them it took the right press first and laid
+    /// every squad in the shapes it keeps itself, not the Squads tab's.
+    /// </summary>
+    public static readonly BuiltInMod Formations =
+        new(null, "formations", "Formation drag and Advanced squad formations in the Advanced settings", []);
+
+    /// <summary>
     /// The mods Meitou has built in.
     /// </summary>
     public static IReadOnlyList<BuiltInMod> BuiltIn { get; } =
-        [RekenshiXp, XpPort, SwampTurtleFix, CharacterHighlight, MuteFlies, ImmersiveFlies, SquadLimits, CopperDrills];
+        [RekenshiXp, XpPort, SwampTurtleFix, CharacterHighlight, MuteFlies, ImmersiveFlies, SquadLimits, CopperDrills, Formations];
 
     /// <summary>
     /// Emkej's "Loot-Scoot-Execute" (workshop 3675700748, matched against its 2026-04-26 update, and its "MCM fork" 3813852124, its 2026-11-13
