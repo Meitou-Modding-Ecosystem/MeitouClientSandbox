@@ -134,7 +134,8 @@ appearance, health, stats, world states, chat, and vanilla sounds).
   and refuses the plugin. A regular (non-`serverOnly`) mod cannot have a required dependency on a `serverOnly` plugin.
 - **Allowed APIs.** `AddSystem` (including simulation observers such as `ICharacterSpawnObserver`, `ICombatHitObserver`, `ITradeObserver`,
   `IRaidObserver`, `IModSaveData`, `IStateHashed`), `AddWorldState`, `AddDialogueCondition`, `AddDialogueEffect`, `AddItemUse`,
-  `AddSaveWritten`, `AddConsoleCommand`, `AddDebugCommand`, `AddSettings`, `AddTranslations`, `Harmony`, `Dependency<T>`, `Enqueue`,
+  `AddSaveWritten`, `AddTelemetryProvider` (collected via `ModHost.CollectTelemetryJson` with per-provider and total byte caps and fault
+  isolation), `AddConsoleCommand`, `AddDebugCommand`, `AddSettings`, `AddTranslations`, `Harmony`, `Dependency<T>`, `Enqueue`,
   `Log`/`LogError`, `Data`, `Population`, `RngPurpose`, and `ModContext.IsServerOnly`.
 - **Example (boss respawn weapon downgrade).** Leaves a boss's first spawn unchanged; on each respawn (`spawn.IsUnique && spawn.IsRespawn`),
   rolls 25% to keep its Meitou weapon and 75% to replace its grade with Edge Type 3, synced automatically through equipment replication:
@@ -168,6 +169,10 @@ sealed class BossWeaponSystem(PopulationData data, RngPurpose purpose) : ICharac
     }
 }
 ```
+
+`world.Seed` is the save's: a roll keyed on it and the tick comes out the same after every load. For a chance a player can try again (a
+theft, a dialogue line), hash `world.RollSeed` instead, which is new at each load; keep `world.Seed` for what must stay as rolled (a layout, a
+character's looks).
 
 ## Loading
 
@@ -216,7 +221,7 @@ settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod bui
   removes its Harmony patches (`UnpatchAll` of its id). Records are not changed in it: much is built from them by then, and the renderer reads
   them on other threads at the same time; change them in the [data phase](#data-phase).
 - Worlds are built again for every new game and load, so systems are registered as factories and made per world.
-- `ModContext`: `Id`, `Name`, `Folder`, `Manifest`, the merged `Data` (`GameDatabase`), `Population` (`PopulationData`), `Log`/`LogError`,
+- `ModContext`: `Id`, `Name`, `Folder`, `KenshiDataDir` (resolved read-only path to the active Kenshi `data` folder, null in data-free tests), `Manifest`, the merged `Data` (`GameDatabase`), `Population` (`PopulationData`), `Log`/`LogError`,
   `RngPurpose`, `Harmony`, `Tick`, `Enqueue(SimCommand)` and the `PostSound` calls ("Sounds" below) for the running world (a command dropped
   and logged before the first world; a queued order is the player's, so it leaves out the player's characters getting up, `OrderGiver`),
   `Dependency<T>(id)` and `HasDependency(id)` for declared dependencies ([dependencies](modding-dependencies.md#using-a-dependency)).
@@ -3037,6 +3042,16 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   game's rule (not saved), for a captive the mod's squad carries. `CharacterCold.ContestedSneak` makes the player's characters spot that
   character while it sneaks as NPCs spot the player's: the view cone, the light and its stealth less the looker's perception
   ([contested sneaking](game/perception.md#contested-sneaking)); not saved, so a mod sets it again after a load (setting it every step is cheap).
+- **Taking a wild squad** (engine API; serial phases): `population.DraftSquad(world, member)` gives the homeless squad `member` is in to a mod: a
+  squad of a loaded sector, which is no platoon to hold or send, becomes one, its characters left as they are, and its sector may make another. The
+  platoon has no home town and is in no town's pool, no campaign takes it or a `special leader` in it, and it is kept off screen like a mod's spawn
+  and saved. Hold, send, tag and despawn it as any other (Driving NPCs, above); let go, its stand-in stays where it is, or follows its employer if
+  hired. A homeless squad a save brought back has a platoon already, which becomes the mod's (no `PlatoonChanged` notice: it was there). Returns the
+  platoon's id, the same one when asked again, so mods share a squad and a named hold settles who sends it. -1, with nothing changed, for a
+  character out of the world (one of a squad kept in an unloaded sector too), a squad still being made (in its `CharacterSpawned`), a town's,
+  nest's, player's, roaming or campaign's squad, members split off another squad, one a mod or a dialogue made outside the sectors, one of no
+  faction, one with nobody alive and free, one occupying a town, slaves or their master (wherever his slaves are), the parallel phase and the
+  off-screen fights. **Verified** by `WildTests` (synthetic sectors).
 - **A platoon kept back to be made afresh** (`Platoon.Regenerate`, `Platoon.AwaitsLeave`; read them, never set them): a save's platoon of a
   `regenerates` template whose town or nest still stands, coming into the world with only its dead, is not declared dead but marked and kept
   unloaded, its dead lying (`HoldsDead`). While its place is wanted (in the loaded area, or its town's zones active for a town's own) it is not
@@ -3045,7 +3060,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `PopulationRoaming` (the unloaded platoons' step and `HoldsDead`); the original's behaviour is under `regenerates` in
   [factions, squads and towns](game/factions-squads-towns.md).
 - **Platoon notices** (engine API, not in the original): a registered system implementing `IPlatoonObserver` (`Meitou.Simulation.Factions`)
-  receives `PlatoonChanged(World, in PlatoonNotice)` for each platoon `Added` (a town's pool, a campaign, a split or a mod made it, a campaign drafted a homeless squad, or a town
+  receives `PlatoonChanged(World, in PlatoonNotice)` for each platoon `Added` (a town's pool, a campaign, a split or a mod made it, a campaign or a mod drafted a homeless squad, or a town
   kept its squads on as stand-ins or loaded; not the platoons a save brings, though those whose characters are made at its first ticks are
   told `Loaded`), `Removed` (with `Gone`: `Despawned` by the engine, `LostFight` with `By` the winner's id, `NoMembers`, `Dropped` for a
   save's stand-in a town replaced, `ByMod`, `Other` (also a drafted homeless squad back in its sector as a squad of no platoon); the platoon object is no longer in `World.Platoons`, and a loaded platoon removed gets no

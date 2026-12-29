@@ -72,6 +72,10 @@ control frames and excludes limiter sleep. Gaps measure time between completed b
 `pausedMs` is total GC pause time in the window, `allocatedMB` process-wide allocation and `at` the matching load sample's Unix second.
 `gcprof` reports the latest blocking and background full collections when their indices change. The monitor logs its own collection requests separately.
 
+Dedicated servers (without `--stop-with-host`) also write `meitou` lines (`MeitouHolderLog`) with UTC ISO-8601 timestamps whenever a player
+gains or loses a Meitou-grade weapon (`gained` / `lost`, checked every minute) plus an hourly `held` snapshot of all current holders, naming the
+player identity, display name, faction, source (`carried`, `held` on cursor, or `storage` in a player-owned container), weapon and holder.
+
 A port the server cannot open (the hub's, `--rcon-port` or `--admin-port`: taken by another server or program, reserved, or refused by Steam) is
 logged as one line, `hub       cannot listen:`, `rcon      cannot listen:` or `admin     cannot listen:` and the reason, and the run ends with exit
 code 8.
@@ -130,8 +134,8 @@ across heap sizes. Omit it for automatic sizing. Zones still needed by players o
 
 Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
 `pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
-`interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `dailyRestock`,
+`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
 `outpostUpkeep` (a string of four daily prices in tier order, e.g. `"250,500,1000,2000"`, or `0` to disable),
@@ -150,6 +154,10 @@ arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_SERVER_PASSWORD`, `MEITOU_RCON_PASS
 The comma-separated list adds to the game start's town. Use names or TOWN record IDs. Missing, ambiguous and duplicate
 placements are skipped. Forced positions and starts without a town stay unchanged. In either multiplayer mode, choose a town
 from the alphabetical dropdown in character creation before confirming the squad. Reconnecting to an existing squad keeps its position.
+
+`"startStats": "15"` starts every stat of a new player's characters at 15; `"10-20"` rolls each stat from 10 to 20 (levels 1 to 100). The race
+and look chosen in character creation keep them. Animals, recruits, characters already in the game and the levels a custom start sets itself
+are unchanged. Omit it for the game start's own stats.
 
 New clans inherit the starting faction?s bandit looting setting. Saved clans keep their own value.
 
@@ -194,25 +202,47 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 - F10 → Tools → `/hub` lets an admin cycle tiers 0–5 with Left and Right. Changes affect the shared town and persist in saves.
   Each tier keeps its own contributions and remaining construction time. Lowering a tier preserves purchased homes.
   Default off; set `adminHubTier` to true or pass `--admin-hub-tier on` to show the control and allow admin tier changes.
-- `/hub` shows the next tier's bill. Select a carrier in The Hub and pick an amount. Materials come from that character's inventory and bags.
-  Leaders can pay cats from clan funds. The server caps each delivery at the balance still required.
-- A funded tier takes 24 real hours. Each tier extends the eastern wall, moves the outer gate, furnishes the streets and adds
-  five homes for sale on clear plots. The build exclusion radius grows by 10% of the original per tier.
-  The project also repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
-  Public buildings stay off the market. Tiers III–V broaden the next shop restock.
+- Both HUDs show **Hub contributions** above the bottom-right controls when the camera and a living character you control
+  are in town. `/hub` opens the same dialog from anywhere. Select a local carrier, choose an amount and confirm.
+  The server takes materials from that character's inventory and bags. Only leaders can spend clan funds.
+  Each delivery is capped at the outstanding balance. A full bill starts 24 real hours of construction.
+- Each tier expands the build exclusion radius by 10% of its original size and adds 40 sale plots on clear ground.
+  Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
+  The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
+  Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
+  of project housing, preserving existing deeds.
+- **Verified** by counting plots on a Clans server at each tier and loading a tier V save with 105 project homes.
+  The 200 plots include 113 Storm Houses, 33 Watchtowers, 24 L-Houses, 12 Bughouses, 8 Stephouses, 3 Longhouses,
+  3 Snailhouses, 3 Y-Houses and a Stationhouse. The earlier plot numbers stay reserved, even after demolition.
+- **Verified** by reading the base game's squad and AI records and tracking 60 characters on a Clans server.
+  Each tier adds four street lanterns with three independent walkers each. The server draws from the mixed civilian
+  roster (`42067-rebirth.mod`) and uses the [town patrol](game/ai-tasks.md#town-goals) in `3382-gamedata.base`
+  around each lantern. The walkers occupy no sale plots.
+- **Verified** on a local Clans server by walking both routes in both directions and switching tiers with F10.
+  At tier III the valley market uses the hillside as its eastern boundary. Tiers IV and V open two hilltop gates
+  for torch-lined paths to the market and the lower street. Dropping below IV restores the old wall and removes
+  the paths' [terrain](game/terrain-patches.md) and [road paint](game/map-patches.md) patches.
+- Each completed tier adds 10,000 Cats to resident vendors' trading balances, including per-player purses.
+  Tiers III–V also broaden the next shop restock.
+- **Verified** against the game’s squad records and `interiors.level`, then by trading and checking stock across
+  midnight on a Clans server with daily restocks. The travel and ranger shops use Storm Houses with distinct signs.
+  The weapon and armour traders use their own furnished L-Houses. All four shops are outside the housing ledger.
+- **Verified** by walking into all five [large bars](game/factions-squads-towns.md#town-residents) and trading on a Clans server.
+  Each tier adds one bar alongside the original Storm House bar. Each new bartender counts as a project merchant
+  and uses the bar's own menu for extra stock from tier III.
 
-| Tier | Added guard target | New homes (total) | Public building | Street additions |
-|---|---:|---:|---|---|
-| I | 6 | 5 | Watchtower | Torches, bench, stall and water tank |
-| II | 12 | 10 | Barracks | Training yard |
-| III | 20 | 15 | Materials shop | Market stalls |
-| IV | 30 | 20 | Hospital | Shaded seating and water |
-| V | 40 | 25 | Mechanical shop | Wind generator and stalls |
+| Tier | Project guards | Civilian walkers | Project homes | Project merchants | Cats per vendor (extra) | New public buildings |
+|---|---:|---:|---:|---:|---:|---|
+| I | 48 | 12 | 40 | 2 | 10,000 | Watchtower, northern travel shop, west gate L-House bar |
+| II | 96 | 24 | 80 | 4 | 20,000 | Barracks, old gate weapon shop, northern Stephouse bar |
+| III | 156 | 36 | 120 | 6 | 30,000 | Materials shop, valley entrance L-House bar |
+| IV | 228 | 48 | 160 | 9 | 40,000 | Hospital, ridge armour shop, basin market Snailhouse bar |
+| V | 300 | 60 | 200 | 12 | 50,000 | Mechanical shop, lower basin ranger shop, eastern Snailhouse bar |
 
 - `/titles` opens [chat badges](replication.md#chat-badges). Disabling a module freezes its timers and cancels automatic rental renewal
   for disabled titles. Completed homes and spawned NPCs stay in the world. The server stops new deliveries and staffing while restoration is off.
   The save keeps the ledger in `meitou-house-market.json` under `projects`. The server rebuilds public buildings from the tier
-  before restoring squads. The platoon's `meitou project home` links staff to their building across restarts.
+  before restoring squads. The platoon's `meitou project home` links staff and pedestrians to their building or lantern across restarts.
 
 ### Server database
 
@@ -410,6 +440,32 @@ even with web administration disabled. History spans restarts and saves with no 
 
 The server copies positions between ticks and skips missed intervals. A background writer drains up to 12 pending snapshots
 on graceful shutdown. A full queue or storage error drops samples and logs a warning.
+
+## Combat data
+
+`"combatData": true` in `meitou.server.json` (or `--combat-data`) records what happens between players' characters, for balancing and heatmaps
+of an event. Off by default. Each run writes a CSV file, `combat-data/combat-0001.csv` and up, in the server data folder.
+
+| Column | Holds |
+|---|---|
+| `seconds` | Real seconds since the server started recording |
+| `event` | `fight_start`, `fight_end`, `knockout`, `up`, `death` or `goods_taken` |
+| `attacker`, `attacker_clan` | Numbers in order of appearance; `0` an NPC or animal, empty when nobody is known. The taker for `goods_taken` |
+| `victim`, `victim_clan` | The player's character it happened to; the clan alone for goods out of a container or machine |
+| `x`, `z` | World position |
+| `attacker_group`, `victim_group` | Conscious characters of that clan within 100 m (`fight_start`, `knockout`, `death`) |
+| `item`, `units` | Item record and count of `goods_taken` |
+
+- The file holds no names, player or save identities, addresses, chat or dates. Numbers last for one run; a character
+  gets a new one after a load.
+- A fight is two characters of different clans. It starts at the first landed blow and ends after 30 game seconds without one. `fight_end`
+  carries the time and place of the last blow, so sort by `seconds`. A load or shutdown leaves open fights without an end.
+- A knockout names who last hit the character within 30 game seconds. A death without a killer (bleeding out) names that person, else whoever
+  knocked the character out.
+- Goods come from `IGoodsTakenObserver` ([modding](modding.md)): items taken by hand, not the take-all loot or money.
+
+Writes queue off the simulation thread. All files together stay under 64 MiB: at the limit, or on a storage error, recording stops with a line
+in the log.
 
 ## RCON
 

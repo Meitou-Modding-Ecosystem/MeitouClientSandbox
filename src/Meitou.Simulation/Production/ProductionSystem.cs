@@ -985,7 +985,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Where a character at <paramref name="from"/> walks to for a machine, and the height of the floor it walks on: a turret's gunner spot
     /// (<see cref="Ai.AiSystem.TurretSpot"/>); a rock's walk point on the walker's side (<see cref="RockGoal"/>); else the spot on the machine's
-    /// floor within its use range nearest the walker (<see cref="SiteReach.WorkSpot"/>), which <see cref="AtSite"/> then passes: furniture cuts a
+    /// floor within its use range nearest the walker (<see cref="SiteReach.SpotOrGround"/>), which <see cref="AtSite"/> then passes: furniture cuts a
     /// hole in the floor's navmesh, and a walk to the place itself could end on a stair beside it, short of the height test.
     /// </summary>
     Vector3 GoalOf(World world, BuildSite site, Machine m, Vector3 from)
@@ -1003,22 +1003,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float limit = SiteReach.HeightLimit(world.Fixtures.DoorsByBuilding[site.Id].Any(), SiteReach.InBuilding(site));
         if (UseNodeMarker(world, site, from, limit) is { } node) return node;
 
-        return SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from,
-            world.Sight.InRoomOfSite(site));
+        return SiteReach.SpotOrGround(world.Walkability, Settings.EdgeGap, site, site.Position.Y, limit, m.Data.UseRange, from,
+            world.Sight.InRoomOfSite(site), SiteReach.OutdoorSite(world, site));
     }
 
     /// <summary>
     /// A machine's position marker (<c>Building::getPositionMarker</c>, docs/game/buildings-production.md "Work distance"): of two or more use nodes,
-    /// the one nearest <paramref name="from"/> that a worker can stand on at the machine's floor (within <paramref name="heightLimit"/> of it); null
-    /// with fewer than two (the original takes the construction position) or when none can be stood on (engine choice, for the original's bad-node
-    /// map, which skips a node a walk to which proved impossible), and the footprint's rule then stands. Asked by <see cref="AtSite"/> for each
-    /// operator every tick and by <see cref="GoalOf"/>: a few node transforms and usually one surface test, nothing allocated.
+    /// the one nearest <paramref name="from"/> that a worker can stand on at the machine's floor (within <paramref name="heightLimit"/> of it), or
+    /// for one outdoors (<see cref="SiteReach.OutdoorSite"/>) on the ground at the node, whatever its height (a Wind Pump's origin lies 120 over the
+    /// ground, #4289);
+    /// null with fewer than two (the original takes the construction position) or when none can be stood on (engine choice, for the original's
+    /// bad-node map, which skips a node a walk to which proved impossible), and the footprint's rule then stands. Asked by <see cref="AtSite"/> for
+    /// each operator every tick and by <see cref="GoalOf"/>: a few node transforms and usually one surface test, nothing allocated.
     /// </summary>
     Vector3? UseNodeMarker(World world, BuildSite site, Vector3 from, float heightLimit)
     {
         var nodes = world.Furniture.NodesOf(_db, site.Record);
         if (nodes.Length < 2) return null;
 
+        bool? outdoors = null;
         Span<bool> refused = nodes.Length <= 256 ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
         for (int tries = 0; tries < nodes.Length; tries++)
         {
@@ -1035,8 +1038,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (best < 0) return null;
 
             var at = site.Position + Vector3.Transform(nodes[best].At, site.Rotation);
-            if (SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, heightLimit, out float y))
+            if (SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, heightLimit, out float y)) return new Vector3(at.X, y, at.Z);
+
+            float ground = world.Walkability.GroundHeight(at.X, at.Z, at.Y);
+            if ((outdoors ??= SiteReach.OutdoorSite(world, site)) && SiteReach.OnFloor(world.Walkability, at.X, at.Z, ground, heightLimit, out y))
                 return new Vector3(at.X, y, at.Z);
+
             refused[best] = true;
         }
 
@@ -1412,9 +1419,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool AtShopCounter(World world, int slot, in CharacterHot n, BuildSite site)
     {
         var (spot, _) = ShopCounterPose(world, site);
-        bool onFloor = (SiteReach.OutdoorGround(site) && (slot < 0 || world.Sight.Outdoors(slot)))
-            || SiteReach.AtHeight(n, site, spot.Y, door: false);
-        if (!onFloor) return false;
+        if (!SiteReach.SameFloorOutdoors(world, slot, n, site) && !SiteReach.AtHeight(n, site, spot.Y, door: false)) return false;
         if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot)) return false;
 
         float gap = Gap(n.Position, spot);
@@ -1441,7 +1446,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (UseNodeMarker(world, site, n.Position, SiteReach.HeightLimit(door, inside)) is { } marker)
         {
             if (!SiteReach.Within(n, Gap(n.Position, marker), m.Data.UseRange)) return false;
-            if (!SiteReach.AtHeight(n, site, door)) return false;
+            if (!SiteReach.AtHeight(n, site, marker.Y, door) && !OnGroundOf(world, slot, n, site)) return false;
             if (inside && !SameRoom(world.Walkability, n.Position, marker)) return false;
 
             _arrivals.Remember(arrival, marker);
@@ -1452,8 +1457,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         bool inRoom = world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(n.Position));
         float gap = inRoom ? GapTo(site, n.Position) : SiteReach.Gap(null, site, n.Position);
         if (!SiteReach.Within(n, gap, m.Data.UseRange) || !inRoom && SiteReach.ThroughWall(world, site, n.Position)) return false;
-        return SiteReach.AtHeight(n, site, door) || OffFloor(world, n, site);
+        return SiteReach.AtHeight(n, site, door) || OnGroundOf(world, slot, n, site) || OffFloor(world, n, site);
     }
+
+    /// <summary>
+    /// Whether the worker is outdoors at a machine that stands outdoors too, so on its floor whatever the height
+    /// (<see cref="SiteReach.SameFloorOutdoors"/>, <see cref="SiteReach.OutdoorSite"/>). Asked only once the height test has failed.
+    /// </summary>
+    static bool OnGroundOf(World world, int slot, in CharacterHot n, BuildSite site) =>
+        SiteReach.SameFloorOutdoors(world, slot, n, site) && SiteReach.OutdoorSite(world, site);
 
     /// <summary>
     /// Whether a rock's operator stands stopped within <see cref="RockApproach"/> of the rock's position in X/Z, plus <see cref="RockReach"/> for the
@@ -4090,7 +4102,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// It is flagged for a site not the player's (the stealing test <c>FUN_140711740</c>), an imprisoned character, or a source standing in a town
     /// that restricts (<see cref="ItemMoveReach.Restricts"/>); then <see cref="ProductionSettings.TransferReach"/> of the footprint or
     /// <see cref="ContainerAccess.TradingRange"/> of the position, so a small storage is never stricter than the original (#505; engine reading of
-    /// the original's same place and floor, 60 or the bounds radius + 40). <paramref name="quiet"/> leaves the message out.
+    /// the original's same place and floor, 60 or the bounds radius + 40). A site rented out to another faction as an inn unit takes and gives
+    /// nothing, its landlord's own hands included (<see cref="InnRentals.IsBlockedFor"/>). <paramref name="quiet"/> leaves the message out.
     /// </summary>
     bool Near(World world, CharacterId who, BuildSite site, bool fromSite, out CharacterCold cold, bool quiet = false)
     {
@@ -4098,6 +4111,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { IsPlayer: true } c || c.Inventory is null) return false;
         cold = c;
+        if (world.Players.InnRentals.IsBlockedFor(site.Id, c.Faction))
+        {
+            if (!quiet) world.PostAbout(c, Loc.Tr("That storage is rented to another faction."));
+            return false;
+        }
 
         var at = table.Next[slot].Position;
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
@@ -4247,10 +4265,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void TakeFromContainer(World world, Locks.Fixture container, CharacterCold cold, TakeFromMachine take)
     {
-        if (world.Offline.Frozen(container.Owner)) return;
-        if (world.Characters.TryResolveNext(take.Character, out int takerSlot)
-            && Factions.ClanShield.ShieldsProperty(world, cold, container.Owner, world.Characters.Next[takerSlot].Position))
-            return;
+        if (Factions.ClanShield.KeepsGoods(world, take.Character, ItemOwner.AtSite(take.Site))) return;
 
         var storage = container.Contents!;
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
@@ -4305,8 +4320,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The complete machine at <paramref name="site"/> when <paramref name="who"/> (one of the player's characters) may move items in and out of it
-    /// from where it stands, the site's or the character's being the source (<paramref name="fromSite"/>); posts "Out of trading range." when it is
-    /// too far, unless <paramref name="quiet"/>. For the held item (<see cref="PlayerState.Held"/>).
+    /// from where it stands, the site's or the character's being the source (<paramref name="fromSite"/>); posts why not (too far, rented out to
+    /// another faction) unless <paramref name="quiet"/>. For the held item (<see cref="PlayerState.Held"/>).
     /// </summary>
     internal Machine? Reach(World world, CharacterId who, string site, bool fromSite, out CharacterCold? cold, bool quiet = false)
     {
@@ -4335,8 +4350,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, put.Site) is not { Complete: true } site || Ensure(world, site) is not { } m
-            || !Near(world, put.Character, site, fromSite: false, out var cold)
-            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
+            || !Near(world, put.Character, site, fromSite: false, out var cold))
             return;
 
         var root = cold.Inventory!;
@@ -4409,14 +4423,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         if (Site(world, take.Site) is not { Complete: true } site || world.Machines.Find(take.Site) is not { } m
-            || !Near(world, take.Character, site, fromSite: true, out var cold)
-            || world.Players.InnRentals.IsBlockedFor(site.Id, cold.Faction))
+            || !Near(world, take.Character, site, fromSite: true, out var cold))
             return;
         var goods = TownGoods(take.Site);
         int owner = goods?.Owner ?? site.Owner;
-        if (!world.Players.MayUse(cold, site) && world.Characters.TryResolveNext(take.Character, out int takerSlot)
-            && Factions.ClanShield.ShieldsProperty(world, cold, owner, world.Characters.Next[takerSlot].Position))
-            return;
+        if (Factions.ClanShield.KeepsGoods(world, take.Character, ItemOwner.AtSite(take.Site))) return;
         var (record, wanted) = world.GoodsTakenObservers.Active && owner >= 0 ? Wanted(m, take) : ("", 0);
         bool room = true;
         if (CaughtTaking(world, goods, take.Character, cold, with => room = RoomFor(world, m, cold, take, with), out var mark))

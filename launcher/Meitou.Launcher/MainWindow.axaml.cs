@@ -237,7 +237,7 @@ public sealed partial class MainWindow : Window
         ShowJoinLinks();
         MetalBudgetRow.IsVisible = MacSupport.AppleSilicon;
         MetalBudgetHighItem.IsVisible = MacSupport.CanUseHighBudget;
-        if (!MacSupport.CanUseHighBudget && config.MetalMemoryBudget == 8120) config.MetalMemoryBudget = 5120;
+        if (OperatingSystem.IsMacOS() && !MacSupport.CanUseHighBudget && config.MetalMemoryBudget == 8120) config.MetalMemoryBudget = 5120;
         MetalBudgetBox.SelectedIndex = config.MetalMemoryBudget switch { 8120 => 3, 6144 => 2, 5120 => 1, _ => 0 };
         MetalBudgetBox.SelectionChanged += MetalBudget_Changed;
         NightlyBox.IsChecked = config.IncludePrereleases;
@@ -477,6 +477,7 @@ public sealed partial class MainWindow : Window
         ShowReleases();
         BenchmarkPage.LanguageChanged();
         ServersPage.LanguageChanged();
+        _ = RefreshContinueAsync();
 
         // Refilling the box inside its own SelectionChanged throws (Avalonia's selection is still committing), so it waits for the next turn.
         Dispatcher.UIThread.Post(() => PopulateLanguageOptions(_install));

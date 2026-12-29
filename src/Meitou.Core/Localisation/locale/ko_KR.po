@@ -3447,6 +3447,9 @@ msgstr "저장 파일을 만들 때 쓰인 모드 목록과 로드 순서 가져
 msgid "Take the mods and their load order from this save:"
 msgstr "이 저장 파일에서 모드와 로드 순서 가져오기:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "저장 파일에 기록된 모드와 로드 순서로 시작합니다."
+
 msgid "Tech level:"
 msgstr "기술 수준:"
 
@@ -8285,6 +8288,15 @@ msgstr "요청: {1}"
 msgid "Speed forced by admin {1}"
 msgstr "관리자 {1}이(가) 속도를 고정함"
 
+msgid "The server's owner has set the speed"
+msgstr "서버 소유자가 속도를 정했습니다"
+
+msgid "The slowest speed asked for counts"
+msgstr "요청된 속도 중 가장 느린 속도가 적용됩니다"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "서버 부하가 높아 {1}배속보다 빠르게 진행할 수 없습니다"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Shift+클릭: 모두에게 고정 (다시 누르면 해제)"
 
@@ -8792,6 +8804,12 @@ msgstr "지도자만"
 msgid "Leave"
 msgstr "탈퇴"
 
+msgid "Let yourself control this squad."
+msgstr "자신이 이 분대를 통제할 수 있게 합니다."
+
+msgid "You chose not to control this squad."
+msgstr "이 분대를 통제하지 않기로 선택했습니다."
+
 msgid "Let {1} control this squad."
 msgstr "{1}에게 이 분대의 통제를 허락합니다."
 
@@ -8899,7 +8917,6 @@ msgstr "판매"
 
 msgid "Buy order"
 msgstr "구매 주문"
-
 
 msgid "Add to offer"
 msgstr "제안에 추가"
@@ -9053,7 +9070,6 @@ msgstr "천"
 
 msgid "Character {1} of {2}"
 msgstr "캐릭터 {1} / {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "{1}({2})에 활성 구매 주문이 있습니다."
@@ -11861,7 +11877,6 @@ msgstr "레벨 에디터"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "레벨 에디터는 이제 {1} -> Tools -> Level editor에 있습니다.\n\n플레이어가 지은 건물은 먼저 Meitou UI의 건물 모드에서 3D 이동/회전 기즈모를 사용해 보거나, 에디터 바가 열린 상태에서 아무 건물이나 클릭해 Transform 창을 여세요.\n\nEnter 키를 눌러 닫습니다."
 
-
 msgid "Can't build too close to a road."
 msgstr "도로에 너무 가까운 곳에는 건설할 수 없습니다."
 
@@ -11894,7 +11909,6 @@ msgstr "2줄 초상화"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "공간이 충분할 때 대규모 분대에서도 기본 크기의 초상화를 두 줄로 유지합니다."
-
 
 msgid "Offline ({1})"
 msgstr "오프라인 ({1})"
@@ -13043,7 +13057,6 @@ msgstr "건설 모드와 마을 패널에 마우스를 올렸을 때 마을 경�
 msgid "Limits"
 msgstr "경계"
 
-
 msgid "Weapons"
 msgstr "무기"
 
@@ -13103,7 +13116,6 @@ msgstr "필터와 일치하는 집이 없습니다."
 
 msgid "Filter house, town, or owner..."
 msgstr "집, 마을, 소유자 필터..."
-
 
 msgid "Average price"
 msgstr "평균 가격"
@@ -13227,7 +13239,6 @@ msgstr "유기체에게 로봇 전용 대사 숨기기"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "화자가 로봇이 아니고 로봇 사지도 장착하지 않은 경우 로봇 전용 대사에 대한 플레이어 선택지를 숨깁니다. 원작에서는 분대에 스켈레톤이 있으면 유기체 화자도 로봇 수리 대사를 말할 수 있습니다."
-
 
 msgid "{1} is offline."
 msgstr "{1}은(는) 오프라인 상태입니다."
@@ -15791,7 +15802,6 @@ msgstr "이 서비스에는 키가 필요합니다."
 msgid "The game's language"
 msgstr "게임 언어"
 
-
 msgid "Translate into"
 msgstr "번역할 언어"
 
@@ -15813,10 +15823,8 @@ msgstr "Azure 지역"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "Azure Translator 리소스의 지역입니다(예: westeurope). 전역 리소스라면 비워 둡니다."
 
-
 msgid "Translations by Google Translate."
 msgstr "번역: Google 번역."
-
 
 msgid "Last error: {1}"
 msgstr "마지막 오류: {1}"
@@ -15862,7 +15870,6 @@ msgstr "오늘 {2}자 중 {1}자를 보냈습니다."
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "하루 한도에 이르렀습니다. 다음 날(UTC)까지 텍스트가 원래대로 표시됩니다."
-
 
 msgid "My translation service"
 msgstr "내 번역 서비스"
@@ -16029,7 +16036,6 @@ msgstr "재개할 재고 수량"
 msgid "Bill total ({1,num})"
 msgstr "제작 지시 합계 ({1,num})"
 
-
 msgid "Other stations"
 msgstr "기타 작업대"
 
@@ -16084,7 +16090,6 @@ msgstr "보스 한 명을 동시에 근접 공격할 수 있는 최대 인원 (0
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 사용자 핀, 핑, 도로)."
 
-
 msgid "Server queue"
 msgstr "서버 대기열"
 
@@ -16114,7 +16119,6 @@ msgstr "빈 자리를 확인하는 중..."
 
 msgid "Time in queue: {1}"
 msgstr "대기 시간: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "정말 확실합니까?"
@@ -16532,7 +16536,6 @@ msgstr "서버가 내비메시를 다시 생성하는 동안 캐릭터가 대기
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "내비메시를 생성하는 동안 캐릭터가 대기 상태입니다. 잠시 기다려 주세요."
 
-
 msgid "Gizmo axis"
 msgstr "기즈모 축"
 
@@ -16729,7 +16732,6 @@ msgstr "이전 버전을 제거하는 중..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "제거한 버전 수: {1}."
-
 
 msgid "Assets"
 msgstr "자산"
@@ -16938,11 +16940,23 @@ msgstr "/hub로 재건 게시판을 엽니다."
 msgid "/titles opens chat badges."
 msgstr "/titles로 채팅 휘장을 엽니다."
 
+msgid "Construction ends {1}"
+msgstr "건설 완료 예정 {1}"
+
+msgid "Choose a donation amount"
+msgstr "기부할 수량 선택"
+
+msgid "Hub contributions"
+msgstr "허브 기부"
+
+msgid "+{1} Cats per vendor"
+msgstr "상인당 +{1} 캣"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "허브에서 운반자를 선택하세요. 지도자만 클랜 자금을 쓸 수 있습니다."
 
-msgid "{1} clans"
-msgstr "클랜 {1}개"
+msgid "Contributing clans {1}"
+msgstr "기여한 클랜 수 {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "{2}을(를) 최대 {1}개 기부할까요?"
@@ -16980,7 +16994,7 @@ msgstr "허브가 {1}단계에 도달했습니다."
 msgid "The Hub received {1} × {2}."
 msgstr "허브에 {2} {1}개를 전달했습니다."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
 msgstr "{1}단계 · 경비병 {2}명 · 주택 {3}채 · 상인 {4}명"
 
 msgid "Veteran"
@@ -17066,3 +17080,15 @@ msgstr "윤곽선 색칠"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "윤곽선이 그려진 캐릭터, 건물, 물건의 보이는 부분을 윤곽선 색으로 물들인다. 끄면 윤곽선만 남는다."
+
+msgid "Shop guard radius"
+msgstr "상점 경비병의 활동 반경"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "전투와 응급처치 범위(미터)입니다. 상인은 이 범위의 1/3, 다른 직원은 2/3까지 이동합니다. 상점 내부는 항상 포함됩니다. 0으로 설정하면 제한이 없습니다."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "오류 때문에 런처를 닫아야 합니다: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows가 런처의 파일을 차단하여 런처를 닫아야 합니다. 스마트 앱 컨트롤은 서명이 없는 프로그램을 막습니다. 런처를 사용하려면 Windows 보안의 앱 및 브라우저 컨트롤에서 스마트 앱 컨트롤을 끄세요. 일부 Windows 버전에서는 Windows를 다시 설치해야만 다시 켤 수 있습니다."

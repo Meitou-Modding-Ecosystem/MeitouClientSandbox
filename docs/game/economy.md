@@ -88,7 +88,8 @@ source stands in such a town (#1378). Between an open loot and a character other
 bar and trades with the barman; Beep's portrait clicked during the trade shows Beep's window beside the trader's, an item dragged from it to the trader sells for 27 and
 dragged back buys for 27). Meitou: an open trade passes to a knocked-out player character within 1000 whose window is used and stays with them, so stock dragged
 or right-clicked into that window is bought and their goods sell (`TradeSystem.Trades`, `Parties`; `HeldItems.KeepHeld` keeps a stock lift for them); opening a trade
-needs a conscious one, and a dead one does not trade.
+needs a conscious one, and a dead one does not trade. A container's window (`ContainerAccess.ContainerFor`) likewise serves a
+knocked-out, imprisoned or carried character in reach of it.
 
 Which windows trade (**Observed**, `FUN_14070ff10`, asked by the drop `FUN_140715560` and the right click `FUN_140714a20`): a move is a sale or a purchase when one
 of its two windows was opened by the trade (`FUN_1407918a0` flags the customer's and the trader's, `FUN_14070f2a0`) and not both are the player's. So the window of a
@@ -841,7 +842,7 @@ holding the slaver, the customer, the character list and val0.
   (DC 16, 260), so a slave bought from a pen far from the slaver says nothing and its new squad's AI goes on: for the base pens' "slaves 3-7" template, package
   "Slave only squad" (172 finds no cage without an owner; rebirth.mod's 127 Go Home (Run away)) (**Observed**, issue #1017). The split's platoon has no home town (its Ownerships
   `+0x30` stays null: `FUN_1407cb9d0`, no save record, **Verified**), so 127 is wanted wherever it stands and runs it to the gate of the nearest town its faction owns or lives
-  in, the pen's town when its slave squads are housed there ([127](ai-tasks.md#town-goals)); the last slave of a pen is not split (`FUN_1405ce4e0` returns for a
+  in ([127](ai-tasks.md#town-goals)), not the pen's town for its slaves (a slaver's slaves are no residents, [state 95](ai-tasks.md#statetype-ids)); the last slave of a pen is not split (`FUN_1405ce4e0` returns for a
   platoon of one, **Verified** by decompile) and stays in the pen's squad (issue #1386). Then the total is taken from the player faction's money (refused without deduction when it has less; the result is ignored);
   nothing is paid to the slaver.
 - The window's gate (`FUN_1407281c0`) makes such a shortfall unreachable: confirm is enabled only with a row ticked and the total within the buyer's money (the slaver's when

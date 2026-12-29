@@ -199,6 +199,12 @@ public static class ContainerAccess
             seat.OpeningContainer = null;
         else if (InReach(world, s, wanted, table.Next[s].Position, place))
         {
+            if (Factions.ClanShield.ShieldsLoot(world, s, wanted))
+            {
+                seat.OpeningContainer = null;   // the order step says why
+                return;
+            }
+
             if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
             Open(world, seat, s, wanted);
         }
@@ -390,6 +396,9 @@ public static class ContainerAccess
     /// (<see cref="InTradingRange"/>, which posts why not otherwise). Null when <paramref name="site"/> is not a container. Any character with
     /// an inventory: <c>Task_Loot_Order</c>'s start queues the window for whoever runs it, with no faction test (<c>FUN_140354dc0</c> →
     /// <c>FUN_140791830</c> kind 3, <b>Verified</b>), so an NPC opener's window moves items too.
+    /// Nor is a knocked-out, imprisoned or carried one refused: the original's reach test asks for places, floors, cages and
+    /// enemies only (<c>FUN_14070d290</c>, <b>Verified</b>), so one on a friend's shoulder takes from what the friend opened,
+    /// on the friend's floor.
     /// </summary>
     internal static Locks.Fixture? ContainerFor(World world, string site, CharacterId who, out CharacterCold? cold)
     {
@@ -398,10 +407,9 @@ public static class ContainerAccess
         var table = world.Characters;
         if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { Inventory: not null } c)
             return f;
+        var standing = table.Next[table.TryResolveNext(c.CarriedBy, out int carrier) ? carrier : slot].Position;
         if (f.Lock is { EffectivelyLocked: true }
-            || !GroundBags.IsKey(site) && !ContainerSources.Reaches(world, slot, site) && !SameFloor(table.Next[slot].Position, f.Position))
-            return f;
-        if (c.Medical is { Incapacitated: true } || c.IsImprisoned || !c.CarriedBy.IsNone)
+            || !GroundBags.IsKey(site) && !ContainerSources.Reaches(world, slot, site) && !SameFloor(standing, f.Position))
             return f;
         if (!InTradingRange(world, slot, site, f.Position)) return f;
 

@@ -375,7 +375,8 @@ public sealed partial class PopulationSystem
         // One that has not moved has not left, wherever in the town it stood: at a gate or in a house past the reach, which a stand-in cannot test
         // with the town out of the world. Slaves are moved in the serial pass (FollowMasters).
         bool moved = p.Position != from || p.MasterPlatoon >= 0;
-        if (moved && p.Stay is { } stay && !p.Wild && LeftTown(world, stay.Town, p.Position)) p.Stay = stay.OnTheRoad;
+        if (moved && p.Stay is { } stay && (!p.Wild || p.ModDrafted) && LeftTown(world, stay.Town, p.Position))
+            p.Stay = stay.OnTheRoad;
     }
 
     /// <summary>
@@ -453,9 +454,10 @@ public sealed partial class PopulationSystem
     /// </summary>
     void StandIn(World world, Platoon p, float dt)
     {
-        // a wild one stays where it was; a campaign moves its own; a hired squad follows its employer; a town's own saved squad stays where it was
-        if (p.Wild || p.Campaign is not null) return;
-        if (FollowEmployer(world, p, dt) || p.Pinned || p.MasterPlatoon >= 0) return;
+        // a wild one stays where it was; a campaign moves its own; a hired squad follows its employer; a town's own saved squad stays where it was,
+        // and so does one a code mod drafted and holds no more
+        if (p.Wild && !p.ModDrafted || p.Campaign is not null) return;
+        if (FollowEmployer(world, p, dt) || p.Pinned || p.ModDrafted || p.MasterPlatoon >= 0) return;
 
         // GOHOME only issues a goto (FUN_1407ee790, Verified): the mover's speed is reset to 0 each step and only the platoon-handle branch (meaning
         // Unknown, none in Meitou) sets 55, so it stands still.
@@ -1560,7 +1562,8 @@ public sealed partial class PopulationSystem
         // keeps its characters' places.
         var anchor = p.Stored?.Anchor ?? p.Saved?.Anchor;
         bool travelled = anchor is not { } a || Vector2.DistanceSquared(a, p.Position) > 1;
-        if (travelled && !TownBound(world, p) && !p.Wild) p.Position = ActivationSpot(world.Walkability, p.Position);
+        if (travelled && !TownBound(world, p) && (!p.Wild || p.ModDrafted))
+            p.Position = ActivationSpot(world.Walkability, p.Position);
 
         ulong seed = world.Seed;
         var position = p.Position;
@@ -1766,11 +1769,12 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A save's platoon that came in with only its dead is declared dead as it comes in (<c>Platoon::declareDead</c> <c>FUN_140797090</c>,
     /// <b>Verified</b>): one whose template <c>regenerates</c> and whose town or nest lives is only marked (+0x118) and stays, its dead lying, to be
-    /// made afresh when it next comes in (<see cref="Platoon.AwaitsLeave"/>); true then.
+    /// made afresh when it next comes in (<see cref="Platoon.AwaitsLeave"/>); true then. Never one a code mod drafted
+    /// (<see cref="Platoon.ModDrafted"/>), which would come back as other people.
     /// </summary>
     bool HoldsDead(Platoon p)
     {
-        if (p.Saved is not { Members.Count: > 0 } saved) return false;
+        if (p.ModDrafted || p.Saved is not { Members.Count: > 0 } saved) return false;
 
         bool regenerates = p.Origin >= 0 ? KeptWiped(p.TemplateId, p.Origin) : saved.WildSite >= 0 && NestRegenerates(p.TemplateId, saved.WildSite);
         if (!regenerates) return false;
@@ -1801,13 +1805,14 @@ public sealed partial class PopulationSystem
     /// whose place is in a player town but in the open (gate code 0 there) has each member that is alive, up, not in a bed or cage and inside walls
     /// (its own code above 0) moved to the place, with a red message "Character &lt;name&gt; of &lt;squad&gt; tried to spawn inside walls!" (the
     /// message is not coloured here), told only to the town's player (the original's one player). Nothing where the codes are unknown.
+    /// <paramref name="last"/> is the platoon's own place, which counts for a squad made in its home (<see cref="AtHome"/>).
     /// </summary>
-    void MoveOutOfPlayerWalls(World world, Squad squad)
+    void MoveOutOfPlayerWalls(World world, Squad squad, Vector2? last = null)
     {
         if (_data.PlayerFactionOf(world) < 0 || _data.IsPlayerFaction(world, squad.Faction)) return;
         if (world.SystemOf<Locks.LockSystem>()?.Regions is not { } regions) return;
 
-        var place = squad.Position;
+        var place = last is { } at ? new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y), at.Y) : squad.Position;
         if (AiSystem.TownAt(_data, world, place) is not { IsNone: false } town) return;
 
         int owner = town.Owner(world, _data);

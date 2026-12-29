@@ -3447,6 +3447,9 @@ msgstr "Tomar la lista de mods y el orden de carga con los que se hizo una parti
 msgid "Take the mods and their load order from this save:"
 msgstr "Tomar los mods y su orden de carga de esta partida:"
 
+msgid "Starts with the mods and the load order stored in the save."
+msgstr "Se inicia con los mods y el orden de carga guardados en la partida."
+
 msgid "Tech level:"
 msgstr "Nivel tecnológico:"
 
@@ -8288,6 +8291,15 @@ msgstr "Pedido por {1}"
 msgid "Speed forced by admin {1}"
 msgstr "Velocidad forzada por el admin {1}"
 
+msgid "The server's owner has set the speed"
+msgstr "El dueño del servidor ha fijado la velocidad"
+
+msgid "The slowest speed asked for counts"
+msgstr "Cuenta la velocidad más lenta que se haya pedido"
+
+msgid "The server is too busy to run faster than {1}x"
+msgstr "El servidor está demasiado cargado para ir a más de {1}x"
+
 msgid "Shift+click: force it for everyone (again to release)"
 msgstr "Mayús+clic: forzarla para todos (otra vez para soltarla)"
 
@@ -8795,6 +8807,12 @@ msgstr "Solo líderes"
 msgid "Leave"
 msgstr "Salir"
 
+msgid "Let yourself control this squad."
+msgstr "Permitirte controlar este escuadrón."
+
+msgid "You chose not to control this squad."
+msgstr "Has decidido no controlar este escuadrón."
+
 msgid "Let {1} control this squad."
 msgstr "Dejar que {1} controle este escuadrón."
 
@@ -8902,7 +8920,6 @@ msgstr "Vender"
 
 msgid "Buy order"
 msgstr "Orden de compra"
-
 
 msgid "Add to offer"
 msgstr "Añadir a la oferta"
@@ -9056,7 +9073,6 @@ msgstr "Tela"
 
 msgid "Character {1} of {2}"
 msgstr "Personaje {1} de {2}"
-
 
 msgid "{1} ({2}) has active buy orders."
 msgstr "{1} ({2}) tiene órdenes de compra activas."
@@ -11865,7 +11881,6 @@ msgstr "Editor de niveles"
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "El editor de niveles ahora está en {1} -> Herramientas -> Editor de niveles.\n\nPara edificios construidos por el jugador, prueba primero la interfaz Meitou para usar el gizmo 3D de mover/rotar en el modo Edificios, o haz clic en cualquier edificio con la barra del editor abierta para abrir la ventana Transform.\n\nPulsa Intro para cerrar."
 
-
 msgid "Can't build too close to a road."
 msgstr "No se puede construir demasiado cerca de un camino."
 
@@ -11898,7 +11913,6 @@ msgstr "Retratos en dos filas"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Mantener el tamaño normal de los retratos en dos filas para escuadrones grandes cuando haya espacio suficiente."
-
 
 msgid "Offline ({1})"
 msgstr "Sin conexión ({1})"
@@ -13047,7 +13061,6 @@ msgstr "Dibuja los límites de la ciudad como un círculo blanco con un muro que
 msgid "Limits"
 msgstr "Límites"
 
-
 msgid "Weapons"
 msgstr "Armas"
 
@@ -13107,7 +13120,6 @@ msgstr "Ninguna casa coincide con tu filtro."
 
 msgid "Filter house, town, or owner..."
 msgstr "Filtrar casa, ciudad o dueño..."
-
 
 msgid "Average price"
 msgstr "Precio medio"
@@ -13231,7 +13243,6 @@ msgstr "Ocultar respuestas de robot para orgánicos"
 
 msgid "Hides player replies to robot-only lines when the talker is neither a robot nor fitted with a robot limb. In the game, an organic talker whose squad includes a skeleton can say robot repair lines."
 msgstr "Oculta las respuestas del jugador a líneas exclusivas de robots cuando quien habla no es un robot ni lleva una extremidad robótica. En el juego, un hablante orgánico cuyo escuadrón incluya un esqueleto puede decir líneas de reparación de robots."
-
 
 msgid "{1} is offline."
 msgstr "{1} está desconectado."
@@ -15799,7 +15810,6 @@ msgstr "Este servicio necesita una clave."
 msgid "The game's language"
 msgstr "Idioma del juego"
 
-
 msgid "Translate into"
 msgstr "Traducir al"
 
@@ -15821,10 +15831,8 @@ msgstr "Región de Azure"
 msgid "The region of the Azure Translator resource, such as westeurope. Empty for a global resource."
 msgstr "La región del recurso de Azure Translator, como westeurope. Vacío para un recurso global."
 
-
 msgid "Translations by Google Translate."
 msgstr "Traducciones de Google Translate."
-
 
 msgid "Last error: {1}"
 msgstr "Último error: {1}"
@@ -15870,7 +15878,6 @@ msgstr "{1} de {2} caracteres enviados hoy."
 
 msgid "The daily limit is reached: texts show as they are until the next day (UTC)."
 msgstr "Se ha alcanzado el límite diario: los textos se muestran tal cual hasta el día siguiente (UTC)."
-
 
 msgid "My translation service"
 msgstr "Mi servicio de traducción"
@@ -16037,7 +16044,6 @@ msgstr "Reanudar con"
 msgid "Bill total ({1,num})"
 msgstr "Total del encargo ({1,num})"
 
-
 msgid "Other stations"
 msgstr "Otras estaciones"
 
@@ -16092,7 +16098,6 @@ msgstr "Número máximo de atacantes cuerpo a cuerpo que pueden atacar a un jefe
 msgid "Toggle map layers and pin categories (own, custom pins, pings, roads)."
 msgstr "Alternar capas del mapa y categorías de marcadores (propios, marcadores personalizados, pings, caminos)."
 
-
 msgid "Server queue"
 msgstr "Cola del servidor"
 
@@ -16122,7 +16127,6 @@ msgstr "Comprobando si hay un espacio libre..."
 
 msgid "Time in queue: {1}"
 msgstr "Tiempo en cola: {1}"
-
 
 msgid "Are you really sure?"
 msgstr "¿Estás realmente seguro?"
@@ -16540,7 +16544,6 @@ msgstr "Tu personaje está inactivo mientras el servidor reconstruye el navmesh.
 msgid "Your character is dormant while the navmesh is being built. Please wait."
 msgstr "Tu personaje está inactivo mientras se construye el navmesh. Espera un momento."
 
-
 msgid "Gizmo axis"
 msgstr "Eje del gizmo"
 
@@ -16737,7 +16740,6 @@ msgstr "Desinstalando versiones anteriores..."
 
 msgid "Uninstalled versions: {1}."
 msgstr "Versiones desinstaladas: {1}."
-
 
 msgid "Assets"
 msgstr "Bienes"
@@ -16940,11 +16942,23 @@ msgstr "/hub abre el tablón de reconstrucción."
 msgid "/titles opens chat badges."
 msgstr "/titles abre las insignias del chat."
 
+msgid "Construction ends {1}"
+msgstr "Fin de la construcción el {1}"
+
+msgid "Choose a donation amount"
+msgstr "Elige cuánto donar"
+
+msgid "Hub contributions"
+msgstr "Aportaciones a El Núcleo"
+
+msgid "+{1} Cats per vendor"
+msgstr "+{1} cats por comerciante"
+
 msgid "Select a carrier in The Hub. Only leaders can spend clan funds."
 msgstr "Selecciona un porteador en El Nexo. Solo los líderes pueden gastar fondos del clan."
 
-msgid "{1} clans"
-msgstr "Clanes {1}"
+msgid "Contributing clans {1}"
+msgstr "Clanes participantes {1}"
 
 msgid "Donate up to {1} × {2}?"
 msgstr "¿Donar hasta {1} × {2}?"
@@ -16982,8 +16996,8 @@ msgstr "El Nexo ha alcanzado el nivel {1}."
 msgid "The Hub received {1} × {2}."
 msgstr "El Nexo recibió {1} × {2}."
 
-msgid "Tier {1} · {2} guards · {3} homes · {4} merchants"
-msgstr "Nivel {1} · {2} guardias · {3} casas · {4} comerciantes"
+msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
+msgstr "Nivel {1} · Guardias {2} · Casas {3} · Comerciantes {4}"
 
 msgid "Veteran"
 msgstr "Veterano"
@@ -17074,3 +17088,15 @@ msgstr "Tinte del contorno"
 
 msgid "Tint the visible parts of outlined characters, buildings and objects in the outline's colour. Off keeps only the outline."
 msgstr "Tiñe del color del contorno las partes visibles de los personajes, edificios y objetos contorneados. Desactivado deja solo el contorno."
+
+msgid "Shop guard radius"
+msgstr "Radio de los guardias de tienda"
+
+msgid "Combat and first aid range in metres. Vendors get 1/3, other staff 2/3. Always includes the shop. Set to 0 for unlimited range."
+msgstr "Alcance del combate y los primeros auxilios en metros. Los vendedores usan 1/3 y el resto del personal 2/3. Siempre incluye la tienda. 0 elimina el límite."
+
+msgid "The launcher has to close because of an error: {1}"
+msgstr "El launcher tiene que cerrarse por un error: {1}"
+
+msgid "Windows blocked one of the launcher's files, so the launcher has to close. Smart App Control stops programs without a signature. To use the launcher, turn Smart App Control off in Windows Security, under App & browser control. On some Windows versions it cannot be turned back on without reinstalling Windows."
+msgstr "Windows ha bloqueado un archivo del launcher, así que tiene que cerrarse. El Control inteligente de aplicaciones detiene los programas sin firma. Para usar el launcher, desactívalo en Seguridad de Windows, en Control de aplicaciones y navegador. En algunas versiones de Windows no se puede volver a activar sin reinstalar Windows."

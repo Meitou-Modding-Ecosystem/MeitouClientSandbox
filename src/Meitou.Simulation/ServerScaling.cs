@@ -143,6 +143,27 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// Maximum shop guard pursuit distance in metres.
+    /// </summary>
+    public const float MaxVendorLeash = 500;
+
+    /// <summary>
+    /// Shop guard radius in metres when Clans uses the server default.
+    /// </summary>
+    public const int DefaultVendorLeash = 30;
+
+    /// <summary>
+    /// Explicit shop guard radius in metres. Zero disables the shop limits for the whole squad.
+    /// </summary>
+    public float? VendorLeash { get; init; }
+
+    /// <summary>
+    /// Shop guard radius in metres. Co-op keeps unrestricted pursuit unless explicitly enabled.
+    /// </summary>
+    public float VendorLeashFor(Player.PlayerMode mode) =>
+        VendorLeash ?? (mode == Player.PlayerMode.FreeClans ? DefaultVendorLeash : 0);
+
+    /// <summary>
     /// Whether vendor respawn is enabled (<see cref="VendorRespawnHours"/> greater than 0). Setting <c>true</c> uses
     /// <see cref="Population.ShopVendorRespawn.GoneHours"/>.
     /// </summary>
@@ -885,6 +906,11 @@ public sealed record ServerScaling
     public string? SpawnTowns { get; init; }
 
     /// <summary>
+    /// The stats of the players' start characters, one level or a range (<c>--start-stats</c>); null keeps the game start's own.
+    /// </summary>
+    public Population.StartStats? StartStats { get; init; }
+
+    /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
     /// traded apart from its outpost, holding its gates), nobody reclaims a house by eminent domain and nothing is rented out ("Renting"). Off by
     /// default.
@@ -1034,7 +1060,8 @@ public sealed record ServerScaling
 
     /// <summary>
     /// The zones whose navmesh the server builds or loads in the background from boot, behind the zones the players need (<c>--nav-prebake</c>;
-    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>.
+    /// <see cref="NavPrebakeSet"/>). The pre-bake ends where the loaded zones reach the low-water mark of <see cref="NavZoneBudget"/>. A server
+    /// the Host game window started is given <see cref="NavPrebakeSet.None"/> unless the option says otherwise.
     /// </summary>
     public NavPrebakeSet NavPrebake { get; init; } = NavPrebakeSet.Towns;
 

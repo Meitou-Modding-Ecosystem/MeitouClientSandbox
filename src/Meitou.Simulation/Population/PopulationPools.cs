@@ -885,7 +885,7 @@ public sealed partial class PopulationSystem
     internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
 
     /// <summary>
-    /// Stand down the overflow watch and staff whose civic building is being removed. Include saved platoons still waiting to load.
+    /// Stand down the overflow watch and residents whose hall or street is being removed. Include saved platoons still waiting to load.
     /// </summary>
     internal void WithdrawResidents(World world, TownSite site, string watch, int tier)
     {
@@ -918,9 +918,9 @@ public sealed partial class PopulationSystem
         bool Retire(TownBuilding? home, string template)
         {
             if (home is null) return template == watch;
+            if (Progression.HubPedestrians.StreetTier(home) is { } street) return street > tier;
 
-            return Progression.HubDistrict.IsPublic(home)
-                && int.TryParse(home.InstanceId.AsSpan(Progression.HubDistrict.Prefix.Length), out int post) && post > tier;
+            return Progression.HubDistrict.HallTier(home) > tier;
         }
     }
 
@@ -959,14 +959,13 @@ public sealed partial class PopulationSystem
     /// <see cref="BarRecruitRespawn"/>), placed at a guard node or the town's centre as <see cref="AddBarSquads"/> places one. Null when the
     /// template plans no one. Serial.
     /// </summary>
-    internal Squad? SpawnBarSquad(World world, TownSite site, SquadTemplate template, ulong key)
+    internal Squad? SpawnBarSquad(World world, TownSite site, SquadTemplate template, ulong key, Vector3? post = null)
     {
         int townFaction = site.Town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
         var townFactionRecord = townFaction >= 0 ? _data.FactionRecord(townFaction) : null;
         if (townFaction < 0 || _data.IsPlayerFaction(world, townFaction)) return null;
 
-        var guardNodes = TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability);
-        var spot = GuardSpot(guardNodes, world.Seed, key);
+        var spot = post ?? GuardSpot(TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability), world.Seed, key);
         var at = spot is { } node ? new Vector2(node.X, node.Z) : new Vector2(site.Position.X, site.Position.Z);
         var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
             customizers: CustomizersOf(world), tick: world.Tick);
@@ -1172,8 +1171,9 @@ public sealed partial class PopulationSystem
         saved.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
 
     /// <summary>
-    /// A town's squad marked for regeneration comes into the world made afresh from its template at its place, homed where it was, into the same
-    /// platoon (<see cref="TakeRemade"/>: its record kept, its old characters gone). Returns its squad (null when the template plans no one).
+    /// A town's squad marked for regeneration comes into the world made afresh from its template, in the home it had (<see cref="AtHome"/>) or
+    /// without one at its place, into the same platoon (<see cref="TakeRemade"/>: its record kept, its old characters gone). Returns its squad
+    /// (null when the template plans no one).
     /// </summary>
     Squad? Regenerate(World world, Platoon p)
     {
@@ -1183,15 +1183,15 @@ public sealed partial class PopulationSystem
 
         // Its unique members are freed first, so the fresh squad makes them again rather than their replacements.
         ReleaseUniques(world, p);
-        var (built, _) = RollTemplate(world, p);
+        var (built, key) = RollTemplate(world, p);
         if (built is null) return null;
 
         _vendors.Remade(world, SettleOldShop(world, p, home));
-        var ownerBuilt = built with { Home = home };
+        var ownerBuilt = AtHome(built, home, world.Seed, key);
         var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true,
             spawnKind: CharacterSpawnKind.PlatoonRegenerate, isRespawn: true);
         squad.Purse = p.Purse;
-        MoveOutOfPlayerWalls(world, squad);
+        MoveOutOfPlayerWalls(world, squad, p.Position);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
         TakeRemade(p, squad, built, home, pinned: true);
         MakeSlavesForPlatoon(world, ownerBuilt, squad, p, site, radius);
@@ -1200,10 +1200,11 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The building an unloaded town platoon lives in: the one it was stored with, else its save's <c>homebuilding</c> in <paramref name="site"/>.
+    /// The building an unloaded town platoon lives in: the one it was stored with (none when it lost it since,
+    /// <see cref="AiSystem.Evict(World, string)"/>), else its save's <c>homebuilding</c> in <paramref name="site"/>.
     /// </summary>
     internal static TownBuilding? HomeOf(World world, Platoon p, TownSite site) =>
-        p.Stored?.HomeBuilding ?? (p.Saved is { } sp ? Saving.SavedCharacters.SavedHome(world, sp, site) : null);
+        p.Stored is { } stored ? stored.HomeBuilding : p.Saved is { } sp ? Saving.SavedCharacters.SavedHome(world, sp, site) : null;
 
     /// <summary>
     /// The old squad's building shop (kept when it left the world, else a save's): its containers keep its goods for the fresh one, and an older
@@ -1251,9 +1252,9 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A save's never-made town squad (<see cref="Platoon.Unmade"/>) comes into the world made from its template into the same platoon, as the
-    /// original builds the platoon object it has (<c>FUN_1404ffad0</c>, +0x114 set): homed at its <c>homebuilding</c>, it keeps the save's record,
-    /// which the next save writes back with its characters and <c>never been activated</c> false (<c>FUN_140372ef0</c>). Returns its squad (null when
-    /// the template plans no one).
+    /// original builds the platoon object it has (<c>FUN_1404ffad0</c>, +0x114 set): in its <c>homebuilding</c> (<see cref="AtHome"/>), it keeps the
+    /// save's record, which the next save writes back with its characters and <c>never been activated</c> false (<c>FUN_140372ef0</c>). Returns its
+    /// squad (null when the template plans no one).
     /// </summary>
     Squad? MakeUnmade(World world, Platoon p)
     {
@@ -1261,12 +1262,13 @@ public sealed partial class PopulationSystem
         var site = _data.Sites[p.Origin];
         float radius = site.Town.SizeRadius * site.Town.TownRadiusMult;
         var home = p.Saved is { } sp ? Saving.SavedCharacters.SavedHome(world, sp, site) : null;
-        if (RollTemplate(world, p).Built is not { } built) return null;
+        var (built, key) = RollTemplate(world, p);
+        if (built is null) return null;
 
-        var ownerBuilt = built with { Home = home };
+        var ownerBuilt = AtHome(built, home, world.Seed, key);
         var squad = SpawnSquad(world, ownerBuilt, site, radius, platoonId: p.Id, pinned: true);
         squad.Purse = p.Purse;
-        MoveOutOfPlayerWalls(world, squad);
+        MoveOutOfPlayerWalls(world, squad, p.Position);
         if (home is not null) world.Fixtures.StampResidents(home, p.TemplateId);
         p.Stored = new StoredSquad { Name = _data.Db.Find(p.TemplateId)?.Name ?? p.TemplateId, HomeBuilding = home };
         p.Size = built.Plan.TotalMembers;

@@ -353,31 +353,26 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     /// <paramref name="replacement"/> as the town from its own <see cref="Record"/> without changing <see cref="Town"/> (for read-only save
     /// inspection before a load replaces the world).
     /// </summary>
-    internal TownData WithReplacement(TownData replacement) => replacement with
+    internal TownData WithReplacement(TownData replacement) => WithReplacement(Record, replacement);
+
+    /// <summary>
+    /// <paramref name="replacement"/> as the town whose own record is <paramref name="record"/>: the record's id and names (the replacement's name
+    /// when it sets <c>town name override</c>) and, when the replacement names no faction, the record's.
+    /// </summary>
+    internal static TownData WithReplacement(TownData record, TownData replacement) => replacement with
     {
-        Id = Record.Id,
-        Name = replacement.NameOverride ? replacement.Name : Record.Name,
-        NameRecord = replacement.NameOverride ? replacement.Id : Record.NameRecord,
-        UnexploredName = Record.UnexploredName,
-        Faction = replacement.Faction ?? Record.Faction,
+        Id = record.Id,
+        Name = replacement.NameOverride ? replacement.Name : record.Name,
+        NameRecord = replacement.NameOverride ? replacement.Id : record.NameRecord,
+        UnexploredName = record.UnexploredName,
+        Faction = replacement.Faction ?? record.Faction,
     };
 
     /// <summary>
     /// <paramref name="replacement"/> as the town: the placement's id and names (the replacement's name when it sets <c>town name override</c>)
     /// and, when it names no faction, the faction the town had.
     /// </summary>
-    TownData TakenOver(TownData replacement)
-    {
-        bool renamed = replacement.NameOverride;
-        return replacement with
-        {
-            Id = Record.Id,
-            Name = renamed ? replacement.Name : Record.Name,
-            NameRecord = renamed ? replacement.Id : Record.NameRecord,
-            UnexploredName = Record.UnexploredName,
-            Faction = replacement.Faction ?? Town.Faction,
-        };
-    }
+    TownData TakenOver(TownData replacement) => WithReplacement(Record with { Faction = Town.Faction }, replacement);
 
     /// <summary>
     /// The placement's instance id in the level data (<c>9-rebirth-INGAME</c>), which the save's town state names.
@@ -465,6 +460,11 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
     internal IReadOnlyDictionary<string, TownBuilding>? SwappedOut => _swapped?.Gone;
 
     /// <summary>
+    /// Level pieces temporarily displaced by municipal works. Keep these out of the save's permanent faction swaps.
+    /// </summary>
+    internal IReadOnlyList<TownBuilding> UnderWorks { get; set; } = [];
+
+    /// <summary>
     /// The town as its building swaps see it.
     /// </summary>
     internal SwappedTown ForSwaps => new(InstanceId, Position, Zone, Town, Record.Faction);
@@ -496,7 +496,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
 
         var now = _buildings.ToDictionary(b => b.Key, StringComparer.Ordinal);
         var before = swapped.Before
-            .Where(b => now.ContainsKey(b.Key) || swapped.Gone.ContainsKey(b.Key))
+            .Where(b => now.ContainsKey(b.Key) || swapped.Gone.ContainsKey(b.Key) || UnderWorks.Contains(b))
             .Select(b => now.GetValueOrDefault(b.Key, b));
         var levels = swapped.Before.Select(b => b.Key).ToHashSet(StringComparer.Ordinal);
         var placed = _buildings.Where(b => !levels.Contains(b.Key) && !swapped.Made.Contains(b.Key));
@@ -527,6 +527,7 @@ public sealed record TownSite(int Index, TownData Record, Vector3 Position, Zone
         if (_booted.Count == 0 && _swapped is null) return false;
 
         SetBuildings(BootedBuildings());
+        UnderWorks = [];
         _booted.Clear();
         _swapped = null;
         return true;

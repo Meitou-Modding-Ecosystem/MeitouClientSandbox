@@ -1267,7 +1267,35 @@ public sealed class SightMap
     /// when the map holds no room for it.
     /// </summary>
     internal bool NearRoomOfSite(Construction.BuildSite site, Vector3 at, float margin) =>
-        RoomOfSite(site) is >= 0 and var room && _rooms[room].Volume.Contains(at, margin);
+        RoomOfSite(site) is >= 0 and var room && NearRoom(room, at, margin);
+
+    /// <summary>
+    /// Whether <paramref name="at"/> lies in <paramref name="room"/> (<see cref="PlaceAt"/>), widened by <paramref name="margin"/>.
+    /// </summary>
+    internal bool NearRoom(int room, Vector3 at, float margin) => _rooms[room].Volume.Contains(at, margin);
+
+    /// <summary>
+    /// The nearest room (<see cref="PlaceAt"/>) within <paramref name="margin"/> of <paramref name="at"/>, to a quarter of it; -1 when there is none.
+    /// </summary>
+    internal int RoomNear(Vector3 at, float margin)
+    {
+        const int steps = 4;
+        int room = -1, nearest = steps + 1;
+        for (int x = CellOf(at.X - margin); x <= CellOf(at.X + margin); x++)
+        {
+            for (int z = CellOf(at.Z - margin); z <= CellOf(at.Z + margin); z++)
+            {
+                if (!_roomCells.TryGetValue((x, z), out var list)) continue;
+
+                foreach (int r in list)
+                {
+                    while (nearest > 1 && NearRoom(r, at, margin * (nearest - 1) / steps)) (room, nearest) = (r, nearest - 1);
+                }
+            }
+        }
+
+        return room;
+    }
 
     /// <summary>
     /// The rule of <see cref="InRoomOfSite(Construction.BuildSite, int)"/> for a site in the place <paramref name="own"/>, in a building or not.
