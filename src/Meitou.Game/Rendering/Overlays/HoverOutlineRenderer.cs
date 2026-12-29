@@ -84,7 +84,7 @@ public sealed class HoverOutlineRenderer : IDisposable
         uniform vec2 uScenePlanes;
         uniform vec4 uColour;
         uniform int uRadius;
-        uniform int uThrough;            // 1: the characters as drawn where the scene hides them, no outline (HoverMask.Through)
+        uniform int uThrough;            // 1: the characters as drawn where the scene hides them, no outline (HoverMask.Through); 3: no tint
         """ + DepthConvention.Glsl + """
         float coverage(ivec2 p)
         {
@@ -130,7 +130,7 @@ public sealed class HoverOutlineRenderer : IDisposable
                     fragColour = vec4(seen * a, a);
                     return;
                 }
-                if (hidden) discard;
+                if (hidden || uThrough == 3) discard;
                 float a = uColour.a * 0.11;
                 fragColour = vec4(uColour.rgb * a, a);
                 return;
@@ -230,7 +230,7 @@ public sealed class HoverOutlineRenderer : IDisposable
                 _program.Set(_scenePlanes, sceneNear, sceneFar);
                 _program.Set(_colour, hover.Tint.X, hover.Tint.Y, hover.Tint.Z, hover.Tint.W);
                 _program.Set(_radius, outline);
-                _program.Set(_through, hover.Through ? 1 : hover.OutlineOnly ? 2 : 0);
+                _program.Set(_through, Mode(hover, Tints));
                 var state = DrawState.For(over.Formats, _gpu.DepthClamp,
                     blend: new BlendState(true, BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha));
                 state.Record(cmd, over);
@@ -242,6 +242,21 @@ public sealed class HoverOutlineRenderer : IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Whether a mask's visible parts are tinted in its colour (Advanced → Outline tint, <c>UserConfig.OutlineTint</c>); off leaves only the outline.
+    /// Build mode ghosts and through-wall masks keep their own look.
+    /// </summary>
+    public bool Tints { get; set; } = true;
+
+    /// <summary>
+    /// The shader's mode for <paramref name="mask"/>: 1 through walls, 2 a build ghost's outline, 0 outline and tint, 3 the outline alone (no
+    /// tint, <paramref name="tints"/> off).
+    /// </summary>
+    public static int Mode(HoverMask mask, bool tints) => mask.Through ? 1
+        : mask.OutlineOnly ? 2
+        : tints ? 0
+        : 3;
 
     /// <summary>
     /// Replaces overlapping rectangles by their bounding rectangle until none overlap.
