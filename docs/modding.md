@@ -1387,6 +1387,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   are no longer drawn there. Display only: hits, coverage and armour are unchanged; not hashed or saved, so set layers again after a load
   (`IWorldReady`). **Verified** by `BodyHideTests` (names and groups, worn items and look extras adding up, a throwing source left out, layers
   adding up, a show beating a worn item's region and other layers' hides, faulted mods' hides and shows left out, replication of both masks) and `BodyRegionTests`. Engine API, not in the original.
+- <a id="build-caps"></a>**Build caps:** in `Initialize`, `context.AddBuildCaps()` returns the mod's own layer (`ModBuildCaps`,
+  `src/Meitou.Simulation`; only from there); a mod may add several. In a serial phase its systems call `layer.Set(cold, new BuildCap(muscle,
+  definition))`, each 0 to 1 (clamped; not a number throws), `layer.Of(cold)` to read it back and `layer.Clear(cold)` to take it off. The
+  published build ([stat-driven body](animation.md)) is held to the tightest cap of every layer, value by value: `Muscle` caps the bone shape's
+  bulk (live and kept shape), `Definition` the normal map's blend toward the strong one; starvation is untouched. A character no layer caps is
+  drawn exactly as its stats give (`CharacterCold.DrawnBuildCap()` is null). Once a mod's tick system faults in a world, its layers are no
+  longer drawn there. Display only: stats, damage and carrying are unchanged; not hashed or saved, so set layers again after a load
+  (`IWorldReady`). **Verified** by `BuildCapTests` (a cap lowers but never raises, layers take the tighter value, clamping, layers not taken).
+  Engine API, not in the original.
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

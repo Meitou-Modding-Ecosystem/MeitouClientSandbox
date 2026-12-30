@@ -1317,7 +1317,8 @@ public sealed partial class World
 
         // The original skips robots' appearances (FUN_140531820) and animals have none.
         s.Build = cold is { Stats: { } buildStats, Medical: { } fed, Race.IsRobot: false, Appearance: { Animal: null } look }
-            ? ShapedBuild(cold, Data.Characters.CharacterShape.BuildFromStats(look.Female, buildStats, static (stats, s) => stats.Stored(s), fed.Hunger))
+            ? Capped(cold, ShapedBuild(cold, Data.Characters.CharacterShape.BuildFromStats(look.Female, buildStats, static (stats, s) => stats.Stored(s),
+                fed.Hunger)))
             : null;
         s.CarriedBy = cold?.CarriedBy ?? CharacterId.None;
         s.CarriedByConsent = cold?.CarriedByConsent ?? false;
@@ -2000,6 +2001,13 @@ public sealed partial class World
         float bed = Walkability.WaterBed(at.X, at.Z, at.Y);
         return bed < at.Y ? at with { Y = Speed.WadingHeight(bed, 1, race.Swims) } : at;
     }
+
+    /// <summary>
+    /// <paramref name="build"/> held to the tightest of the code mods' build caps on <paramref name="cold"/> (<see cref="ModBuildCaps"/>), leaving
+    /// out faulted mods' layers; as it is when none caps it.
+    /// </summary>
+    Data.Characters.BodyBuild Capped(CharacterCold cold, Data.Characters.BodyBuild build) =>
+        cold.DrawnBuildCap(ModFaults) is { } cap ? cap.Apply(build) : build;
 
     /// <summary>
     /// The build a character is drawn with: the normal maps follow the live stats, the bone shape is made once and rebuilt only while the character

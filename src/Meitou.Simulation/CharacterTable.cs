@@ -1459,6 +1459,54 @@ public sealed class CharacterCold
     BodyRegions[]? _hiddenRegions;
 
     /// <summary>
+    /// Each mod's layer of build caps on this character, by layer (<see cref="ModBuildCaps"/>); null while none caps it.
+    /// </summary>
+    BuildCap?[]? _buildCaps;
+
+    /// <summary>
+    /// Layer <paramref name="layer"/>'s build cap; null when unset.
+    /// </summary>
+    internal BuildCap? BuildCapOf(int layer) => _buildCaps is { } caps && (uint)layer < (uint)caps.Length ? caps[layer] : null;
+
+    /// <summary>
+    /// Sets layer <paramref name="layer"/>'s build cap (<see cref="ModBuildCaps.Set"/>), keeping the array only while some layer caps.
+    /// </summary>
+    internal void SetBuildCap(int layer, BuildCap? cap)
+    {
+        if (cap is null && _buildCaps is null) return;
+        if (_buildCaps is null || _buildCaps.Length <= layer) Array.Resize(ref _buildCaps, layer + 1);
+
+        _buildCaps[layer] = cap;
+        if (Array.TrueForAll(_buildCaps, c => c is null)) _buildCaps = null;
+    }
+
+    /// <summary>
+    /// The tightest of every mod's build cap on this character (docs/modding.md "Build caps"), leaving out the layers of mods that have faulted;
+    /// null when no layer caps it, so its build is drawn as its stats give.
+    /// </summary>
+    public BuildCap? DrawnBuildCap() => DrawnBuildCap(null);
+
+    /// <summary>
+    /// <see cref="DrawnBuildCap()"/> leaving out the layers of mods that have faulted in <paramref name="faults"/> (the world's).
+    /// </summary>
+    internal BuildCap? DrawnBuildCap(ModSystemFaults? faults)
+    {
+        if (_buildCaps is not { } caps) return null;
+        if (faults is { Count: 0 }) faults = null;
+
+        BuildCap? drawn = null;
+        for (int layer = 0; layer < caps.Length; layer++)
+        {
+            if (caps[layer] is not { } cap) continue;
+            if (faults is not null && faults.HasFaulted(ModBuildCaps.ModAt(layer))) continue;
+
+            drawn = drawn is { } tighter ? tighter.And(cap) : cap;
+        }
+
+        return drawn;
+    }
+
+    /// <summary>
     /// What each mod's layer of hidden body regions shows on this character whatever hides it, by layer (<see cref="ModBodyHide.Show"/>); null
     /// while none does.
     /// </summary>

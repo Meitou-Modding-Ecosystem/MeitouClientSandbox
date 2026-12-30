@@ -546,6 +546,19 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A layer of build caps for this mod (docs/modding.md "Build caps"): its systems cap how much muscle each character's body shows with
+    /// <see cref="Simulation.ModBuildCaps.Set"/>, and the drawn body takes the tightest of every mod's layer. A mod may add several.
+    /// </summary>
+    public Simulation.ModBuildCaps AddBuildCaps()
+    {
+        CheckOpen();
+        CheckNotServerOnly(nameof(AddBuildCaps));
+        var layer = new Simulation.ModBuildCaps(Id);
+        Pending.BuildCaps.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
     /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it
