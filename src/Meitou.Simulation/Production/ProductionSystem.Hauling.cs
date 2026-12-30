@@ -415,7 +415,7 @@ public sealed partial class ProductionSystem
         {
             foreach (var item in CarriedMade(inv, machine).ToList())
             {
-                if (!store.Data.Accepts(item.Record, item.Type)) continue;
+                if (!Keeps(store, item)) continue;
                 inv.Remove(item);
                 int before = item.Quantity;
                 bool all = into.Add(item);
@@ -461,7 +461,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     internal static bool Brings(World world, CharacterCold cold, Machine target, ItemInstance item)
     {
-        bool taken = target.Storage is not null ? target.Data.Accepts(item.Record, item.Type)
+        bool taken = target.Storage is not null ? Keeps(target, item)
             : Array.Exists(target.Inputs, input => input.Takes(item.Record));
         if (!taken) return false;
 
@@ -600,6 +600,14 @@ public sealed partial class ProductionSystem
         int before = item.Quantity;
         return into.Add(item) ? before : before - item.Quantity;
     }
+
+    /// <summary>
+    /// Whether the storage <paramref name="store"/> takes <paramref name="item"/> from a hauler
+    /// (<see cref="Data.Gameplay.Construction.MachineData.Accepts(string, FcsRecordType)"/>) and may keep it and what it holds
+    /// (<see cref="InventoryCommands.KeptIn"/>: a bag holding an item a mod keeps out stays out too).
+    /// </summary>
+    internal static bool Keeps(Machine store, ItemInstance item) =>
+        store.Data.Accepts(item.Record, item.Type) && InventoryCommands.KeptIn(store.Data.Id, item);
 
     /// <summary>
     /// <see cref="Placed(Inventory, ItemInstance)"/> for a right click's take out of a machine: with <paramref name="bagFirst"/> (the bag window
@@ -859,7 +867,7 @@ public sealed partial class ProductionSystem
     /// carry.
     /// </summary>
     bool HaulCarries(Machine store, Inventory inv, string record) =>
-        _items.Create(record, 1) is { } unit && store.Data.Accepts(unit.Record, unit.Type) && store.Storage is { } grid && Fits(grid, unit)
+        _items.Create(record, 1) is { } unit && Keeps(store, unit) && store.Storage is { } grid && Fits(grid, unit)
             && inv.HasRoomFor(unit);
 
     /// <summary>
@@ -884,7 +892,7 @@ public sealed partial class ProductionSystem
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
         if (!m.IsPutTarget) return false;
-        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (m.Data.IsStorage) return m.Storage is { } grid && Keeps(m, item) && Fits(grid, item);
 
         return m.Data.Id != own && InputTakes(m, item.Record);
     }
