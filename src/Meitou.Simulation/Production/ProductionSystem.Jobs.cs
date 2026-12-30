@@ -1751,7 +1751,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool StoresLoose(Machine store, Items.ItemInstance item) =>
         !item.LockedOn && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type))
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item))
             && store.Storage is { } grid && Fits(grid, item);
 
     /// <summary>
@@ -1766,7 +1766,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool Accepted(Machine store, Items.ItemInstance item) =>
         InGrid(item) && !store.Closed
-            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : store.Data.Accepts(item.Record, item.Type));
+            && (store.Data.IsFurnace ? item.ItemFunction == SeveredLimbFunction : Keeps(store, item));
 
     /// <summary>
     /// A stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it, out of
