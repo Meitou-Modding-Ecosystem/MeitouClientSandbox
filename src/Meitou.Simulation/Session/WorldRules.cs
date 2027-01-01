@@ -207,6 +207,11 @@ public sealed record WorldRules
     public bool FreedThanksFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.RegenerateMembersOnlyFix"/>.
+    /// </summary>
+    public bool RegenerateMembersOnlyFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.HungerFloorFix"/>.
     /// </summary>
     public bool HungerFloorFix { get; init; }
@@ -390,6 +395,7 @@ public sealed record WorldRules
         RelaxWithLeaderFix = world.RelaxWithLeaderFix,
         TalkOverStarterFix = world.TalkOverStarterFix,
         FreedThanksFix = world.FreedThanksFix,
+        RegenerateMembersOnlyFix = world.RegenerateMembersOnlyFix,
         HungerFloorFix = world.HungerFloorFix,
         TownProtectsShopsFix = world.TownProtectsShopsFix,
         CounterTalk = world.CounterTalk,

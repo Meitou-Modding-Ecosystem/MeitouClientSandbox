@@ -71,6 +71,30 @@ public sealed class NavWorld
     }
 
     /// <summary>
+    /// Backing flag for <see cref="PlansSquares"/>.
+    /// </summary>
+    volatile bool _plansSquares;
+
+    /// <summary>
+    /// Whether long searches over this world are planned by map square first (<see cref="SquarePlan"/>), and the goal's ground is followed through
+    /// every zone (<see cref="NavFrontier.OfGoal"/>). Set by <see cref="NavmeshWalkability.PlansFinely"/>.
+    /// </summary>
+    internal bool PlansSquares { get => _plansSquares; set => _plansSquares = value; }
+
+    /// <summary>
+    /// Whether a map remembered weakly is this one. What only remembers which map it saw last holds it so: a replaced map keeps every mesh it had
+    /// alive, the unloaded zones' too.
+    /// </summary>
+    internal static bool Is(WeakReference<NavWorld>? seen, NavWorld world) =>
+        seen is not null && seen.TryGetTarget(out var known) && ReferenceEquals(known, world);
+
+    /// <summary>
+    /// Identity of this entire snapshot for road exit checks. Unlike a reference to the snapshot, a stamp keeps no unloaded meshes alive.
+    /// Zero is reserved for a missing proof.
+    /// </summary>
+    internal long Stamp { get; } = NextStamp();
+
+    /// <summary>
     /// The number of loaded zones (slots).
     /// </summary>
     public int ZoneCount => _meshes.Length;
@@ -277,14 +301,16 @@ public sealed class NavWorld
     {
         var ma = _meshes[a];
         var mb = _meshes[b];
-        var edgesA = ma.BorderEdges(dx, dz, skipLinked: false);
-        var edgesB = mb.BorderEdges(-dx, -dz, skipLinked: false);
+        var edgesA = ma.BorderEdges(dx, dz);
+        var edgesB = mb.BorderEdges(-dx, -dz);
         bool alongX = dz != 0; // the shared border line runs along X when the zones are stacked in Z
         foreach (var ea in edgesA)
         {
+            if (!ma.Kept[ea.Polygon]) continue;
+
             foreach (var eb in edgesB)
             {
-                if (!EdgesMeet(ma, ea, mb, eb, alongX, maxStep)) continue;
+                if (!mb.Kept[eb.Polygon] || !EdgesMeet(ma, ea, mb, eb, alongX, maxStep)) continue;
 
                 Add(new NavRef(a, ea.Polygon), new NavLink(ea.Edge, new NavRef(b, eb.Polygon)));
                 Add(new NavRef(b, eb.Polygon), new NavLink(eb.Edge, new NavRef(a, ea.Polygon)));
@@ -513,8 +539,18 @@ public sealed class NavWorld
     public bool TryFindPolygon(Vector3 p, float maxDistance, out NavRef polygon, out Vector3 snapped, Func<NavRef, bool>? skip = null,
         float heightSlack = float.PositiveInfinity)
     {
+        bool found = TryFindPolygon(p, maxDistance, out polygon, skip, heightSlack);
+        snapped = found ? ClosestPoint(_meshes[polygon.Zone], polygon.Polygon, p) : p;
+        return found;
+    }
+
+    /// <summary>
+    /// Finds the winning polygon in zone order. Reachability needs only its key, so snapping is left to callers that need the point.
+    /// </summary>
+    internal bool TryFindPolygon(Vector3 p, float maxDistance, out NavRef polygon, Func<NavRef, bool>? skip = null,
+        float heightSlack = float.PositiveInfinity, bool skipDoors = false)
+    {
         polygon = default;
-        snapped = p;
         var zone = WorldLayout.ZoneOf(p.X, p.Z);
         float bestScore = float.MaxValue;
         bool found = false;
@@ -527,7 +563,7 @@ public sealed class NavWorld
                 if (!_slots.TryGetValue(new ZoneCoordinate(zone.X + dx, zone.Y + dz), out int slot)) continue;
 
                 var m = _meshes[slot];
-                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip);
+                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip, skipDoors);
                 if (poly < 0) continue;
 
                 float y = m.HeightAt(poly, Math.Clamp(p.X, m.BoundsMin.X, m.BoundsMax.X), Math.Clamp(p.Z, m.BoundsMin.Y, m.BoundsMax.Y));
@@ -537,7 +573,6 @@ public sealed class NavWorld
                 bestScore = score;
                 found = true;
                 polygon = new NavRef(slot, poly);
-                snapped = ClosestPoint(m, poly, p);
             }
         }
 

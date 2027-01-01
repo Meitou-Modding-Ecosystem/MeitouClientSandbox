@@ -132,7 +132,12 @@ load, `DialogueSystem.Recruit`, action 23, `MoveStart.Start` (the move-task star
 `MoveStart.EnterBuilding` (156's: the AI's walk into the home building and 216's run into the building it ransacks) and `MoveStart.HuntSmell` (176's). The
 walks that take the move start: one with no mode of its own (`TaskStart.StartOwn`, `MovementSystem`'s walk start: the AI's and the orders' walks), the order 67
 (`EngineOrders`), and the approaches of first aid, lifting and smashing (row 67), production, construction, looting, the lock, cage, shackle and bed tasks, a gate's
-bashing, an item's pick-up, the arrest's walk to a cage and a food, loot, stash, fetch or ditch run (`TownDutySystem.ErrandMode`; row 1). A stealth knock-out's
+bashing, an item's pick-up, the arrest's walk to a cage (`ArrestSystem.ToCage`), and a food, loot, stash, fetch or ditch run and a carrier's walk to a cage under 112 / 281 (`TownDutySystem.ErrandMode`; row 1).
+**Observed** for 112 (original 1.0.65 through the harness, Fogmen carrying a captive at a Fog Islands nest): after a stretch of 36 Patrolling town (`+0xbc` 15) the carrier's
+cap is 55 and its speed `+0xb8` 55 to 57, its top speed `+0xb4` 87.4.
+A lift writes the mode only when it walks to the body (`CarrySystem.Schedule`): **Observed** (original 1.0.65 through the harness, Stack's guards arresting a player
+character, orders 240 then 112, 8 runs): a guard that ran up to the body (act 67) carries it in mode 2 at its top speed, 77 to 82; one that lifts where it stood (act 240
+straight after 4) stays in mode 0, and 112's walk raises it to mode 1, cap 55, speed 55 (top speeds 78 to 85). A stealth knock-out's
 approach reads `RunSpeed` itself (`Task_StealthKO` drives the mover). `MovementSystem.PathSpeed` raises an NPC carrier's walk, applies the force speed and asks the
 helper's threat test on every tick of a walk, for a player character too (`MoveThreat`): a walk or a jog runs while it holds, the walker's own mode is not written and a
 group walker keeps its group's cap. The test is not asked of a fight's movement, a follower, the engine's wander, a travel (the functor's cap is its pace,
@@ -504,7 +509,9 @@ past its end. While a wall crosses the first 10 units toward the next waypoint, 
 **Observed**, zone 18.20, a Fogman nest's slope: the corner -61130,-51700 lies 2 before a wall's end, the next one 6 past it; Fogmen passed the corner from
 beside it, slid along the wall's wrong side and never left, each new path starting with that corner; 5 of 120 placed there stood for good, none of
 120 with the rule. **Observed**, the same new game, the Storm House at 53591, -93643: its stair's first step is 4 past the corner at 53623, 1054, -93603;
-turning 1.8 before the corner, a walker met the stair's side 0.04 past the foot, slid along it on the floor and stood under its goal on the roof). A step blocked on the navmesh part asks for the path again from where the walker
+turning 1.8 before the corner, a walker met the stair's side 0.04 past the foot, slid along it on the floor and stood under its goal on the roof). While a step of it is held (`CharacterCold.BlockedRepaths` above 0) the straight line is tested every 0.25 units over its first 10 (`HeldProbeStep`)
+instead of every unit, engine choice. **Observed** (#4577, a follower at -53129.2, 3628.9): a gap in the mesh under half a unit wide lay before its feet; each new path led round
+the gap, the test missed it and passed the path's first two points, and the first step, a quarter of a unit, landed in the gap, so it stood for good. A step blocked on the navmesh part asks for the path again from where the walker
 stands, up to 3 times since its last waypoint more than a stride (`ArriveRadius` 10) from where the count began (`CharacterCold.BlockedAt`) or order (`BlockedRepathLimit`), before the path and an engine GoTo are dropped (a player's move order is kept and
 asks again every 5 s, [walls](#blocked-walkers)); a GoTo sent again to the goal of a walk given up (blocked past the limits, or no path) asks for its path only 5 s after
 (`BlockedRetrySeconds`, `MovementSystem.WaitsAfterGivingUp`; a player's move order at once). **Observed** (#1054, a pack beast herd blocked on a slope at -91300, -118900, `probe cost`): the waypoint a new path starts
@@ -516,7 +523,12 @@ ground at 395); that polygon's only exits were narrower than the radius, the nex
 <a id="shoved-into-furniture"></a>A walker whose next step finds no surface at its height, itself on none (shoved into something that cuts a hole in the mesh; a floor below the
 hole is not a surface at its height) or only within `EdgeTolerance` of one once a step there was refused and its path asked again (at the hole's edge; one pushed to the side
 of a table first gets a path round it), may step only nearer its path's current point, and only when it can stand there (engine choice, `MovementSystem.EscapesToward`,
-`IWalkability.IsOnSurface`); back on the mesh the normal rule holds. **Observed** (#460, the issue's save, a
+`IWalkability.IsOnSurface`); back on the mesh the normal rule holds. A layer out of the walker's reach that has its surface only from a floor's
+edge beside the spot is none it stands on (`NavmeshWalkability.OnlyBeside`, engine choice; **Observed**, #4420's save: a character at the rim of a
+stair opening, the stair 15 below it, was held there). One in a hole whose step was
+refused comes right up to its path's first point, on the mesh beside the hole, before it heads for the next (`MovementSystem.BackOntoMesh`, engine
+choice; **Observed**, #4464's save: a character 1.7 off the side of a stair passed that point where it stood and never moved).
+**Observed** (#460, the issue's save, a
 chest on the upper floor of a Storm House at Stack, -55386,1220,-12848, scratch probe): the walker stood within 2 of a floor polygon, the first 1.25 units of its path
 crossed the chest's hole (the ground floor 66 below), every step was refused and it stood for good; with the rule it walks out and arrives. **Observed** (Hub market stall
 -51119,2797, scratch sim, PR #230): its path was found, every step was refused, the GoTo dropped after 3 asks and it stood for good; with the rule it walks out and arrives.
@@ -564,6 +576,16 @@ and spikes; at 36 the outline matches `tile20.32.hkt`, terrain triangles drop 13
 **Observed** (#2729, Border Zone hills, zone 19.32): a move from -59273,4035 to -59773,4035 (500 straight, a ridge's steep flank between) goes
 about 1000 north, west and back south in both: the original
 1.0.65 walked 2182 (harness, `kh track --motion`, the save attached to #2776 with the character moved there), Meitou 2273.
+
+**Banks** as the original. **Verified** (disassembly of the exterior job, up to `FUN_1403c1a16`, 1.0.68): its terrain vertices keep the heightmap's
+heights under the water too, all triangles of one material (−1, slope 40°); when the lowest vertex lies under the water, `FUN_1403c0250` adds one flat
+quad at 100 over the job's box (material 3). So a bank steeper than 40° has no face above the water level, and the water no way out there, however little
+of it is dry. Meitou cuts each triangle the water level crosses along it: the dry part by the slope of the real ground, the wet part water.
+**Observed** (the original's tiles, 37 zones, 627,000 units of waterline, each piece of it on a 36-unit triangle; joined: faces connect a point 8 on
+the dry side to one 8 on the wet side within 24 of the piece): the original joins 98 % of the banks under 40° and 9 % of the steeper ones, ours 98 %
+and 10 %. With the corners raised to the water before the slope test, as before, ours joined 57 % of the steep ones, and the faces of a bank reached up to
+36 out over deep water as ground, at no water cost: soldiers of a Hive village swam a river there that the original's walk round.
+`CoarseRoute.TooSteep` tests a bank the same way.
 
 **Furniture** comes from building layouts (`BuildingLayouts`), none when destroyed. **Verified**
 (Hub, `meitou-tools navmesh`): parts with collision 189→309.
@@ -1145,7 +1167,7 @@ corner-touching triangles are a join question, not a slope one.
 **Polygon heights** (engine choice): a polygon's plane can be ~25 off its surface (Recast polygons span ramps and terrain folds), so each tile samples
 its walkable spans every 2 cells (`HeightGrid`, bilinear); a polygon keeps the grid only when a sample leaves its plane by more than 2, and one whose
 samples all lie within 3 of the heightmap (or the water) keeps just a marker and reads the heightmap; else one whose samples all lie within 3 of the
-terrain triangles the mesh is built from (`NavTerrainTriangles`: every second sample, the a-d diagonal, corners raised to the water) keeps another
+terrain triangles the mesh is built from (`NavTerrainTriangles`: every second sample, the a-d diagonal, the flat water over them) keeps another
 marker and reads those (swapped in after the build's seed pruning, which reads the samples). The spans come from those triangles, which the 18-unit
 bilinear heightmap leaves by more than 3 on curved ground: **Observed** (233 zones' cache files of format 9, before this marker, every fifth file of a
 local cache, read with the install's `fullmap.tif` by a scratch script; samples inside the polygon): of 244,154 exterior polygons with a grid, 174,233
@@ -1265,7 +1287,8 @@ animals); client corridor proposals (`ClientCorridor`) defer to the server when 
 `Remembered` first, then try the road route before running a full start-to-goal `Exact` search: when a loaded road trip extends beyond `RoadHandover`
 (or stops provisional before the final goal), `NavQuery.TryCanReach` checks reachability from the road exit to the goal (`VerifyExitOrGoal`, falling
 back to checking from `from` if the exit sits off the mesh or in an unloaded zone so a reachable road is never abandoned) and caches the proof on
-`(NavWorld, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. Reachable roads stay committed across skips,
+`(NavWorld.Stamp, Doors.Version)` (`RoadExitProof`) so continuations on an unchanged world skip re-checking. The stamp identifies the whole
+snapshot without keeping its meshes alive when the walker or an unrelated zone unloads. Reachable roads stay committed across skips,
 obstacle-blocked partial steps, combat stagger restarts (`CombatSystem.Restart` snapshots `CharacterCold.RoadIndex`), and older same-goal path
 answers (`TakeOlderAnswer`), while unreachable goals fall back to `Exact` and `UnreachableOrSnap` (shared with final-leg road failures) so locked
 doors and unreachable goals answer and remember `ShutOff` immediately (`RoadRouteTests`; engine choice: a mid-road gap beyond 1500 units whose exit
@@ -1456,8 +1479,10 @@ lose the collision too once a destroyed one was made; Meitou clears it per place
       ([optional fixes](../optional-fixes.md#wall-tops-joined-across-a-parapet-1566)).
     - job type 1: two ground seeds on each edge of the job's box (corner table DAT_1416ccd30).
     - ground seeds (FUN_1403d8ac0): terrain height at (x, z), raised to the water level, then a ray down against
-      groups 2, 6, 9, 14, 19 (mask 0x84244); the seed is added only when the ray finds nothing (or a hit of one
-      particular kind).
+      groups 2, 6, 9, 14, 19 (mask 0x84244) from 100 over it; the seed is added only when the ray finds nothing or the terrain
+      (group 2) first (**Verified**), so none lands inside furniture on floor 0, a floor-0 part, a tree or a map feature. Meitou:
+      `ZoneGeometryGatherer.AddGroundSeed`, the grid's and the walls' ground seeds. A grid seed inside a player's Iron Refinery IV kept the
+      closed ground in its shell, so workers were taken in there and had no way out (**Observed**, #4464's save).
     - interior jobs (**Verified**, FUN_1403cbfa0 from 0x1403cc57c): the door's inner marker point, else the first node of the building
       with type 0 or 1, else a PhysX ray from 1000 units above the building's origin along its own down axis (orientation ×
       NEGATIVE_UNIT_Y), unlimited length, against group 9 only (mask 0x200): the nearest hit, raised to the water level, is the seed;
@@ -1713,8 +1738,8 @@ the rules above from the door's first collision box (`ZoneGeometryGatherer.AddGa
 triangles and the terrain) and the zone mesh keeps them (`ZoneNavMesh.GateSides`, cached). Faces are kept polygons, door faces `NavArea.Door`
 polygons, interior sections the interior polygons. Differences: the face at a point is the lowest polygon above it, which meets a polygon up to 5 under the point (Meitou's surfaces follow the
 ground within a few units either way); the connection test is `NavQuery`'s A* (100 000 iterations) for a `NavAgent` of the footprint radius with door polygons
-closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap but not
-the byte caps; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
+closed, and the flood crosses only portals that pass the same clearance rule (`NavQuery.Fits`, with the [measured portals](#measured-portals)); the flood applies the 100 000-step cap and fails past `FloodRadius` (9000) from its seed (so an open-world flood inside a large multi-zone server cluster does not paint open ground non-zero) but not
+the byte caps; when `UpdateCodes` finds multiple disconnected second-side regions (`next > n + 2`), `GateCodePass` floods every second-side group and clears failed or unmeshable provisional second-side codes back to 0 instead of assuming the first group is the open world; an unjoined border edge is open only toward a zone with no mesh loaded (Meitou's stitching leaves short gaps across loaded borders: Stack's
 yard on the 19.29 / 20.29 border); gates are listed by zone (X, then Z), then as gathered. `IGateRegions.CodeAt` reads an object's code at a
 position: `getGateCode`, except that every interior polygon takes its building's own code, as a character inside a building does (**Verified**,
 Character slot 35 `FUN_140792200`: the location building's slot 0x118, a gateway's by the side; else the position's code). A building's own code

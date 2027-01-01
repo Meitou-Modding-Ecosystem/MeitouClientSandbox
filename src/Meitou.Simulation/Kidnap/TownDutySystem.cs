@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -467,10 +468,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// The speed mode of a food, loot, stash, fetch or ditch run's walk: the act each plan ends in needs state 1 (rows 244, 284, 92 and 93,
-    /// <see cref="TaskDataTable"/>), which row 1 Moving gives, a <c>Task_Move</c> with no mode of its own. So a character of the player's faction
-    /// keeps its own mode (the HUD's speed selector) and anyone else moves as its move start leaves the mover (<see cref="MoveStart.Start"/>,
-    /// docs/game/pathfinding.md "Force speed").
+    /// The speed mode of a food, loot, stash, fetch or ditch run's walk and of a carrier's to a cage: the act each plan ends in needs state 1 (rows
+    /// 244, 284, 92, 93 and 108, <see cref="TaskDataTable"/>), which row 1 Moving gives, a <c>Task_Move</c> with no mode of its own. So a character
+    /// of the player's faction keeps its own mode (the HUD's speed selector) and anyone else moves as its move start leaves the mover
+    /// (<see cref="MoveStart.Start"/>, docs/game/pathfinding.md "Force speed").
     /// </summary>
     static byte ErrandMode(CharacterCold cold) => MoveStart.Start(cold);
 
@@ -1038,7 +1039,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Body = cold.Carrying, Faction = cold.Faction, Town = TownOf(world, ask.Slot), Kind = TownDutyKind.Cage, Target = cage.Id,
             Goal = Flat(cage.Position), Chosen = ask.Type, Planned = target,
         });
-        WalkToCage(world, ask.Slot, cage, ask.Type);
+        WalkToCage(world, ask.Slot, cage, ErrandMode(cold), ask.Type);
         return true;
     }
 
@@ -1073,8 +1074,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         var town = TownOf(world, ask.Slot);
         bool home = ask.Type == TaskType.TakeIntruderOutside;
-        Vector2? goal = home ? HomeDoor(world, cold) : town.IsNone ? null : Outside(world, town);
-        if (goal is not { } spot) return false;
+        if (WayOut(world, cold, home, town) is not { } spot) return false;
 
         _duties.Add(new TownDuty
         {
@@ -1100,6 +1100,25 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var town = HomeTown(world, squad, home);
         return town.IsNone ? null : Outside(world, town);
     }
+
+    /// <summary>
+    /// Where a body is carried out to: past the home's door for 224 (<paramref name="home"/>, <see cref="HomeDoor"/>), else 274's point outside
+    /// the gates of <paramref name="town"/> (<see cref="Outside"/>); null with no such point.
+    /// </summary>
+    Vector2? WayOut(World world, CharacterCold cold, bool home, CampaignTown town)
+    {
+        if (home) return HomeDoor(world, cold);
+
+        return town.IsNone ? null : Outside(world, town);
+    }
+
+    /// <summary>
+    /// Whether 224 (<paramref name="home"/>) or 274 would let a body go inside the member's own home: the point it walks to lies in that home's
+    /// indoor volume. So it is in a home with no door that stands over the centre of a town with no gates, which is that town's exit point.
+    /// </summary>
+    internal bool OutIsInHome(World world, CharacterCold cold, bool home, CampaignTown town) =>
+        world.Squads.Find(cold.SquadId) is { HomeBuilding: { } building } && WayOut(world, cold, home, town) is { } spot
+        && world.Sight.Covers(building.Key, spot.X, spot.Y);
 
     /// <summary>
     /// The town a home building belongs to (<c>FUN_1400f6c20</c>: its root object's town, else the nearest town): a player-built one's by
@@ -1171,7 +1190,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             Member = ask.Id, Body = prisoner, Faction = table.Cold(ask.Slot)!.Faction, Town = TownOf(world, ask.Slot), Kind = TownDutyKind.Confiscate,
             Target = cage.Id, Goal = goal, Chosen = ask.Type, Planned = target,
         });
-        WalkToCage(world, ask.Slot, cage, ask.Type, SpeedMode.Walk);
+        WalkToCage(world, ask.Slot, cage, SpeedMode.Walk, ask.Type);
         return true;
     }
 
@@ -1298,7 +1317,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Where an intruder is put down: the town's point outside its gates (<see cref="TownExit"/>, <c>Town::getPositionOutsideTownGates(200)</c>,
+    /// Where an intruder is put down: the town's waypoint (<see cref="TownExit"/>, Town vfunc <c>0x38</c>, called by <c>FUN_140335480</c>,
     /// <b>Verified</b>), the same for every carrier. A player town's is found over its sites built or not, ruins left out: a gate outside the
     /// walls, or a wall with an interior.
     /// </summary>
@@ -2149,7 +2168,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         Arrests?.Claim(world, g, d.Body, cage);
         if (table.Cold(b) is { IsPlayer: true } body)
             world.PostAbout(body,
-                $"{world.ShownName(body, ShownPlace.Notice)} has been locked in a cage by {World.ShownName(data.FactionRecord(d.Faction))}");
+                Loc.Tr("{1} has been locked in a cage by {2}", world.ShownName(body, ShownPlace.Notice), World.ShownName(data.FactionRecord(d.Faction))));
         return End(world, d);
     }
 
@@ -2157,7 +2176,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// The walk to a cage, onto its floor (<see cref="MovementSystem.GoToFloor"/>): a flat goal would end under a cage on an upper storey, out of
     /// <see cref="FixtureRegistry.AtCage"/>'s height.
     /// </summary>
-    static void WalkToCage(World world, int g, Fixture cage, TaskType row, byte speed = SpeedMode.Free) =>
+    static void WalkToCage(World world, int g, Fixture cage, byte speed, TaskType row) =>
         TaskStart.Walk(world, g, FixtureRegistry.CageApproach(world, g, cage), speed, row, TaskSource.Goal);
 
     /// <summary>
@@ -2325,15 +2344,31 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
     /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
     /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
-    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town.
+    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town, except for <see cref="GuardBackHome"/> and the
+    /// optional visiting Fogmen rule (<see cref="VisitingFogman"/>).
     /// </summary>
-    public float CageDesire(World world, int carrier, int body)
+    public float CageDesire(World world, int carrier, int body) => ScoreCaging(world, carrier, body, out _);
+
+    /// <summary>
+    /// Scores the carried body and limits the finder to prisoner poles of wild site <paramref name="poleSite"/> when the Fogmen fix
+    /// allows an otherwise blocked errand. A negative site keeps the regular cage search.
+    /// </summary>
+    internal float ScoreCaging(World world, int carrier, int body, out int poleSite)
     {
+        poleSite = -1;
         var table = world.Characters;
         if (table.Cold(carrier) is not { } c || table.Cold(body) is not { } b) return 0;
+
         var here = AiSystem.HeldStatusTown(data, world, c, table.Next[carrier].Position);
         if (here.IsNone) return OutsideTownDesire;
-        if (OtherMissionTown(world, c.SquadId, here)) return 0;
+
+        var mission = OtherMissionTown(world, c.SquadId, here);
+        if (!mission.IsNone && !GuardBackHome(world, carrier, here, mission))
+        {
+            if (b.Medical is { Dead: true } || !VisitingFogman(world, c, here)) return 0;
+
+            poleSite = here.Nest - 1;
+        }
 
         if (b.Fighter is { IsAnimal: true }) return 0;
         if (b.SlaveState != 0 && Crime.CrimeSystem.BountyWith(world, body, c.Faction) < 1
@@ -2343,20 +2378,45 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         bool friendly = world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue
             ? dialogue.RegardsFriendly(world, table.IdOf(carrier), c, table.IdOf(body), b, disguise: true)
             : carry.Friendly(c, b);
-        if (friendly) return 0;
+
+        // A disguise can start working again on the shoulder. With the lift fix the arresting guard still knows its prisoner.
+        if (friendly && world.SystemOf<Crime.ArrestSystem>()?.IsGuardPrisoner(world, carrier, c, body, b) != true) return 0;
+
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
 
     /// <summary>
-    /// Whether the running package of the squad <paramref name="squadId"/> has a mission town set that is not <paramref name="here"/>
+    /// A Fogman in another nest of its faction can use that nest's poles with the fix on (#4253).
+    /// </summary>
+    bool VisitingFogman(World world, CharacterCold carrier, CampaignTown here) =>
+        world.FogmenPolesFix && here.Nest > 0 && carrier.Faction >= 0 && carrier.Faction == data.FactionIndex("18893-rebirth.mod")
+        && AiSystem.AtFactionTown(data, world, here, carrier.Faction);
+
+    /// <summary>
+    /// The running package's mission town if it differs from <paramref name="here"/>, otherwise no town
     /// (<c>FUN_1405a0f10</c> compares the hands with <c>FUN_1405944e0</c>, <b>Verified</b>; <see cref="SquadTown.MissionTown"/>).
     /// </summary>
-    internal static bool OtherMissionTown(World world, int squadId, CampaignTown here)
+    internal static CampaignTown OtherMissionTown(World world, int squadId, CampaignTown here)
     {
-        if (world.Squads.Find(squadId) is not { Ai: { } board } squad) return false;
+        if (world.Squads.Find(squadId) is not { Ai: { } board } squad) return CampaignTown.None;
 
         var mission = SquadTown.MissionTown(world, squad, board);
-        return !mission.IsNone && mission != here;
+        return mission == here ? CampaignTown.None : mission;
+    }
+
+    /// <summary>
+    /// An overlapping outpost can remain the guard's status town all the way to the jail. With the arrest lift fix, a bounty guard physically
+    /// back in its assigned home town can choose a cage there. The status town stays unchanged for all other decisions.
+    /// </summary>
+    bool GuardBackHome(World world, int carrier, CampaignTown here, CampaignTown mission)
+    {
+        if (here.PlayerTown <= 0 || mission.Site < 0) return false;
+        if (world.SystemOf<Crime.ArrestSystem>() is not { LiftFix: true }) return false;
+        if (world.Buildings.FindTown(here.PlayerTown) is not { Twin: false }) return false;
+        if (Crime.ArrestGoals.BountyGuard(world, carrier) is not { Ai: { } mind }) return false;
+        if (SquadTown.OwnedHome(world, mind.Squad) != mission) return false;
+
+        return AiSystem.TownAt(data, world, world.Characters.Next[carrier].Position) == mission;
     }
 
     /// <summary>
@@ -2383,7 +2443,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <c>FUN_140621230</c>) by <see cref="FixtureRegistry.FindCage"/>'s weights (its squad's home x100), not another squad member's errand's nor
     /// arrest order's (<see cref="Crime.ArrestSystem.CageReserved"/>).
     /// </summary>
-    internal Fixture? Cage(World world, int slot, CharacterCold carrier, Vector3 at)
+    internal Fixture? Cage(World world, int slot, CharacterCold carrier, Vector3 at, int poleSite = -1)
     {
         var town = TownOf(world, slot);
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
@@ -2393,8 +2453,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // A carrier's look asks every few ticks. Visit only cages in reach of its towns before checking reservations, and gather the squad's
         // reservations once a search: each cage asking alone walks every errand and arrest of the world.
         HashSet<string>? claimed = null;
-        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data,
-            f => (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id));
+        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data, Skip);
+
+        bool Skip(Fixture f)
+        {
+            if (poleSite >= 0 && (f.Wild != poleSite || f.Owner != carrier.Faction || f.RecordId != StockBuildings.PrisonerPole))
+                return true;
+
+            return (claimed ??= ClaimedCages(world, id, carrier.SquadId)).Contains(f.Id);
+        }
     }
 
     /// <summary>
@@ -2707,14 +2774,20 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>; docs/game/buildings-production.md "Work distance"): a player
     /// machine's operator test (<see cref="Production.ProductionSystem.AtMachine"/>), a container's use test (<see cref="FixtureRegistry.AtFixture"/>):
     /// its use range, doubled once the character stops, at its height, and for a container inside a building from its room
-    /// (<see cref="FixtureRegistry.InStoreRoom"/>). No slack: a walk that ends out of it is a lost walk.
+    /// (<see cref="FixtureRegistry.InStoreRoom"/>), or that range from its use node on its floor, as the player's characters open it
+    /// (<see cref="Items.ContainerAccess.AtUseNode"/>). No slack: a walk that ends out of it is a lost walk.
     /// </summary>
     internal static bool AtStore(World world, in CharacterHot n, string id)
     {
         if (world.Machines.Find(id) is not null) return world.SystemOf<Production.ProductionSystem>()?.AtMachine(world, n, id) == true;
 
-        return world.Fixtures.Find(id) is { } box && FixtureRegistry.AtFixture(box, n.Position, n.Task == (byte)CharacterTask.GoTo)
-            && FixtureRegistry.InStoreRoom(world, box, n.Position);
+        if (world.Fixtures.Find(id) is not { } box) return false;
+        if (FixtureRegistry.AtFixture(box, n.Position, n.Task == (byte)CharacterTask.GoTo) && FixtureRegistry.InStoreRoom(world, box, n.Position))
+            return true;
+
+        var apart = n.Position - box.Position;
+        return apart.X * apart.X + apart.Z * apart.Z <= Items.ContainerAccess.TradingRange * Items.ContainerAccess.TradingRange
+            && Items.ContainerAccess.SameFloor(world, box, n.Position) && Items.ContainerAccess.AtUseNode(world, id, n);
     }
 
     /// <summary>

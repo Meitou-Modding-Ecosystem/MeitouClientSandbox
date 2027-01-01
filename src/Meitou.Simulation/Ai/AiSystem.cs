@@ -945,10 +945,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else waiting for coworkers at a
     /// registered multi-user piece (<see cref="CoworkersText"/>), else the name a mod registered (<c>ModContext.AddJobType</c>, in
     /// <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of the operating it runs
-    /// (<see cref="OperateRowText"/>); null for the rest.
+    /// (<see cref="OperateRowText"/>) or of its lock work (<see cref="LockRowText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold) ?? LockRowText(n, cold);
 
     /// <summary>
     /// The HUD's Goal text while an operator waits at a registered multi-user machine or training dummy for coworkers to arrive; null otherwise.
@@ -969,6 +969,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         return TaskBehaviours.Text(run.Row);
     }
+
+    /// <summary>
+    /// The TaskData text of the lock system's order a character runs (<see cref="Locks.LockSystem.OwnsRow"/>): Lockpicking, Cutting lock, Breaking
+    /// shackles. Its act-out is a walk and then standing at the lock, which by themselves would read Moving and then Aimless; null on any other task.
+    /// </summary>
+    static string? LockRowText(in CharacterHot n, CharacterCold cold) =>
+        cold.Running is { } run && run.Runs((CharacterTask)n.Task) && Locks.LockSystem.OwnsRow(run.Row) ? TaskBehaviours.Text(run.Row) : null;
 
     /// <summary>
     /// The registered name of the code mod's job the character runs (docs/modding.md "Mod jobs"): the provenance of a task of its job list
@@ -1543,8 +1550,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             AiBehaviour.Fight => FightDesire(world, self.Slot, type, mind.Squad, board, targeting) is var want and > 0
                 ? want * FightFactor(world, self.Slot, type, mind, board, targeting)
                 : 0,
-            // The Medic goal: its desire times the finder's score from the serial sweep (the desire's carrying case is a gate of the finder).
-            AiBehaviour.Medic => world.Characters.IsAlive(mind.MedicPatient) ? mind.MedicScore * MedicDesire(world, self.Slot) : 0,
+            // The Medic goal: its desire while the serial sweep's finder has a patient. The finder counts as 1 whatever the patient's need (Verified
+            // live, docs/game/ai-tasks.md "Medic jobs"): the need only picks the patient.
+            AiBehaviour.Medic => mind.MedicScore > 0 && world.Characters.IsAlive(mind.MedicPatient) ? MedicDesire(world, self.Slot) : 0,
             // Fixing Legs (269) has no finder: its own desire (FUN_1409983b0); the planner tests its list B (kit, arm, water, threat, weapon).
             AiBehaviour.HealLegs => HealLegsDesire(world, self.Slot),
             _ => 1,
@@ -1572,13 +1580,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The Medic goal's desire (<c>FUN_140998410</c>, <b>Verified</b> by disassembly): 0.01 while the medic's senses hold a threat towards it (AI
-    /// <c>+0xb0</c>), else 0.05 while they count an enemy (<c>+0xbc</c>, <c>numEnemies</c>), else 1. Its own senses, not its squad's fights.
+    /// <c>+0xb0</c>), else 0.05 while they count an enemy (<c>+0xbc</c>, <c>numEnemies</c>), else 0.1 while it carries someone, else 1. Its own
+    /// senses, not its squad's fights.
     /// </summary>
     internal static float MedicDesire(World world, int slot)
     {
-        if (Bodies.CharacterFacts.Senses(world, slot) is not { } senses) return 1;
-        if (senses.ThreatToMe > 0) return 0.01f;
-        return senses.Enemies > 0 ? 0.05f : 1;
+        if (Bodies.CharacterFacts.Senses(world, slot) is { } senses)
+        {
+            if (senses.ThreatToMe > 0) return 0.01f;
+            if (senses.Enemies > 0) return 0.05f;
+        }
+
+        return world.Characters.Cold(slot) is { Carrying.IsNone: false } ? 0.1f : 1;
     }
 
     /// <summary>
@@ -1792,7 +1805,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                     {
                         // Every town type but a nest marker (the finder's type filter 10, FUN_140927f10: type 8 is taken only by a filter of exactly
                         // 8).
-                        if (data.Sites[s].Town.Type == TownType.NestMarker) continue;
+                        if (data.Sites[s].Town is { Type: TownType.NestMarker } or { Removed: true }) continue;
                         float d = Vector2.DistanceSquared(at, Flat(data.Sites[s].Position));
                         if (d < bestD) (best, bestD) = (s, d);
                     }
@@ -3312,7 +3325,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         // Until the first point is drawn, and once the move to this one is over (arrived, given up or stopped: Task_Patrol's update draws the next
-        // when its mover is idle, reached or failed, FUN_1405c6b30 mode 1), it stands for the population's patrol step to draw again.
+        // when its mover is idle, reached or failed, FUN_1405c6b30 mode 1), it stands until the population draws again, the next tick
+        // (PopulationSystem.PatrolWaiting).
         if (mind.Squad.PatrolPoint is not { } point || PatrolMoveOver(table.Next[slot], point))
         {
             Become(world, slot, CharacterTask.Idle);
@@ -3974,12 +3988,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     Vector2? RetreatPoint(World world, int slot, AiMind mind, Blackboard board)
     {
         var squad = mind.Squad;
-        if (squad.Town >= 0 && squad.Town < data.Sites.Count) return TownExit.Of(data.Sites[squad.Town], _locks?.Regions);
+        if (squad.Town >= 0 && squad.Town < data.Sites.Count)
+            return TownExit.Of(world, data.Sites[squad.Town], _locks?.Regions);
         if (!Homeless(world, squad, board)) return null;
         if (mind.Target is { } kept) return Flat(kept);
         if (HomelessTown(world, slot) is not { } town) return null;
 
-        var point = TownExit.Of(town, _locks?.Regions);
+        var point = TownExit.Of(world, town, _locks?.Regions);
         mind.Target = new Vector3(point.X, float.NaN, point.Y);
         return point;
     }
@@ -4738,7 +4753,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
                 continue;
             }
-            else if (!due) continue;   // the rest is looked at on the package cadence only (and when the squad appears)
+            else if (!due)
+            {
+                // The rest is looked at on the package cadence only (and when the squad appears).
+                if (squad.Ai.CrowdMoved) CountCrowd(world, squad, squad.Ai);
+                continue;
+            }
 
             UpdateSquad(world, squad);
         }
@@ -4875,11 +4895,10 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 { Tick = world.Tick + 1, EndedContract = ended.Id });
         }
 
-        board.Crowd.Clear();
-        board.CrowdEntries.Clear();
-
         // Every loaded platoon acts out its package's goals in the original, so its members get full minds, a campaign's and a held one's too.
-        for (int k = 0; k < squad.Members.Count; k++) MindAndCrowd(world, squad, board, k);
+        for (int k = 0; k < squad.Members.Count; k++) GiveMindIfNone(world, squad, board, k);
+
+        CountCrowd(world, squad, board);
 
         squad.Resume = false;
         _claims.ClaimTurrets(world, board, squad);
@@ -4894,32 +4913,35 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Member <paramref name="k"/> of a squad the AI moves gets its mind, and its goal counts in the squad's crowd.
+    /// Member <paramref name="k"/> of a squad the AI moves gets its mind. An autonomous squad's members keep their player-faction minds
+    /// (<see cref="PlayerSideMinds"/>); a prisoner it keeps has none.
     /// </summary>
-    void MindAndCrowd(World world, Squad squad, Blackboard board, int k)
+    void GiveMindIfNone(World world, Squad squad, Blackboard board, int k)
     {
-        var table = world.Characters;
-        if (!table.TryResolveNext(squad.Members[k], out int s)) return;
+        if (squad.Autonomous || !world.Characters.TryResolveNext(squad.Members[k], out int s)) return;
 
-        var cold = table.Cold(s)!;
+        if (world.Characters.Cold(s)!.Ai is null or { PlayerSide: true }) GiveMind(world, squad, board, k, s);
+    }
 
-        // An autonomous squad's members keep their player-faction minds (PlayerSideMinds), whose goals count in the crowd; a prisoner it keeps has
-        // none.
-        if (squad.Autonomous)
-        {
-            Crowd(squad, board, k, cold);
-            return;
-        }
-
-        if (cold.Ai is null or { PlayerSide: true }) GiveMind(world, squad, board, k, s);
-
-        Crowd(squad, board, k, cold);
+    /// <summary>
+    /// The squad's crowd counted from its members' goals now: on the package cadence, and in the serial step after a think that moved a crowded
+    /// goal (<see cref="Blackboard.CrowdMoved"/>). The original's goal setter writes the member's entry at once (<c>FUN_14050caf0</c> to
+    /// <c>FUN_140269e90</c>, <b>Verified</b>): counted on the cadence alone, a whole squad took the Medic goal together and left it together, over
+    /// and over, before a bandage was on (#4238).
+    /// </summary>
+    static void CountCrowd(World world, Squad squad, Blackboard board)
+    {
+        board.CrowdMoved = false;
+        board.Crowd.Clear();
+        board.CrowdEntries.Clear();
+        for (int k = 0; k < squad.Members.Count; k++)
+            if (world.Characters.TryResolveNext(squad.Members[k], out int s)) Crowd(squad, board, k, world.Characters.Cold(s)!);
     }
 
     /// <summary>
     /// Member <paramref name="k"/>'s goal counts in the squad's crowd.
     /// </summary>
-    void Crowd(Squad squad, Blackboard board, int k, CharacterCold cold)
+    static void Crowd(Squad squad, Blackboard board, int k, CharacterCold cold)
     {
         if (cold.Ai?.Goal is not { } g) return;
 
@@ -5532,7 +5554,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         squad.Ai = new Blackboard(template is null ? packages : data.Ai.Packages(template, faction, squad.Restored))
         {
             Town = squad.Town,
-            Size = squad.Members.Count,
+            Size = IntactSize(world, squad, template),
             OwnHome = home,
             Home = home,
             HomePublic = given && home is not null ? world.Fixtures.IsPublic(home.Key) : true,
@@ -5540,6 +5562,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             // A patrol package a save restores as running counts its 12 hours from the load (engine choice: Meitou does not save the stamp).
             PatrolStart = world.GameHours,
         };
+
+        NoteAnimalsOnly(world.Characters, squad, squad.Ai);
 
         // The town it starts in (a nest too), taken as already entered (engine choice: no ENTER_TOWN line for every squad a town or nest makes);
         // a saved squad then takes its saved town.
@@ -5723,12 +5747,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether building <paramref name="key"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
-    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), or a code mod took it over or ruined it
+    /// Whether building <paramref name="b"/> of town <paramref name="town"/> is no home for a town's squad: a human faction's ownership keeps a
+    /// resident of another faction out (<see cref="FixtureRegistry.HumansKeepResidentsOut"/>), but not when it has the building only with a town a
+    /// code mod claimed for it (<see cref="FixtureRegistry.OnlyWithClaim"/>), or a code mod took it over or ruined it
     /// (<see cref="FixtureRegistry.IsLostToMod"/>).
     /// </summary>
-    bool KeepsResidentsOut(World world, int town, string key) =>
-        world.Fixtures.IsLostToMod(key) || world.Fixtures.HumansKeepResidentsOut(world, data, town, key);
+    bool KeepsResidentsOut(World world, int town, TownBuilding b) => world.Fixtures.IsLostToMod(b.Key)
+        || world.Fixtures.HumansKeepResidentsOut(world, data, town, b.Key) && !world.Fixtures.OnlyWithClaim(data, town, b);
 
     /// <summary>
     /// Whether building <paramref name="key"/> is for sale to a faction a human plays (<see cref="FixtureRegistry.SalePrice"/>).
@@ -5777,8 +5802,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// squad has, the nearest of the template's <c>building</c>; else by <c>building designation</c> a shop (SHOP) or the bar (BAR, or one of the
     /// town's bar squads; shared); else the nearest with beds, else the nearest at all. None for a squad without a town or a town without building
     /// data. A squad not of the player's faction is never given a building the player owns (the original's housing leaves player-owned buildings out,
-    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into, one the player was given,
-    /// <see cref="FixtureRegistry.KeepsResidentsOut"/>).
+    /// docs/game/factions-squads-towns.md "Town residents"; in a player town a code mod lets guests into or claimed for the player, one the player
+    /// was given, <see cref="KeepsResidentsOut"/>).
     /// </summary>
     TownBuilding? AssignHome(World world, Squad squad, SquadTemplate? template)
     {
@@ -5786,7 +5811,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (squad.HomeBuilding is { } given)
         {
             bool lostToMod = world.Fixtures.IsLostToMod(given.Key);
-            if (players || !KeepsResidentsOut(world, squad.Town, given.Key)) return given;
+            if (players || !KeepsResidentsOut(world, squad.Town, given)) return given;
 
             // Bought before the squad came into the world, or in a save from before a bought house's squads moved out; taken over or ruined by a code
             // mod, it is given another house as Evict gives one.
@@ -5809,7 +5834,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             float bestD = float.MaxValue;
             foreach (var b in buildings)
             {
-                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b.Key))
+                if (!accept(b) || (!shared && taken.Contains(b)) || !players && KeepsResidentsOut(world, squad.Town, b))
                     continue;
 
                 float d = Vector2.DistanceSquared(at, Flat(b.Position));
@@ -5932,6 +5957,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// Clears <see cref="Blackboard.AnimalsOnly"/> once the squad has a member that is no animal.
+    /// </summary>
+    static void NoteAnimalsOnly(CharacterTable table, Squad squad, Blackboard board)
+    {
+        if (!board.AnimalsOnly) return;
+
+        foreach (var m in squad.Members)
+            if (table.TryResolveNext(m, out int s) && !SquadRegistry.IsAnimal(table.Cold(s)!)) board.AnimalsOnly = false;
+    }
+
+    /// <summary>
+    /// The size the intact rule measures a squad by: its template's expected size (<see cref="SquadFactory.PlatoonSize"/>), at most the member cap a
+    /// mod spawned it with. The original runs no package for a player's squad and none exists without a template, so those take the members they
+    /// have (engine choice).
+    /// </summary>
+    int IntactSize(World world, Squad squad, SquadTemplate? template)
+    {
+        if (template is null || IsPlayers(world, squad)) return squad.Members.Count;
+
+        int size = SquadFactory.PlatoonSize(template, world.SystemOf<PopulationSystem>()?.Settings.SquadSizeMultiplier ?? 1);
+        return squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { MemberCap: > 0 and var cap } ? Math.Min(size, cap) : size;
+    }
+
+    /// <summary>
     /// Whether the squad is intact (<see cref="SquadIntact"/>, <c>FUN_14079acf0</c>, Verified): never while it lacks a member held in a cage or
     /// carried off by a non-ally. Persistent with a home stands for a town's resident squad with its own building (engine reading of the platoon's
     /// persistent flag and home holder).
@@ -5939,12 +5988,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     bool IsIntact(World world, Squad squad, Blackboard board)
     {
         var table = world.Characters;
+        NoteAnimalsOnly(table, squad, board);
         if (SquadIntact.Held(table, squad, data.Relations)) return true;
         bool home = SquadIntact.PersistentHome(squad);
         int able = 0;
         foreach (var m in squad.Members)
             if (table.TryResolveNext(m, out int s) && SquadIntact.Able(world, table.Cold(s)!, home)) able++;
-        return SquadIntact.Decide(able, Math.Max(board.Size, 1), !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home);
+        return SquadIntact.Decide(
+            able, Math.Max(board.Size, 1), !squad.Leader.IsNone, SquadIntact.Down(table, squad.Leader), home, board.AnimalsOnly);
     }
 
     /// <summary>

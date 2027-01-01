@@ -108,14 +108,14 @@ static class CharacterShaders
     public const uint Glow = 1u << 31;
 
     /// <summary>
-    /// Head normal XY packing and tangent-space Y polarity in bits 6 and 7 of <see cref="CharacterMaterialRecord.VestCount"/>.
+    /// Head normal XY packing and tangent-space Y flip in bits 6 and 7 of <see cref="CharacterMaterialRecord.VestCount"/>.
     /// </summary>
-    public const uint HeadSwizzledBit = 1u << 6, HeadOpenGlNormalsBit = 1u << 7;
+    public const uint HeadSwizzledBit = 1u << 6, HeadFlipNormalGreenBit = 1u << 7;
 
     /// <summary>
-    /// Bit 17 of <see cref="CharacterMaterialRecord.VestCount"/> flipping tangent-space normal Y for explicit OpenGL-green-up PBR normal maps.
+    /// Bit 17 of <see cref="CharacterMaterialRecord.VestCount"/> negating tangent-space normal Y relative to Kenshi's native per-shader convention.
     /// </summary>
-    public const uint PbrOpenGlNormalsBit = 1u << 17;
+    public const uint PbrFlipNormalGreenBit = 1u << 17;
 
     /// <summary>
     /// Bit shift in <see cref="CharacterMaterialRecord.VestCount"/> (bits 18..20) recording whether vest layer 0..2 has a resident PBR mask map
@@ -582,7 +582,8 @@ static class CharacterShaders
         // A clothing "vest" layer drawn on the body (docs/characters.md). Its normal map's alpha is the coverage.
         void vest(uint d, uint nm, uint c, bool coloured, uint vestCh, bool bodyUnswizzled, bool hasMask, float emMult, vec3 shirt,
             float layerSheen, vec2 uv, inout vec3 albedo, inout vec4 normalMap, inout float gloss, inout float skin,
-            inout float sheen, inout float vestCover, inout float metal, inout float eyeGlow, inout float surfaceAo)
+            inout float sheen, inout float vestCover, inout float metal, inout float eyeGlow, inout float surfaceAo,
+            inout bool isPbr, inout uint pbrCh)
         {
             HALF vec4 v = TEXG(d, uv, vUvGx, vUvGy);
             HALF vec4 vn = TEXG(nm, uv, vUvGx, vUvGy);
@@ -602,8 +603,13 @@ static class CharacterShaders
                 metal = mix(metal, values.y, vn.a);
                 vGloss = values.z;
                 eyeGlow = mix(eyeGlow, values.w * emMult, vn.a);
+                if (vn.a > 0.5) { isPbr = true; pbrCh = vestCh; }
             }
-            else if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), TEXG(c, uv, vUvGx, vUvGy).r);
+            else
+            {
+                if (coloured) v.rgb = mix(v.rgb, shirt * dot(v.rgb, vec3(1.0 / 3.0)), TEXG(c, uv, vUvGx, vUvGy).r);
+                if (vn.a > 0.5) { isPbr = false; pbrCh = 0u; }
+            }
 
             albedo = mix(albedo, v.rgb, vn.a);
             if (bodyUnswizzled) normalMap.rgb = mix(normalMap.rgb, vn.rgb, vn.a);
@@ -889,21 +895,21 @@ static class CharacterShaders
                     vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), uint(m.alphaChannel.z), bodyUnswizzled,
                         flag(m.vestCount, {{1u << PbrVestMaskShift}}u), float(vestIntensity & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.x, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 if ((m.vestCount & 2u) != 0u)
                 {
                     vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), uint(m.colour2.z), bodyUnswizzled,
                         flag(m.vestCount, {{1u << (PbrVestMaskShift + 1)}}u), float((vestIntensity >> 7u) & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.y, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 if ((m.vestCount & 4u) != 0u)
                 {
                     vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), uint(m.colour2.w), bodyUnswizzled,
                         flag(m.vestCount, {{1u << (PbrVestMaskShift + 2)}}u), float((vestIntensity >> 14u) & 127u) * 0.125,
                         m.shirtColour.rgb, m.diffuseChannel.z, uv,
-                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo);
+                        albedo, nm, gloss, skin, sheen, vestCover, metal, eyeGlow, surfaceAo, isPbr, pbrCh);
                 }
                 #else
                 if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover);
@@ -989,8 +995,13 @@ static class CharacterShaders
                     #endif
                     if (flag(f, {{Emissive}}u) && flag(f, 2u)) eyeGlow = (1.0 - nm.a) * 3.2;
                 }
+                #ifdef CHAR_PBR_MASKS
+                sheen = isPbr ? 0.0 : m.diffuseChannel.x * (1.0 - metal);
+                wetCloth = m.diffuseChannel.x * (1.0 - metal);
+                #else
                 sheen = m.diffuseChannel.x * (1.0 - metal);
                 wetCloth = sheen;
+                #endif
             }
             if (flag(f, 1048576u))
             {
@@ -1121,7 +1132,7 @@ static class CharacterShaders
                 if (swizzled) { vec2 xy = vec2(nm.a, nm.g) * 2.0 - 1.0; tn = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
                 else tn = nm.xyz * 2.0 - 1.0;
                 #ifdef CHAR_PBR_MASKS
-                if (flag(m.vestCount, onHead ? {{HeadOpenGlNormalsBit}}u : {{PbrOpenGlNormalsBit}}u)) tn.y = -tn.y;
+                if (flag(m.vestCount, onHead ? {{HeadFlipNormalGreenBit}}u : {{PbrFlipNormalGreenBit}}u)) tn.y = -tn.y;
                 #endif
                 n = normalize(t * tn.x + b * tn.y + n * tn.z);
             }
@@ -1226,6 +1237,8 @@ static class CharacterShaders
             atmoMetalness = metal;
             #ifdef CHAR_PBR_MASKS
             atmoAo = surfaceAo;
+            atmoIsPbr = isPbr;
+            atmoIsMewa = pbrIsMewa(pbrCh);
             #endif
             atmoReceiver = 3;
             if (view.fogDistance > 0.0 && uAtmoParams.x > 0.5)

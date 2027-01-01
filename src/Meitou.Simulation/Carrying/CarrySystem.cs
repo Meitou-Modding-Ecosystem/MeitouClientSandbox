@@ -239,8 +239,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
-    /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), or an admin's lift of a
-    /// player character (<see cref="AdminLiftable"/>).
+    /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), an admin's lift of a
+    /// player character (<see cref="AdminLiftable"/>), or an NPC that got up after a player's pick-up order on it (<see cref="AwakeNpc"/>).
     /// </summary>
     static bool Liftable(World world, int carrier, int body)
     {
@@ -252,10 +252,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (NeedsConsent(world, carrier, body)) return false;
 
         bool liftable = c.IsPlayer
-            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b)
+            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b) || c.Snatching && AwakeNpc(b)
             : CanBeLifted(b) || InOpenCage(world, b, c) is not null;
         return liftable || c.Snatching && Snatchable(b) && b.CarriedBy != table.IdOf(carrier);
     }
+
+    /// <summary>
+    /// An awake NPC of a <c>carriable</c> race, free, carrying no one and not carried: a player's order 225 given while it was down goes on when it
+    /// gets up, whatever it thinks of the carrier (row 225 has no need on its target; <b>Verified</b>, carry-loot.md "Who is lifted awake").
+    /// </summary>
+    static bool AwakeNpc(CharacterCold cold) =>
+        cold is { IsPlayer: false, Medical.Incapacitated: false, Race.Carriable: true, IsImprisoned: false }
+            && cold.Carrying.IsNone && cold.CarriedBy.IsNone;
 
     /// <summary>
     /// A conscious NPC lying in a bed that a player carrier may lift with order 225 (<c>Pick Up</c>, ui-input.md "Context menu verbs"):
@@ -484,18 +492,15 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         && (!AsksFilters(world, world.Characters.IdOf(looter)) || AccessOf(world, world.Characters.IdOf(looter), target).Open);
 
     /// <summary>
-    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> walks (it opens the window instead of taking all), or
-    /// null for a task that is no such walk.
+    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> acts out (it opens the window instead of taking all), or
+    /// null for a task that is no such order's. The loot's own start says so (<see cref="LootStart.OpensWindow"/>), never the seat's
+    /// <see cref="PlayerSeat.OpeningLoot"/>, which a second walker of the seat takes over: the first would take everything and butcher an animal
+    /// nobody asked it to (#4495).
     /// </summary>
     static PlayerSeat? OpeningSeat(World world, int i)
     {
-        var id = world.Characters.IdOf(i);
-        var target = world.Characters.Cold(i)!.CarryTarget;
-        foreach (var seat in world.Players.Seats)
-        {
-            if (seat.LootWalker == id && seat.OpeningLoot == target) return seat;
-        }
-        return null;
+        var cold = world.Characters.Cold(i)!;
+        return (cold.LootFlags & LootStart.OpensWindow) != 0 ? world.Players.Seat(cold.LootSeat) ?? world.Players.SeatOrFirst(cold) : null;
     }
 
     /// <summary>
@@ -555,7 +560,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// Outdoors at this reach the height only parts a cliff's top from its foot. A body's height is its ragdoll root's, which a big body holds well
     /// off the ground: the floor under it counts too (<see cref="FloorUnder"/>).
     /// </summary>
-    static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
+    internal static bool InReach(World world, in CharacterHot a, in CharacterHot b, float reach) =>
         Gap(a, b) <= reach && (Level(a.Position.Y, b.Position.Y) || Level(a.Position.Y, FloorUnder(world, b.Position)));
 
     /// <summary>
@@ -617,7 +622,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                     PutLoot(world, seat, put);
                     break;
                 case CloseContainer when world.Players.SeatOf(command) is { } seat:
-                    seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
+                    seat.OpenLoot = CharacterId.None;
                     break;
                 case StealthKoOrder ko:
                     BeginKnockOut(world, ko);
@@ -634,8 +639,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// <see cref="PickUpOrder"/>: the order's lift (225 Lifting/Snatching Order) may take a body another carries; a kidnap (246) may not. The
-    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason to say keeps it waiting and says it, as "My
-    /// arm is messed up too badly to lift anything." (<see cref="WaitsWithLine"/>). A prisoner in another faction's locked cage is not
+    /// nearest of the characters that can lift it gets it; when none can, the nearest one with a reason says it (<see cref="WaitsWithLine"/>), as "I
+    /// can't carry anyone with this arm." (<see cref="OrderRefusal"/>). A prisoner in another faction's locked cage is not
     /// lifted, and the message says why (engine choice: the original's menu offers no pick-up then, docs/game/ui-input.md "Context menu verbs", but
     /// Meitou's Ctrl + right click does); out of the carriers' own locked cage it is (locks.md "Cages and beds").
     /// </summary>
@@ -746,8 +751,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             else
             {
                 // the button: one look for a body
-                if (!job.Queued) EndRest(world, slot, cold);
-                PlayerOrders.Give(world, slot, new OrderEntry(TaskType.None, this) { Detail = RescueButton }, job.Queued);
+                var look = new OrderEntry(TaskType.None, this) { Detail = RescueButton, GivenAs = TaskType.FindAndRescueIfTheresBeds };
+                if (!job.Queued && OrderRefusal.Line(cold, look.GivenAs) is null) EndRest(world, slot, cold);
+                PlayerOrders.Give(world, slot, look, job.Queued);
             }
         }
     }
@@ -774,7 +780,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Whether <paramref name="body"/> can be taken by <paramref name="carrier"/>'s lift order (a kidnap's sleeper too; a snatch from another
-    /// carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225).
+    /// carrier and a standing friend, <see cref="AwakeFriend"/>, only by the order 225). An order that has been tried goes on when an NPC gets up
+    /// (<see cref="AwakeNpc"/>).
     /// </summary>
     static bool LiftOf(World world, OrderEntry lift, int carrier, int body)
     {
@@ -787,7 +794,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
 
         return !kidnap && (Snatchable(bc) || world.Characters.Cold(carrier) is { IsPlayer: true }
-            && (AwakeFriend(world, carrier, body) || NpcInBed(bc)));
+            && (AwakeFriend(world, carrier, body) || NpcInBed(bc) || lift.Tried && AwakeNpc(bc)));
     }
 
     /// <summary>
@@ -873,8 +880,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 }
                 break;
             case TaskType.LootTarget when order.Detail == OpenInventory:
-                Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle);
                 var walks = world.Players.Seat(order.Seat) ?? world.Players.SeatOrFirst(cold);
+                if (Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle))
+                    (cold.LootFlags, cold.LootSeat) = (LootStart.OpensWindow, walks.Id);
                 (walks.OpenLoot, walks.OpeningLoot, walks.LootWalker) = (CharacterId.None, order.Target, table.IdOf(slot));
                 OpenAtBody(world, slot);
                 break;
@@ -1115,7 +1123,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target.
+    /// The act-out's start of a pick-up, a loot or a stealth knock-out (serial phases): the character stands, then walks to the target. A lifter
+    /// already in reach has no walk, so its plan has no row 67 Running and its mover keeps its mode (docs/game/pathfinding.md "Force speed").
     /// </summary>
     static void Approach(World world, int slot, CharacterId target, CharacterTask task)
     {
@@ -1124,7 +1133,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         table.SetTask(slot, task);
-        n.Mode = ApproachMode(cold, task == CharacterTask.PickUp);
+        if (task != CharacterTask.PickUp) n.Mode = ApproachMode(cold, lifting: false);   // a lift's run begins with its walk (Schedule)
         n.TaskTime = 0;
         cold.CarryTarget = target;
         cold.LiftTime = -1;
@@ -1232,6 +1241,23 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     const int RestoreEveryTicks = 20;
 
     /// <summary>
+    /// Reused buffer of the links <see cref="BreakCarryChains"/> drops to unchain a tangled carry graph, filled only when a chain or cycle is
+    /// found so the per-tick pass allocates nothing on ordinary carries.
+    /// </summary>
+    readonly List<(int Carrier, int Body)> _carryBreaks = [];
+
+    /// <summary>
+    /// Reused buffer of the saved carry candidates <see cref="RestoreSavedLinks"/> gathered before linking them in handle order.
+    /// </summary>
+    readonly List<(int Carrier, int Body, Meitou.Data.Save.Hand CarrierHandle, Meitou.Data.Save.Hand BodyHandle)> _relinkCandidates = [];
+
+    /// <summary>
+    /// Order of saved carry candidates by save handles, never by slot (<see cref="CompareRelinkCandidates"/>).
+    /// </summary>
+    static readonly Comparison<(int Carrier, int Body, Meitou.Data.Save.Hand CarrierHandle, Meitou.Data.Save.Hand BodyHandle)> RelinkCandidateOrder =
+        CompareRelinkCandidates;
+
+    /// <summary>
     /// The serial carry step: each stepping character's lift, put-down, loot or stealth knock-out runs, then the saved links are restored every
     /// <see cref="RestoreEveryTicks"/> ticks, the loot window and the links are kept, the looting and arming goals' act-outs that ended are done, and
     /// the automatic rescue and the looting and arming finders' look run on their beat.
@@ -1328,6 +1354,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var next = table.Next;
         Dictionary<(int C, int I), int>? bySave = null;
         _waitingLinks.Clear();
+        _relinkCandidates.Clear();
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!next[i].Alive || table.Cold(i) is not { Save: { CarryPartner.IsNull: false } link } cold) continue;
@@ -1359,9 +1386,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             else if (world.Players.Includes(cold) || world.Players.Includes(partnerCold)) continue;
             else if (SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle)) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
 
-            Relink(world, carrier, body);
+            var carrierHandle = link.CarryIsCarrier ? link.Source.Handle : partnerSave.Source.Handle;
+            var bodyHandle = link.CarryIsCarrier ? partnerSave.Source.Handle : link.Source.Handle;
+            _relinkCandidates.Add((carrier, body, carrierHandle, bodyHandle));
         }
 
+        RelinkCandidates(world);
         _savedLinksChecked = arrivals;
     }
 
@@ -1429,19 +1459,65 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// A kept link made again (<c>FUN_1405cff90</c> / <c>FUN_1405ced90</c>, <b>Verified</b>): only for a carrier that is not itself carried and
-    /// carries nothing, and a body not carried; no medical test; a held body is let go.
+    /// A kept link made again (<c>FUN_1405cff90</c> / <c>FUN_1405ced90</c>, <b>Verified</b>): only for two different characters where the carrier
+    /// is not itself carried and carries nothing, and the body is not carried and carries nothing; no medical test; a held body is let go.
     /// </summary>
-    void Relink(World world, int carrier, int body)
+    internal void Relink(World world, int carrier, int body)
     {
         var table = world.Characters;
         var cold = table.Cold(carrier)!;
         var bc = table.Cold(body)!;
-        if (!cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone) return;
+        if (carrier == body || !cold.Carrying.IsNone || !cold.CarriedBy.IsNone || !bc.CarriedBy.IsNone || !bc.Carrying.IsNone) return;
 
         world.Fixtures.ReleaseHeld(world, table.IdOf(body));
         Link(world, carrier, body);
     }
+
+    /// <summary>
+    /// Links the saved carries gathered by <see cref="RestoreSavedLinks"/> in a canonical order rather than slot order: candidates whose
+    /// carrier no other candidate carries (the roots of legacy saved carry chains) link first, so a saved chain never keeps its middle link
+    /// instead of its root; each candidate still passes <see cref="Relink"/>'s checks.
+    /// </summary>
+    void RelinkCandidates(World world)
+    {
+        if (_relinkCandidates.Count == 0) return;
+
+        _relinkCandidates.Sort(RelinkCandidateOrder);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            foreach (var (carrier, body, _, _) in _relinkCandidates)
+            {
+                bool root = true;
+                for (int k = 0; k < _relinkCandidates.Count; k++)
+                    if (_relinkCandidates[k].Body == carrier)
+                    {
+                        root = false;
+                        break;
+                    }
+
+                if (root == (pass == 0)) Relink(world, carrier, body);
+            }
+        }
+
+        _relinkCandidates.Clear();
+    }
+
+    /// <summary>
+    /// Order of two saved-link candidates by carrier save handle, then body save handle (<see cref="RelinkCandidateOrder"/>).
+    /// </summary>
+    static int CompareRelinkCandidates(
+        (int Carrier, int Body, Meitou.Data.Save.Hand CarrierHandle, Meitou.Data.Save.Hand BodyHandle) a,
+        (int Carrier, int Body, Meitou.Data.Save.Hand CarrierHandle, Meitou.Data.Save.Hand BodyHandle) b)
+    {
+        int c = CompareHandle(a.CarrierHandle, b.CarrierHandle);
+        return c != 0 ? c : CompareHandle(a.BodyHandle, b.BodyHandle);
+    }
+
+    /// <summary>
+    /// Order of two save handles by their five fields (distinct non-null character handles never compare equal).
+    /// </summary>
+    static int CompareHandle(Meitou.Data.Save.Hand a, Meitou.Data.Save.Hand b) =>
+        (a.Type, a.C, a.Cs, a.I, a.S).CompareTo((b.Type, b.C, b.Cs, b.I, b.S));
 
     /// <summary>
     /// A member of a squad that leaves the world lets its carry go (<c>FUN_1404feed0</c> destroys every member of the unloading platoon, and the
@@ -1474,6 +1550,17 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var cold = table.Cold(i)!;
         if (cold.LiftTime < 0) return;   // still walking
         float before = cold.LiftTime;
+        bool attached = !cold.Carrying.IsNone && cold.Carrying == cold.CarryTarget;
+
+        // An unfit lifter stops before any kidnap roll or link change: no crime, alarm, roll or knock-out on an invalid lift, and no kidnap left
+        // marked on the task that ends here (its own Done end keeps those marks for the system that asked).
+        if (!attached && (cold.Medical is { Incapacitated: true } || cold.Medical is { } m && !LeftArmUsable(m)
+            || !cold.CarriedBy.IsNone || !cold.Carrying.IsNone))
+        {
+            cold.Kidnapping = false;
+            End(world, i);
+            return;
+        }
 
         // A kidnap rolls on arrival (Task_Kidnapping's override of the lift): a miss ends the task.
         if (before == 0 && cold.Kidnapping)
@@ -1489,12 +1576,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         // In deep water (water state 3) the lift plays no clip and reads its position as 1.0: it links and finishes at once (FUN_14034f990,
         // FUN_140354ff0).
         cold.LiftTime = MovementSystem.WaterStateAt(world.Walkability, table.Next[i].Position, cold) == 3 ? LiftSeconds : cold.LiftTime + dt;
-        bool attached = !cold.Carrying.IsNone && cold.Carrying == cold.CarryTarget;
         if (!attached && cold.LiftTime > CarrySettings.AttachAt * LiftSeconds)
         {
-            // The body is attached once, at 0.4 of the clip. The update re-checks nothing but the target: it must still resolve and not be carried by
-            // another carrier (unless this is a snatch); reach, arm, fight and down state were the start's tests (FUN_140354ff0).
-            if (!table.TryResolveNext(cold.CarryTarget, out int b)
+            // The body is attached once, at 0.4 of the clip. Re-check the target and ensure it is not the lifter itself or carried by another
+            // carrier (unless this is a snatch); reach and fight state were the start's tests (FUN_140354ff0).
+            if (!table.TryResolveNext(cold.CarryTarget, out int b) || b == i
                 || table.Cold(b)!.CarriedBy is { IsNone: false } other && other != table.IdOf(i) && !cold.Snatching)
             {
                 End(world, i);
@@ -1508,9 +1594,21 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 return;
             }
 
-            // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out).
-            if (table.TryResolveNext(body.CarriedBy, out int holder)) Unlink(world, holder, b, drop: true);
-            if (cold.AdminLift && table.TryResolveNext(body.Carrying, out int carried)) Unlink(world, b, carried, drop: true);
+            // A snatch: the body's carrier lets go of it first (FUN_14034fbe0's unlink, as a drop: no put-down knock-out). Drop anything the lifted
+            // body was carrying and clear any stale handle nothing resolves (or a one-sided pointer), so the attached body carries no one when Link
+            // returns without disturbing an unrelated live carry.
+            var bodyId = table.IdOf(b);
+            if (table.TryResolveNext(body.CarriedBy, out int holder) && holder != b && table.Cold(holder)!.Carrying == bodyId)
+                Unlink(world, holder, b, drop: true);
+            else
+            {
+                body.CarriedBy = CharacterId.None;
+                body.CarriedAwake = false;
+                body.CarriedByConsent = false;
+            }
+            if (table.TryResolveNext(body.Carrying, out int carried) && carried != b && table.Cold(carried)!.CarriedBy == bodyId)
+                Unlink(world, b, carried, drop: true);
+            else body.Carrying = CharacterId.None;
             if (cold.ConsentedLift) body.CarriedByConsent = true;
             Link(world, i, b);
         }
@@ -1658,7 +1756,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The links every tick (serial, after the body tick): drops, wake-ups, broken links, and the body kept at its carrier.
+    /// The links every tick (serial, after the body tick): broken and stale pointers cleared first, chains and cycles unchained when any exist,
+    /// then ordinary carries dropped for a down or armless carrier, woken and held at their carrier.
     /// </summary>
     void KeepLinks(World world)
     {
@@ -1672,6 +1771,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 (cold.CarriedBy, cold.CarriedAwake, cold.CarriedByConsent) = (CharacterId.None, false, false);   // the carrier is gone: the body stays where it was
         }
 
+        bool chained = false;
         foreach (int i in table.Slots(ColdColumn.Carrying))
         {
             if (!next[i].Alive) continue;
@@ -1682,6 +1782,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 cold.Carrying = CharacterId.None;   // the body is gone (a corpse removed, a zone unloaded)
                 continue;
             }
+            if (!cold.CarriedBy.IsNone) chained = true;
+        }
+
+        if (chained) BreakCarryChains(world, table);
+
+        foreach (int i in table.Slots(ColdColumn.Carrying))
+        {
+            if (!next[i].Alive) continue;
+            var cold = table.Cold(i)!;
+            if (cold.Carrying.IsNone || !table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b)!.CarriedBy != table.IdOf(i)) continue;
             var body = table.Cold(b)!;
 
             // A carrier that is knocked out or dies, or whose left arm goes limp or is cut off, drops the body (the original's ragdoll switch and
@@ -1702,6 +1812,27 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bn.Yaw = next[i].Yaw;
             bn.Velocity = Vector3.Zero;
         }
+    }
+
+    /// <summary>
+    /// Drops every link held by a character who is itself carried (decided over the whole link set before any unlink runs, so no unlink changes
+    /// another edge's decision, no link is unlinked twice, and the survivors do not depend on slot order). Once the carried carriers have let
+    /// their own bodies go, no chain or cycle remains: every surviving carrier is carried by no one.
+    /// </summary>
+    void BreakCarryChains(World world, CharacterTable table)
+    {
+        var next = table.Next;
+        _carryBreaks.Clear();
+        foreach (int i in table.Slots(ColdColumn.Carrying))
+        {
+            if (!next[i].Alive) continue;
+            var cold = table.Cold(i)!;
+            if (cold.CarriedBy.IsNone || cold.Carrying.IsNone) continue;
+            if (table.TryResolveNext(cold.Carrying, out int b)) _carryBreaks.Add((i, b));
+        }
+
+        foreach (var (carrier, body) in _carryBreaks) Unlink(world, carrier, body, drop: true);
+        _carryBreaks.Clear();
     }
     #endregion
 
@@ -1762,21 +1893,24 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         {
             string looter = world.ShownName(cold, ShownPlace.Notice), body = world.ShownName(victim, ShownPlace.Notice);
             string report = left > 0
-                ? $"{looter} took {taken} items from {body}; {left} did not fit"
-                : $"{looter} took {taken} items from {body}";
+                ? Loc.Tr("{1} took {2,num} items from {3}; {4,num} did not fit", looter, taken, body, left)
+                : Loc.Tr("{1} took {2,num} items from {3}", looter, taken, body);
             world.PostAbout(cold, report);
-            if (seen) world.PostAbout(cold, $"{looter} was seen looting {body}");
+            if (seen) world.PostAbout(cold, Loc.Tr("{1} was seen looting {2}", looter, body));
         }
         End(world, i);
     }
 
     /// <summary>
     /// The open-loot walker's window opens for <paramref name="seat"/>: <see cref="PlayerSeat.OpenLoot"/> is its body, the looter holds it
-    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>).
+    /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>). Another looter's window of the seat
+    /// closes for it, which ends that looter's hold (<see cref="HoldWindow"/>).
     /// </summary>
     static void OpenWindow(World world, PlayerSeat seat, int slot, CharacterCold cold)
     {
-        (seat.OpenLoot, seat.LootOpener, seat.OpeningLoot) = (seat.OpeningLoot, seat.LootWalker, CharacterId.None);
+        var id = world.Characters.IdOf(slot);
+        (seat.OpenLoot, seat.LootOpener) = (cold.CarryTarget, id);
+        if (seat.LootWalker == id) seat.OpeningLoot = CharacterId.None;
         cold.LootFlags |= LootStart.WindowHeld;
         InventoryPause.Focus(world, seat, slot);
     }
@@ -1936,7 +2070,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
         {
-            if (cold.IsPlayer) world.Post(seat.Faction, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            if (cold.IsPlayer) world.Post(seat.Faction, Loc.Tr("{1} has no room for {2}.", world.ShownName(cold, ShownPlace.Notice), item.ShownName()));
             return;
         }
         Crime.GoodsTakenObservers.Report(world, table.IdOf(i), victim.Faction, table.IdOf(t), "", record, moved, caught: false);
@@ -1969,7 +2103,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         if (npcOwner) Crimes?.PendPickpocket(world, looter, body, kind);
-        if (receiver.IsPlayer) world.PostAbout(receiver, $"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        if (receiver.IsPlayer) world.PostAbout(receiver, Loc.Tr("{1} has no room for {2}.", world.ShownName(receiver, ShownPlace.Notice), item.ShownName()));
         return true;
     }
 
@@ -2016,7 +2150,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             {
                 string looterName = world.ShownName(table.Cold(looter)!, ShownPlace.Notice);
                 string bodyName = world.ShownName(table.Cold(body)!, ShownPlace.Notice);
-                world.Post(seat.Faction, $"{looterName} was seen looting {bodyName}");
+                world.Post(seat.Faction, Loc.Tr("{1} was seen looting {2}", looterName, bodyName));
             }
             _seenLoot[seat.Id] = seat.OpenLoot;
         }
@@ -2030,19 +2164,21 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         OpenLootPair(world, seat) is var (i, t) ? (world.Characters.IdOf(i), world.Characters.IdOf(t)) : null;
 
     /// <summary>
-    /// A held item of <paramref name="seat"/> that came out of its open loot's body went to someone else (placed in a window or given; its stolen
-    /// mark is the held item's, <see cref="PlayerSeat.Held"/>): a death item butchers a live body (<paramref name="death"/>: it was one), and the
-    /// looting may be seen (<see cref="Looted"/>), as a right click's take.
+    /// A held item of <paramref name="seat"/> that <paramref name="looter"/> took out of the loot of <paramref name="body"/> went to someone else
+    /// (placed in a window or given) or to the ground; its stolen mark is the held item's (<see cref="PlayerSeat.Held"/>): a death item butchers a
+    /// live body (<paramref name="death"/>: it was one), and the looting may be seen (<see cref="Looted"/>), as a right click's take.
     /// </summary>
-    internal void TookHeld(World world, PlayerSeat seat, bool death)
+    internal void TookHeld(World world, PlayerSeat seat, CharacterId looter, CharacterId body, bool death)
     {
-        if (OpenLootPair(world, seat) is not var (i, t)) return;
-        var victim = world.Characters.Cold(t)!;
+        var table = world.Characters;
+        if (!table.TryResolveNext(looter, out int i) || !table.TryResolveNext(body, out int t)) return;
+
+        var victim = table.Cold(t)!;
         if (death && victim.Medical is { Dead: false } medical && CharacterFacts.Down(victim))
         {
             medical.Butcher();
             DeathObservers.Report(world, t, world.Characters.IdOf(i), DeathSite.Butchered);
-            world.Post(seat.Faction, $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.Post(seat.Faction, Loc.Tr("{1} has been butchered", world.ShownName(victim, ShownPlace.Notice)));
         }
         Seen(world, seat, i, t, 0);
     }
@@ -2071,7 +2207,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         DeathObservers.Report(world, body, table.IdOf(looter), DeathSite.Butchered);
         if (table.Cold(looter)!.IsPlayer || victim.IsPlayer)
             world.PostAbout(world.Players.Includes(table.Cold(looter)) ? table.Cold(looter) : victim,
-                $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+                Loc.Tr("{1} has been butchered", world.ShownName(victim, ShownPlace.Notice)));
     }
 
     /// <summary>
@@ -2161,7 +2297,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
         {
-            world.Post(seat.Faction, $"{world.ShownName(body, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            world.Post(seat.Faction, Loc.Tr("{1} has no room for {2}.", world.ShownName(body, ShownPlace.Notice), item.ShownName()));
             return;
         }
         Population.NpcRedress.Given(world, body);

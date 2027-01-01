@@ -134,6 +134,11 @@ public sealed class CharacterCold
     CharacterTable? _table;
 
     /// <summary>
+    /// The world observing this character's effects, if any.
+    /// </summary>
+    internal World? EffectWorld => _table?.Watch?.EffectWorld;
+
+    /// <summary>
     /// The table's columns of the values the sweeps test first while the record is in the table (<see cref="ColdColumns"/>); null outside it.
     /// </summary>
     ColdColumns? _columns;
@@ -408,6 +413,12 @@ public sealed class CharacterCold
     /// hashed.
     /// </summary>
     public Vector2 BlockedAt { get; set; }
+
+    /// <summary>
+    /// Where a walker near the end of a way that stops short of its goal last got anywhere, and when (<see cref="MovementSystem.RestSeconds"/>). Not
+    /// hashed.
+    /// </summary>
+    internal (Vector2 At, long Tick) NearEnd { get; set; }
 
     /// <summary>
     /// Position at the start of the NPC's current stretch of walking without advancing a final arrival radius. Not hashed.
@@ -706,6 +717,14 @@ public sealed class CharacterCold
 
             if (value is null) _stats?.UnbindExperience();
             else value.TakeExperienceBinding(_stats);
+
+            if (EffectWorld is not null)
+            {
+                // The stats may already have moved to another character.
+                if (_stats?.EffectsOrNull is { } old && old.Owner == this) old.Owner = null;
+                if (value?.EffectsOrNull is { } next) next.Owner = this;
+            }
+
             _stats = value;
         }
     }
@@ -768,6 +787,11 @@ public sealed class CharacterCold
     /// Derived each tick: not hashed, not saved.
     /// </summary>
     public WaterCost WaterTime { get; set; }
+
+    /// <summary>
+    /// Its top speed out of the water, also while it is in it (0 before its first body step). Set with <see cref="WaterTime"/>, derived like it.
+    /// </summary>
+    public float DrySpeed { get; set; }
 
     /// <summary>
     /// Its faction's FACTION <c>road preference</c> (0: none), with which trips over 1000 take the roads (<see cref="RoadNetwork.Route"/>).
@@ -946,8 +970,9 @@ public sealed class CharacterCold
     public Items.Inventory? Inventory { get; set; }
 
     /// <summary>
-    /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
-    /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
+    /// The <see cref="World.ClockTick"/> it died at (-1: alive); the corpse decays 12 game hours later
+    /// (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while it is carried or held). Its sign tells dead
+    /// from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
     public long DiedTick
     {
@@ -977,8 +1002,8 @@ public sealed class CharacterCold
     public long DiedEarlierTicks { get; set; }
 
     /// <summary>
-    /// How many ticks it has lain dead at <paramref name="tick"/>, -1 while alive: the one way to read a corpse's age; never subtract
-    /// <see cref="DiedTick"/> from a tick directly.
+    /// How many ticks it has lain dead at the <see cref="World.ClockTick"/> <paramref name="tick"/>, -1 while alive: the one way to
+    /// read a corpse's age; never subtract <see cref="DiedTick"/> from a tick directly.
     /// </summary>
     public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
 
@@ -1800,6 +1825,12 @@ public sealed class CharacterCold
     public Carrying.LootStart LootFlags { get; set; }
 
     /// <summary>
+    /// The seat (<see cref="Player.PlayerSeat.Id"/>) whose window a loot with <see cref="Carrying.LootStart.OpensWindow"/> opens; means nothing
+    /// without the flag. Runtime only; hashed with the flag.
+    /// </summary>
+    internal int LootSeat { get; set; }
+
+    /// <summary>
     /// The character, told to open an inventory window (loot or container), was in combat or had an ally near it in combat when told
     /// (<see cref="Player.InventoryPause"/>): its pause while the window is open ignores combat. Serial phases; not saved; hashed while set.
     /// </summary>
@@ -2139,8 +2170,9 @@ public sealed class CharacterCold
     public bool FormerVendor { get; set; }
 
     /// <summary>
-    /// A unique character's old body after the server's boss respawn made the unique again (<see cref="Population.BossRespawn"/>): the unique table
-    /// no longer follows it, wherever it is, dead or alive. Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
+    /// A character of a unique's record the unique table does not follow, wherever it is, dead or alive: the old body after the server's boss respawn
+    /// made the unique again (<see cref="Population.BossRespawn"/>), or a later player's copy of a start's unique character.
+    /// Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
     /// </summary>
     public bool FormerUnique { get; set; }
 
@@ -2307,6 +2339,14 @@ public sealed class CharacterCold
     /// Cleared by every slave state change and reset, which add the job again. Saved as <c>meitou slave disobeys</c> (<see cref="Saving.SlaveSave"/>); not hashed.
     /// </summary>
     public bool ObedienceLost { get; set; }
+
+    /// <summary>
+    /// A player faction let this NPC slave, escaped slave or ex-slave out (<see cref="Locks.LockSystem.FreeBy"/>, under <see cref="World.FreedSlaveFix"/>,
+    /// a Meitou fix): it goes to no cage by itself (<see cref="Kidnap.CaptiveSystem.FreedStaysOut"/>) until it is enslaved again or free.
+    /// <see cref="Freed"/> does not tell it: that mark ends outside every town and any releaser sets it. Saved as <c>meitou slave let out</c>
+    /// (<see cref="Saving.SlaveSave"/>).
+    /// </summary>
+    public bool SlaveLetOut { get; set; }
 
     /// <summary>
     /// Its head is shaven (<c>CharacterHuman::isHeadShaven</c>, Character vslot 124 <c>0x3e0</c>: the appearance's <c>shaved</c>, <b>Verified</b>;
@@ -2646,7 +2686,7 @@ public sealed class CharacterCold
     }
 
     /// <summary>
-    /// The world tick at which <see cref="Mouth"/> was taken.
+    /// The <see cref="World.ClockTick"/> at which <see cref="Mouth"/> was taken.
     /// </summary>
     public long MouthSinceTick { get; set; }
 
@@ -2810,6 +2850,14 @@ public sealed class CharacterCold
     /// Hashed with <see cref="HaulTo"/>.
     /// </summary>
     public int? HaulItem { get; set; }
+
+    /// <summary>
+    /// The weapon the character took on its back to carry it to a storage, as it fits no grid (<see cref="Production.ProductionSystem"/>, #4450):
+    /// its record and the row of the back it lies in, as the character's own weapon may lie in the other (null: none, what lies there is its own).
+    /// Forgotten once that weapon is off that row (<see cref="Bodies.CharacterAssembly.RefreshEquipment"/>). Hashed and saved
+    /// (<see cref="Saving.BackLoadSave"/>).
+    /// </summary>
+    public (string Record, int Row)? BackLoad { get; set; }
 
     /// <summary>
     /// The clip the operator plays while it works (the functionality's <c>animation</c>).
@@ -3882,6 +3930,7 @@ public sealed class CharacterTable
             if (k.ConsentedLift) hasher.Add(0x436F6E4C);
             if (k.Foraging) hasher.Add(0x466F7267);
             if (k.LootFlags != 0) hasher.Add(0x4C6F6F74 ^ (int)k.LootFlags);
+            if ((k.LootFlags & Carrying.LootStart.OpensWindow) != 0) hasher.Add(k.LootSeat);
         }
     }
 
@@ -4031,6 +4080,7 @@ public sealed class CharacterTable
         }
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
+        if (k.SlaveLetOut) hasher.Add(0x534C4F74);
         if (k.AccessPassUntil > 0)
         {
             hasher.Add(0x50617373);
@@ -4203,6 +4253,11 @@ public sealed class CharacterTable
 
         if (k.HaulTo is { } haulTo) hasher.Add(Rng.StableHash(haulTo));
         if (k.HaulItem is { } haulItem) hasher.Add(haulItem);
+        if (k.BackLoad is { } backLoad)
+        {
+            hasher.Add(Rng.StableHash(backLoad.Record));
+            hasher.Add(backLoad.Row);
+        }
     }
 
     /// <summary>

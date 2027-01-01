@@ -20,9 +20,10 @@ public sealed partial class PopulationSystem
     #region Building (pure given the seed; safe on another thread)
 
     /// <summary>
-    /// One character of a built squad: its plan and its rolled look (null: none).
+    /// One character of a built squad: its plan and its rolled look (null: none). <paramref name="Copy"/>: another of a unique character that was made
+    /// already, for a later player's start (<see cref="GateUniques"/>).
     /// </summary>
-    internal sealed record BuiltMember(MemberPlan Plan, CharacterAppearance? Appearance);
+    internal sealed record BuiltMember(MemberPlan Plan, CharacterAppearance? Appearance, bool Copy = false);
 
     /// <summary>
     /// A built squad: its plan, where it stands, its faction and its members.
@@ -72,9 +73,10 @@ public sealed partial class PopulationSystem
         {
             HouseResidents(site, faction, factionIndex, seed, walk, squads, homes, playerOwned, admit, customizers, tick);
         }
-        else
+        else if (!_data.HasTownBuildings)
         {
-            // No building data (headless worlds): every entry's squads at spots round the centre (engine choice).
+            // No building data (headless worlds): every entry's squads at spots round the centre (engine choice). With it, a town without a house
+            // makes no resident squad, as the original (FUN_1409370d0, FUN_14092e870).
             for (int e = 0; e < entries.Count; e++)
             {
                 if (_data.Db.Find(entries[e].Id) is not { } record || !SquadFactory.IsTemplate(record)) continue;

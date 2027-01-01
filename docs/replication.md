@@ -540,10 +540,11 @@ of the faction and a BUILDING with `is sign` whose family the building has a spo
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
-**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction (squad control also the owner's own), or
+**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming a seat of the faction, or
 `SquadControlCommand.OfflineMembers` (-1) with `Allowed = false` to clear unseated offline controllers; applied by `Leadership` in the
-population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
-the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
+population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; `FactionRoleCommand`
+and `TransferOwnershipCommand` are accepted only from the faction's owner (or seat 0), while `SquadControlCommand` is accepted from the owner or
+any leader (only the owner may toggle the owner's own step-back). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
 null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`),
 and whether the owner stepped back from the squad (`SquadView.OwnerSteppedBack`, protocol 157).
 
@@ -653,7 +654,7 @@ name. Without either, an interactive launch opens the title to ask for a name be
   an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
   other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, logs out of admin, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
-  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
+  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--release-normal-speed on` (default `off`), a seat's non-forced 1x vote is withdrawn automatically after 30 unpaused seconds by default (`--release-normal-seconds`, 1-3600) while its faction has no living character in combat or under immediate melee threat (the timer resets while fighting and freezes while paused). **Observed** in `LoadSpeedLimit`. The server steps down even a forced vote when the next lower speed already fills the tick budget.
   At 30 Hz, 2x falls to 1x at 33.3 ms per step and 5x falls to 2x at 16.7 ms. At 15 Hz these thresholds double.
   A new vote or a cadence change reevaluates the requested speed immediately. Otherwise a change must hold for three unpaused seconds,
   with recovery below 80% of the threshold. The votes stay as cast (the buttons count them; the lit one is the speed that runs), and a player with no vote who pauses asks for the speed the votes set, not the held one. The operator's `speed` is not stepped down. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
@@ -661,7 +662,10 @@ name. Without either, an interactive launch opens the title to ask for a name be
   speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
   red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click, and saying that the slowest vote counts when they
   differ, and from `ClockMode.Hold` that the operator's `speed` runs the clock or that the server is too busy when `LoadSpeedLimit` holds it, #4234), and the PAUSED banner (the original HUD's
-  `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
+  `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). With `--hide-speed-voters` a clans server (`PlayerRoster.ClockVotersHidden`)
+  sends those votes without seat or name (`ClockVote.HiddenSeat`) and by speed instead of by seat, except an admin's forced speed or pause, and tells each seat apart in
+  `SeatView.ClockVotes` (protocol 166) the votes it may know by voter: an admin's seat all of them, any other its own. A login or logout of an admin
+  republishes a paused world. A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed (a player with no vote has none again after it; in free clans only an admin's pause is sent), a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, remote seat interest, clock, the votes); `HubSender`
   sends deltas against each client's last send at most every 33 ms. It sends a stopped clock's tick even when the send interval would skip it
@@ -941,13 +945,13 @@ bit, the file that defines it, its modified-by name and its `FcsRecord` through 
 (`FarmData` goes as its id and is found through `IWireRecords.FindFarm`). **Verified**: the replica of the fixture world resolves every `Ruins` element (such as the level placement `14-Newwworld-INGAME-S23`), and the probe's comparison of every send with
 `FullFor` shows 0 mismatches with the real record database and no stand-in records.
 
-**Stealth masking** (`StealthMasks`, **Engine**). A sneaking character (public `Stealth` set: a human character with the Sneak order) is in no zone chunk. It is a full public record in
+**Stealth masking** (`StealthMasks`, **Engine**). A sneaking character (public `Stealth` set: a human character with the Sneak order), and any character it carries, is in no zone chunk. It is a full public record in
 the faction overlay of each faction that may see it: the sneaker's side (its own faction and the human factions allied to it by treaty: `AggroSystem` keeps no spot meter
 between a side's members, `SameSide`), and a faction with a looker that has it spotted: the sneaker's watcher list (`CharacterCold.Watchers`, entries of the last
 `AggroSystem.WatcherSeconds`, a carried looker left out) names a looker of that faction at `StealthExposure.Detected`, the spot meter full (a looker that only `Noticed` it has not
 seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view, so it is not read). That entry is the looker's own verdict: a human clan's looker spots
 another clan's sneaker through the meter as an NPC does, its squad's shared sightings left out, and is on the list at `Detected` exactly while it sees it, plus the list's 4 s
-([perception](game/perception.md#spotting-a-sneaker)); a clan that saw the character before it sneaked does not keep it. A faction off the sneaker's side gets the record without `Stealth`, `Light` and
+([perception](game/perception.md#spotting-a-sneaker)); a clan that saw the character before it sneaked does not keep it. A carried player character stays visible to its own side even while carried by a hidden rival sneaker. A faction off the sneaker's side gets the sneaker's record without `Stealth`, `Light` and
 `Watchers`, which are its own side's to know. NPC lookers do not count: only human factions have overlays. The overlay is not limited to the client's zones: a faction's sneakers
 travel wherever they are. The same visibility check excludes hidden characters from faction, inspection and seat overlays, even when an
 inspection or window stays open after detection lapses (`StealthMasks.VisibleTo`).
@@ -1070,7 +1074,9 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 and player-hosted servers with `MaxPlayers > 0`) is above 0. Remembered admins and the host bypass the login queue and `HubSettings.MaxPlayers`; a queued client that proves `AdminAuth` is admitted immediately on the next step without consuming the join-rate slot. Queued clients are admitted in FIFO order at the configured rate (capped at 0.5/s while `ServerWorkload` is over budget, slowshift or
 `ReduceBackgroundWork` is active) while capacity allows, receiving periodic `ServerMessage.QueueStatus` updates (holding `JoinTimeout` and the
 client's 60 s wait while keep-alives keep the link open). If `Admit` finds the server full while `MaxQueue > 0` and queue space remains, the client is returned to `ClientPhase.Queued` rather than rejected. On the client, waiting in a login queue or receiving a `"the server is full"` or `"the login queue is full"` refusal (too many players logging in at once, with or without a player limit) opens the join queue UI (`MeitouJoinQueueWindow` in Meitou UI, a live message box in Faithful UI) with position/retry countdown, elapsed time and Cancel; interactive startup `--connect` / invite joins hand off to the title screen when full, queued or refused for the server's password instead of failing with an error box. Once admitted, a proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
-is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
+is reused on reconnect, closing the old connection and taking the new name. A name another connected player already goes by (any case) is numbered,
+"Name (2)" and so on, for as long as the player stays connected (engine choice, `SeatJoiner.FreeName`, #4672): whispers, channel invites, ignores and the
+server's console find a player by the name shown. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
@@ -1610,9 +1616,11 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 ## Admin tickets
 
 **Verified** with three local loopback clients, role changes and a hub restart. Protocol 144 adds `ClientMessage.Ticket` (18,
-action, number, text) and `ServerMessage.Ticket` (19, one page). `HubTickets` takes only seated connections. A player sees their
-own login's history, newest first. An admin sees open requests, oldest first. Navigation numbers are filtered with the page.
-The join, login and logout refresh that view. No ticket goes through chat, translation or world snapshots.
+action, number, text) and `ServerMessage.Ticket` (19, one page). Protocol 162 adds `TicketPage.Items` (up to 200 browser rows
+with id, player name, request preview and resolved state) for admins. `HubTickets` takes only seated connections. A player sees
+their own login's history, newest first. An admin sees open requests oldest first, followed by resolved tickets newest first, and
+can browse and filter them in-game. Navigation numbers are filtered with the page. The join, login and logout refresh that view.
+No ticket goes through chat, translation or world snapshots.
 
 `TicketStore` allows one open ticket per proven login and 300 characters each for request and reply. Only an admin can resolve it,
 once. Only the owner can mark an answer read. Writes commit before notification. See
@@ -1643,9 +1651,10 @@ once. Only the owner can mark an answer read. Writes commit before notification.
 - **Kick**: every connection of the identity is closed with "kicked by <name> for 10 minutes", and its joins are refused for 10 minutes ("kicked: you can rejoin in
   <n> minutes"); kicks are kept in memory only.
 - **Ban** (text: identity, minutes with 0 for good, reason, and an optional 4th line `noip` or `ip:<address>`; line breaks between): bans by identity and
-  routable IP by default (using the player's connected or last-seen IP this run, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
+  routable IP by default (using the player's connected, last-seen this run, or stored `players_seen`/prior-ban IP, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
   Steam peers, and IPs shared with the host or banning actor are skipped unless an explicit `ip:<address>` is given, where an invalid/loopback IP is `BadText` and
-  a host/actor IP is `Protected`). Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
+  a host/actor IP is `Protected`). Offline moderation records and alerts resolve display names from connected clients and active seats first, then `players_seen`
+  and prior rules acceptances, tickets, warnings, mutes or bans. Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
   identity and every non-protected connection from the banned IP is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC:
   <reason>" ("for good" in place of the date, "no reason given" for none). Joins matching either the banned identity or the banned IP are refused (the host is never
   refused). A ban of an identity replaces its earlier one; lifting it (`Unban`) removes both the identity and IP ban; one that ended is dropped at the next write.
@@ -1653,8 +1662,7 @@ once. Only the owner can mark an answer read. Writes commit before notification.
   leaves every member of the banned player's faction permanently banned, the hub immediately reclaims the faction's NPC-town houses by eminent domain
   (`HouseReclaims.ReclaimBannedFactionNow`) and removes its player-built buildings (`ConstructionSystem.OperatorDismantleBulk`), leaving shared clans
   with unbanned members untouched.
-- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
-  refused ([Chat](#chat)).
+- **Mute** (text: identity, or identity, a line break and minutes with 0 for good): kept by identity in the moderation file with an optional `until` expiry, shown in the players list and asked with `ReplicationHub.IsMuted`; blocks both text chat ([Chat](#chat)) and proximity voice chat ([Proximity voice chat](#proximity-voice-chat)). Expired mutes stop applying immediately and are dropped on the next write.
 - **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the
   highest), then sent (`ServerMessage.Warning`: number, reason, who, when) to every seated connection of the identity; a seat that joins is sent each of its warnings
   not confirmed yet, the oldest first, after the greeting. The client queues them (`ReplicaConnection.TryTakeWarning`) and shows one at a time, before the greeting,
@@ -1669,7 +1677,7 @@ once. Only the owner can mark an answer read. Writes commit before notification.
   modification time changes. Unreadable moderation blocks changes and non-host joins until it can be read again.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).
   The host-game playtest channel (`AgentModeration`) supports `server-status`, `server-players`, `server-bans [search]`, `server-kick`, `server-ban <identity>
-  <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
+  <minutes|0> [reason]`, `server-unban`, `server-mute`, `server-unmute`, `server-grantadmin`, `server-revokeadmin`, carried out as the server (`ModerationActor.Server`, "the server") through the same checks;
   `server-say <text>` announces to every player ([Chat](#chat), "The server's line").
 - **Private identifiers.** Identities reach the host and the admins only (the players list, the bans list): the seat views every client gets carry names alone
   (`SeatListing`, `SeatSelection`, `ClockVote`), and a clan founded on joining is `clan_<n>`.
@@ -1698,6 +1706,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   "{1} is offline." (`ProductionSystem.OwnerOffline`), and a job there is passed over with the same line in the job queue. What an inn tenant
   rents follows the tenant's presence instead of the landlord's.
 - `adaptivePatrolSpawns` (default on) lets new wild patrols use [closer positions](simulation.md#off-screen-tier) on crowded servers.
+- `localPatrols` (default on) keeps [wild patrols](dedicated-server.md#server-config) closer to their spawn across connected player areas.
 - `raidBudget` limits simultaneous hostile campaigns against players across the server (default 20). Queued and returning raids cost no slots.
   See [raid administration](dedicated-server.md#rcon).
 - `noOfflineRaids` (default on) independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
@@ -1809,10 +1818,11 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
-- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). On a
-  Co-op server the client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only
-  when its text changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,
-  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD and active server rules on the left and a 12-slide
+- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22; optional verified
+  `--discord-url` / `discordUrl` and `--kofi-url` / `kofiUrl` community link buttons added in protocol 165). On a
+  Co-op server the client shows it in an Ok message box (with clickable link cards when Discord or Ko-fi links are set) once the world shows and no other box is open; a lost link joined again shows it only
+  when its text or links changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,
+  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD and active server rules on the left, optional Discord and Ko-fi buttons (in the titlebar in Meitou UI, below the MOTD in Faithful UI), and a 12-slide
   Clans onboarding guide (`ClansGuideSlides`, embedded screenshots with forward/backward navigation and arrow keys) on the right; on the player's
   first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
   reopens it on demand.
@@ -1865,18 +1875,18 @@ is untested beyond compilation (`-p:MeitouMetal=true`).
 **Engine.** Code: `src/Meitou.Game/Multiplayer/ServerRules.cs` (the table), `ServerRulesPage.cs`.
 
 `ServerRules.All` is the one table of the rules a game hosted from the title can set: each with its launch flag, kind (switch, number, text),
-range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers and the `outpostUpkeep` prices when Host is pressed (the
+range, the server's default and its scope. The Server rules page lists it, `ServerRules.Invalid` checks the numbers, `outpostUpkeep` prices and `hubCosts` JSON when Host is pressed (the
 page opens on the first bad one) and `ServerRules.Arguments` turns the set rules into the server's launch flags. Values are kept by the rule's
 `meitou.server.json` key under `multiplayer.rules` in `meitou.user.json` (a switch `"true"`, a number or text as typed; unset: the server's
 default). The keys older builds kept directly under `multiplayer` (`freezeOffline`, `noOfflineRaids`, `freeCamera`, `mutualWar`, `learnInPlace`,
 `interactionTime`, `motd`) are moved there the first time the window opens (`ServerRules.AdoptOlderSettings`).
 
 - **Both modes**: [`spawnTowns`](dedicated-server.md#server-config), `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
-  `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
+  `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noRoadBuilding`, `releaseNormalSpeed`, `releaseNormalSeconds`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`, `localRaidSpawns`, `outpostUpkeep` (0 by default in Co-op), [`logoutNearEnemies`](simulation.md#logging-off).
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `noOfflineBreakIns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `noSparring`, `sparringXp`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
-  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
+  `reclaimNotice`, `maxHousesPerTown`, `offlineUpkeep`, `noPlayerShops`, `hideSpeedVoters`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`, `clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,
@@ -2021,7 +2031,9 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   - **UI and commands**: both `MeitouChatPanel` and `FaithfulChatPanel` pack joined tabs cleanly with a `+` button (showing overflow count and
     unread ping mark) that opens the popup list of public, joined, invited, and opt-outable channels (password-protected and invite-only channels
     stay hidden from non-members and non-admins until invited or joined via slash command; owners still see channels they manage) with `Join`,
-    `Leave`, and `Hide` buttons. Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
+    `Leave`, and `Hide` buttons. When the player can create channels (admin or `--player-chat-channels`), the popup also exposes channel creation
+    (`MeitouChatPanel`: inline name, optional password, and invite-only toggle; `FaithfulChatPanel`: `Create` button opening a prompt for public or
+    invite-only creation; created channels never set `defaultJoined`). Custom speech bubbles use the channel's tab color. When `--player-chat-channels` is enabled, a non-admin running
     `/join` on an unknown channel creates it as a personal channel. Slash
     commands handle `/channels [list]`, `/join` (`/j`), `/leave` (`/part`, `/hide`, `/optout`), `/create` (`/ccreate`), `/delete` (`/cdelete`),
     `/invite` (`/cinvite`), `/kick` (`/ckick`), `/password` (`/cpass`), and `/channel <invite|default|optout> <name> <on|off>`. RCON `channels`
@@ -2050,18 +2062,32 @@ F10 → Tools → `/titles...`, or with `/granttitle <title> <player>` and `/rev
 Commands accept `inquisitor`, `noble`, `unbroken`, `veteran`, or `distinguished-veteran` with a unique connected name or explicit player identity.
 The server checks admin rights, the Clans mode and `chatTitles`.
 Awards are free, bound to the identity in this world's save and independent of clan membership. Granting leaves the current
-selection alone; revoking clears any active lease or selection of that badge. Pick or hide a title in `/titles`. Hovering the badge or name explains the title and name color in either HUD.
+selection alone; revoking clears any active lease or selection of that badge. `/titles` (or `/title`), or the compact insignia button on the chat
+panel's top bar (in both `MeitouChatPanel` and `FaithfulChatPanel` when `chatTitles` is enabled), opens a cancellable modal dialog
+(`TitlesWindow` / `MeitouTitlesWindow`) listing only currently available titles and active-badge controls above the faction unlock requirements
+(distinguishing finished steps from remaining ones). Hovering the badge or name explains the title and name color in either HUD.
 
 `/titles` rents each faction badge for 24 hours per member and clan. Leaders spend clan funds. Switch freely between paid badges.
 Switching or hiding cancels renewal without losing paid time. Only the selected badge can renew, by opt-in, one day at a time
 while present, with no arrears. Badges give no gameplay privileges.
 
-- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, one CPU Unit once and no living clan member matching
-  `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic). Losing eligibility suppresses the icon and cancels renewal.
-- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers and a one-time 250,000 cats. Select the recruit
-  near a Slave Trader with another free clan member present. Each transfer needs confirmation. Lasting IDs prevent reuse.
-- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat.
-  A surviving controlled character must be in the outpost and fighting or within two simulation minutes of combat.
+- Inquisitor (flame, 2,500 cats) requires +50 Holy Nation relations, Humans only (Human race group `42900-rebirth.mod`: Greenlander / Scorchlander)
+  with no living clan member matching `DialogueSystem.HasRobotLimbs` (robot race or fitted prosthetic), one CPU Unit once (unlocked in the selected
+  character's main inventory or worn backpack grid when confirming the rental), and delivering an unclaimed Holy Nation bounty paying over 50,000
+  cats to High Lord Phoenix (`17225-Dialogue.mod`). Losing eligibility suppresses the icon and cancels renewal.
+- Noble (wing, 5,000 cats) requires ten distinct unpaid recruit transfers (select the recruit near a Slaver Boss `54572-rebirth.mod` or
+  Slave Trader `5288-gamedata.base` with another free clan member present; lasting IDs prevent reuse), delivering an unclaimed United Cities bounty
+  paying over 50,000 cats to Emperor Tengu (`51751-Dialogue.mod`), and a one-time 250,000 cats charter. Each transfer needs confirmation.
+- Unbroken (Shek circle, 2,500 cats) requires a hostile raid reaching the clan outpost, fighting players and ending in defeat (a surviving controlled
+  character must be in the outpost and fighting or within two simulation minutes of combat), delivering an unclaimed Shek Kingdom bounty paying over
+  50,000 cats to Esata the Stone Golem (`43159-Dialogue.mod`), and delivering both High Lord Phoenix and Emperor Tengu alive to Esata (tracked
+  individually in `ProgressionView.Proofs`). Delivering High Lord Phoenix alive also pays and satisfies his >50,000 cats Shek bounty.
+
+`ClanProjects.Maintain` refreshes seat views once per UTC second for server performance; `TitlesWindow` overlays optimistic state for free toggles
+(wearing awarded/leased titles, hide, ink color, turning off renewal) until the server snapshot catches up, keeping other live fields fresh and
+sending sequential `Selection`/`Quote` values for back-to-back clicks. Each requirement step
+shows an `(i)` hover tooltip explaining exact mechanics and live leader-delivery state. **Verified** faction, race group, leader and bounty records
+against the base install (`gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`).
 
 **Verified** in the base game by following the holy, empire and Shek banner swaps through the building parts to the material
 texture maps and inspecting their decoded DDS channels. The marks in `data/buildings/materials/banners_{holy,empire,bone}_diffuse.dds`
@@ -2197,7 +2223,11 @@ Meitou's own, off by default; the server's admin picks a service and pays for it
   `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's name, short identity, address and answer. Five wrong passwords from one address (the remote end without
   its port, so a new connection or key does not start over) lock it out for 5 minutes. The host's connection is an admin's too. Dedicated servers remember successful logins in
   `server.sqlite3` by proven login and signing key. Restoration follows the join password and moderation checks. Changing or removing the
-  configured admin password on restart invalidates remembered access. Explicit logout revokes the remembered login before confirming.
+  configured admin password on restart invalidates remembered access. Existing admins (and the host, RCON, web console and
+  `server-grantadmin`/`server-revokeadmin`) can also grant or remove admin access without entering the password via **Players → Make admin / Remove admin**
+  (`HostRequestKind.GrantAdmin` / `RevokeAdmin`, protocol 163; `HostPlayer.IsAdmin`). Revoking protects the host and the asking admin, clears all
+  remembered signing keys for the login before dropping live access, and withdraws admin-only seat flags (`HideName`, `ControlNpcs`, forced clock).
+  Explicit logout revokes the remembered login before confirming.
   **Observed** in `HubAdmins` and `ChatInk`. F10 → Tools → Blue admin name in chat toggles the sender's colour on future lines.
   Protocol 149 uses `ToggleAdminColour` (38), `AdminColour` (36) and chat flag bit 4 for a plain name. Admin status and pings stay unchanged.
   The admin menu's Tools > Log out of admin (offered to a logged-in admin, not the host) sends `AdminLogout`: the hub clears the flag (the host's stays), withdraws the seat's
@@ -2385,9 +2415,19 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   the list (table `server_block`) and let it back.
 - **DNS** (`--public-host`). After the UDP probe, the service checks the fully qualified ASCII name on each announcement.
   Only A answers matching the source IPv4 qualify. Otherwise the listing uses the IP alone. The wire `host` stays numeric for older clients.
-  Both browsers show and search the optional `publicHost`, probe and join the verified IP, and remember the name with port for favorites
+  Both browsers show and search the optional `publicHost` and remember the name with port for favorites
   and recent joins across IP changes. Existing IP entries still match the current endpoint.
   The launcher and both game UIs show the official community shield only for the verified `play.cmp.martinvlcek.sk:27015`, regardless of server name.
+- **Gateways** (`ServerGateways`). A name whose DNS answers by region leads some players to another address than the verified one. Both
+  browsers resolve it themselves, ask its first address with the listed port beside the verified IP, and join there once it answered; without
+  an answer in 3 s they join the verified IP. Only its operator decides where a name leads, so an address counts only when it is public, is no
+  listed server's own and answers with the name, build and mods hash the directory lists. A gateway is asked once a run for all listings
+  that lead there, on 8 ports at most, and the official server always keeps its verified IP. The lists the game keeps per server (ignored
+  players, voice mutes, channels) stay under the verified address (`MultiplayerSettings.Gateways`).
+- **Reading the list** (`ServerList.NewReadClient`). Several Russian providers cut a connection to Cloudflare off after about 16 KB
+  ([Cloudflare](https://blog.cloudflare.com/russian-internet-users-are-unable-to-access-the-open-internet/)). The browsers ask for the list
+  compressed and never reuse a connection. **Observed** (2026-12-29, 24 servers): the TLS handshake is 4.8 KB, the headers 0.7 KB, the list
+  6.4 KB plain and 1.9 KB compressed, so a second plain read on one connection passed the limit.
 - **Listing** (`ServerListing`, `--public`): a worker asks the service over IPv4 at the start and every 60 s with `--public-port`, else the
   `--listen` port, logs `listing   listed as <address>` or `listing   not listed: <why>` when the answer changes, and removes the server
   from the list when it stops. A hosted game's server (`--stop-with-host`) also tells its host alone in the chat, once seated and once per

@@ -161,6 +161,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             "objects depth", RowLocation);
         _blendedProg = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(),
             "objects see-through", RowLocation);
+        Display.WindowKeepAlive.Tick();
         if (_feedback is not null)
         {
             GpuSetLayout[] fbOwn = [_feedback.SetLayout];
@@ -170,12 +171,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 BuildingLodShaders.FragmentNative(solid: true, feedback: true), "objects solid feedback", RowLocation, fbOwn);
             _blendedFb = new ReflectedProgram(gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.BlendedNative(feedback: true),
                 "objects see-through feedback", RowLocation, fbOwn);
+            Display.WindowKeepAlive.Tick();
         }
         _glassScene = new GlassScene(gpu);
         _textureCache = new WorldTextureCache(gpu, assets, "object textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         var library = assets.Materials;
         _resolver = new MaterialResolver(objects.Database, library, assets);
         _meshes = new ObjectMeshCache(gpu, assets, _uploads);
+        Display.WindowKeepAlive.Tick();
         _meshes.Unloaded = gpu =>
         {
             _unloadedMeshes.Add(gpu);
@@ -382,6 +385,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// else (the landmark distance is kept for when the switch goes back) and the parts at <see cref="ObjectRanges.ObjectsViewRange"/>.
     /// </summary>
     public bool MeitouReach { get; set; } = true;
+
+    /// <summary>
+    /// Draw the Ashland Skylink to the landmark distance, as the other landmarks; off, only from <see cref="SkylinkNear"/>
+    /// (<see cref="SkylinkWeight"/>).
+    /// </summary>
+    public bool SkylinkFar { get; set; } = true;
+
+    /// <summary>
+    /// How near its foot the Skylink is drawn with <see cref="SkylinkFar"/> off (engine choice): the Faithful object distance, which stands for the
+    /// game's loading a map feature with the zones around the camera (<see cref="ObjectRanges.FeatureRangeZones"/>).
+    /// </summary>
+    const float SkylinkNear = Enhancements.FaithfulObjectDistance;
 
     /// <summary>
     /// Stand-ins and distant towns take over at this distance when it is past <see cref="ObjectDistance"/> (0: at the object distance). The water
@@ -1107,7 +1122,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         bool unlimited = budgetMs > 1e8;
         float streamRange = (NoDistant ? RealRange : Math.Max(RealRange, DistantReach)) + WorldLayout.ZoneSize * 0.5f;
         _streamer.Paused = _guard is { Streaming: false };
-        _streamer.PausedReach = _guard is { StreamsNear: true } ? VramGuard.NearReach : 0;
+        _streamer.PausedReach = _guard is { LoadsNear: true } ? VramGuard.NearReach : 0;   // a layout holds no video memory itself
         if (_landmarkTask is { IsCompleted: true } collected)
         {
             _landmarkTask = null;
@@ -1677,7 +1692,6 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, eye) > range) continue;
             QueueRayZone(zone.Real, landmarks: false);
         }
-
         if (_streamer.LandmarkZone is { } landmarks) QueueRayZone(landmarks.Real, landmarks: true);
         while (_rayResults.Count < _rayChunks.Count) _rayResults.Add([]);
 
@@ -1693,8 +1707,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         _rayChunks.Clear();
 
-        // The loose instances: the farms' plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
-        // Placement ghosts, offscreen icon props and stage props have InWorld = false so GI and traced shadows ignore them.
+        // The loose instances: the farms' shown plants (FarmPlants) and the moved meshes (MovingMeshes, the code mods'), at this frame's transforms.
+        // Placement ghosts, offscreen icon props, stage props and harvested/unshown farm plants have InWorld = false so GI and traced shadows ignore them.
         foreach (var inst in _streamer.Loose.Real)
         {
             if (!inst.InWorld || inst.Gpu is null || inst.Materials is null) continue;
@@ -1726,7 +1740,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
             float distance = Vector3.Distance(inst.Centre, eye) - inst.Radius;
             if (distance <= MathF.Min(range, inst.Limit) && !LeftOutOfRays(inst.Placed) && !ClosedAround(inst)
-                && (chunk.Landmarks || !UnderConstruction(inst)) && !Arriving(inst))
+                && (chunk.Landmarks || !UnderConstruction(inst)) && !Arriving(inst) && SkylinkWeight(inst, eye) > 0)
             {
                 into.Add(DescribeRay(inst, distance, lamps, casterEye));
             }
@@ -1796,6 +1810,29 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// Finds a collision file a record names the way the walking map does (<see cref="Data.Physics.CollisionPaths.ResolveCollision"/>), or null.
     /// </summary>
     internal string? FindCollisionFile(string recordPath) => Data.Physics.CollisionPaths.ResolveCollision(_objects.Install, recordPath);
+
+    /// <summary>
+    /// The LOD level the main view draws for <paramref name="inst"/> from <paramref name="eye"/> (matching <see cref="DrawReal"/> and
+    /// <see cref="Emit(ObjectStreamer.Instance, GpuObjectMesh, float, float, float)"/>), so the ray-traced scene traces the drawn geometry instead of
+    /// LOD 0 and avoids LOD self-shadowing patches on curved meshes such as giant skeleton ribcages.
+    /// </summary>
+    internal int RayLevel(ObjectStreamer.Instance inst, Vector3 eye)
+    {
+        var gpu = inst.Gpu!;
+        int last = Math.Max(gpu.LevelCount - 1, 0);
+        int minLevel = Math.Clamp(gpu.MinLevel, 0, last);
+        if (last == 0 || inst.Placed.FarmPlant) return minLevel;
+
+        float value = Vector3.Distance(inst.Centre, eye) - inst.Radius;
+        int level;
+        if (inst.TerrainMode) level = gpu.Curve.Select(value * LodBias);
+        else
+        {
+            var blend = gpu.Curve.Blend(value * LodBias);
+            level = blend.T >= 0.5f ? blend.Upper : blend.Lower;
+        }
+        return Math.Clamp(Math.Max(level, minLevel), 0, last);
+    }
 
     #endregion
 
@@ -1941,6 +1978,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <paramref name="maxDistance"/>: characters and items beyond it are hidden from the pointer. One does not hide what is drawn in the open on it
     /// at <paramref name="maxDistance"/> (<see cref="InteriorVolume.InTheOpen(Vector3, Vector3, float, bool)"/>): a character on its roof (#1750)
     /// or under a warehouse canopy (#3174) when <paramref name="drawn"/>, else an object drawn while closed (<see cref="DrawnFurnitureAt"/>, #1376).
+    /// Nor what is inside a smaller open building standing in it (<see cref="OpenWithin"/>, #4594).
     /// Null when none is in the way.
     /// </summary>
     public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn) =>
@@ -1965,6 +2003,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 if (ownInside && room.Contains(at)) continue;
                 if (room.MaskHit(origin, direction, best ?? maxDistance) is not { } t) continue;
                 if (room.InTheOpen(origin, direction, maxDistance, character: drawn) && (drawn || DrawnFurnitureAt(room, at))) continue;
+                if (OpenWithin(room, at)) continue;
 
                 best = t;
             }
@@ -1972,6 +2011,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
         return best;
     }
+
+    /// <summary>
+    /// Whether <paramref name="at"/>, in the hull of closed <paramref name="room"/>, is inside a building of its own there that the view has open
+    /// (<see cref="InteriorVolume.Within"/>: a hut in a larger house's yard), which the closed one does not hide.
+    /// </summary>
+    bool OpenWithin(InteriorVolume room, Vector3 at) =>
+        room.Contains(at) && InteriorAt(at) is { } inner && InteriorView.ContainsKey(inner.PlacementId);
 
     /// <summary>
     /// Whether the bounds of an object that goes with <paramref name="room"/>'s building and is drawn while it is closed hold <paramref name="at"/>: a
@@ -2042,8 +2088,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         float clear = InteriorKeep, reach = InteriorOver + InteriorKeep + margin;
         InteriorVolume? found = null;
         var (lo, hi) = (WorldLayout.ZoneOf(p.X - reach, p.Z - reach), WorldLayout.ZoneOf(p.X + reach, p.Z + reach));
-        for (int x = lo.X; x <= hi.X && found is null; x++)
-            for (int y = lo.Y; y <= hi.Y && found is null; y++)
+        for (int x = lo.X; x <= hi.X; x++)
+            for (int y = lo.Y; y <= hi.Y; y++)
             {
                 if (_streamer.ZoneAt(new ZoneCoordinate(x, y)) is not { Interiors.Length: > 0 } zone) continue;
                 float zoneDistance = ObjectStreamer.ZoneDistance(zone.X0, zone.Z0, p);
@@ -2051,11 +2097,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 foreach (var v in zone.Interiors)
                 {
                     clear = MathF.Min(clear, MathF.Max(0, v.Distance(p) - margin));
-                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin))
-                    {
-                        found = v;
-                        break;
-                    }
+                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin) && v.Within(found)) found = v;
                 }
             }
         memo = new InteriorMemo { Set = true, Version = _streamer.InteriorVersion, At = p, Clear = found is null ? clear : 0, Volume = found };
@@ -2140,6 +2182,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     bool BuildingFadingIn(string placementId) =>
         AppearFade > 0 && Environment.TickCount64 - _loadingBuildings.ShownAt(placementId) < (long)(AppearFade * 1000);
+
+    /// <summary>
+    /// Whether building <paramref name="placementId"/> stands in the picture, faded in (<see cref="LoadingBuildings.Shows"/>): what is hung on a
+    /// building apart from its own parts shows only then. A loaded volume alone does not say so: it comes with the zone's layout, before the
+    /// building's meshes, which short of video memory may stay away.
+    /// </summary>
+    internal bool BuildingShown(string placementId) => _loadingBuildings.Shows(placementId) && !BuildingFadingIn(placementId);
 
     /// <summary>
     /// The loaded buildings with interior mask meshes whose footprint comes within <paramref name="range"/> of <paramref name="eye"/> (X/Z), into
@@ -2429,6 +2478,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// How much is drawn from <paramref name="eye"/> of an instance that is the Skylink, beside its range's edge: with <see cref="SkylinkFar"/> off,
+    /// or landmarks drawn no farther than other objects (Faithful), it fades out at <see cref="SkylinkNear"/> along the ground (it is so tall that
+    /// the distance to its bounds stays small from far off). 1 for every other instance.
+    /// </summary>
+    float SkylinkWeight(ObjectStreamer.Instance inst, Vector3 eye)
+    {
+        if (!inst.Skylink || (SkylinkFar && MeitouReach && LandmarkDistance > ObjectDistance)) return 1;
+
+        float ground = Vector2.Distance(new Vector2(inst.Centre.X, inst.Centre.Z), new Vector2(eye.X, eye.Z));
+        return ObjectRanges.EdgeWeight(ground, SkylinkNear, SkylinkNear * 0.1f);
+    }
+
+    /// <summary>
     /// How much of the instance the sun's rays take as a caster: what the colour pass draws of it from <paramref name="eye"/>, its range's edge
     /// (<see cref="DrawReal"/>'s weight) times its fade in.
     /// </summary>
@@ -2436,7 +2498,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         float limit = Math.Min(inst.Landmark ? LandmarkReach : RealRange, inst.Limit);
         float edge = ObjectRanges.EdgeWeight(Vector3.Distance(inst.Centre, eye) - inst.Radius, limit, Math.Clamp(limit * 0.1f, 50, 1500));
-        return edge * AppearWeight(inst, Environment.TickCount64);
+        return edge * SkylinkWeight(inst, eye) * AppearWeight(inst, Environment.TickCount64);
     }
 
     /// <summary>
@@ -2874,7 +2936,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (value >= inst.Limit && value < range) PartLimited++;   // stopped by the game's part distance, not the object distance (benchmark)
             return;
         }
-        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500)) * AppearWeight(inst, now);
+        float w = ObjectRanges.EdgeWeight(value, limit, Math.Clamp(limit * 0.1f, 50, 1500)) * AppearWeight(inst, now) * SkylinkWeight(inst, eye);
         if (w <= 0) return;
         // a far shadow cascade: no finer a level than ShadowLod.ObjectLodFloor; a farm plant always at its finest (the game's farm batch has
         // no levels)
@@ -2909,11 +2971,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             var into = !_depthPass && inst.Placed.Kind == PlacedKind.MapFeature && InteriorCut is { Active: true } mask && mask.Overlaps(inst.Centre,
                 inst.Radius) ? _terrainMeshesCut : _terrainMeshes;
             foreach (var gp in g.Parts)
-                if (gp.Count[lv] > 0)
+            {
+                int use = lv > 0 && gp.LevelIndices is null ? 0 : lv;
+                if (gp.Count[use] > 0)
                 {
-                    into.Add((_meshes.PlainMesh(gp, lv), gp.Count[lv], inst.Transform));
-                    DrawnTriangles += gp.Count[lv] / 3;
+                    into.Add((_meshes.PlainMesh(gp, use), gp.Count[use], inst.Transform));
+                    DrawnTriangles += gp.Count[use] / 3;
                 }
+            }
             return;
         }
         Emit(inst, gpu, value, w, lodValue);
@@ -3540,7 +3605,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         pc.AlphaThreshold = alpha is AlphaSource.None or AlphaSource.Opacity ? 0f : m!.AlphaThreshold;
         pc.AlphaChannel = Math.Clamp(m?.AlphaChannel ?? 3, 0, 3) | (int)(first.Packed << 8);
         pc.GreyChannel = (grey & 0xFF) | (int)(second.Packed << 8);
-        pc.FadeMode |= (pbr ? 8 : 0) | (m?.OpenGlNormals ?? false ? 32 : 0);
+        pc.FadeMode |= (pbr ? 8 : 0) | (m?.FlipNormalGreen ?? false ? 32 : 0);
     }
 
     /// <summary>
@@ -4351,7 +4416,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         {
             var inst = zone.Real[i];
             if (inst.Gpu is not { } gpu || !ReferenceEquals(inst.Mesh.Gpu, gpu)) continue;
-            if (Vector3.Distance(inst.Centre, eye) - inst.Radius >= Math.Min(reach, inst.Limit)) continue;
+            if (Vector3.Distance(inst.Centre, eye) - inst.Radius >= Math.Min(reach, inst.Limit) || SkylinkWeight(inst, eye) <= 0) continue;
             spheres.Add(new Vector4(inst.Centre, inst.Radius));
             key = key * 31 + i + 1;
         }
@@ -4458,8 +4523,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         int lv = gpu.Manual[level] is null ? level : 0;
         foreach (var gp in g.Parts)
         {
-            if (gp.Count[lv] > 0)
-                _motionDraws.Add(new MotionDraw(_meshes.PlainMesh(gp, lv), gp.Count[lv], now * toEye, before * toEye));
+            int use = lv > 0 && gp.LevelIndices is null ? 0 : lv;
+            if (gp.Count[use] > 0)
+                _motionDraws.Add(new MotionDraw(_meshes.PlainMesh(gp, use), gp.Count[use], now * toEye, before * toEye));
         }
     }
 

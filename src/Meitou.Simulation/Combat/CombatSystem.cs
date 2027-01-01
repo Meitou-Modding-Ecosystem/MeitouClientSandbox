@@ -383,10 +383,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         var s = StateOf(id);
         if (s.AttackTech >= 0 && s.AttackTicks > 0)
-            return (_techniques[s.AttackTech], Math.Clamp((tick - s.AttackStart) / (float)s.AttackTicks, 0, 1), true);
+            return (_techniques[s.AttackTech], Math.Clamp((tick - s.AttackStart) / s.AttackLength, 0, 1), true);
 
         if (s.ReactTech >= 0 && s.ReactTicks > 0)
-            return (_techniques[s.ReactTech], Math.Clamp((tick - s.ReactStart) / (float)s.ReactTicks, 0, 1), false);
+            return (_techniques[s.ReactTech], Math.Clamp((tick - s.ReactStart) / s.ReactLength, 0, 1), false);
 
         return null;
     }
@@ -1017,7 +1017,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         ref var s = ref (between ? ref _write[a] : ref _read[a]);
         bool kept = cold.InCombat && (!s.Picked && !picked || s.Picked && picked && s.TaskSlot == t && s.TaskGeneration == target.Generation);
         StartSlot(world, cold, ref s, t, target.Generation, picked, now);
-        if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None);   // the start empties its slots (FUN_1406659b0 mode 0)
+        if (!kept) _attackSlots.Release(table.IdOf(a), TimedSlots(world, a), CharacterId.None, by: a);   // the start empties its slots (FUN_1406659b0 mode 0)
         if (!kept) (cold.Steer ??= new SteerState()).Begin(cold);
         if (between) _read[a] = s;
         _indexedTick = -1;
@@ -1047,6 +1047,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.AttackTech = -1;
             s.NextBlow = 0;
             s.ReactTech = -1;
+            s.ClearHeldBlock();
             s.Engaged = false;
             s.Approaching = false;
             s.AskTick = 0;
@@ -1160,6 +1161,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             s.AttackTech = -1;
             s.NextBlow = 0;
             s.ReactTech = -1;
+            s.ClearHeldBlock();
             s.Engaged = false;
             s.Approaching = false;
             s.AskTick = 0;
@@ -1210,6 +1212,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         var cold = table.Cold(slot)!;
         if (cold.InCombat) s.ListEpoch++;
 
+        s.ClearHeldBlock();
         s.TaskSlot = -1;
         EndFight(table, slot, tick);
     }
@@ -1257,14 +1260,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         _zones.Copy(n);
         _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
-        TickTurrets(world);
-        if (_indexedTick != world.Tick || _indexedSize != n || synced)
-        {
-            _index.Build(_read, world.Characters, world.Grid);
-            _indexedTick = world.Tick;
-            _indexedSize = n;
-        }
+        if (_indexedTick != world.Tick || _indexedSize != n || synced) IndexAttackers(world);
 
+        TickTurrets(world);
         StandFromThreat(world);
         ExpireSlots(world);
     }

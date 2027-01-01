@@ -49,8 +49,11 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("warn", "warn <player|identity> <reason...>", "warn a player: shown now or at their next join until they type 'I understand'"),
         ("granttitle", "granttitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "award a permanent chat badge"),
         ("revoketitle", "revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge"),
-        ("mute", "mute <player|identity>", "mute a player in chat"),
+        ("mute", "mute <player|identity> [duration|0]",
+            "mute a player in text and voice chat (minutes, or Nm/Nh/Nd; 0 or omitted: permanent)"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
+        ("grantadmin", "grantadmin <player|identity>", "make a player an admin without the password"),
+        ("revokeadmin", "revokeadmin <player|identity>", "remove a player's admin access"),
         ("unstuck", "unstuck <player|identity> [character|--all] [--release]",
             "relocate a player's selected, named or all living characters to a safe spot (--release also frees imprisoned characters)"),
         ("saves", "saves [--json]", "list available saves on the server"),
@@ -167,8 +170,10 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "kick" => ModerateTarget(args, HostRequestKind.Kick, "kick <player|identity>"),
             "granttitle" => Award(args, HostRequestKind.GrantTitle),
             "revoketitle" => Award(args, HostRequestKind.RevokeTitle),
-            "mute" => ModerateTarget(args, HostRequestKind.Mute, "mute <player|identity>"),
+            "mute" => Mute(args),
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
+            "grantadmin" => ModerateTarget(args, HostRequestKind.GrantAdmin, "grantadmin <player|identity>"),
+            "revokeadmin" => ModerateTarget(args, HostRequestKind.RevokeAdmin, "revokeadmin <player|identity>"),
             "ban" => Ban(args),
             "warn" => Warn(args),
             "unban" => Unban(args),
@@ -282,7 +287,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         foreach (var p in players)
         {
             string state = p.Connected ? $"{p.PingMs}ms" : "away";
-            string flags = (p.IsHost ? " [host]" : "") + (p.Muted ? " [muted]" : "");
+            string flags = (p.IsHost ? " [host]" : p.IsAdmin ? " [admin]" : "") + (p.Muted ? " [muted]" : "");
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"#{p.Seat} {p.Name} ({p.PlayerId}) faction={p.Faction} {state}{flags}"));
         }
 
@@ -526,6 +531,60 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         var result = hub.Moderate(kind, identity);
         return result == HostResult.Ok ? $"{kind.ToString().ToLowerInvariant()}: done ({identity})" : $"error: {result}";
     }
+
+    /// <summary>
+    /// The <c>mute</c> command: mutes a player in text and voice chat, permanently or for the given duration (minutes, or Nm/Nh/Nd; 0: permanent).
+    /// </summary>
+    string Mute(List<string> args)
+    {
+        if (Hub() is not { } hub) return "error: server hub is not running";
+        if (args.Count is < 1 or > 2) return "usage: mute <player|identity> [duration|0]";
+        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
+
+        int minutes = 0;
+        if (args.Count == 2 && !TryParseMuteDuration(args[1], out minutes))
+            return "usage: mute <player|identity> [duration|0] (minutes, or Nm/Nh/Nd)";
+
+        string payload = MutePayload(identity, minutes);
+        var result = hub.Moderate(HostRequestKind.Mute, payload);
+        if (result != HostResult.Ok) return $"error: {result}";
+
+        return minutes > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"mute: done ({identity}, {minutes} min)")
+            : $"mute: done ({identity})";
+    }
+
+    /// <summary>
+    /// Parses a mute duration as non-negative integer minutes, optionally suffixed with <c>m</c>, <c>h</c>, or <c>d</c>.
+    /// </summary>
+    internal static bool TryParseMuteDuration(string text, out int minutes)
+    {
+        minutes = 0;
+        string s = text.Trim();
+        if (s.Length == 0) return false;
+
+        int scale = 1;
+        char last = char.ToLowerInvariant(s[^1]);
+        if (last is 'm' or 'h' or 'd')
+        {
+            scale = last switch { 'h' => 60, 'd' => 24 * 60, _ => 1 };
+            s = s[..^1];
+        }
+
+        if (!long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out long value)) return false;
+
+        long total = value * scale;
+        if (total < 0 || total > int.MaxValue) return false;
+
+        minutes = (int)total;
+        return true;
+    }
+
+    /// <summary>
+    /// Formats a <see cref="HostRequestKind.Mute"/> request payload.
+    /// </summary>
+    internal static string MutePayload(string identity, int minutes) =>
+        minutes == 0 ? identity : string.Create(CultureInfo.InvariantCulture, $"{identity}\n{minutes}");
 
     /// <summary>
     /// The <c>ban</c> command: resolves player name or identity, then bans by identity and IP by default for the given minutes (0: permanent).

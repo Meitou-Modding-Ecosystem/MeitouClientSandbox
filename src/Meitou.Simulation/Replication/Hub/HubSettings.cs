@@ -16,6 +16,16 @@ public sealed record HubSettings
     public string? Motd { get; init; }
 
     /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; init; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; init; }
+
+    /// <summary>
     /// Enables the dedicated server's support inbox.
     /// </summary>
     public string? TicketFile { get; init; }
@@ -177,6 +187,12 @@ public sealed record HubSettings
     /// Disable player transactions at shop counters.
     /// </summary>
     public bool NoPlayerShops { get; init; }
+
+    /// <summary>
+    /// Whether only admins see who asks for which speed on a clans server (<see cref="PlayerRoster.HideClockVoters"/>;
+    /// <c>--hide-speed-voters</c>).
+    /// </summary>
+    public bool HideSpeedVoters { get; init; }
 
     /// <summary>
     /// The least time between two feedback saves of one player (capturing a save holds the world for a moment, for every player).

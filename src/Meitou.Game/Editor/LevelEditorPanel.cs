@@ -600,14 +600,14 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 break;
             case "snaps":
                 if (Services?.Fix is { } fix) player.PlainMessageBox(Loc.Mark("Level editor"), fix());
-                else player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                else player.Notice(Host.Replica.ReplicaRefusals.SingleplayerOnly(), true);
                 break;
             case LevelRecordWindow.TownsTool:
-                if (Services?.Towns is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                if (Services?.Towns is null) player.Notice(Host.Replica.ReplicaRefusals.SingleplayerOnly(), true);
                 else Records.Toggle(e.Widget, Loc.Mark("Town Placement"), FcsRecordType.Town);
                 break;
             case LevelRecordWindow.ItemsTool:
-                if (Services?.Layouts is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                if (Services?.Layouts is null) player.Notice(Host.Replica.ReplicaRefusals.SingleplayerOnly(), true);
                 else Records.Toggle(e.Widget, Loc.Mark("Items"), FcsRecordType.ItemPlacementGroup);
                 break;
             case "features":
@@ -618,7 +618,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 else Fog.Toggle();
                 break;
             case "navmesh":
-                if (Services?.Roads is null) player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+                if (Services?.Roads is null) player.Notice(Host.Replica.ReplicaRefusals.SingleplayerOnly(), true);
                 else Navigation.Toggle();
                 break;
             case "populate":
@@ -730,7 +730,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 worldPos.Y, yaw);
         }
 
-        if (placement.Plot(b.BuildingId) is { } plot) return Ui.WorldPicking.PlotT(ray, plot.Place(worldPos, yaw), terrain);
+        if (placement.Plot(b.BuildingId) is { } plot) return Ui.WorldPicking.BareT(ray, plot, worldPos, yaw, terrain, built: false);
         return Ui.WorldPicking.RaySegment(ray.Origin, ray.Direction, worldPos, worldPos + new Vector3(0f, 16f, 0f), 12f);
     }
 

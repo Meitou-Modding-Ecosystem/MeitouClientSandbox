@@ -224,6 +224,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     float _ghostYaw, _ghostLift, _ghostTilt = DefaultTilt;
     /// <summary>
+    /// What the ghost last stood on: the terrain, a raised walkway or a building's floor.
+    /// </summary>
+    (bool Walkway, bool Floor) _ghostStand;
+    /// <summary>
     /// How far the ghost may still sink and rise at its last place (PlacementCheck.Margins, after the nudge); the height keys stop at them.
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
@@ -1116,6 +1120,13 @@ sealed class BuildMode(PlayerInterface player)
     void PlaceGhost(BuildServices host, BuildingBuildData building, (Vector3 Origin, Vector3 Direction) ray, Vector3 terrainHit)
     {
         var (hit, on, surface, stoodOn) = GhostStand(host, building, ray, terrainHit);
+
+        // The lift that settled the ghost into the ground ends where it comes onto a floor or a walkway (FUN_1404d5420 zeroes the lift while the
+        // cursor meets anything but the terrain): kept, it buried the ghost in a floor. The height keys still work there (engine choice).
+        var stand = (Walkway: surface is not null, Floor: on is not null);
+        if (stand != _ghostStand && stand != default) _ghostLift = 0;
+        _ghostStand = stand;
+
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
@@ -2778,7 +2789,7 @@ sealed class BuildMode(PlayerInterface player)
             ? player.Picking.BuildingRayT(ray, footprint.Place(site.Position, yaw), footprint.YMin, footprint.YMax, site.Record, site.Position,
                 site.Position.Y, yaw, site.Destroyed)
             : host.Placement.Plot(site.Record) is { } plot
-                ? WorldPicking.PlotT(ray, plot.Place(site.Position, yaw), terrain, site.Parent is null ? null : site.Position.Y)
+                ? WorldPicking.BareT(ray, plot, site.Position, yaw, terrain, built: site.Parent is not null)
                 : WorldPicking.RaySegment(ray.Origin, ray.Direction, site.Position, site.Position + new Vector3(0, 16, 0), 12);
     }
 
@@ -3278,11 +3289,18 @@ sealed class BuildMode(PlayerInterface player)
     internal bool IsPlayerShopCounter(BuildingSnapshot site)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Viewer.NoPlayerShops) return false;
-        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
-        if (!IsHumanFaction(snapshot, site.Owner)) return false;
+        return !snapshot.Viewer.NoPlayerShops && IsHumanFaction(snapshot, site.Owner) && ShopCounterParent(site) is not null;
+    }
 
-        return player.Production.Machine(site.Id) is { Function: TownBuildings.ShopFunction, HasStorage: true };
+    /// <summary>
+    /// The parent of a complete, standing shop counter with storage. Disabling player trade leaves shop signs available.
+    /// </summary>
+    internal string? ShopCounterParent(BuildingSnapshot site)
+    {
+        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return null;
+        if (player.Production.Machine(site.Id) is not { Function: TownBuildings.ShopFunction, HasStorage: true }) return null;
+
+        return site.Parent;
     }
 
     /// <summary>

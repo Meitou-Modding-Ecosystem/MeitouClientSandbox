@@ -116,6 +116,7 @@ public sealed class HoverOutlineRenderer : IDisposable
             ivec2 p = ivec2(gl_FragCoord.xy);
             if (coverage(p) > 0.5)
             {
+                if (uThrough == 3) discard;
                 bool hidden = covered(p);
                 if (uThrough == 1)
                 {
@@ -139,7 +140,7 @@ public sealed class HoverOutlineRenderer : IDisposable
                     fragColour = vec4(seen * a, a);
                     return;
                 }
-                if (hidden || uThrough == 3) discard;
+                if (hidden) discard;
                 float a = uColour.a * 0.11;
                 fragColour = vec4(uColour.rgb * a, a);
                 return;
@@ -191,6 +192,12 @@ public sealed class HoverOutlineRenderer : IDisposable
     /// The program's slots: the mask's colour and depth, and the scene's depth.
     /// </summary>
     readonly SamplerSlot _mask, _maskLinear, _maskDepth, _sceneDepth;
+
+    /// <summary>
+    /// Whether a mask's visible parts are tinted in its colour (Advanced → Outline tint, <c>UserConfig.OutlineTint</c>); off leaves only the outline.
+    /// Build mode ghosts and through-wall masks keep their own look.
+    /// </summary>
+    internal bool Tints { get; set; } = true;
 
     /// <summary>
     /// Makes the program, its pipelines and its uniform and sampler handles.
@@ -266,16 +273,10 @@ public sealed class HoverOutlineRenderer : IDisposable
     }
 
     /// <summary>
-    /// Whether a mask's visible parts are tinted in its colour (Advanced → Outline tint, <c>UserConfig.OutlineTint</c>); off leaves only the outline.
-    /// Build mode ghosts and through-wall masks keep their own look.
-    /// </summary>
-    public bool Tints { get; set; } = true;
-
-    /// <summary>
     /// The shader's mode for <paramref name="mask"/>: 1 through walls, 2 a build ghost's outline, 0 outline and tint, 3 the outline alone (no
     /// tint, <paramref name="tints"/> off).
     /// </summary>
-    public static int Mode(HoverMask mask, bool tints) => mask.Through ? 1
+    internal static int Mode(HoverMask mask, bool tints) => mask.Through ? 1
         : mask.OutlineOnly ? 2
         : tints ? 0
         : 3;
@@ -289,6 +290,25 @@ public sealed class HoverOutlineRenderer : IDisposable
         height is { } surface && eye.Y > surface
             ? new Vector4(view.M21 / projection.M11, view.M22 / projection.M22, -view.M23, surface - eye.Y)
             : new Vector4(0, 0, 0, -1);
+
+    /// <summary>
+    /// The planes of a mask's projection, close round its <paramref name="spheres"/> seen from <paramref name="eye"/> along
+    /// <paramref name="view"/>: by view depth, as the projection clips. The straight distance is longer the further a sphere is from the middle of
+    /// the picture, so planes set by it cut away what stands at the sides (#4447).
+    /// </summary>
+    internal static (float Near, float Far) Planes(IReadOnlyList<(Vector3 Centre, float Radius)> spheres, Vector3 eye, in Matrix4x4 view)
+    {
+        var forward = -new Vector3(view.M13, view.M23, view.M33);
+        float near = float.MaxValue, far = 0;
+        foreach (var (centre, radius) in spheres)
+        {
+            float depth = Vector3.Dot(centre - eye, forward);
+            (near, far) = (Math.Min(near, depth - radius * 2), Math.Max(far, depth + radius * 2));
+        }
+
+        near = Math.Max(0.25f, near);
+        return (near, Math.Max(far, near + 1));
+    }
 
     /// <summary>
     /// Replaces overlapping rectangles by their bounding rectangle until none overlap.

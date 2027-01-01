@@ -520,7 +520,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void BindAdvancedOptionsButton(UiBindings b)
     {
-        b.Text[AdvancedOptionsButton] = FrontendScreens.UpperCaption("Advanced Options");
+        b.Text[AdvancedOptionsButton] = FrontendScreens.UpperCaption("Advanced options");
         Selected(b, AdvancedOptionsButton, player.AdvancedOptions.AdvancedOpen);
         Enable(b, AdvancedOptionsButton);
     }
@@ -759,7 +759,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
             return;
         }
 
-        ConnectTo(server.Entry.Endpoint, rememberAddress: false, server.Info.PasswordRequired, server.Entry.Address);
+        if (server.Entry.Gateway is not null) Settings.Gateways[server.Entry.JoinEndpoint] = server.Entry.Endpoint;
+        else Settings.Gateways.Remove(server.Entry.Endpoint);
+        ConnectTo(server.Entry.JoinEndpoint, rememberAddress: false, server.Info.PasswordRequired, server.Entry.Address);
     }
 
     /// <summary>

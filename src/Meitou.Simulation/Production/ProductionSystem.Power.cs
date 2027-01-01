@@ -768,6 +768,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Works out again, after commands applied between ticks (a paused game), what the original's panels read live and each tick keeps here: a
+    /// furnace's metal (<see cref="KeepMetal"/>) and a generator's or battery's power figures (<see cref="PanelPower(World, Machine)"/>).
+    /// </summary>
+    internal void RefreshPanels(World world)
+    {
+        foreach (var m in world.Machines.All)
+        {
+            if (m.Data.IsFurnace && m.Storage is { } grid) KeepMetal(world, m, grid);
+            else if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
+        }
+    }
+
+    /// <summary>
     /// What a generator's or battery's panel reads live, finished or not and on a frame or not (<c>UseableStuff::getGUIPower</c>
     /// <c>FUN_140307bf0</c>): the rated output, a generator's output now and a battery's capacity now.
     /// </summary>
@@ -1730,9 +1743,9 @@ public sealed partial class ProductionSystem
             }
             else
             {
-                // A farm wants its whole draw whoever works it and whether or not it is switched on (FarmBuilding slot 163, FUN_1400df330:
-                // |power output + increase|).
-                m.Demand = m.Data.Farm is not null || m.PowerOn ? Wanted(world, m) : 0;
+                // A machine switched off leaves the town's consumers (slot 99, FUN_1402973f0), a farm too, though its own demand (slot 163,
+                // FUN_1400df330) does not ask the switch.
+                m.Demand = m.PowerOn ? Wanted(world, m) : 0;
                 demandTotal += m.Demand;
                 grid.Consumers.Add(m);
             }

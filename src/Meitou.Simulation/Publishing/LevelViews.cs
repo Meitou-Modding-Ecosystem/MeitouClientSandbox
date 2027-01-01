@@ -20,7 +20,7 @@ public sealed record LevelBuildingState(string Key, int Site, int Owner, bool De
 /// A placed town of the world as the interface names it (<see cref="WorldSnapshot.Sites"/>, <see cref="LevelBuildingState.Site"/> is its place in
 /// the list).
 /// </summary>
-/// <param name="Id">The TOWN record's string id.</param>
+/// <param name="Id">The TOWN record's string id; "" for one the level editor took off the map (<see cref="Data.Gameplay.TownData.Removed"/>).</param>
 /// <param name="Name">The town's name (its replacement's when it has one).</param>
 /// <param name="Position">Where the town is.</param>
 /// <param name="Secret">The town is <c>secret</c>: its owner is not shown before it is explored.</param>
@@ -37,8 +37,8 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
     public string? Replacement { get; init; }
 
     /// <summary>
-    /// The FACTION record the town belongs to under its <see cref="Replacement"/>, which may name none and leave it the one before; null for none and
-    /// without a replacement.
+    /// The FACTION record the town belongs to under its <see cref="Replacement"/>, which may name none and leave it the one before, or the one a code
+    /// mod's claim gave it (<see cref="TownSite.Claim"/>); null for none and for a town neither replaced nor claimed.
     /// </summary>
     public string? Faction { get; init; }
 
@@ -50,6 +50,7 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
         if (TownOf(db, Id) is not { } town) return null;
 
         if (ReplacementIn(db) is { } taken) town = TownSite.WithReplacement(town, taken);
+        else if (Faction is { } claimant) town = town with { Faction = claimant };
         return RadiusMultiplier > 0 ? town with { TownRadiusMult = RadiusMultiplier } : town;
     }
 
@@ -112,11 +113,11 @@ internal sealed class LevelViews(World world)
 
         _made = made;
         Revision++;
-        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret)
+        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Removed ? "" : s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret)
         {
             RadiusMultiplier = s.Town.TownRadiusMult,
             Replacement = s.Replacement?.Id,
-            Faction = s.Replacement is null ? null : s.Town.Faction,
+            Faction = s.Replacement is null && s.Claim?.Faction is null ? null : s.Town.Faction,
         })];
         return _states = Make(data);
     }
