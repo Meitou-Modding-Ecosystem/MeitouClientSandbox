@@ -508,7 +508,7 @@ sealed class UserConfig
     public string LevelEditorMod { get; set; } = "";
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
-    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
+    /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>) and wind speeds too (<see cref="Ui.WindUnits"/>).
     /// </summary>
     public SpeedUnit SpeedUnit { get; set; } = SpeedUnit.Mph;
     /// <summary>
@@ -558,7 +558,8 @@ sealed class UserConfig
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item (Interface settings, off by default).
+    /// Hovering an unequipped item shows the matching worn item; holding Shift also shows it while off
+    /// (Interface settings, off by default).
     /// </summary>
     public bool ItemComparison { get; set; }
 
@@ -1232,6 +1233,11 @@ sealed class UserConfig
     [WorldSetting]
     public bool FixRobotReply { get; set; } = true;
     /// <summary>
+    /// Let Fogmen use prisoner poles in other nests of their faction (Fixes settings, <see cref="Simulation.World.FogmenPolesFix"/>).
+    /// </summary>
+    [WorldSetting]
+    public bool FixFogmenPoles { get; set; } = true;
+    /// <summary>
     /// A prisoner you free thanks you even while its last line to you is still showing (Fixes settings, <see cref="Simulation.World.FreedThanksFix"/>;
     /// off: it says nothing and stays put, as the game does; docs/optional-fixes.md "Freed prisoners talked to just before stay silent").
     /// </summary>
@@ -1244,6 +1250,20 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public bool FixCaptiveLeader { get; set; } = true;
+    /// <summary>
+    /// Raids and visits stop outside a player outpost's nearest outer gate instead of picking inner partition gates, announcing from inside walls,
+    /// or activating inside sealed player bases (Fixes settings, <see cref="Simulation.World.RaidGateFix"/>; off: the original's last-built gate
+    /// lookup, inside-gate announcement reach, and anchor-only spawn repair; docs/optional-fixes.md "Raids activate and announce inside bases").
+    /// </summary>
+    [WorldSetting]
+    public bool FixRaidGate { get; set; } = true;
+    /// <summary>
+    /// A regenerating town or nest squad that still has someone alive keeps its survivors and spawns only its missing members (Fixes settings,
+    /// <see cref="Simulation.World.RegenerateMembersOnlyFix"/>; off: it drops its old characters and builds the squad afresh, as the game does;
+    /// docs/optional-fixes.md "Regenerating squads replace survivors").
+    /// </summary>
+    [WorldSetting]
+    public bool FixRegenerateMembersOnly { get; set; } = true;
     /// <summary>
     /// Characters kept fed by the game stop draining at their hunger floor instead of dipping below it and bouncing back every tick (Fixes settings,
     /// <see cref="Simulation.World.HungerFloorFix"/>; off: a slave at 100 hunger flickers between Starving and Hungry or Wounded, as in the game;
@@ -1341,7 +1361,7 @@ sealed class UserConfig
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
-    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>), unless it has a hauling job for a full storage that takes it.
     /// </summary>
     [WorldSetting]
     public bool CarryUnstoredOutput { get; set; } = true;

@@ -146,6 +146,12 @@ internal sealed class HudComposer : IDisposable
     readonly Multiplayer.MeitouPlayersWindow _playersWindow = new();
 
     /// <summary>
+    /// The chat titles dialog (<c>/titles</c>), drawn natively.
+    /// </summary>
+    readonly Multiplayer.MeitouTitlesWindow _titlesWindow = new();
+    readonly Multiplayer.MeitouHubWindow _hubWindow = new();
+
+    /// <summary>
     /// Unified Clans MOTD &amp; onboarding guide window, drawn natively.
     /// </summary>
     readonly Multiplayer.MeitouMotdWindow _motdWindow = new();
@@ -267,8 +273,14 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// The player's theme with their rust and plate opacity (<see cref="UiThemeCatalog.Resolve"/>, cached until any of them changes).
     /// </summary>
-    public UiTokens ThemeTokens =>
-        Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+    public UiTokens ThemeTokens
+    {
+        get
+        {
+            Themes.PaperLuminance = _renderer.Atlas.PaperLuminance;
+            return Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+        }
+    }
 
     /// <summary>
     /// Active HUD layout configuration (bound to <see cref="Config"/> or default).
@@ -356,6 +368,16 @@ internal sealed class HudComposer : IDisposable
     /// Left screen-X edge of the native Character Editor's right panel (0 when closed), so the top-right Feedback button stays clear of it.
     /// </summary>
     public float CharacterEditorRightPanelLeft => _characterEditor.LastRightPanelLeft;
+
+    /// <summary>
+    /// Live screen-space bounds of the Outpost dock from the last frame (empty when hidden).
+    /// </summary>
+    public UiRect OutpostBounds => _outpost.LastBounds;
+
+    /// <summary>
+    /// Live screen-space bounds of the right-hand Command dock from the last frame (empty when hidden).
+    /// </summary>
+    public UiRect CommandBounds => _command.LastBounds;
 
     #endregion
 
@@ -653,13 +675,18 @@ internal sealed class HudComposer : IDisposable
             runSpeedLabels, modPills, new DockButtons(ModHost, ctx), cacheAllowed, themeHash);
 
         if (inspector.Visible) ChristmasLights.DrawDock(player, _canvas, _inspector.LastBounds, baseScale * inspector.Scale);
-        if (command.Visible) ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
+        if (command.Visible)
+        {
+            ChristmasLights.DrawDock(player, _canvas, _command.LastBounds, baseScale * command.Scale);
+            _command.DrawSpeedTag(_canvas, player, baseScale * command.Scale);
+        }
 
         var outpostPlacement = layout.GetOrCreate(HudLayoutConfig.OutpostId);
         bool outpostWasCollapsed = outpostPlacement.Collapsed;
         _outpost.Draw(_canvas, player, outpostPlacement, width, height, baseScale);
         if (outpostPlacement.Collapsed != outpostWasCollapsed && Config is { } outpostCfg && outpostCfg.HudLayout is null)
             outpostCfg.HudLayout = _defaultLayout.Clone();
+        if (!EditOverlay.Active) player.HubWindow.DrawBanner(_canvas);
         bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
@@ -799,12 +826,7 @@ internal sealed class HudComposer : IDisposable
         _lastPlayer = player;
         bool messageOpen = player.FaithfulScreens.IsOpen("message");
         bool queueOpen = player.MultiplayerDialog.Joins?.QueueState is not null;
-        bool hasDialog = player.UiVisible
-            && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
-                || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
-                || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || queueOpen || player.HostMenu.IsOpen
-                || player.Players.IsOpen || player.Motd.IsOpen || player.Warning.IsOpen || player.RulesPrompt.IsOpen || messageOpen);
+        bool hasDialog = player.UiVisible && player.NativeFrontendDialogActive;
         _frontendDialogActive = hasDialog;
 
         _canvas.Tokens = ThemeTokens;
@@ -830,6 +852,8 @@ internal sealed class HudComposer : IDisposable
         bool drewJoinQueue = _joinQueueWindow.Draw(_canvas, player, width, height);
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
         bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
+        bool drewTitles = _titlesWindow.Draw(_canvas, player, width, height);
+        bool drewHub = !feedback.HiddenInShot(Multiplayer.HubWindow.Screen) && _hubWindow.Draw(_canvas, player, width, height);
         bool drewMotd = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.MotdScreen) && _motdWindow.Draw(_canvas, player, width, height);
         bool drewRules = !feedback.HiddenInShot(Multiplayer.MultiplayerLayouts.RulesScreen) && _rulesWindow.Draw(_canvas, player, width, height);
         bool drewWarning = _warningWindow.Draw(_canvas, player, width, height);
@@ -840,7 +864,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewJoinQueue || drewHostMenu || drewPlayers || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
+            || drewJoinQueue || drewHostMenu || drewPlayers || drewTitles || drewHub || drewMotd || drewRules || drewWarning || drewContext || drewMessage || drewShortcuts;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -1103,6 +1127,8 @@ internal sealed class HudComposer : IDisposable
             if (player.MultiplayerDialog.IsOpen && _multiplayerWindow.HandleKey(player, _input, key)) return true;
             if (player.HostMenu.IsOpen && _hostMenuWindow.HandleKey(player, _input, key)) return true;
             if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;
+            if (player.TitlesWindow.IsOpen && _titlesWindow.HandleKey(player, key)) return true;
+            if (player.HubWindow.IsOpen && _hubWindow.HandleKey(player, key)) return true;
             if (player.Motd.IsOpen && _motdWindow.HandleKey(player, key)) return true;
             if (player.RulesPrompt.IsOpen && _rulesWindow.HandleKey(player, _input, key)) return true;
             if (player.Warning.IsOpen && _warningWindow.HandleKey(player, _input, key)) return true;
@@ -1120,6 +1146,11 @@ internal sealed class HudComposer : IDisposable
 
         if (key == Key.Escape && _buildWindow.TryCancelGizmoDrag()) return true;
         if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
+        if (key == Key.Escape && !_input.CapturesKeyboard && _lastPlayer is { } escChat && escChat.Chat.ChannelsPopupOpen)
+        {
+            escChat.Chat.ChannelsPopupOpen = false;
+            return true;
+        }
         if (key == Key.Escape && !_input.CapturesKeyboard && _lastPlayer is { } escPlayer
             && escPlayer.FaithfulScreens.OpenIds is [.., DevTools.DebugRelationsLayout.Screen])
         {

@@ -32,6 +32,11 @@ sealed class GameOptions
     public bool AdaptivePatrolSpawns { get; set; } = Simulation.ServerScaling.Default.AdaptivePatrolSpawns;
 
     /// <summary>
+    /// Favour local destinations for wild patrols on a server.
+    /// </summary>
+    public bool LocalPatrols { get; set; } = Simulation.ServerScaling.Default.LocalPatrols;
+
+    /// <summary>
     /// Server-wide hostile campaign limit.
     /// </summary>
     public int RaidBudget { get; set; } = Simulation.ServerScaling.Default.RaidBudget;
@@ -112,6 +117,12 @@ sealed class GameOptions
     /// Disable player transactions at shop counters.
     /// </summary>
     public bool NoPlayerShops { get; set; }
+
+    /// <summary>
+    /// <c>--hide-speed-voters</c>: on a clans server only admins see who asks for which speed, everyone else how many do
+    /// (docs/replication.md "Replica session").
+    /// </summary>
+    public bool HideSpeedVoters { get; set; }
 
     /// <summary>
     /// Refuse players' feedback saves: the server's world never goes with a feedback report (docs/feedback.md).
@@ -243,6 +254,12 @@ sealed class GameOptions
     /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
     /// </summary>
     public bool PerPlayerVendorCats { get; set; }
+
+    /// <summary>
+    /// Multiplier on the item count rolled when stocking or restocking NPC vendor shops (<c>--vendor-stock-mult</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorStockMult"/>); 1: normal.
+    /// </summary>
+    public float VendorStockMult { get; set; } = 1;
 
     /// <summary>
     /// Maximum simultaneous melee attackers per NPC boss (null follows mode: 1 in Clans, 0 in Co-op; 0 uses normal game attack slots).
@@ -547,6 +564,16 @@ sealed class GameOptions
     public string? Motd { get; set; }
 
     /// <summary>
+    /// Optional Discord invite URL shown in the MOTD window (<c>--discord-url</c>).
+    /// </summary>
+    public string? DiscordUrl { get; set; }
+
+    /// <summary>
+    /// Optional Ko-fi page URL shown in the MOTD window (<c>--kofi-url</c>).
+    /// </summary>
+    public string? KofiUrl { get; set; }
+
+    /// <summary>
     /// Optional staff-only webhook for a new ticket number.
     /// </summary>
     public string? TicketWebhook { get; set; }
@@ -766,6 +793,12 @@ sealed class GameOptions
     /// null: the default (off).
     /// </summary>
     public bool? ReleaseNormalSpeed;
+
+    /// <summary>
+    /// <c>--release-normal-seconds</c>: with <c>--listen</c> and <see cref="ReleaseNormalSpeed"/> on, the unpaused seconds out of combat before
+    /// a seat's non-forced 1x speed vote is withdrawn; null: <see cref="ServerClockPolicy.NormalSpeedTimeoutSeconds"/> (30).
+    /// </summary>
+    public double? ReleaseNormalSeconds;
 
     /// <summary>
     /// When to use the 15 Hz clock on a dedicated server. Omission selects automatic switching.
@@ -1017,6 +1050,14 @@ sealed class GameOptions
     /// </summary>
     public bool StudioCompare;
     /// <summary>
+    /// <c>--studio-spin</c>: rotates the studio asset smoothly on a circular turntable platform (6 s per full revolution; captures 60 FPS frames under <c>--screenshot</c>).
+    /// </summary>
+    public bool StudioSpin;
+    /// <summary>
+    /// <c>--look-preset &lt;name|path&gt;</c>: applies a saved look preset (from the presets folder or a JSON file path) in headless screenshots and studio runs.
+    /// </summary>
+    public string? LookPreset;
+    /// <summary>
     /// <c>--terrain-sandbox [x,z]</c>: the empty world round a flat spot whose ground is a field of tiles, one per ground texture
     /// (GroundRelief.FieldCentre).
     /// </summary>
@@ -1208,6 +1249,7 @@ sealed class GameOptions
           --hub-costs <json>  Replacement tier bills keyed by tier number then item ID or cats.
           --raid-scaling <outposts|tier|off>  Clans: scale raid size by outpost count (default), by target tier or leave it unchanged.
           --adaptive-patrol-spawns <on|off>  Allow closer wild patrol spawns away from cameras when crowded (default on).
+          --local-patrols <on|off>  Encourage wild patrols to stay within two sectors of their spawn (default on).
           --raid-budget <n>          Maximum concurrent raids across the server (default 20, 0 queues all).
           --no-offline-raids [on|off]  Prevent hostile campaigns against offline factions (default on).
           --no-offline-break-ins [on|off]  Clans: stop NPCs breaking into offline clans' bases (default on).
@@ -1220,6 +1262,7 @@ sealed class GameOptions
           --shared-hidden-slots      hide slots for everyone even in PvP
           --dye-all-gear <mode>      player gear dye mode: off, per-item or on (default per-item)
           --no-player-shops          disable multiplayer shop counters
+          --hide-speed-voters        with --listen: in Clans only admins see who votes for which speed, the others how many do
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
                                      /quickload chat commands, in Clans only an admin's; each at most once a minute
@@ -1244,6 +1287,7 @@ sealed class GameOptions
           --real-day-billing         with --server: bill property upkeep, outpost upkeep and player rent per real UTC day instead of per game day
           --town-house-buyback <pct> with --server: NPC town buyback percentage of house price, 0-100 (default 75, 0 disables)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
+          --vendor-stock-mult <x>    with --server: multiplier on NPC vendor shop stock amounts, 0.1-10 (default 1)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead, held or unconscious for that many game hours is made again (default 0: never)
           --boss-regear <hours>      with --server: a looted or partially looted unique boss re-gears emptied slots after that many game hours unless kidnapped (default 72, 0: never)
@@ -1285,6 +1329,8 @@ sealed class GameOptions
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
+          --discord-url <url>        Optional Discord invite link shown in the MOTD window.
+          --kofi-url <url>           Optional Ko-fi link shown in the MOTD window.
           --ticket-webhook <url>     Private Discord notifications for new tickets.
           --moderation-webhook <url|outbox>  Send bans and warnings to Discord or a local bot.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -1299,6 +1345,7 @@ sealed class GameOptions
           --pause-when-empty         with --listen: stop the clock while no player is connected
           --admin-pause-key <on|off> with --listen: allow admins to toggle pause by keyboard (default off on dedicated servers)
           --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
+          --release-normal-seconds <s> with --listen: seconds out of combat before a dropped 1x vote (1-3600, default 30)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -1536,10 +1583,15 @@ sealed class GameOptions
 
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.HideSpeedVoters && g.Listen is null) throw new ArgumentException("--hide-speed-voters needs --listen <port>");
         if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
-        if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
-            throw new ArgumentException("--max-players, --join-rate, --max-queue, --pause-when-empty and --release-normal-speed need --listen <port>");
+        if ((g.MaxPlayers > 0 || g.JoinRate is not null || g.MaxQueue is not null || g.PauseWhenEmpty
+            || g.ReleaseNormalSpeed is not null || g.ReleaseNormalSeconds is not null) && g.Listen is null)
+        {
+            throw new ArgumentException("--max-players, --join-rate, --max-queue, --pause-when-empty, --release-normal-speed and "
+                + "--release-normal-seconds need --listen <port>");
+        }
 
         CheckListing(g);
         CheckListeners(g);
@@ -1682,6 +1734,9 @@ sealed class GameOptions
             case "--adaptive-patrol-spawns":
                 g.AdaptivePatrolSpawns = ParseOnOff(Next(), a);
                 break;
+            case "--local-patrols":
+                g.LocalPatrols = ParseOnOff(Next(), a);
+                break;
             case "--raid-budget":
                 if (!int.TryParse(Next(), out int budget) || budget < 0)
                     throw new ArgumentException("--raid-budget must be a nonnegative integer");
@@ -1722,6 +1777,9 @@ sealed class GameOptions
                 break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
+                break;
+            case "--hide-speed-voters":
+                g.HideSpeedVoters = true;
                 break;
             case "--no-feedback-saves":
                 g.NoFeedbackSaves = true;
@@ -1797,6 +1855,9 @@ sealed class GameOptions
                 break;
             case "--per-player-vendor-cats":
                 g.PerPlayerVendorCats = true;
+                break;
+            case "--vendor-stock-mult":
+                g.VendorStockMult = ParseVendorStockMult(Next());
                 break;
             case "--boss-attack-slots":
                 g.BossAttackSlots = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -1994,6 +2055,12 @@ sealed class GameOptions
             case "--motd":
                 g.Motd = Next();
                 break;
+            case "--discord-url":
+                g.DiscordUrl = Simulation.Replication.Protocol.MotdLinks.ParseDiscord(Next());
+                break;
+            case "--kofi-url":
+                g.KofiUrl = Simulation.Replication.Protocol.MotdLinks.ParseKofi(Next());
+                break;
             default:
                 return ParseConnectionOption(g, a, args, ref index);
         }
@@ -2069,6 +2136,9 @@ sealed class GameOptions
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
                 break;
+            case "--release-normal-seconds":
+                g.ReleaseNormalSeconds = ParseReleaseNormalSeconds(Next());
+                break;
             case "--combat-data":
                 g.CombatData = true;
                 break;
@@ -2132,6 +2202,18 @@ sealed class GameOptions
         TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
 
     /// <summary>
+    /// The multiplier of <c>--vendor-stock-mult</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinVendorStockMult"/> to
+    /// <see cref="Simulation.ServerScaling.MaxVendorStockMult"/>.
+    /// </summary>
+    static float ParseVendorStockMult(string value)
+    {
+        float mult = float.Parse(value, CultureInfo.InvariantCulture);
+        if (mult is >= Simulation.ServerScaling.MinVendorStockMult and <= Simulation.ServerScaling.MaxVendorStockMult) return mult;
+
+        throw new ArgumentException("--vendor-stock-mult must be from 0.1 to 10");
+    }
+
+    /// <summary>
     /// The multiplier of <c>--sparring-xp</c> <paramref name="value"/>, within <see cref="Simulation.ServerScaling.MinSparringXp"/> to
     /// <see cref="Simulation.ServerScaling.MaxSparringXp"/>.
     /// </summary>
@@ -2141,6 +2223,19 @@ sealed class GameOptions
         if (mult is >= Simulation.ServerScaling.MinSparringXp and <= Simulation.ServerScaling.MaxSparringXp) return mult;
 
         throw new ArgumentException("--sparring-xp must be from 0 to 10");
+    }
+
+    /// <summary>
+    /// The unpaused seconds of <c>--release-normal-seconds</c> <paramref name="value"/>, from
+    /// <see cref="ServerClockPolicy.MinNormalSpeedTimeoutSeconds"/> to <see cref="ServerClockPolicy.MaxNormalSpeedTimeoutSeconds"/>.
+    /// </summary>
+    static double ParseReleaseNormalSeconds(string value)
+    {
+        double seconds = double.Parse(value, CultureInfo.InvariantCulture);
+        if (seconds is >= ServerClockPolicy.MinNormalSpeedTimeoutSeconds and <= ServerClockPolicy.MaxNormalSpeedTimeoutSeconds)
+            return seconds;
+
+        throw new ArgumentException("--release-normal-seconds must be from 1 to 3600");
     }
 
     /// <summary>
@@ -2399,6 +2494,7 @@ sealed class GameOptions
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
             AdaptivePatrolSpawns = AdaptivePatrolSpawns,
+            LocalPatrols = LocalPatrols,
             RaidBudget = RaidBudget,
             NoOfflineBreakIns = NoOfflineBreakIns,
             LocalRaidSpawnsOverride = LocalRaidSpawns,
@@ -2430,6 +2526,7 @@ sealed class GameOptions
             RealDayBilling = RealDayBilling,
             TownHouseBuybackOverride = TownHouseBuyback,
             PerPlayerVendorCats = PerPlayerVendorCats,
+            VendorStockMult = VendorStockMult,
             BossAttackSlotsOverride = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
@@ -2890,6 +2987,12 @@ sealed class GameOptions
             case "--studio-compare":
                 g.StudioCompare = true;
                 break;
+            case "--studio-spin":
+                g.StudioSpin = true;
+                break;
+            case "--look-preset":
+                g.LookPreset = Next();
+                break;
             case "--terrain-sandbox":
                 g.TerrainSandbox = TerrainSandboxSpot;
                 if (i + 1 < args.Length && args[i + 1] == "cliffs")
@@ -2992,7 +3095,7 @@ sealed class GameOptions
                 g.Scene = Next().ToLowerInvariant();
                 break;
             case "--scene-frames":
-                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 200);
+                g.SceneFrames = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 1, 720);
                 break;
             case "--scene-every":
                 g.SceneEvery = Math.Max(int.Parse(Next(), CultureInfo.InvariantCulture), 1);

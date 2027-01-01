@@ -38,6 +38,7 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
         if (saved is null) return null;
 
         Version++;
+        NotifyResolved(ModerationActor.Server.Name, saved);
         Publish(sender: null, clients, saved, TicketAction.Resolve);
         return saved;
     }
@@ -80,8 +81,15 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
 
         Version++;
         if (action == TicketAction.Submit) settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, Reason: saved.Request));
+        else if (action == TicketAction.Resolve) NotifyResolved(client.PlayerName ?? "", saved);
         Publish(client, clients, saved, action);
     }
+
+    /// <summary>
+    /// Emits the resolution notice carrying the original ticket details, answering admin name and reply text.
+    /// </summary>
+    void NotifyResolved(string actor, SupportTicket saved) =>
+        settings.Notify?.Invoke(new(saved.At, saved.Id, saved.Name, actor, saved.Request) { Reply = saved.Reply });
 
     /// <summary>
     /// Refreshes the sender and viewers affected by the change without disturbing another moderator's selection.
@@ -115,27 +123,54 @@ sealed class HubTickets(HubSettings settings, HubReplies replies)
         if (all is null) result = TicketResult.Failed;
 
         bool admin = client.IsAdmin;
-        var visible = Visible(all ?? [], client.PlayerId, admin);
+        var list = all ?? [];
+        var visible = Visible(list, client.PlayerId, admin);
         int i = Math.Max(0, visible.FindIndex(t => t.Id == client.TicketId));
         var ticket = visible.Count == 0 ? null : visible[i];
         client.TicketId = ticket?.Id ?? 0;
         int previous = i > 0 ? visible[i - 1].Id : 0;
         int next = i + 1 < visible.Count ? visible[i + 1].Id : 0;
-        int open = admin ? visible.Count : visible.Count(t => t.Reply.Length == 0);
+        int open = admin ? list.Count(t => t.Reply.Length == 0) : visible.Count(t => t.Reply.Length == 0);
         bool unread = !admin && ticket is { Reply.Length: > 0, Read: false };
+        IReadOnlyList<TicketListEntry> items = admin ? BuildItems(visible) : [];
 
         replies.Ticket(client, new(admin, open, previous, next, client.TicketId, ticket?.Name ?? "", ticket?.Request ?? "",
-            ticket?.Reply ?? "", unread, result));
+            ticket?.Reply ?? "", unread, result) { Items = items });
     }
 
     /// <summary>
-    /// The queue or the player's own requests, in browsing order.
+    /// The queue or the player's own requests, in browsing order. Admins see open tickets oldest first, then resolved newest first.
     /// </summary>
     static List<SupportTicket> Visible(IReadOnlyList<SupportTicket> all, string owner, bool admin)
     {
-        if (admin) return [.. all.Where(t => t.Reply.Length == 0)];
+        if (!admin)
+            return [.. all.Reverse()
+                .Where(t => t.Owner == owner)];
 
-        return [.. all.Reverse()
-            .Where(t => t.Owner == owner)];
+        var open = all.Where(t => t.Reply.Length == 0)
+            .OrderBy(t => t.Id);
+        var resolved = all.Where(t => t.Reply.Length > 0)
+            .OrderByDescending(t => t.Resolved ?? DateTime.MinValue)
+            .ThenByDescending(t => t.Id);
+        return [.. open.Concat(resolved)
+            .Take(TicketPage.MaxItems)];
+    }
+
+    /// <summary>
+    /// Builds compact browser rows for the admin ticket list.
+    /// </summary>
+    static TicketListEntry[] BuildItems(List<SupportTicket> visible)
+    {
+        var items = new TicketListEntry[visible.Count];
+        for (int i = 0; i < visible.Count; i++)
+        {
+            var t = visible[i];
+            string preview = t.Request.Length <= TicketPage.PreviewLimit
+                ? t.Request
+                : t.Request[..(TicketPage.PreviewLimit - 1)] + "…";
+            items[i] = new(t.Id, t.Name, preview, t.Reply.Length > 0);
+        }
+
+        return items;
     }
 }

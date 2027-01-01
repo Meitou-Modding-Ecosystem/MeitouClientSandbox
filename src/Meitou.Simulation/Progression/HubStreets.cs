@@ -20,6 +20,11 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     const string Torch = "42309-Newwworld.mod", Bench = "3461-otto.mod", StallA = "5248-TwoStorey.mod", StallB = "5251-TwoStorey.mod";
 
     /// <summary>
+    /// Clearance around the midpoint of each new wall panel.
+    /// </summary>
+    internal const float WallClearance = 105;
+
+    /// <summary>
     /// One quarter turn along a street.
     /// </summary>
     const float Quarter = MathF.PI / 2;
@@ -40,6 +45,18 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
     /// Tall road lamp.
     /// </summary>
     const string Lantern = "5332-gamedata.base";
+
+    /// <summary>
+    /// Planned cumulative civilian walker count at <paramref name="tier"/>.
+    /// </summary>
+    internal static int Walkers(int tier)
+    {
+        int count = 0;
+        int limit = Math.Clamp(tier, 0, Corners.Length);
+        for (int i = 0; i < limit; i++) count += Corners[i].Length;
+
+        return count * HubPedestrians.WalkersPerCorner;
+    }
 
     /// <summary>
     /// Keep a lane through the east gate at Z = -82 and run the cross streets between the shop fronts.
@@ -444,7 +461,7 @@ sealed class HubStreets(World world, TownSite site, TownSwaps swaps, List<TownBu
             var ends = WallLine.Ends(part.Data, part.Position, part.Rotation);
 
             // A replacement occupies the old wall's own footprint, right up to its adjoining stair.
-            if (!existingLine && Obstructed((ends.Start + ends.End) / 2, 105)) continue;
+            if (!existingLine && Obstructed((ends.Start + ends.End) / 2, WallClearance)) continue;
 
             Add(key + "-" + i, part.Data.Id, part.Position, part.Rotation);
         }

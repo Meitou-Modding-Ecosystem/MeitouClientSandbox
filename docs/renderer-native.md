@@ -54,6 +54,28 @@ new driver version starts clean. Only the game's device guards (tests' devices d
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
 
+In-process pipeline metrics (`VK_KHR_pipeline_executable_properties`, `PipelineExecutableMetrics`) are strictly opt-in
+(`VulkanDeviceOptions.PipelineExecutableProperties`, `--bench-shader-stats`, or `MEITOU_PIPELINE_STATS=1|<path.json>`); normal runs do not
+enable the extension or change pipeline creation flags.
+- **Cache isolation** (**Observed**, RADV Mesa 26.3.3, `MESA_SHADER_CACHE_DISABLE=true`, 4 CS + 2 GFX): `CreateCaptureStatisticsBitKhr` adds
+  ~0.22% inside its own cache (405,752 -> 406,652 B) with unchanged generated code, but changes the `VkPipelineCache` key so mixing flagged
+  and unflagged runs triggers full recompiles and ~2x cache bloat (812,368 B). `CreateCaptureInternalRepresentationsBitKhr` stays decoupled and
+  off by default because it inflates cache size ~51x (20.9 MB for the same 6 pipelines). `VulkanDevice` alone owns the bypass policy
+  (`ShouldBypassDiskPipelineCache`): whenever either flag is active it uses an in-memory cache only, never reading or writing
+  `PipelineCachePath`.
+- **Diagnostic I/O safety**: `VulkanDisplay.Dispose()` flushes `MEITOU_PIPELINE_STATS` output inside a guard before `finally`-protected GPU
+  teardown so file-system failures log to stderr without skipping resource release or masking an unwinding exception.
+- **Cross-vendor & CI**: typed `AcoExecutableStats` populates only on `DriverId.MesaRadv`. **Observed** (RTX 5070 Ti Laptop GPU, NVIDIA
+  620.85.02): NVIDIA returns 5-6 different stats without occupancy/spills/ISA mix and adds a `0x10_0000_0000` upper-bit sentinel to
+  `Local Memory Size`, so non-RADV stats remain verbatim raw strings. **Observed** (Mesa 26.3.3 `llvmpipe`): lacks the extension and falls
+  back cleanly; Metal/MoltenVK do not expose it. Keep `ShaderComplexityTests` as the GPU-free cross-platform gate; GPU tests assert portable
+  zero-spill/scratch invariants rather than architecture-specific VGPR/wave ceilings.
+- **GPL invariant** (**Observed**, RADV Mesa 26.3.3): when using `VK_EXT_graphics_pipeline_library`, every `CreateLibraryBitKhr` sub-library
+  linked into a flagged pipeline must also pass `PipelineFactory.PipelineExecutableFlags(device)`. Flagging only the link call returns
+  `Result.Success` with `Instructions`, `Latency`, `VALU`, `Hash` and `Pre-Sched` silently zeroed; linked GPL handles report
+  `Driver pipeline hash = 0` and differ in codegen from monolithic pipelines, so records tag `CompilationMode` (`monolithic`,
+  `gpl-fast-link`, `gpl-lto`).
+
 Lost device: submissions, fence waits, acquire and present go through `VulkanDevice.Check`, which writes `DeviceFault`'s report to the log once
 before the call throws (`vulkan    device lost at ...`: frames, video memory, then VK_EXT_device_fault's description, fault addresses and vendor
 codes where the device has the extension). `MEITOU_DIAG_FAULT=1` adds what the addresses need to be read: `GpuAddressLog` (the ranges the driver
@@ -168,15 +190,14 @@ them to Vulkan (the front face flips: GL's counter-clockwise is Vulkan's clockwi
 depth is a 32-bit float). A second backend maps them to itself.
 Depth: clip depth is 0..1 on both backends (no `VK_EXT_depth_clip_control`, no vertex remap); the stored depth is z/w. The scene
 targets (scene depth, reflection, hover mask, markers, the particle and water depth copies derived from the scene's) are one
-reversed 32-bit float buffer on Vulkan: cleared to 0, near plane 1, far plane (the view distance) 0, compared GREATER/GEQUAL.
+reversed 32-bit float buffer on both Vulkan and Metal: cleared to 0, near plane 1, far plane (the view distance) 0, compared GREATER/GEQUAL.
 `DepthConvention` is the one place for the clear, the compare, the projection (`Perspective`, `Apply`), the wireframe bias
 (`TowardViewer`) and the GLSL helper (`Glsl`: `depthIsSky`, `depthViewZ`, `depthOf`, `depthStep`, `DEPTH_SKY`/`DEPTH_NEAREST`, selected
-by the `MEITOU_DEPTH_REVERSED` define the Vulkan compiler adds). Renderers keep stating GL compare semantics; `GlConventions` maps them
-literally. Shadow maps, previews, icons and bakes stay conventional (clear 1, Less). Metal is conventional (`DepthConvention.Reversed`
-false). View-depth step of one float ulp, derived: reversed `1.2e-7 z` at any distance; conventional `1.2e-7 z^2 / near`.
-The scene's near clip plane is `WorldCamera.ClipNear` = `n f / (2 f - n)` (about half of `Near`): **Verified** (swamp-low screenshot,
+by the `MEITOU_DEPTH_REVERSED` define both backends' compilers add). Renderers keep stating GL compare semantics; `GlConventions` / `MetalConventions` map them
+literally. Shadow maps, previews, icons and bakes stay conventional (clear 1, Less). View-depth step of one float ulp, derived: reversed `1.2e-7 z` at any distance; conventional `1.2e-7 z^2 / near`.
+The scene's near clip plane is `WorldCamera.ClipNear` = `n f / (2 f - n)` (about half of `Near`) on both backends: **Verified** (swamp-low screenshot,
 master against the branch, mean difference 4.0 -> 0.04) that the former -1..1 clip volume over a 0..1 depth matrix drew down to there, and a
-near chimney vanished when the reversed scene clipped at `Near`. Metal (always 0..1) keeps `Near`. `Near` stays the rule for the shadows'
+near chimney vanished when the reversed scene clipped at `Near`. `Near` stays the rule for the shadows'
 fit and the close particles.
 The resources and the commands below them are the same question: [resource-layer](resource-layer.md).
 

@@ -3,6 +3,24 @@
 Original behaviour that is faithful but reads as a bug. Each entry gets a setting on the Fixes page that changes it (off keeps the
 original's behaviour), or is to get one.
 
+## Long patrols on servers
+
+- **Original** ([patrol task](game/factions-squads-towns.md#off-screen-world)). Saved homeless squads have no home tether.
+  The fallback can pick the first eligible active sector anywhere in their biome group.
+- **Multiplayer only**. More players can keep a large area active. The [local patrols server option](dedicated-server.md#server-config)
+  favours short trips without setting a hard boundary. Single-player keeps the original rules.
+
+## Fogmen carrying captives between nests (#4253)
+
+- **Original** (**Observed**, Kenshi 1.0.65 comparison in [#4253](https://github.com/VlcekM/MeitouClient/issues/4253), without mods):
+  Fogmen visiting another Fog Deathyard turn back towards their mission town. Outside the nest they can choose its poles again,
+  repeating the trip until they reach a pole or drop the captive ([goals 112 and 281](game/ai-tasks.md)).
+- **Fix** ("Fogmen share prisoner poles", `World.FogmenPolesFix`, on by default): a Fogman carrying a living captive can use a free
+  pole of its own faction in the current nest even when its mission points elsewhere. Pole positions and reservations stay unchanged.
+  **Verified** in `rebirth.mod` by reading Fog Deathyard's faction and debris building links to Fogmen (`18893-rebirth.mod`) and
+  Prisoner Pole (`18913-small_changes_otto.mod`). **Observed** in a replay of the #4253 save without mods, a visiting Fogman
+  chose a pole in the local nest while its mission still pointed to another nest and locked the captive there.
+
 ## Robot replies for organic talkers (#1468)
 
 - **Original** (**Verified**, rebirth.mod records and a headless probe of the #1468 save): the Skeleton Doctor's `skeleton doc` (64667-rebirth.mod) opens
@@ -54,8 +72,10 @@ original's behaviour), or is to get one.
   job) and marks it an escaped slave at once, unless it still sits in its unlocked cage (`LockSystem.StayFreeIfSlave`) (#2144: state 2 through the setter, `FixtureRegistry.TagEscaped`, as DA 25 does: the
   owner kept, wanted marker 250 s, the hour stamped). It is then treated as any escaped slave: the owner's guards and slavers who see it
   while marked wanted call it out (event 36) and catch it, its owner's watchers take it up for processing, and it lies low into an ex-slave
-  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage while it is marked freed, in state 1 or once tagged escaping (2), so it
-  stays out until its line runs. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
+  after 12 hours ([carry-loot](game/carry-loot.md#escaped-slaves-lie-low)). 172's finder gives such a slave no cage until it is enslaved again or free (`CharacterCold.SlaveLetOut`), as a
+  slave (1), an escaped slave (2) or an ex-slave (3). The status mark "freed" did not hold it: it ends outside every town, and an ex-slave was not covered, so a slave
+  freed the day before was found back in a cage and walked in again after each release (#4692). An escaped slave or ex-slave the player lets out of a cage is treated
+  the same way and keeps its state. Without the split the line's `change AI` went to the shop's whole slave squad, whose leader may still be caged,
   and the freed slave stood still; a slaver who sees it while the `slave escape` dialogue's 0.33 h repetition limit runs tags it escaping in
   silence (state 2 resets the obedience mark), and it walked back into a cage (#2054). **Observed** (headless probe of the #2054 save, a
   Slave Traders' shop slave let out next to the Slaver Boss): with the fix it runs off out of town (goal 127 Run away hometown). The finder half is for the slavers' shop slaves (Slave
@@ -90,6 +110,16 @@ original's behaviour), or is to get one.
   it carries it. A builder with no room for the material passes its builder job over until something makes room
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
+
+## Workers fill up while their storage is full
+
+- **Original** (**Verified**, [blocked output](game/buildings-production.md#blocked-output)): at a full crafting bench no storage serves, whether
+  none exists or all are full, the operator takes the finished items into its inventory until one no longer fits. At any other full machine it
+  stops.
+- **Fix** (Advanced settings `Workers carry what no storage takes`, on by default): the operator carries the output of any full machine, but takes
+  nothing from a machine or bench while its job list has a "Hauling to" job for a storage or machine that takes the item and is full, so its
+  inventory stays free for its other jobs. A job whose target is out of the storage finder's range of the machine does not count, so a miner in the
+  wild still fills up. Storages with room are used as before, assigned or not.
 
 ## Repair beds for skeletons (#3060)
 
@@ -375,6 +405,32 @@ original's behaviour), or is to get one.
   passes over a wanted item the worker has no room for and, with none left it can take, takes the finished item before another leftover, so the
   bench gets room. Off keeps the original's choice.
 
+## Guards carry prisoners past the jail
+
+- **Original** (**Verified** by decompiling `FUN_1405a51e0` and `FUN_1405a0f10`): a guard can keep an overlapping outpost as its
+  [status town](game/carry-loot.md#the-status-town) all the way home. [Cage goals](simulation.md#town-duties) score zero while that town
+  differs from the guard's mission town.
+- **Fix** ("Guards stop passing bodies", `ArrestSystem.LiftFix`, on by default): a bounty guard can choose a cage despite an outpost status
+  when its mission is its home town and its position resolves to that placed town. This leaves the status town and cage search unchanged.
+  **Verified** in `ArrestTests` with overlapping towns, including outside the home town and with the setting off.
+- **Original** (**Verified** by disassembly of [DA 29](game/economy.md#117-arrest) and decompilation of
+  [goal 112](game/ai-tasks.md#arrest-and-prison-rows) and `FUN_14059e1a0`). A new capture clears the order queue. The lift scores
+  zero with full hands. The cage check can count a disguised prisoner as friendly.
+- **Guards stop passing bodies** also keeps a second arrest from replacing the current prisoner's cage order. At home, a guard with
+  no orders and no cage goal resumes delivery when a cage is free. The guard sees through the uniform of a living captive who has
+  a bounty with its faction or is its current or former slave. **Observed** on a multiplayer save at Rebirth near midnight, camera
+  over the town centre. Two Holy Sentinels with no cage goal went shopping or stood idle with former slaves, one in disguise.
+  With the fix both jailed their prisoners.
+- **Original** (**Verified** by decompiling `FUN_14099c110`, `FUN_140335480` and `FUN_140927120`): Remove Home Intruder (223) lifts a
+  knocked-out stranger in the squad's home, and 224 carries it past the home's first door. For a home with no door it takes it to the
+  [exit point](simulation.md#town-duties) of the home's town, which is the town's centre when it has no gates. Nothing asks whether that
+  point lies in the home itself. **Observed** in Meitou on the #4626 save: the Genesis mod's Scraphouse has its centre inside the doorless
+  factory its guards live in, so three guards laid the same bodies down and lifted them again about every second.
+- **Guards stop passing bodies** also leaves such a body where it lies (`TownGoals.BackInHome`). A guard who can cage it still lifts it and
+  takes it to the cage. **Observed** on the same save: the guards kept to their posts and the bodies stayed down.
+- **Guards stop passing bodies** also skips goal 254 kidnapping outside war assaults when neither the character's running lists nor any other
+  slotted package on its blackboard carries a cage or throw-out destination goal (`KidnapGoals.TownFactor`, `TownGoals.NowhereToTakeOnBlackboard`).
+
 ## Town guards ignore resident shops of another faction
 
 - **Original** (**Verified**, merged base data `rebirth.mod` and decompile/simulation rules): `mini robot workshop adv` (Mongrel, `95790-rebirth.mod`)
@@ -392,9 +448,42 @@ original's behaviour), or is to get one.
   non-fence shops in the same town apply the same-faction fence penalty (`TradeSystem.FenceOdds`) instead of the `Adventurer` bypass. Off keeps
   the original faction-only checks.
 
+## Regenerating squads replace survivors
+
+- **Original** (**Verified**, disassembly of `FUN_1404ffad0` and `FUN_14092a020`): when a town or nest platoon marked for regeneration enters the
+  world, the game deletes its surviving characters and rebuilds the entire squad from its template, losing renamed or edited survivors.
+- **Fix** (Fixes setting "Regenerating squads keep survivors", `World.RegenerateMembersOnlyFix`, on by default): when a regenerating platoon still
+  has living members (`PopulationSystem.HasLivingToKeep`), it spawns its survivors as saved or stored and only spawns its missing template members
+  (`PopulationSystem.TopUpRegenerated`, promoting a saved platoon via `AdoptSaved`). Wiped squads still regenerate from scratch. Off keeps the
+  original full replacement.
+
 ## Groups split up and leave slow members behind
 
 - **Original** (**Observed** in play): each character of a move order searches for itself, so a group can take different ways round an obstacle.
   In Group speed all are given the slowest one's top speed, but a race with a low acceleration (Garru) reaches it much later and stays behind.
-- **Fix** (Fixes settings "Groups keep to one route", "Groups wait for slow members" and "Everyone starts and turns alike",
-  `UserConfig.GroupTravel`, on by default, not on servers): [group travel](game/group-travel.md).
+- **Fix** (Fixes settings "Groups keep to one route", with "Smarter group routes" below it, and "Groups wait for slow members", on by default, and
+  "Start and turn alike", off by default; `UserConfig.GroupTravel`, not on servers): [group travel](game/group-travel.md).
+
+## Long routes lead into dead ends, and orders out of reach are dropped
+
+- **Original** (**Observed** in play): a long trip can turn back from a dead end more than once, and a move order to a place that cannot be reached
+  is dropped.
+- **Fix** (Fixes settings "Better long routes" and "Walk as near as possible", `UserConfig.GroupTravel`, on by default, not on servers):
+  [long routes and goals out of reach](game/group-travel.md#long-routes-and-goals-out-of-reach).
+
+## Raids activate and announce inside bases
+
+- **Original** (**Verified**, decompile of `FUN_140929560`, `FUN_140506d30`, `FUN_1409c70f0` and `FUN_1404ffad0`; [factions](game/factions-squads-towns.md#campaigns)):
+  a player outpost's waypoint (`Town::getPositionOutsideTownGates(200)`) walks its `is gateway` set in last-built order and takes the first gate
+  whose own code is 0 or unknown, ignoring approach side and inner partition gates; state 131 (`atPackageTarget`) checks `< 250` from that `+200`
+  point without checking whether the speaker stands inside walls; phase-0 arrival requires `< 0.8 × radius` from the centre even when the outer
+  gate sits farther out; and `FUN_1404ffad0`'s activation repair runs only when the squad's own position already has gate code 0 inside the player
+  town, leaving squads whose anchor lies inside walls untouched.
+- **Fix** (Fixes setting "Raids wait outside outer gates", `World.RaidGateFix`, on by default): `TownExit` classifies outer vs inner partition
+  gates on player outposts (accepting reversed outer gates facing outward, orienting unsealed/unlabelled gates outward, falling back to the
+  outermost gate rather than the centre, and picking the qualifying outer gate nearest the approaching raid); `AiSystem.PlanContext.AtPackageTarget`
+  tests the leader's `WarPoint` and refuses characters inside sealed walls; `PopulationCampaigns.Arrived` also accepts standing within 250 of that
+  outer gate; `PopulationRoaming.EvictFromPlayerBase` relocates non-player stand-ins out of sealed player walls (and phase-0 campaigns out of gated
+  target outposts) to walkable ground outside the nearest outer gate before spawning members (sparing captives, dead squads, town-bound residents,
+  wild squads, and non-campaign contracted allies/mercenaries); and `MoveOutOfPlayerWalls` also repairs inside-walls members when the squad's
+  code-0 place sits outside the outpost's radius. Off keeps the original behaviour.

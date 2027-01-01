@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Crime;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -92,6 +93,12 @@ public sealed partial class FixtureRegistry
     /// The buildings whose squad's initial door state was applied.
     /// </summary>
     readonly HashSet<string> _initialApplied = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The cages of the nests out of the world that the original would have in its zone files: the ones that held somebody, and the loaded save's own
+    /// (<see cref="NestPiece.FromSave"/>), as they were left.
+    /// </summary>
+    readonly List<NestCage> _leftCages = [];
 
     /// <summary>
     /// The Open to public flag of the player's town buildings (the original's Building+0xc8, saved as <c>is public day</c>): set by the panel or
@@ -1194,6 +1201,8 @@ public sealed partial class FixtureRegistry
 
         if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
+        _transferredOwners.Remove(building);
+        _given.Set(building, false);
         _rebuilt.Remove(building);
         if (_publicFlags.Remove(building) | _accessTiers.Remove(building)) AccessRevision++;
         _levelPublic.Remove(building);
@@ -1215,7 +1224,7 @@ public sealed partial class FixtureRegistry
 
         // Saved as a human faction's (the player's, or a clan's from the sidecar): bought, and saved again as such; unless a code mod took it over
         // with its contents (TakeOverBuilding).
-        bool players = owner != levelOwner && data.Relations.IsHuman(owner);
+        bool players = data.Relations.IsHuman(owner) && (owner != levelOwner || _given.Contains(b.Key));
         bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
@@ -1313,27 +1322,32 @@ public sealed partial class FixtureRegistry
         int dummy = 0;
         foreach (var piece in b.Furniture)
         {
-            if (piece.Kind != HomeSpotKind.Training || piece.Record is not { } dummyRecord) continue;
+            if (piece.Kind != HomeSpotKind.Training || piece.Record is null) continue;
             if (!layoutObjects && piece.Piece is not null)
             {
                 dummy++;
                 continue;
             }
 
-            list.Add(new Fixture
-            {
-                Id = DummyId(b.Key, dummy++),
-                Building = b.Key,
-                Kind = FixtureKind.Training,
-                Site = site,
-                Owner = owner,
-                Position = piece.Position,
-                Yaw = piece.Yaw,
-                RecordId = dummyRecord,
-                HostRecordId = b.BuildingId,
-            });
+            list.Add(DummyOf(b.Key, dummy++, piece, site, owner, host: b.BuildingId));
         }
     }
+
+    /// <summary>
+    /// The fixture of the <paramref name="index"/>th training dummy of <paramref name="building"/>, a building of record <paramref name="host"/>.
+    /// </summary>
+    static Fixture DummyOf(string building, int index, HomeSpot dummy, int site, int owner, string host) => new()
+    {
+        Id = DummyId(building, index),
+        Building = building,
+        Kind = FixtureKind.Training,
+        Site = site,
+        Owner = owner,
+        Position = dummy.Position,
+        Yaw = dummy.Yaw,
+        RecordId = dummy.Record!,
+        HostRecordId = host,
+    };
 
     /// <summary>
     /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
@@ -1458,7 +1472,7 @@ public sealed partial class FixtureRegistry
 
         if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b, FloorOf(site)));
         IndexBuilding(site.Id, list);
-        if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
+        if (Saved?.GetValueOrDefault(site.LoadedKey) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
 
         SyncDoors(site.Id);
@@ -1532,7 +1546,8 @@ public sealed partial class FixtureRegistry
     static FixtureFloor? FloorOf(Construction.BuildSite site) => site.Parent is { } parent ? new FixtureFloor(parent, site.Floor) : null;
 
     /// <summary>
-    /// Registers a camp building's cage, lock or bed (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit camp's bedroll, #362),
+    /// Registers a camp building's cage, lock, bed, training dummy or seat (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit
+    /// camp's bedroll, #362),
     /// owned by the camp's faction: a nest's is marked (<see cref="Fixture.Nest"/>) and has its <paramref name="wild"/> site, a town's has the town's
     /// <paramref name="site"/>. Then binds the held characters whose <see cref="CharacterCold.InWhat"/> names it. A piece with none is left out.
     /// </summary>
@@ -1540,6 +1555,25 @@ public sealed partial class FixtureRegistry
     {
         RegisterCampPiece(world, data, piece, owner, site, wild);
         Bind(world, wholeCamp: false);
+    }
+
+    /// <summary>
+    /// A nest can keep an occupied pole in the zone building list. Its prisoner names the zone key and the placement has ground-relative Y.
+    /// </summary>
+    internal void AddSavedCages(World world, PopulationData data, NestLayout layout, Data.Save.Hand nest)
+    {
+        if (SavedPieces is null) return;
+
+        foreach (var piece in SavedPieces.OfNest(nest))
+        {
+            var item = piece.Instance;
+            if (data.Db.Find(item.Target) is not { } record || Lockable(data.Db, record) != FixtureKind.Cage) continue;
+
+            string id = BuildingKey.Of(piece.Zone.Coordinate, item.Id);
+            var at = item.Position;
+            at.Y = world.Walkability.TerrainHeight(at.X, at.Z);
+            NestFurniture.RestoreCage(layout, new NestPiece(id, item.Target, at, item.Rotation) { FromSave = true });
+        }
     }
 
     /// <summary>
@@ -1553,14 +1587,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Registers the cage, lock and bed of one camp building; it binds nobody.
+    /// Registers the cage, lock, bed, training dummy or seat of one camp building; it binds nobody.
     /// </summary>
     void RegisterCampPiece(World world, PopulationData data, NestPiece piece, int owner, int site, int wild)
     {
         if (_byBuilding.ContainsKey(piece.Id) || data.Db.Find(piece.Record) is not { } record) return;
         var kind = Lockable(data.Db, record);
         var bed = BedDataOf(data.Db, record);
-        if (kind is null && bed is null) return;
+        var furniture = TownBuildings.FurnitureSpot(data.Db, record, piece.Position, TownBuildings.YawOf(piece.Rotation));
+        bool seat = furniture is { } sat && IsRegisterableSeat(sat);
+        bool dummy = furniture is { Kind: HomeSpotKind.Training };
+        if (kind is null && bed is null && !seat && !dummy) return;
         var list = new List<Fixture>();
         if (kind is { } k)
         {
@@ -1571,14 +1608,59 @@ public sealed partial class FixtureRegistry
         }
 
         if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b, floor: null));
+        if (dummy) list.Add(DummyOf(piece.Id, 0, furniture!.Value, site, owner, host: record.StringId));
+        if (seat) RegisterSeat(piece.Id, 0, furniture!.Value, site, owner);
         foreach (var f in list)
         {
             f.Nest = site < 0;
             f.Wild = wild;
             f.OnHome = piece.OnHome;
         }
+
+        if (wild >= 0) RestoreCage(wild, piece, list);
         IndexBuilding(piece.Id, list);
     }
+
+    /// <summary>
+    /// A nest's cage takes its lock as it was when the nest last left the world, found by its site and place (its number can be another's since,
+    /// <see cref="BindByPlace"/>). A saved one takes it from the loaded save the first time its nest stands.
+    /// </summary>
+    void RestoreCage(int wild, NestPiece cage, List<Fixture> list)
+    {
+        int i = _leftCages.FindIndex(l => l.Site == wild && l.Piece.Record == cage.Record && Vector3.DistanceSquared(l.Piece.Position, cage.Position) < 1);
+        if (i >= 0)
+        {
+            foreach (var f in list) f.Lock?.Take(_leftCages[i].Lock);
+            _leftCages.RemoveAt(i);
+        }
+        else if (cage.FromSave && Saved?.GetValueOrDefault(cage.Id) is { } state)
+        {
+            Restore(StateKeys.Of(state), cage.Id, list, level: false);
+        }
+    }
+
+    /// <summary>
+    /// The scattered cages of the wild nests that hold somebody, or did when their nest left the world: what the original writes into the zone file
+    /// (<c>FUN_140550120</c>, docs/formats/save.md "Zone files"). The loaded save's own have their entry already.
+    /// </summary>
+    internal IEnumerable<NestCage> HeldNestCages(World world)
+    {
+        foreach (var (site, _) in world.NestBuildings.Standing)
+        {
+            foreach (var piece in world.NestBuildings.Of(site))
+            {
+                if (!piece.FromSave && CageOf(piece) is { Occupant.IsNone: false } f) yield return new NestCage(site, piece, f.Owner, f.Lock!);
+            }
+        }
+
+        foreach (var left in _leftCages)
+            if (!left.Piece.FromSave) yield return left;
+    }
+
+    /// <summary>
+    /// The cage a nest's piece is, with its lock; null for any other piece.
+    /// </summary>
+    Fixture? CageOf(NestPiece piece) => Find(piece.Id) is { Kind: FixtureKind.Cage, Lock: not null } f ? f : null;
 
     /// <summary>
     /// The bed of a building standing on its own (placed by the player or by a camp) on <paramref name="floor"/>: lain in at its position marker,
@@ -1633,6 +1715,11 @@ public sealed partial class FixtureRegistry
                 LetGoSuspended(world, f);
                 if (!f.Occupant.IsNone) Release(world, f.Occupant);
             }
+
+            // One still taken here held somebody who left the world before it.
+            if (CageOf(piece) is { Wild: >= 0 } cage && (piece.FromSave || !cage.Occupant.IsNone))
+                _leftCages.Add(new NestCage(cage.Wild, piece, cage.Owner, cage.Lock!));
+
             Unregister(world, piece.Id);
         }
     }
@@ -1903,10 +1990,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on a floor within
-    /// <see cref="WorkHeight"/> of the container in its room (the original walks to <c>getPositionMarker</c>, docs/game/buildings-production.md
-    /// "Work distance"), else its position; null for no container. Never walk to a container's position: it lies in the container's collision, its
-    /// floor point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
+    /// The one way to choose where a walk to a container ends: its use node nearest <paramref name="from"/> that stands on the container's own floor
+    /// (<see cref="Perception.SightMap.OnFloorOf"/>) in its room, also for one stacked on other furniture, else that floor beside the furniture that
+    /// covers the nodes; for one without use nodes, that floor beside its position (#4416); failing those, a node on any floor within
+    /// <see cref="WorkHeight"/> of it there, else its position; null for no container. The original walks to <c>getPositionMarker</c>
+    /// (docs/game/buildings-production.md "Work distance"). Never walk to a container's position: it lies in the container's collision, its floor
+    /// point could be the terrain outside the wall, out of <see cref="InStoreRoom"/>, and under a large box the floor has no polygon (#2912).
     /// </summary>
     internal static Vector3? WalkSpot(World world, GameDatabase db, string id, Vector3 from)
     {
@@ -1915,7 +2004,64 @@ public sealed partial class FixtureRegistry
         Vector3? Stand(Vector3 node) =>
             world.Walkability.FloorNear(node.X, node.Z, box.Position.Y, WorkHeight) is { } floor && InStoreRoom(world, box, floor) ? floor : null;
 
-        return NodeNear(db, box, from, Stand) ?? box.Position;
+        // On top of a tall chest the box can be nearer the level above than its own floor.
+        const float stacked = ContainerAccess.StackedHeight;
+        Vector3? OnItsFloor(Vector2 at)
+        {
+            var floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y, WorkHeight);
+            if (floor is not { } level || !world.Sight.OnFloorOf(world, box, level))
+                floor = world.Walkability.FloorNear(at.X, at.Y, box.Position.Y - stacked / 2, stacked / 2);
+
+            return floor is { } f && ContainerAccess.SameFloor(world, box, f) && world.Sight.OnFloorOf(world, box, f) && InStoreRoom(world, box, f)
+                ? f
+                : null;
+        }
+
+        // The furniture under it can cover every spot: the first floor going outward, a step at a time (engine choice), from which the container is
+        // still in use range.
+        float reach = MathF.Min(StillReachFactor * MathF.Max(box.UseRange, ContainerAccess.ContainerReach), ContainerAccess.TradingRange);
+        var origin = new Vector2(box.Position.X, box.Position.Z);
+        Vector3? Outward(Vector2 at, Vector2 way)
+        {
+            for (float step = 5; step < reach; step += 5)
+            {
+                if (OnItsFloor(at + way * step) is not { } floor) continue;
+
+                var stand = new Vector2(floor.X, floor.Z);
+                if (Vector2.Distance(stand, at) < reach && Vector2.Distance(stand, origin) <= ContainerAccess.TradingRange) return floor;
+            }
+
+            return null;
+        }
+
+        Vector3? Beside(Vector3 node)
+        {
+            var way = new Vector2(node.X, node.Z) - origin;
+            return way.Length() < 1 ? null : Outward(new(node.X, node.Z), Vector2.Normalize(way));
+        }
+
+        // Without a use node its reach is measured from its position: of the floors found in eight directions (engine choice), the one nearest the
+        // walker.
+        Vector3? Around()
+        {
+            if (db.Find(box.RecordId) is { } record && UseNodes(db, record) is not null) return null;
+
+            Vector3? best = null;
+            for (int i = 0; i < 8; i++)
+            {
+                var way = new Vector2(StrictMathF.Cos(i * MathF.PI / 4), StrictMathF.Sin(i * MathF.PI / 4));
+                if (Outward(origin, way) is { } floor
+                    && (best is not { } b || Vector3.DistanceSquared(floor, from) < Vector3.DistanceSquared(b, from)))
+                {
+                    best = floor;
+                }
+            }
+
+            return best;
+        }
+
+        return NodeNear(db, box, from, node => OnItsFloor(new(node.X, node.Z))) ?? NodeNear(db, box, from, Beside) ?? NodeNear(db, box, from, Stand)
+                ?? Around() ?? box.Position;
     }
 
     /// <summary>
@@ -2134,7 +2280,8 @@ public sealed partial class FixtureRegistry
     /// prisoner suspended with its offline player (<see cref="CharacterTable.Suspend"/>) takes its cage too, as it keeps one it was already bound to
     /// (<see cref="Holds"/>); a suspended sleeper takes its bed when its player is back (<see cref="BindReturned"/>, <paramref name="returned"/>), if
     /// it is still free: whoever lay down in it meanwhile stays. A nest's prisoners take the cages they stand at first (<see cref="BindByPlace"/>);
-    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>).
+    /// whoever its standing nest then has no cage or bed for goes free, unless more of its pieces may still come (<paramref name="wholeCamp"/>), and
+    /// so does the prisoner of a nest that moved away (<see cref="Population.PopulationSystem.CampGone"/>).
     /// </summary>
     internal void Bind(World world, bool returned = false, bool wholeCamp = true)
     {
@@ -2142,6 +2289,7 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
+        var population = world.SystemOf<PopulationSystem>();
         foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
             if (table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c
@@ -2159,8 +2307,10 @@ public sealed partial class FixtureRegistry
             if (f is null || (returned || nest ? !IsFree(table, f) : !Claims(world, f, id, c)))
             {
                 // Its nest stands and has no cage or bed for it: it goes free (engine choice). Held by nothing it stood at the old spot for good,
-                // where nobody could reach it, and the cage there counted as empty and took another (#3970).
-                if (nest && wholeCamp) ReleaseHeld(world, id);
+                // where nobody could reach it, and the cage there counted as empty and took another (#3970). The same when a server's nest moved
+                // while it was out of the world: no cage is left where it stands (#4554).
+                if (nest && wholeCamp || f is null && c.InSomething == HeldState.Imprisoned && population?.CampGone(world, what) == true)
+                    ReleaseHeld(world, id);
                 continue;
             }
 
@@ -2311,7 +2461,7 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The free cage of the nest that <paramref name="what"/> names a piece of, standing at <paramref name="at"/> (<see cref="SavedSpotReach"/>, on
-    /// the ground plane), or null.
+    /// the ground plane), or null. A nest's cage may stand there under a zone key now (<see cref="NestPiece.FromSave"/>).
     /// </summary>
     Fixture? CampCageAt(CharacterTable table, string what, Vector3 at)
     {
@@ -2320,7 +2470,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in Cages)
         {
             bool near = Vector2.DistanceSquared(new Vector2(f.Position.X, f.Position.Z), spot) <= SavedSpotReach * SavedSpotReach;
-            if (near && NestBuildings.Prefix(f.Id) == prefix && IsFree(table, f)) return f;
+            if (near && (f.Nest || NestBuildings.Prefix(f.Id) == prefix) && IsFree(table, f)) return f;
         }
 
         return null;
@@ -2838,9 +2988,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public static int HeldCount(CharacterTable table, Fixture f)
     {
+        var occupants = f.Occupants;
         int n = 0;
-        foreach (var id in f.Occupants)
-            if (Holds(table, f, id)) n++;
+        for (int i = 0; i < occupants.Count; i++)
+            if (Holds(table, f, occupants[i])) n++;
 
         return n;
     }
@@ -3140,6 +3291,9 @@ public sealed partial class FixtureRegistry
         {
             if (site.Owner == actor.Faction) return 0.5f;
 
+            // A bed that charges the actor is taken by order only, so no search spends its faction's money.
+            if (world.Players.InnRentals.VisitorRent(world, site, actor.Faction) > 0) return 0;
+
             return world.Players.MayUseSite(actor.Faction, site) ? 0.01f : 0;
         }
 
@@ -3428,10 +3582,10 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The occupant of an unlocked cage, or of a locked one of the lifter's faction (which unlocks it), is lifted out by the character in
     /// <paramref name="lifter"/> (locks.md "Cages and beds", <c>FUN_14034fbe0</c>, <b>Observed</b>): it is no longer held (the carry link is the
-    /// caller's). Out of the cage of another faction than the lifter's, the lifter gets a pending code 7 against the cage owner and the freed one a
-    /// pending Escaping Prison and the escaped flag. False when it is not imprisoned or another faction's cage's lock keeps it in
-    /// (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it steps out of the cage
-    /// (<see cref="StepOut"/>), as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
+    /// caller's). Lifted by a player's character out of a real faction's cage other than its own, the lifter gets a pending code 7 against the cage
+    /// owner and the freed one a pending Escaping Prison and the escaped flag (<b>Verified</b>). False when it is not imprisoned or another
+    /// faction's cage's lock keeps it in (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it steps
+    /// out of the cage (<see cref="StepOut"/>), as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
     /// </summary>
     public bool LiftOut(World world, CharacterId prisoner, int lifter, CrimeSystem? crimes = null, bool stepOut = false)
     {
@@ -3450,7 +3604,9 @@ public sealed partial class FixtureRegistry
             world.EmitSound(SoundKind.Unlocked, lifter, table.Next[lifter].Position);
         }
 
-        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage);
+        // A not-real owner's cage (a fogman's pole) makes no escapee and no crime, nor does a lifter no player plays (#4655).
+        bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction && !VoluntaryRack(cage) && world.Players.IsPlayed(lc.Faction)
+            && crimes?.Factions.NotReal(cage.Owner) != true;
         if (foreign && crimes is not null)
         {
             crimes.SetPending(world, lifter, CrimeCode.Terrorism, cage!.Owner, prisoner, CrimeSystem.MinTimer);
@@ -3838,7 +3994,7 @@ public sealed partial class FixtureRegistry
     /// <c>Task_GetOutOfBed</c> (<c>FUN_140345760</c> start, <c>FUN_140348480</c> update, <b>Verified</b>): a bed whose clip is
     /// <see cref="GoToBedClip"/> keeps the sleeper while the clip plays backwards (<see cref="CharacterCold.LeavingBed"/>, the animation system sets
     /// <see cref="CharacterCold.BedExitDone"/> under a tenth of the clip), then it leaves; any other bed (every base one: <c>sleepinbed</c>) is left
-    /// at once (<see cref="LeaveBed"/>). True once the character is out.
+    /// at once (<see cref="LeaveBed"/>), as any is by an animal, which has no such clip (engine choice). True once the character is out.
     /// </summary>
     public bool GetOutOfBed(World world, CharacterId sleeper)
     {
@@ -3846,7 +4002,7 @@ public sealed partial class FixtureRegistry
         if (!table.TryResolveNext(sleeper, out int s) || table.Cold(s) is not { InSomething: HeldState.Bed } c)
             return true;
 
-        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip;
+        bool backwards = c.InWhat is { } id && Find(id) is { } bed && bed.Bed.Clip == GoToBedClip && !Factions.SquadRegistry.IsAnimal(c);
         if (!backwards || c.BedExitDone) return LeaveBed(world, sleeper);
         c.LeavingBed = true;
         return false;
@@ -3921,7 +4077,7 @@ public sealed partial class FixtureRegistry
 
         // Chaining and processing add job 187 again whatever the old state (FUN_14032e590, FUN_14035aa20): a slave re-chained by its own master after
         // a split obeys again.
-        if (master >= 0) c.ObedienceLost = false;
+        if (master >= 0) c.ObedienceLost = c.SlaveLetOut = false;
 
         // Handed to another master, or caught by another after an escape (engine choice: the original resets and re-adds job 187 where it chains or
         // processes, FUN_14032e590, FUN_14035aa20): its job names the new one.
@@ -4040,7 +4196,8 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// A character lying low is free: no slave state, owner faction, master squad or owner character.
     /// </summary>
-    static void Unowned(CharacterCold c) => (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.SlaveOwnerCharacter) = (0, -1, -1, CharacterId.None);
+    static void Unowned(CharacterCold c) =>
+        (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.SlaveOwnerCharacter, c.SlaveLetOut) = (0, -1, -1, CharacterId.None, false);
 
     /// <summary>
     /// The whole game hours an escaped slave or ex-slave has left to lie low (<c>FUN_140598b10</c>, <b>Verified</b> by decompile, constants read
@@ -4240,6 +4397,17 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Writes the lock of a cage or container that is a building of its own (the keys of <see cref="ReadLock"/> without a suffix).
+    /// </summary>
+    internal static void WriteLock(FcsRecord state, LockState l)
+    {
+        state.Ints["lock lvl"] = l.Level;
+        state.Bools["locked"] = l.EffectivelyLocked;
+        state.Bools["broken"] = l.Broken;
+        state.Floats["hardness"] = l.Hardness;
+    }
+
+    /// <summary>
     /// Whether any container of a registered building holds items (what <see cref="WriteBuilding"/> would store as container text).
     /// </summary>
     public bool HasContents(string buildingInstance) =>
@@ -4297,10 +4465,7 @@ public sealed partial class FixtureRegistry
             }
             else if (f.Id == buildingInstance)
             {
-                state.Ints["lock lvl"] = l.Level;
-                state.Bools["locked"] = l.EffectivelyLocked;
-                state.Bools["broken"] = l.Broken;
-                state.Floats["hardness"] = l.Hardness;
+                WriteLock(state, l);
                 if (f.Rack)
                 {
                     if (!f.WantsLock) state.Bools["wants lock"] = false;
@@ -4315,6 +4480,15 @@ public sealed partial class FixtureRegistry
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Writes the locks of the saved cages whose nest is out of the world into their saved states: they are not among the registered buildings.
+    /// </summary>
+    internal void WriteLeftCages(IReadOnlyDictionary<string, FcsRecord> states)
+    {
+        foreach (var left in _leftCages)
+            if (left.Piece.FromSave && states.TryGetValue(left.Piece.Id, out var state)) WriteLock(state, left.Lock);
     }
 
     /// <summary>
@@ -4424,6 +4598,7 @@ public sealed partial class FixtureRegistry
         h.Add(_initialApplied.Count);
         HashRecords(ref h);
         _conditions.Hash(ref h);
+        _given.Hash(ref h);
         if (_publicFlags.Count > 0)
         {
             foreach (var (b, open) in _publicFlags.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -4431,6 +4606,12 @@ public sealed partial class FixtureRegistry
                 h.Add(Rng.StableHash(b));
                 h.Add(open);
             }
+        }
+
+        if (_keptBuildings.Count > 0)
+        {
+            h.Add(_keptBuildings.Count);
+            foreach (string key in _keptBuildings.Order(StringComparer.Ordinal)) h.Add(Rng.StableHash(key));
         }
 
         if (_unreachable.Count == 0) return;   // only once a walk failed, so worlds without one hash as before

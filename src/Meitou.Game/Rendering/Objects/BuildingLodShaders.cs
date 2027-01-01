@@ -241,7 +241,7 @@ static class BuildingLodShaders
                 float id = 1.0 / gl_FragCoord.w;
                 bool irFloor = ir.g < 0.0 && -ir.g >= ir.a - 0.3;
                 float irBack = (irFloor ? ir.a + 24.0 : ir.a) + 1.5;
-                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir)) groundBlendOn = false;
+                if (ir.a > 0.0 && id < irBack && id > interiorFront(ir) || interiorFromEye(ir, id)) groundBlendOn = false;
             }
             float groundBlendBand = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
             """);
@@ -326,7 +326,8 @@ static class BuildingLodShaders
             float dryGloss = glossLit;
             glossLit = wetSurface.a;
             #ifndef NO_WET_WORLD
-            if (uWetWorld > 0.5 && uFogDistance > 0.0 && (uSurface & 2u) == 0u) wetObject(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), dryGloss, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
+            if (uWetWorld > 0.5 && uFogDistance > 0.0 && (uSurface & 2u) == 0u && !inside && !giInterior)
+                wetObject(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), dryGloss, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
             #endif
             """);
 
@@ -360,7 +361,7 @@ static class BuildingLodShaders
             uniform bool uIsPbr;
             uniform uint uPbrChannels;
             uniform uint uPbrChannels2;
-            uniform bool uOpenGlNormals;
+            uniform bool uFlipNormalGreen;
             uniform float uEmissiveMult;
             {{PbrChannels.PickShader}}
 
@@ -391,7 +392,7 @@ static class BuildingLodShaders
             """);
         return Literal(f, "vec3 tn = decodeNormal(nm);", """
             vec3 tn = decodeNormal(nm);
-            if (uOpenGlNormals) tn.y = -tn.y;
+            if (uFlipNormalGreen) tn.y = -tn.y;
             """);
     }
 
@@ -417,9 +418,11 @@ static class BuildingLodShaders
                 if (dot(shellFace, uEye - vWorld) < 0.0) shellFace = -shellFace;
                 shellFace /= max(length(shellFace), 1e-20);
                 // The triangle's own plane, not the shading normal: a bevel shaded smooth and a rough stone's normal map left lines and speckles in the room.
-                // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome) keeps its faces turned up in the room: they are its floors,
-                // which the street's light left black under the hidden floors.
-                atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= 0.3 * length(vToAxis));
+                // A shell holding the rooms (three quarters, ShellHoldsRooms: the Ash Dome, Ancient Lab upper floors) keeps its faces turned up in the
+                // room, and uses a looser outward threshold (-0.15 instead of 0.3) so curved inner wall facets, ribs and panel bevels do not flip to
+                // outdoor GI and form blotches.
+                float wallDot = shell > 0.6 ? -0.15 : 0.3;
+                atmoStreet = shellFace.y > 0.5 && shell < 0.6 || (abs(shellFace.y) <= 0.5 && dot(shellFace.xz, vToAxis) <= wallDot * length(vToAxis));
             }
             if (atmoStreet) giInterior = false;
             #ifdef OBJ_PBR_MASKS
@@ -464,6 +467,8 @@ static class BuildingLodShaders
             #ifdef OBJ_PBR_MASKS
             atmoMetalness = material.y;
             atmoAo = material.x;
+            atmoIsPbr = uIsPbr;
+            atmoIsMewa = uIsPbr && (uHasDual && blend > 0.5 ? pbrIsMewa(uPbrChannels2) : pbrIsMewa(uPbrChannels));
             bool runMetalHeuristic = (uSurface & 32u) != 0u && !uIsPbr;
             #else
             atmoMetalness = uMetalMap != 0u ? sampleMap(uMetal, uv, geometricNormal).r : 0.0;
@@ -497,6 +502,8 @@ static class BuildingLodShaders
             }
             #ifdef OBJ_PBR_MASKS
             atmoAo = 1.0;
+            atmoIsPbr = false;
+            atmoIsMewa = false;
             #endif
             """);
     }
@@ -707,7 +714,7 @@ static class BuildingLodShaders
         ["uIsPbr"] = "((pc.fadeMode & 8) != 0)",
         ["uPbrChannels"] = "(uint(pc.alphaChannel) >> 8u)",
         ["uPbrChannels2"] = "(uint(pc.greyChannel) >> 8u)",
-        ["uOpenGlNormals"] = "((pc.fadeMode & 32) != 0)",
+        ["uFlipNormalGreen"] = "((pc.fadeMode & 32) != 0)",
         ["uEmissiveMult"] = "(float(pc.spare >> 24u) * (1.0 / 16.0))",
         // The scaffold grid (construction.dds): bits 8..23 of pc.spare hold its bindless index + 1 (WorldObjectRenderer.RecordDraws); read only
         // when not 0 (bits 24..31 carry quantized emissiveMult).

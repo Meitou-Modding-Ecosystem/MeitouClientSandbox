@@ -153,6 +153,42 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// Parametric filmic tone curve (<see cref="ToneMapOperator.Custom"/>) and tunable colour-grading curves (shadows, highlights, contrast),
+    /// shared by the world composite and the character preview resolve. Guards <c>pow</c> bases away from zero so Vulkan and Metal never emit NaN.
+    /// </summary>
+    internal const string CustomCurveAndGrade = """
+        // Parametric filmic curve: params = (toe [0..1], slope [0.05..4], shoulder [0..1]). Strictly monotonic on [0, inf), f(0) = 0, asymptote 1.
+        vec3 customCurve(vec3 c, vec3 params)
+        {
+            vec3 v = max(c, 0.0) * max(params.y, 0.05);
+            float p = 1.0 + clamp(params.x, 0.0, 1.0) * 0.9;
+            float sh = 0.25 + clamp(params.z, 0.0, 1.0) * 1.60;
+            vec3 vp = mix(vec3(0.0), pow(max(v, 1e-7), vec3(p)), step(vec3(1e-7), v));
+            return clamp(vp / max(vp + sh * pow(0.5, p), 1e-5), 0.0, 1.0);
+        }
+        // Smooth shadow / highlight lift curve: shadows and highlights in [-0.5, +0.5], exact identity at (0, 0), preserves 0 -> 0 and 1 -> 1.
+        vec3 gradeToneCurve(vec3 c, float shadows, float highlights, float top)
+        {
+            if (abs(shadows) < 1e-4 && abs(highlights) < 1e-4) return c;
+            vec3 t = clamp(c, 0.0, 1.0);
+            vec3 lo = mix(vec3(0.0), pow(max(t, 1e-7), vec3(exp2(-shadows))), step(vec3(1e-7), t));
+            vec3 hi = 1.0 - mix(vec3(0.0), pow(max(1.0 - t, 1e-7), vec3(exp2(highlights))), step(vec3(1e-7), 1.0 - t));
+            return clamp(mix(lo, hi, t) + max(c - 1.0, 0.0), 0.0, top);
+        }
+        // Mid-pivot symmetric power S-curve about 0.5: preserves 0 -> 0, 0.5 -> 0.5 and 1 -> 1, and stays strictly monotonic for any positive amount.
+        vec3 gradeContrast(vec3 c, float amount, float top)
+        {
+            if (abs(amount - 1.0) < 1e-4) return c;
+            vec3 t = clamp(c, 0.0, 1.0);
+            float a = max(amount, 0.05);
+            vec3 lo = 0.5 * mix(vec3(0.0), pow(max(2.0 * t, 1e-7), vec3(a)), step(vec3(1e-7), t));
+            vec3 hi = 1.0 - 0.5 * mix(vec3(0.0), pow(max(2.0 * (1.0 - t), 1e-7), vec3(a)), step(vec3(1e-7), 1.0 - t));
+            vec3 s = mix(lo, hi, step(vec3(0.5), t));
+            return clamp(s + max(c - 1.0, 0.0), 0.0, top);
+        }
+        """;
+
+    /// <summary>
     /// Screen-space ambient occlusion at half resolution, from depth alone (normals from depth differences). Alchemy-style: each of 12 spiral taps
     /// adds the cosine of the sample direction against the normal over its distance, ignoring samples further than twice the radius. Writes R =
     /// occlusion factor (1 = open), G = view depth for the blur. The occlusion is scaled by how much of the surface is still visible through the air
@@ -376,6 +412,66 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// Composites the volumetric cloud layer (<see cref="VolumetricCloudRenderer.MainVolume"/>) in front of distant opaque geometry that pierces or
+    /// rises above the cloud slab (such as the Ashlands space elevator, whose mesh reaches Y 81 640 above the 12 000..19 000 slab). Sky pixels
+    /// already composited the clouds in <see cref="SkyRenderer"/> and are discarded; geometry in front of the slab's entry plane is discarded;
+    /// geometry inside or beyond the slab blends the in-front optical fraction with the same horizon and atmospheric fog transform as the sky pass so
+    /// there is no seam against adjacent sky clouds. Output is <c>(premultiplied cloud colour, transmittance)</c> for <see cref="PostProcess.FogState"/>.
+    /// </summary>
+    public static readonly string CloudComposite = "#version 330 core\n" + AtmosphereShaders.Functions + DepthConvention.Glsl + """
+
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uNearDepth;
+        uniform sampler2D uClouds;
+        uniform vec2 uNearPlanes;               // near, far of the scene depth
+        uniform vec2 uTan;                      // tan(fov/2) * aspect, tan(fov/2)
+        uniform vec3 uRight, uUp, uBack;        // the camera's axes in the world
+        uniform vec3 uEye;
+        uniform vec4 uCloudSlab;                // x base, y top, z coverage, w 1 to flip cloud uv.y (Metal top-down post targets)
+
+        void main()
+        {
+            float d = textureLod(uNearDepth, vUv, 0.0).r;
+            if (depthIsSky(d)) discard;
+
+            vec2 cloudUv = vec2(vUv.x, uCloudSlab.w > 0.5 ? 1.0 - vUv.y : vUv.y);
+            vec4 cloud = textureLod(uClouds, cloudUv, 0.0);
+            if (cloud.a <= 0.001) discard;
+
+            vec2 ndc = vUv * 2.0 - 1.0;
+            vec3 perZ = uRight * ndc.x * uTan.x + uUp * ndc.y * uTan.y - uBack;
+            float len = length(perZ);
+            vec3 dir = perZ / len;
+            float sceneDist = depthViewZ(d, uNearPlanes) * len;
+
+            float tEnter, tExit;
+            if (abs(dir.y) < 1e-6)
+            {
+                if (uEye.y <= uCloudSlab.x || uEye.y >= uCloudSlab.y) discard;
+                tEnter = 0.0;
+                tExit = 500000.0;
+            }
+            else
+            {
+                vec2 hits = (uCloudSlab.xy - uEye.y) / dir.y;
+                tEnter = max(min(hits.x, hits.y), 0.0);
+                tExit = min(max(hits.x, hits.y), 500000.0);
+                if (tExit <= tEnter) discard;
+            }
+            if (sceneDist <= tEnter) discard;
+
+            float f = sceneDist >= tExit ? 1.0 : clamp((sceneDist - tEnter) / max(tExit - tEnter, 1.0), 0.0, 1.0);
+            float aFront = f >= 1.0 ? cloud.a : 1.0 - pow(max(1.0 - cloud.a, 1e-4), f);
+            if (aFront <= 0.001) discard;
+
+            vec3 cloudRgb = cloud.rgb / max(cloud.a, 1e-5);
+            cloudRgb = atmoSkyVolume(atmoCloudHorizon(cloudRgb, dir, uCloudSlab.z), dir);
+            fragColour = vec4(cloudRgb * aFront, 1.0 - aFront);
+        }
+        """;
+
+    /// <summary>
     /// The placed fog volumes (docs/formats/fogfeatures.md), one pass over the whole scene instead of a term in every world shader. The pixel's
     /// world offset is rebuilt from the scene depth as SSAO does (none: the sky, at the far clip D). The water plane does not count: the game's
     /// volumes read the G-buffer, which holds no water (drawn after it, queue 81), so over water they run to the ground under it, and to D where
@@ -429,7 +525,7 @@ static class PostProcessShaders
         uniform vec2 uFullSize;                 // the render size in pixels
         """ + DepthConvention.Glsl + """
 
-        float sceneDistance(ivec2 p, out vec3 dir, out bool sky, out float waterWeight, out float behind)
+        float sceneDistance(ivec2 p, out vec3 dir, out bool sky, out float waterWeight, out float behind, out float viewZ)
         {
             float d = texelFetch(uNearDepth, p, 0).r;
             vec2 ndc = (vec2(p) + 0.5) / uFullSize * 2.0 - 1.0;
@@ -438,7 +534,8 @@ static class PostProcessShaders
             dir = perZ / len;
             sky = depthIsSky(d);
             waterWeight = 1.0;
-            behind = sky ? 1e9 : depthViewZ(d, uNearPlanes) * len;
+            viewZ = sky ? 0.0 : depthViewZ(d, uNearPlanes);
+            behind = sky ? 1e9 : viewZ * len;
             float dist = behind;
             if (uWaterY > -1e30 && abs(dir.y) > 1e-6)
             {
@@ -453,6 +550,12 @@ static class PostProcessShaders
                 }
             }
             return dist;
+        }
+
+        float sceneDistance(ivec2 p, out vec3 dir, out bool sky, out float waterWeight, out float behind)
+        {
+            float viewZ;
+            return sceneDistance(p, dir, sky, waterWeight, behind, viewZ);
         }
         """;
 
@@ -702,6 +805,56 @@ static class PostProcessShaders
                 layer = vec4(layer.rgb * trans + add, layer.a * trans);
             }
             if (uLayers.z > 0.5) layer *= texture(uAo, vUv).r;
+            fragColour = layer;
+        }
+        """;
+
+    /// <summary>
+    /// The merged scene layers with GTAO (<see cref="GtaoShaders.ApplyVisibility"/>): applies the light shafts, the placed fog volumes and the
+    /// depth-upsampled GTAO visibility in one blend (<c>One, SrcAlpha</c>) over the scene colour when traced sun is not kept out of the occlusion,
+    /// saving a full-resolution <c>RGBA16F</c> load+store pass.
+    /// </summary>
+    public static readonly string SceneLayersGtao = "#version 330 core\n" + AtmosphereShaders.Functions + LightShaftShaders.FogVolumeShadow
+        + FogVolumeShaders.Functions + LightShaftShaders.Alpha + LightShaftShaders.Air + LightShaftShaders.ApplyFunctions + SceneDistance
+        + HalfUpsample + """
+
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uAo;
+        uniform vec2 uAoSize;
+        uniform vec4 uCurve;    // x the contrast's exponent, y the strength, w the half-size gather's shift in its texels
+        uniform vec4 uLayers;   // x 1: the light shafts; y 1: the fog volumes
+        uniform vec4 uHalf;     // x 1: the half-size texture holds the shafts' layer; y 1: it holds the fog volumes'
+        """ + GtaoShaders.ApplyVisibility + """
+
+        void main()
+        {
+            ivec2 p = ivec2(gl_FragCoord.xy);
+            vec3 dir;
+            bool sky;
+            float waterWeight, behind, viewZ;
+            float dist = sceneDistance(p, dir, sky, waterWeight, behind, viewZ);
+            vec4 layer = vec4(0.0, 0.0, 0.0, 1.0);   // scene * a + rgb
+            vec4 up = vec4(0.0, 0.0, 0.0, 1.0);
+            // Half size, unless no texel near this pixel shows a surface at its distance (a twig against the far fog): then here, at full size.
+            bool fromHalf = (uHalf.x > 0.5 || uHalf.y > 0.5) && halfUpsampled(p, dist, behind, up);
+            bool shaftsHere = uLayers.x > 0.5 && !(fromHalf && uHalf.x > 0.5), fogHere = uLayers.y > 0.5 && !(fromHalf && uHalf.y > 0.5);
+            if (shaftsHere) layer = shaftLayer(vUv, dir, sky ? uShaftRange.y : dist, sky, waterWeight);
+            if (fromHalf) layer = uHalf.x > 0.5 ? up : vec4(layer.rgb * up.a + up.rgb, layer.a * up.a);   // the texture's own order: the shafts' first, then the fog
+            if (fogHere)
+            {
+                vec3 add;
+                float trans;
+                fogShadowEnd = dist;
+                fogVolumesAccumulate(uFogVolumeEye.xyz, dir, behind, add, trans);
+                layer = vec4(layer.rgb * trans + add, layer.a * trans);
+            }
+            if (viewZ > 0.0)
+            {
+                HALF float v = visibilityAt(p, viewZ, uFullSize);
+                v = mix(1.0, pow(max(v, 0.0), uCurve.x), uCurve.y);
+                layer *= v;
+            }
             fragColour = layer;
         }
         """;
@@ -1411,16 +1564,18 @@ static class PostProcessShaders
     /// <summary>
     /// Exposure, occlusion, the game's clip at 1 (no tone curve) and dither: HDR scene in, display colour out.
     /// </summary>
-    public const string Composite = "#version 330 core\n" + Noise + "\n" + SoftShoulder + "\n" + AgX + """
+    public const string Composite = "#version 330 core\n" + Noise + "\n" + SoftShoulder + "\n" + AgX + "\n" + CustomCurveAndGrade + """
 
         in vec2 vUv;
         out vec4 fragColour;
         uniform sampler2D uScene, uAo, uAdapted;   // uAo: the occlusion, the characters' share taken off already (SsaoBlur)
         uniform float uExposure;
         uniform int uUseAo, uDither, uAuto, uTone, uGrade;
-        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES; uTone 4 AgX
+        uniform float uToneMix;    // hybrid (uTone 3): 0 the clamp, 1 ACES; uTone 4 AgX; uTone 5 custom curve
+        uniform vec3 uToneCurve;   // custom tone curve (uTone 5): toe, slope, shoulder
         uniform float uHdrPeak;    // HDR output: the highlights' ceiling (over 1); 0 SDR
         uniform float uSaturation, uContrast;
+        uniform vec2 uGradeCurve;  // grading curve: shadow shift, highlight shift (-0.5..+0.5)
         uniform vec3 uBalance;     // a white balance on the scene before the tone map (PostOptions.Balance; 1, 1, 1 in play)
         uniform float uNight;      // Meitou night grading strength (the `nightgrade` switch): 0 off; needs the auto exposure's mean (uAuto)
         uniform vec2 uSceneSize;   // the scene's size when it is smaller than the picture (render scale without an upscaler), else 0: sampled with Catmull-Rom then
@@ -1500,20 +1655,14 @@ static class PostProcessShaders
             if (uHdrPeak > 1.0 && uTone == 2) return aces(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0 && uTone == 3) return hybrid(c) * hdrGain(brightest);
             if (uHdrPeak > 1.0 && uTone == 4) return agx(c) * hdrGain(brightest);
+            if (uHdrPeak > 1.0 && uTone == 5) return customCurve(c, uToneCurve) * hdrGain(brightest);
             if (uHdrPeak > 1.0) return hdrShoulder(c);
             if (uTone == 1) return shoulder(c);
             if (uTone == 2) return aces(c);
             if (uTone == 3) return hybrid(c);
             if (uTone == 4) return agx(c);
+            if (uTone == 5) return customCurve(c, uToneCurve);
             return c;
-        }
-        // Mid-pivot contrast about 0.5 that preserves 0 -> 0 and 1 -> 1 (Hermite S-curve on [0, 1], continuous slope above 1): a linear
-        // (c - 0.5) * 1.05 + 0.5 subtracted 0.025 from black, clamping dark shadows and blood pools to 0.
-        vec3 gradeContrast(vec3 c, float amount, float top)
-        {
-            vec3 t = clamp(c, 0.0, 1.0), s = t * t * (3.0 - 2.0 * t);
-            float k = 2.0 * (amount - 1.0);
-            return clamp(mix(t, s, k) + max(c - 1.0, 0.0) * (1.0 - k), 0.0, top);
         }
 
         // Ours, not the game's (docs/render-post.md "Night grading"; the C# mirror is Meitou.Data.World.NightGrade, a test pins the constants): the scene
@@ -1524,9 +1673,9 @@ static class PostProcessShaders
         const float PURKINJE = 0.5;
         vec3 nightGrade(vec3 c, float sceneLum, float mean)
         {
-            float adaptation = 1.0 - smoothstep(log(0.06), log(0.3), log(max(mean, 1e-6)));
-            float pixel = 1.0 - smoothstep(log(1.25), log(3.2), log(max(sceneLum, 1e-6) / max(mean, 1e-6)));
-            float w = uNight * adaptation * pixel;
+            HALF float adaptation = 1.0 - smoothstep(log(0.06), log(0.3), log(max(mean, 1e-6)));
+            HALF float pixel = 1.0 - smoothstep(log(1.25), log(3.2), log(max(sceneLum, 1e-6) / max(mean, 1e-6)));
+            HALF float w = uNight * adaptation * pixel;
             float grey = mix(dot(c, LUM601), dot(c, ROD), PURKINJE);
             return mix(c, grey * NIGHT_TINT, w);
         }
@@ -1587,32 +1736,36 @@ static class PostProcessShaders
             vec3 fireLight = fire > 0.0 ? fire * (uHdrPeak > 1.0 ? hdrShoulder(c) : c) : vec3(0.0);
             c = toneMapped(c * (1.0 - fire)) + fireLight;
             c = clamp(c, 0.0, top);   // Kenshi has no tone curve: values over 1 clip (docs/formats/post-processing.md)
+            HALF vec3 ldr = c;
+            HALF float ldrTop = top;
             if (uGrade != 0)
             {
-                c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uSaturation);
-                c = gradeContrast(c, uContrast, top);
+                ldr = gradeToneCurve(ldr, uGradeCurve.x, uGradeCurve.y, ldrTop);
+                ldr = mix(vec3(dot(ldr, vec3(0.299, 0.587, 0.114))), ldr, uSaturation);
+                ldr = gradeContrast(ldr, uContrast, ldrTop);
             }
             // Photo mode's filter (docs/viewer.md "Photo mode"): the colour matrix and offset, then its contrast.
             if (uFilterContrast > 0.0)
             {
-                c = vec3(dot(uFilterR.rgb, c), dot(uFilterG.rgb, c), dot(uFilterB.rgb, c)) + vec3(uFilterR.a, uFilterG.a, uFilterB.a);
-                c = clamp((c - 0.5) * uFilterContrast + 0.5, 0.0, top);
+                ldr = vec3(dot(uFilterR.rgb, ldr), dot(uFilterG.rgb, ldr), dot(uFilterB.rgb, ldr)) + vec3(uFilterR.a, uFilterG.a, uFilterB.a);
+                ldr = clamp((ldr - 0.5) * uFilterContrast + 0.5, 0.0, ldrTop);
             }
             // The vignette (docs/render-post.md "Vignette and film grain"): darker towards the window's corners, from a fifth of the way out.
             if (uVignette.w > 0.0)
             {
                 float r = length(gl_FragCoord.xy - uVignette.xy) / max(uVignette.z, 1.0);
-                c *= 1.0 - uVignette.w * smoothstep(0.2, 1.0, r);
+                HALF float vig = 1.0 - uVignette.w * smoothstep(0.2, 1.0, r);
+                ldr *= vig;
             }
             // Film grain: a noise new each frame, strongest in the mid-tones, weaker in the blacks and highlights.
             if (uGrain.x > 0.0)
             {
-                float n = grainNoise(gl_FragCoord.xy / uGrain.y + uGrain.z * vec2(37.1, 17.3));
-                float l = clamp(dot(c, LUM601), 0.0, 1.0);
-                c = clamp(c + n * uGrain.x * 0.2 * (0.3 + 2.8 * l * (1.0 - l)), 0.0, top);
+                HALF float n = grainNoise(gl_FragCoord.xy / uGrain.y + uGrain.z * vec2(37.1, 17.3));
+                HALF float l = clamp(dot(ldr, LUM601), 0.0, 1.0);
+                ldr = clamp(ldr + n * uGrain.x * 0.2 * (0.3 + 2.8 * l * (1.0 - l)), 0.0, ldrTop);
             }
-            if (uDither != 0) c = clamp(c + ditherRgb(gl_FragCoord.xy), 0.0, top);
-            fragColour = vec4(c, 1.0);
+            if (uDither != 0) ldr = clamp(ldr + ditherRgb(gl_FragCoord.xy), 0.0, ldrTop);
+            fragColour = vec4(ldr, 1.0);
         }
         """;
 
@@ -1632,42 +1785,42 @@ static class PostProcessShaders
         const int STEPS = 5;
         const float STEP_SIZE[STEPS] = float[](1.0, 1.5, 2.0, 4.0, 12.0);
 
-        float luma(vec2 p) { return textureLod(uImage, p, 0.0).g; }
-        float lumaAt(vec2 p, vec2 o) { return luma(p + o * uTexel); }
+        HALF float luma(vec2 p) { return textureLod(uImage, p, 0.0).g; }
+        HALF float lumaAt(vec2 p, vec2 o) { return luma(p + o * uTexel); }
 
         void main()
         {
             vec2 pos = vUv;
-            vec4 centre = textureLod(uImage, pos, 0.0);
-            float m = centre.g;
-            float n = lumaAt(pos, vec2(0.0, -1.0)), s = lumaAt(pos, vec2(0.0, 1.0));
-            float w = lumaAt(pos, vec2(-1.0, 0.0)), e = lumaAt(pos, vec2(1.0, 0.0));
-            float hi = max(max(max(n, s), max(w, e)), m), lo = min(min(min(n, s), min(w, e)), m);
-            float range = hi - lo;
+            HALF vec4 centre = textureLod(uImage, pos, 0.0);
+            HALF float m = centre.g;
+            HALF float n = lumaAt(pos, vec2(0.0, -1.0)), s = lumaAt(pos, vec2(0.0, 1.0));
+            HALF float w = lumaAt(pos, vec2(-1.0, 0.0)), e = lumaAt(pos, vec2(1.0, 0.0));
+            HALF float hi = max(max(max(n, s), max(w, e)), m), lo = min(min(min(n, s), min(w, e)), m);
+            HALF float range = hi - lo;
             if (range < max(EDGE_THRESHOLD_MIN, hi * EDGE_THRESHOLD)) { fragColour = centre; return; }
 
-            float nw = lumaAt(pos, vec2(-1.0, -1.0)), ne = lumaAt(pos, vec2(1.0, -1.0));
-            float sw = lumaAt(pos, vec2(-1.0, 1.0)), se = lumaAt(pos, vec2(1.0, 1.0));
+            HALF float nw = lumaAt(pos, vec2(-1.0, -1.0)), ne = lumaAt(pos, vec2(1.0, -1.0));
+            HALF float sw = lumaAt(pos, vec2(-1.0, 1.0)), se = lumaAt(pos, vec2(1.0, 1.0));
 
             // Direction: second differences across rows (a horizontal edge) against across columns (a vertical one).
-            float horizontal = abs(nw - 2.0 * w + sw) + 2.0 * abs(n - 2.0 * m + s) + abs(ne - 2.0 * e + se);
-            float vertical = abs(nw - 2.0 * n + ne) + 2.0 * abs(w - 2.0 * m + e) + abs(sw - 2.0 * s + se);
+            HALF float horizontal = abs(nw - 2.0 * w + sw) + 2.0 * abs(n - 2.0 * m + s) + abs(ne - 2.0 * e + se);
+            HALF float vertical = abs(nw - 2.0 * n + ne) + 2.0 * abs(w - 2.0 * m + e) + abs(sw - 2.0 * s + se);
             bool horizontalSpan = horizontal >= vertical;
 
             // The neighbour across the edge with the larger gradient decides which side the edge lies on.
-            float a = horizontalSpan ? n : w, b = horizontalSpan ? s : e;
-            float gradientA = abs(a - m), gradientB = abs(b - m);
+            HALF float a = horizontalSpan ? n : w, b = horizontalSpan ? s : e;
+            HALF float gradientA = abs(a - m), gradientB = abs(b - m);
             float stepAcross = horizontalSpan ? uTexel.y : uTexel.x;
             bool sideA = gradientA >= gradientB;
             if (sideA) stepAcross = -stepAcross;
-            float edgeLuma = 0.5 * ((sideA ? a : b) + m);
-            float gradient = 0.25 * max(gradientA, gradientB);
+            HALF float edgeLuma = 0.5 * ((sideA ? a : b) + m);
+            HALF float gradient = 0.25 * max(gradientA, gradientB);
 
             // Walk along the edge, half a pixel over onto it, until the luma leaves the edge's average on either end.
             vec2 along = horizontalSpan ? vec2(uTexel.x, 0.0) : vec2(0.0, uTexel.y);
             vec2 onEdge = pos + (horizontalSpan ? vec2(0.0, 0.5 * stepAcross) : vec2(0.5 * stepAcross, 0.0));
             vec2 posN = onEdge - along * STEP_SIZE[0], posP = onEdge + along * STEP_SIZE[0];
-            float endN = luma(posN) - edgeLuma, endP = luma(posP) - edgeLuma;
+            HALF float endN = luma(posN) - edgeLuma, endP = luma(posP) - edgeLuma;
             bool doneN = abs(endN) >= gradient, doneP = abs(endP) >= gradient;
             for (int i = 1; i < STEPS && !(doneN && doneP); i++)
             {
@@ -1684,12 +1837,12 @@ static class PostProcessShaders
             float edgeOffset = goodSpan ? 0.5 - nearest / (distN + distP) : 0.0;
 
             // Sub-pixel aliasing: how far the centre is from its 3 × 3 neighbourhood's weighted mean, relative to the range.
-            float mean = (2.0 * (n + s + w + e) + (nw + ne + sw + se)) / 12.0;
-            float t = clamp(abs(mean - m) / range, 0.0, 1.0);
-            float subpix = (-2.0 * t + 3.0) * t * t;
-            float subpixOffset = subpix * subpix * SUBPIX;
+            HALF float mean = (2.0 * (n + s + w + e) + (nw + ne + sw + se)) / 12.0;
+            HALF float t = clamp(abs(mean - m) / range, 0.0, 1.0);
+            HALF float subpix = (-2.0 * t + 3.0) * t * t;
+            HALF float subpixOffset = subpix * subpix * SUBPIX;
 
-            float offset = max(edgeOffset, subpixOffset);
+            float offset = max(edgeOffset, float(subpixOffset));
             vec2 p = pos + (horizontalSpan ? vec2(0.0, offset * stepAcross) : vec2(offset * stepAcross, 0.0));
             fragColour = vec4(textureLod(uImage, p, 0.0).rgb, 1.0);
         }
@@ -1710,17 +1863,17 @@ static class PostProcessShaders
         const float CONTRAST_ADAPTATION = 2.0;
         ivec2 size;
 
-        float luma(ivec2 p) { return dot(texelFetch(uImage, clamp(p, ivec2(0), size - 1), 0).rgb, vec3(0.2126, 0.7152, 0.0722)); }
+        HALF float luma(ivec2 p) { return dot(texelFetch(uImage, clamp(p, ivec2(0), size - 1), 0).rgb, vec3(0.2126, 0.7152, 0.0722)); }
 
         void main()
         {
             size = textureSize(uImage, 0);
             ivec2 p = ivec2(vUv * vec2(size));
-            float l = luma(p), left = luma(p + ivec2(-1, 0)), top = luma(p + ivec2(0, -1));
-            vec2 delta = abs(l - vec2(left, top));
-            vec2 edges = step(uThreshold, delta);
+            HALF float l = luma(p), left = luma(p + ivec2(-1, 0)), top = luma(p + ivec2(0, -1));
+            HALF vec2 delta = abs(l - vec2(left, top));
+            HALF vec2 edges = step(uThreshold, delta);
             if (edges.x + edges.y == 0.0) { fragColour = vec4(0.0); return; }
-            vec2 maxDelta = max(delta, abs(l - vec2(luma(p + ivec2(1, 0)), luma(p + ivec2(0, 1)))));
+            HALF vec2 maxDelta = max(delta, abs(l - vec2(luma(p + ivec2(1, 0)), luma(p + ivec2(0, 1)))));
             maxDelta = max(maxDelta, abs(vec2(left, top) - vec2(luma(p + ivec2(-2, 0)), luma(p + ivec2(0, -2)))));
             edges *= step(max(maxDelta.x, maxDelta.y), CONTRAST_ADAPTATION * delta);
             fragColour = vec4(edges, 0.0, 0.0);
@@ -1756,7 +1909,7 @@ static class PostProcessShaders
         // The four searches: while the fetched pair still holds the edge (g > 0.8281: both texels have it) and no crossing edge (r == 0).
         float searchXLeft(vec2 t, float end)
         {
-            vec2 e = vec2(0.0, 1.0);
+            HALF vec2 e = vec2(0.0, 1.0);
             while (t.x > end && e.g > 0.8281 && e.r == 0.0)
             {
                 e = textureLod(uEdges, t, 0.0).rg;
@@ -1767,7 +1920,7 @@ static class PostProcessShaders
 
         float searchXRight(vec2 t, float end)
         {
-            vec2 e = vec2(0.0, 1.0);
+            HALF vec2 e = vec2(0.0, 1.0);
             while (t.x < end && e.g > 0.8281 && e.r == 0.0)
             {
                 e = textureLod(uEdges, t, 0.0).rg;
@@ -1778,7 +1931,7 @@ static class PostProcessShaders
 
         float searchYUp(vec2 t, float end)
         {
-            vec2 e = vec2(1.0, 0.0);
+            HALF vec2 e = vec2(1.0, 0.0);
             while (t.y > end && e.r > 0.8281 && e.g == 0.0)
             {
                 e = textureLod(uEdges, t, 0.0).rg;
@@ -1789,7 +1942,7 @@ static class PostProcessShaders
 
         float searchYDown(vec2 t, float end)
         {
-            vec2 e = vec2(1.0, 0.0);
+            HALF vec2 e = vec2(1.0, 0.0);
             while (t.y < end && e.r > 0.8281 && e.g == 0.0)
             {
                 e = textureLod(uEdges, t, 0.0).rg;
@@ -1799,7 +1952,7 @@ static class PostProcessShaders
         }
 
         // AreaTex's coverage for the square-rooted distances to the two ends and their crossing-edge codes.
-        vec2 area(vec2 dist, float e1, float e2)
+        HALF vec2 area(vec2 dist, HALF float e1, HALF float e2)
         {
             vec2 t = AREA_MAX_DISTANCE * round(4.0 * vec2(e1, e2)) + dist;
             return textureLod(uArea, AREA_PIXEL * t + 0.5 * AREA_PIXEL, 0.0).rg;
@@ -1810,21 +1963,21 @@ static class PostProcessShaders
             vec2 size = vec2(textureSize(uEdges, 0));
             metrics = vec4(1.0 / size, size);
             vec2 pixel = floor(vUv * size), uv = (pixel + 0.5) * metrics.xy, pixcoord = pixel + 0.5;
-            vec2 e = texelFetch(uEdges, ivec2(pixel), 0).rg;
+            HALF vec2 e = texelFetch(uEdges, ivec2(pixel), 0).rg;
 
             // The searches start a quarter pixel in, so each bilinear fetch reads the edge of two pixels and the crossing edge beside them.
             vec4 off0 = metrics.xyxy * vec4(-0.25, -0.125, 1.25, -0.125) + uv.xyxy;
             vec4 off1 = metrics.xyxy * vec4(-0.125, -0.25, -0.125, 1.25) + uv.xyxy;
             vec4 off2 = metrics.xxyy * vec4(-2.0, 2.0, -2.0, 2.0) * uMaxSteps + vec4(off0.xz, off1.yw);
-            vec4 w = vec4(0.0);
+            HALF vec4 w = vec4(0.0);
 
             // The top edge: searched left and right.
             if (e.g > 0.0)
             {
                 vec3 c = vec3(searchXLeft(off0.xy, off2.x), off1.y, searchXRight(off0.zw, off2.y));
                 vec2 d = abs(round(metrics.zz * c.xz - pixcoord.xx));
-                float e1 = textureLod(uEdges, c.xy, 0.0).r;
-                float e2 = textureLodOffset(uEdges, c.zy, 0.0, ivec2(1, 0)).r;
+                HALF float e1 = textureLod(uEdges, c.xy, 0.0).r;
+                HALF float e2 = textureLodOffset(uEdges, c.zy, 0.0, ivec2(1, 0)).r;
                 w.rg = area(sqrt(d), e1, e2);
             }
 
@@ -1833,8 +1986,8 @@ static class PostProcessShaders
             {
                 vec3 c = vec3(off0.x, searchYUp(off1.xy, off2.z), searchYDown(off1.zw, off2.w));
                 vec2 d = abs(round(metrics.ww * c.yz - pixcoord.yy));
-                float e1 = textureLod(uEdges, c.xy, 0.0).g;
-                float e2 = textureLodOffset(uEdges, c.xz, 0.0, ivec2(0, 1)).g;
+                HALF float e1 = textureLod(uEdges, c.xy, 0.0).g;
+                HALF float e2 = textureLodOffset(uEdges, c.xz, 0.0, ivec2(0, 1)).g;
                 w.ba = area(sqrt(d), e1, e2);
             }
             fragColour = w;
@@ -1857,17 +2010,17 @@ static class PostProcessShaders
             ivec2 size = textureSize(uWeights, 0);
             ivec2 p = ivec2(vUv * vec2(size));
             vec2 texel = 1.0 / vec2(size);
-            vec4 own = texelFetch(uWeights, p, 0);
-            float right = p.x + 1 < size.x ? texelFetch(uWeights, p + ivec2(1, 0), 0).a : 0.0;
-            float below = p.y + 1 < size.y ? texelFetch(uWeights, p + ivec2(0, 1), 0).g : 0.0;
-            vec4 a = vec4(right, own.b, below, own.r);   // towards the right, left, lower, upper neighbour
-            if (dot(a, vec4(1.0)) < 1e-5) { fragColour = vec4(texelFetch(uImage, p, 0).rgb, 1.0); return; }
+            HALF vec4 own = texelFetch(uWeights, p, 0);
+            HALF float right = p.x + 1 < size.x ? texelFetch(uWeights, p + ivec2(1, 0), 0).a : 0.0;
+            HALF float below = p.y + 1 < size.y ? texelFetch(uWeights, p + ivec2(0, 1), 0).g : 0.0;
+            HALF vec4 a = vec4(right, own.b, below, own.r);   // towards the right, left, lower, upper neighbour
+            if (dot(a, vec4(1.0)) < 1e-4) { fragColour = vec4(texelFetch(uImage, p, 0).rgb, 1.0); return; }
             bool horizontal = max(a.x, a.y) > max(a.z, a.w);
-            vec2 w = horizontal ? a.xy : a.zw;
+            HALF vec2 w = horizontal ? a.xy : a.zw;
             vec2 o1 = horizontal ? vec2(a.x * texel.x, 0.0) : vec2(0.0, a.z * texel.y);
             vec2 o2 = horizontal ? vec2(-a.y * texel.x, 0.0) : vec2(0.0, -a.w * texel.y);
             vec2 uv = (vec2(p) + 0.5) * texel;
-            vec3 c = w.x * textureLod(uImage, uv + o1, 0.0).rgb + w.y * textureLod(uImage, uv + o2, 0.0).rgb;
+            HALF vec3 c = w.x * textureLod(uImage, uv + o1, 0.0).rgb + w.y * textureLod(uImage, uv + o2, 0.0).rgb;
             fragColour = vec4(c / (w.x + w.y), 1.0);
         }
         """;
@@ -1893,35 +2046,35 @@ static class PostProcessShaders
         uniform int uHasDepth;    // 0: no scene depth was drawn, everything counts as far
         """ + DepthConvention.Glsl + """
 
-        vec2 layer(vec2 uv, vec2 direction, float phase)
+        HALF vec2 layer(vec2 uv, HALF vec2 direction, float phase)
         {
             float t = fract(phase);
-            vec2 n = texture(uPerturbation, uv + direction * t).rg * 2.0 - 1.0;
+            HALF vec2 n = texture(uPerturbation, uv + vec2(direction) * t).rg * 2.0 - 1.0;
             return n * (1.0 - abs(t * 2.0 - 1.0));
         }
 
         void main()
         {
             vec2 g = vec2(vUv.x, 1.0 - vUv.y);
-            vec2 direction = texture(uFlow, g * 3.341).rg * 2.0 - 1.0;
+            HALF vec2 direction = texture(uFlow, g * 3.341).rg * 2.0 - 1.0;
             vec2 p = g * 7.341;
-            vec2 s = layer(p, direction, uPhase) + layer(p + vec2(0.1, 0.3), direction, uPhase + 0.33)
-                   + layer(p + vec2(0.4, 0.7), direction, uPhase + 0.66);
-            float len = length(s);
-            vec2 dir = len > 1e-6 ? s / len : vec2(0.0);   // the game normalises a possibly zero vector; here it stays still
+            HALF vec2 s = layer(p, direction, uPhase) + layer(p + vec2(0.1, 0.3), direction, uPhase + 0.33)
+                        + layer(p + vec2(0.4, 0.7), direction, uPhase + 0.66);
+            float len = length(vec2(s));
+            HALF vec2 dir = len > 1e-6 ? s / len : vec2(0.0);   // the game normalises a possibly zero vector; here it stays still
 
             // The game's depth is the distance from the eye over its far clip, and "nothing" counts as 1.
             float d = textureLod(uDepth, vUv, 0.0).r;
-            float amplitude = 1.0;
+            HALF float amplitude = 1.0;
             if (uHasDepth != 0 && !depthIsSky(d))
             {
                 float z = depthViewZ(d, uNearFar);
                 float distance = z * length(vec3((vUv * 2.0 - 1.0) * uTan, 1.0));
                 amplitude = clamp(6.0 * distance / uFarClip, 0.0, 1.0);
             }
-            vec2 offset = dir * (amplitude * 0.002 * uAmount);
+            vec2 offset = vec2(dir) * (float(amplitude) * 0.002 * uAmount);
             offset.y = -offset.y;
-            vec3 c = mix(texture(uImage, vUv + offset).rgb, texture(uImage, vUv + offset * 0.7).rgb, 0.5);
+            HALF vec3 c = mix(texture(uImage, vUv + offset).rgb, texture(uImage, vUv + offset * 0.7).rgb, 0.5);
             fragColour = vec4(c, 1.0);
         }
         """;

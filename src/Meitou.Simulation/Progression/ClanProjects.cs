@@ -5,6 +5,19 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Progression;
 
 /// <summary>
+/// One tier row of the Hub restoration schedule for the dedicated server dashboard.
+/// </summary>
+internal sealed record HubMilestone(int Tier, int Guards, int Walkers, int Homes, int Merchants, int VendorBonus, bool Completed,
+    bool Building);
+
+/// <summary>
+/// Read-only Hub restoration snapshot for the dedicated server dashboard.
+/// </summary>
+internal sealed record HubAdminSnapshot(bool Enabled, bool Active, string Status, bool AdminHubTier, bool Paused, int Tier, int MaxTier,
+    long Due, int Contributors, int RestoredHomes, int BuiltPlots, IReadOnlyList<ProjectCost> Costs,
+    IReadOnlyList<ResourceLeaderboard> Leaderboard, HubMilestone[] Milestones);
+
+/// <summary>
 /// Server-side Clans state, shared across the town, player commands and chat.
 /// </summary>
 sealed class ClanProjects
@@ -29,6 +42,11 @@ sealed class ClanProjects
     /// </summary>
     static ProgressionRules? Rules(World world) =>
         world.Players.Mode == PlayerMode.FreeClans && world.Settings.Server?.Progression is { Enabled: true } rules ? rules : null;
+
+    /// <summary>
+    /// Only the original Hub on a server running restoration needs the district kept clear.
+    /// </summary>
+    internal bool ReservesHub(World world, PopulationData data) => Rules(world)?.Hub == true && _works.Locate(data);
 
     /// <summary>
     /// Whether a raid can grant a badge.
@@ -90,6 +108,21 @@ sealed class ClanProjects
     internal void Load(string? json) => _state = json is null ? null : JsonSerializer.Deserialize<ProjectLedger>(json);
 
     /// <summary>
+    /// Once a save's clans and their players are restored: what an older save filed under clan ordinals goes under the clans' ids
+    /// (<see cref="ProjectLedger.FileByClanId"/>).
+    /// </summary>
+    internal void ClansRestored(World world, PopulationData data) => _state?.FileByClanId(world, data);
+
+    /// <summary>
+    /// A clan is gone: its donations stay under its name, its members' proofs go (<see cref="ProjectLedger.Dissolved"/>).
+    /// </summary>
+    internal void ClanDissolved(PopulationData data, PlayerFaction clan)
+    {
+        _state?.Dissolved(data, clan);
+        _works.RankAgain();
+    }
+
+    /// <summary>
     /// Recreate the district after town overrides have loaded and before restoring its people.
     /// </summary>
     internal void RestoreDistrict(World world, PopulationData data)
@@ -108,21 +141,22 @@ sealed class ClanProjects
     {
         if (!TitlesEnabled(world) || !raid.Reached || !raid.FoughtPlayer || raid.Outcome != RaidOutcome.Defeated) return;
         if (world.Buildings.FindTown(raid.Town.PlayerTown) is not { } town) return;
+        if (world.SystemOf<PopulationSystem>() is not { } population) return;
 
         foreach (var seat in world.Players.Seats)
         {
             if (seat.Away || seat.Faction.Index != town.Owner) continue;
-            if (BadgeRentals.HasDefender(world, seat, town)) Member(seat).Defended = true;
+            if (BadgeRentals.HasDefender(world, seat, town)) Member(population.Data, seat).Defended = true;
         }
     }
 
     /// <summary>
-    /// Clan ordinals and account keys survive reconnects and faction renames.
+    /// Clan ids and account keys survive reconnects, restarts and faction renames.
     /// </summary>
-    Charter Member(PlayerSeat seat)
+    Charter Member(PopulationData data, PlayerSeat seat)
     {
         var state = _state ??= new();
-        string key = seat.Faction.Ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + seat.MemberKey;
+        string key = ProjectLedger.MemberKeyOf(data, seat.Faction, seat.MemberKey);
         if (!state.Members.TryGetValue(key, out var member)) state.Members.Add(key, member = new());
 
         return member;
@@ -141,7 +175,8 @@ sealed class ClanProjects
     }
 
     /// <summary>
-    /// Commands are executed serially in the population input phase.
+    /// Commands are executed serially in the population input phase. Seat views stay on the once-per-second <see cref="Maintain"/> pass for server
+    /// performance; clients predict free title toggles locally.
     /// </summary>
     internal void Apply(World world, PopulationSystem population, ProjectOrder order)
     {
@@ -155,7 +190,7 @@ sealed class ClanProjects
             return;
         }
 
-        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(seat), order, now);
+        if (rules.Titles) BadgeRentals.Apply(world, population.Data, _state, seat, Member(population.Data, seat), order, now);
     }
 
     /// <summary>
@@ -175,28 +210,37 @@ sealed class ClanProjects
         if (hub) _works.Step(world, population, state, rules!, now);
 
         foreach (var seat in world.Players.Seats)
-        {
-            if ((!hub && !titles) || seat.Away || !seat.Faction.Exists)
-            {
-                seat.Projects = null;
-                continue;
-            }
-
-            var member = titles ? Member(seat) : null;
-            int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
-            bool pure = member is not null && BadgeRentals.Check(world, population.Data, seat, member, awards, now, _previous);
-            bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
-            bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
-            seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
-                shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
-                member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
-            {
-                Awards = awards,
-                AdminHubTier = hub && rules!.AdminHubTier && _works.Available,
-            };
-        }
+            RefreshSeat(world, population.Data, state, seat, hub, titles, now);
 
         _previous = now;
+    }
+
+    /// <summary>
+    /// Recomputes one seat's private <see cref="ProgressionView"/> snapshot.
+    /// </summary>
+    void RefreshSeat(World world, PopulationData data, ProjectLedger state, PlayerSeat seat, bool hub, bool titles, long now)
+    {
+        if ((!hub && !titles) || seat.Away || !seat.Faction.Exists)
+        {
+            seat.Projects = null;
+            return;
+        }
+
+        var member = titles ? Member(data, seat) : null;
+        int awards = titles ? state.Awards.GetValueOrDefault(seat.MemberKey) : 0;
+        bool pure = member is not null && BadgeRentals.Check(world, data, seat, member, awards, now, _previous);
+        bool granted = member is { Badge: > 0 } && ChatBadge.HasAward(awards, member.Badge);
+        bool shown = member is { Hidden: false, Badge: > 0 } && (granted || member.Badge != ChatBadge.Inquisitor || pure);
+        bool adminHub = hub && Rules(world)?.AdminHubTier == true && _works.Available;
+        seat.Projects = new(hub && _works.Available, titles, state.Tier, state.Due, hub ? _works.Costs : [],
+            shown ? member!.Badge : 0, member?.Badge ?? 0, member?.Ink ?? 0, member?.Terms ?? default, member?.Renew ?? false, pure, member?.Cpu ?? false,
+            member?.Donations ?? 0, member?.Noble ?? false, member?.Defended ?? false, state.Contributors.Count)
+        {
+            Awards = awards,
+            Proofs = member?.Proofs ?? 0,
+            AdminHubTier = adminHub,
+            Leaderboard = hub ? _works.Leaderboard : [],
+        };
     }
 
     /// <summary>
@@ -237,4 +281,49 @@ sealed class ClanProjects
     /// </summary>
     internal Data.Gameplay.SquadTemplate Stock(World world, int site, Data.Gameplay.SquadTemplate template) =>
         Rules(world)?.Hub == true && _state is { Tier: >= 3 } state ? _works.Stock(world, site, template, state.Tier) : template;
+
+    /// <summary>
+    /// Builds a read-only Hub restoration snapshot for web administration. Safe to call on the frame thread between ticks.
+    /// </summary>
+    internal HubAdminSnapshot HubSnapshot(World world)
+    {
+        var configured = world.Settings.Server?.Progression;
+        bool enabled = configured is { Enabled: true, Hub: true };
+        bool clans = world.Players.Mode == PlayerMode.FreeClans;
+        var population = world.SystemOf<PopulationSystem>();
+        if (enabled && clans && population is not null) _works.Locate(population.Data);
+
+        bool active = enabled && clans && _works.Available;
+        string status = !enabled ? "disabled"
+            : !clans ? "not_clans"
+            : !_works.Available ? "unavailable"
+            : "active";
+
+        var state = _state;
+        int tier = state?.Tier ?? 0;
+        long due = state?.Due ?? 0;
+        var milestones = new HubMilestone[5];
+        for (int i = 0; i < milestones.Length; i++)
+        {
+            int n = i + 1;
+            milestones[i] = new HubMilestone(n, ProgressionView.Guards(n), HubStreets.Walkers(n), ProgressionView.Homes(n),
+                HubDistrict.Merchants(n), ProgressionView.VendorBonus(n), n <= tier, due > 0 && n == tier + 1);
+        }
+
+        return new HubAdminSnapshot(
+            enabled,
+            active,
+            status,
+            configured?.AdminHubTier == true,
+            state?.HubPause > 0,
+            tier,
+            milestones.Length,
+            due,
+            state?.Contributors.Count ?? 0,
+            state?.Homes.Count ?? 0,
+            state?.Plots.Count ?? 0,
+            active ? _works.Costs : [],
+            active ? _works.Leaderboard : [],
+            milestones);
+    }
 }

@@ -726,7 +726,8 @@ public sealed partial class MedicalState
 
     /// <summary>
     /// Puts the old body's limbs onto <paramref name="medical"/>'s rebuilt parts (<c>FUN_14064dd10</c>): stumps and crushed limbs stay so
-    /// (with stump flesh clamped to stump max HP), and fitted prosthetics keep their item, damage, wear and stun.
+    /// and are as healthy as the other new parts (the limb table setter <c>FUN_1400cfdd0</c> writes no flesh), so an untreated stump does not bleed
+    /// on the new body; fitted prosthetics keep their item, damage, wear and stun.
     /// </summary>
     internal static void CarryLimbs(ReadOnlySpan<HealthPart> previous, MedicalState medical)
     {
@@ -752,7 +753,7 @@ public sealed partial class MedicalState
             else if (old.Limb is LimbState.Stump or LimbState.Crushed)
             {
                 part.Limb = old.Limb;
-                if (old.Limb == LimbState.Stump) part.Flesh = MathF.Min(old.Flesh, part.MaxHp);
+                if (old.Limb == LimbState.Stump) part.Flesh = part.MaxHp;
             }
 
             part.WasDown = part.IsDown;
@@ -833,9 +834,10 @@ public sealed partial class MedicalState
     public const float StatPenaltyBelow = 2;
 
     /// <summary>
-    /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Observed</b>;
-    /// docs/game/combat.md "Arms"): no part whose <c>collapse part</c> has the arm's bit (4 left, 2 right) is a stump or crushed, or collapses and is
-    /// down (flesh - stun + rig &lt; 0). A fitted prosthetic works.
+    /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Verified</b>
+    /// disassembly <c>0x140644472</c>; docs/game/combat.md "Arms"): no part whose <c>collapse part</c> has the arm's bit (4 left, 2 right) is a stump
+    /// or crushed, has flesh - stun &lt; -<see cref="HealthPart.StoredMaxHp"/>, or collapses and is down (flesh - stun + rig &lt; 0). A fitted
+    /// prosthetic works.
     /// </summary>
     public bool ArmWorks(bool left)
     {
@@ -844,6 +846,7 @@ public sealed partial class MedicalState
         {
             if ((p.Template.CollapsePart & bit) == 0) continue;
             if (p.Limb is LimbState.Stump or LimbState.Crushed) return false;
+            if (p.Flesh - p.Stun < -p.StoredMaxHp) return false;
             if (p.Template.Collapses && p.IsDown) return false;
         }
         return true;

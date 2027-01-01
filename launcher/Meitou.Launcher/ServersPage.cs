@@ -5,16 +5,16 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Meitou.Join;
 using Meitou.Online;
 
 namespace Meitou.Launcher;
 
 /// <summary>
-/// What the Servers page takes from the window: the shared HTTP client, the version Play starts (null: none installed) and the start of the
-/// game on a server.
+/// What the Servers page takes from the window: the version Play starts (null: none installed) and the start of the game on a server.
 /// </summary>
-sealed record ServersHost(HttpClient Http, Func<string?> PlayedVersion, Func<JoinTarget, string[]?, Task> Join);
+sealed record ServersHost(Func<string?> PlayedVersion, Func<JoinTarget, string[]?, Task> Join);
 
 /// <summary>
 /// The Servers page (docs/launcher.md "Servers"): the public server list (docs/replication.md "Server list") with favorite toggles,
@@ -128,8 +128,11 @@ public sealed class ServersPage : UserControl
     internal void Attach(ServersHost host)
     {
         _host = host;
-        _scan = new ServerScan(host.Http);
-        _timer.Tick += (_, _) => ShowServers();
+        _scan = new ServerScan(ServerList.NewReadClient());
+        _timer.Tick += (_, _) =>
+        {
+            if (!RowInUse()) ShowServers();
+        };
     }
 
     /// <summary>
@@ -165,11 +168,23 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
+    /// Records the gateway <paramref name="entry"/> is joined through, before the game starts and reads it.
+    /// </summary>
+    static void RememberGateway(ServerEntry entry)
+    {
+        var settings = GameSettings.Load();
+        if (entry.Gateway is not null) settings.SetMultiplayerGateway(entry.JoinEndpoint, entry.Endpoint);
+        else if (!settings.ClearMultiplayerGateway(entry.Endpoint)) return;
+
+        settings.Save(settings.Version ?? 1);
+    }
+
+    /// <summary>
     /// Records <paramref name="address"/> as just joined in <c>meitou.user.json</c>.
     /// </summary>
     internal void RememberServer(string address)
     {
-        var entry = _scan?.Servers.FirstOrDefault(server => server.Entry.Endpoint == address)?.Entry;
+        var entry = _scan?.Servers.FirstOrDefault(server => server.Entry.JoinEndpoint == address || server.Entry.Endpoint == address)?.Entry;
         address = entry?.Address ?? address;
         _recent[address] = DateTime.UtcNow;
         var settings = GameSettings.Load();
@@ -337,6 +352,13 @@ public sealed class ServersPage : UserControl
         if (_refresh is not null) _refresh.IsEnabled = !loading;
         if (!loading) _timer.Stop();
     }
+
+    /// <summary>
+    /// Whether the player is at one of the rows' buttons: over or pressing it, waiting for the Join it began, or reading its popup. Drawing the
+    /// rows again would take that button away, so the timer waits (a click is a press and a release on the same button).
+    /// </summary>
+    bool RowInUse() => _rows is not null && _rows.GetVisualDescendants().OfType<Button>()
+        .Any(button => button.IsPointerOver || button.IsPressed || !button.IsEnabled || button.Flyout is { IsOpen: true });
 
     /// <summary>
     /// When <paramref name="server"/> was last joined (UTC), or null if never joined.
@@ -583,12 +605,13 @@ public sealed class ServersPage : UserControl
         Grid.SetColumn(join, 8);
         join.Click += async (_, _) =>
         {
-            if (_host is not { } host || JoinTarget.ForAddress(server.Entry.Host, server.Entry.Port) is not { } target) return;
+            if (_host is not { } host || JoinTarget.ForAddress(server.Entry.JoinHost, server.Entry.Port) is not { } target) return;
 
             join.IsEnabled = false;
             var names = await mods.ReadAsync();
             join.IsEnabled = true;
 
+            RememberGateway(server.Entry);
             await host.Join(target, names);
         };
         return join;

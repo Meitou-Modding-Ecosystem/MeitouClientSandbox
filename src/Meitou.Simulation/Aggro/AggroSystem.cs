@@ -1994,7 +1994,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             seen = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth) > 0;
 
             // can-see ends with the sight ray for a pair with one side the player's, a sneaking target or one on screen (FUN_140857b10)
-            if (seen && SightRay.AppliesToPair(s.World, s.Side, s.WithSide, slot, c, other.Position))
+            if (seen && SightRay.AppliesToPair(s.World, s.Cold!, s.Side, s.WithSide, slot, c, other.Position))
                 seen = SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position);
         }
 
@@ -2863,17 +2863,19 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return null;
         }
 
+        bool rangedCombat = s.Combat is { } combat ? combat.IsRangedCombat(s.World, slot, c) : CombatSystem.RangedCombatMode(c);
+        bool fighting = c.InCombat || rangedCombat;
         var candidate = new TargetCandidate
         {
             Staggered = fight.StumbleClip >= 0 && (int)s.Tick < fight.StunUntil,
-            Attackers = (s.Combat?.AttackerCount(s.World, slot) ?? 0) + (s.Pending is { } pending ? pending.GetValueOrDefault(slot) : 0),
+            Attackers = (s.Combat?.FightersAt(s.World, slot) ?? 0) + (s.Pending is { } pending ? pending.GetValueOrDefault(slot) : 0),
             Taunt = (c.Orders & CharacterOrders.Taunt) != 0,
             Passive = (c.Orders & CharacterOrders.Passive) != 0,
             Distance = MathF.Sqrt(d2),
-            Fighting = c.InCombat,
-            Gunner = c.Gunning is not null,
+            Fighting = fighting,
+            Gunner = rangedCombat,
             Crippled = c.Medical!.Crawling || c.Medical.Maimed || c.Fighter is not { CanAttack: true },
-            Peaceful = !c.InCombat && !IsEnemy(s.Relations, c.Faction, s.Faction),
+            Peaceful = !fighting && !IsEnemy(s.Relations, c.Faction, s.Faction),
             GettingUp = CharacterFacts.GettingUp(c, (long)s.Tick),
         };
 

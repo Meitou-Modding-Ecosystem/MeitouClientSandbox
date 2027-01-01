@@ -40,6 +40,32 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
 
+## Linux ARM64
+
+No `linux-arm64` zip or image is released (`server-image.yml` builds `linux/amd64`). The server runs there from a source build with no code change.
+Build the tag the players' release has: [mod parity](replication.md#mod-parity) compares the build's tag and commit.
+
+```
+dotnet build src/Meitou.Game -c Release
+KENSHI_PATH=/srv/kenshi MEITOU_DATA_DIR=/srv/meitou \
+  src/Meitou.Game/bin/Release/net11.0/MeitouClient --server --no-gpu --listen 27015 --new-game
+```
+
+The image is `server/Dockerfile` unchanged, with a `linux-arm64` publish as the context's `package/` in place of the unpacked zip:
+
+```
+dotnet publish src/Meitou.Game -c Release -r linux-arm64 --self-contained true -p:DebugType=embedded -o context/package
+cp server/Dockerfile server/entrypoint.sh context/
+docker build -t meitou-server context
+```
+
+**Verified** (2026-12-30, master `a8004fcae` on an NVIDIA GB10, 20 Arm cores, Ubuntu 24.04 aarch64, .NET SDK 11.0.101, an unmodded Steam install):
+the Release build had 0 warnings; the quick suite (522 tests, `GoldenHashTests` among them) and the Slow tests (56, 10 more skipped) passed; the
+built server started a new game and listened; 3 bots (`--connect --bots 3`, the same build) were seated for 180 s, 0 frames failed. The image
+built natively; its container, the install mounted read-only, seated 3 bots for 120 s, 0 frames failed, with the logs in `/data/logs` and
+2.2 GiB in use at the end.
+**Observed** (v0.53.0, the same machine): a macOS release client joined a server built from the release's tag.
+
 ## Public listing
 
 `--public` (or `"public": true`) puts the server in every player's server browser ([server list](replication.md#server-list)); `--server-name`
@@ -48,6 +74,12 @@ names it there. The list service asks the server on its UDP port from the intern
 `--public-port 28000`. The log says `listing   listed as <address>` or why not (`listing   not listed: ...`), once per change. The server's
 IPv4 stays public even with `--public-host play.example.com` (`"publicHost": "play.example.com"`). Use a DNS-only A record
 pointing to the announcing server. A missing or mismatched name falls back to IP.
+
+The name may lead players of some regions to a gateway that forwards the UDP port (DNS that answers by region), as long as the list service
+is given the announcing server's own address. The gateway must be public and use the same port; the browsers fall back to the server's IP when
+it does not answer ([gateways](replication.md#server-list)). A gateway that does not keep the players' source addresses makes them one
+address to the server: five wrong passwords lock all of them out for five minutes, browser questions share eight a second, and a ban by IP
+covers everyone behind it (use `ban ... --no-ip`).
 `docker stop` leaves the listing visible for up to 3 minutes.
 
 ## Log
@@ -98,6 +130,10 @@ up to 500. Steam and menu-hosted games clamp explicit limits to 200. [Queue and 
 [spawn closer](simulation.md#off-screen-tier) away from cameras. Set `"adaptivePatrolSpawns": false` or pass `--adaptive-patrol-spawns off`
 to restore the fixed player distance and original camera rules.
 
+**Local patrols** default on in Clans and Co-op. Wild squads [favour patrol destinations](simulation.md#off-screen-tier) within two
+sectors of their spawn. They can still stray farther or chase enemies. Trader routes and raids are unchanged.
+Set `"localPatrols": false` or pass `--local-patrols off` to restore the original destination rules.
+
 **[Local raid spawns](replication.md#server-rules)** default on in Clans and off in Co-op, following the running world's mode.
 Set `localRaidSpawns` to `true` or `false` or pass `--local-raid-spawns on` or `off` to override it. The bare flag means on.
 Servers protect offline factions by default. Set `noOfflineRaids` to `false` or pass `--no-offline-raids off` to allow attacks.
@@ -133,18 +169,20 @@ Set `"navZoneBudget": 3072` or `--nav-zone-budget 3072` to hold the [navmesh evi
 across heap sizes. Omit it for automatic sizing. Zones still needed by players or routes stay loaded even above the threshold.
 
 Keys: [`clanProgression`, `hubRestoration`, `adminHubTier`, `chatTitles`, `hubCosts`](#clans-progression), `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `joinRate`, `maxQueue`, `public`, `serverName`, `publicPort`, `publicHost`,
-`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `freezeOffline`,
-`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`, `raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`pauseWhenEmpty`, `adminPauseKey`, `releaseNormalSpeed`, `releaseNormalSeconds`, `slowshift`, `sendRate`, `adaptiveSendRate`, `motd`, `discordUrl`, `kofiUrl`, `freezeOffline`,
+`allowNonLatinNames`, `combatData`, `noOfflineRaids`, `adaptivePatrolSpawns`, `localPatrols`, `raidBudget`, `noOfflineBreakIns`, `localRaidSpawns`,
+`raidScaling`, `noOfflineWar`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`,
+`dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `navPrebake`, `navPrebakeRadius`, `navZoneBudget`, `navBackgroundRebuild`, `ragdollProxy`, `animationProxy`, `simThreads`, `pinCores`, `hugePages`, `vendorRespawn`, `vendorLeash`, `dailyRestock`,
 `dailyNpcWages`, `npcShoppingAllowance`, `npcConsumePurchases`, `npcPriceCeiling` ([NPC shopping](simulation.md#npc-shopping)),
 `marketOrderExpiry`, `hideUnfundedBuyOrders`, `suspendAbandonedShops` ([player market cleanup](simulation.md#player-market-cleanup)),
 `outpostUpkeep` (a string of four daily prices in tier order, e.g. `"250,500,1000,2000"`, or `0` to disable),
 `townPropertyUpkeep`, `offlineUpkeep`, `townHouseBuyback` ([property upkeep and house returns](simulation.md#property-upkeep)),
 `noOfflineRent`, `rentGraceHours`, `realDayBilling` ([renting](simulation.md#renting)),
-`perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
+`perPlayerVendorCats`, `vendorStockMult`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
 `nestRespawn`, [`relocateNests`](simulation.md#nest-respawn-meitou-only), `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `barRecruitDespawn`, `npcRedress`, `bossRegear`,
 `townGuardRespawn`, `policeRespawn`, `civilianRespawn`, `npcProsthetics`, `npcReturnHome`, `prisonerDecay`, `freeOrphanedSlaves` ([town recovery](simulation.md#town-recovery)),
-`npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `abandonedBuildingDismantle`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
+`npcGateRepair`, `npcDoorRepair`, `npcBuildingRepair`, `npcTurretRepair`, `abandonedHouseReclaim`, `abandonedBuildingDismantle`, `removeEmptyOutposts` ([infrastructure maintenance](simulation.md#infrastructure-maintenance)), `reclaimNotice`, `noLandlords`, `noRoadBuilding`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`, `hideSpeedVoters`,
 `noFeedbackSaves`, `playerQuicksaves`, `playerChatChannels`, `globalChatOptOut`, `maxHousesPerTown`, `chatLocalRadius`, `chatTranslation`, `chatTranslationUrl`, `chatTranslationRegion`, `chatTranslationDailyChars`, `chatTranslationChannels`, `chatTranslationKey`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, [`logoutNearEnemies`](simulation.md#logging-off), `noSparring`, `sparringXp`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `serverPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken`, `pluginsDir` ([launch options](launch-options.md)).
 
 `adminPassword`, `serverPassword`, `rconPassword`, `hostToken` and `chatTranslationKey` (strings) are file-only (no command-line flags, so they are not logged or exposed in process
@@ -182,11 +220,11 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
   "adminHubTier": false,
   "chatTitles": true,
   "hubCosts": {
-    "1": { "cats": 100000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000 },
-    "2": { "cats": 250000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000 },
-    "3": { "cats": 450000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000 },
-    "4": { "cats": 750000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000 },
-    "5": { "cats": 1450000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000 }
+    "1": { "cats": 5000000, "580-gamedata.base": 12000, "42159-gamedata.base": 4000, "584-gamedata.base": 800, "579-gamedata.base": 250, "42160-gamedata.base": 150, "42164-gamedata.base": 100, "1514-gamedata.base": 250 },
+    "2": { "cats": 12500000, "580-gamedata.base": 24000, "42159-gamedata.base": 8000, "584-gamedata.base": 1200, "579-gamedata.base": 450, "42160-gamedata.base": 300, "42164-gamedata.base": 200, "1514-gamedata.base": 400 },
+    "3": { "cats": 22500000, "580-gamedata.base": 36000, "42159-gamedata.base": 16000, "584-gamedata.base": 1600, "579-gamedata.base": 700, "42160-gamedata.base": 500, "42164-gamedata.base": 350, "1514-gamedata.base": 600 },
+    "4": { "cats": 37500000, "580-gamedata.base": 54000, "42159-gamedata.base": 28000, "584-gamedata.base": 2100, "579-gamedata.base": 1000, "42160-gamedata.base": 750, "42164-gamedata.base": 550, "1514-gamedata.base": 850 },
+    "5": { "cats": 72500000, "580-gamedata.base": 74000, "42159-gamedata.base": 44000, "584-gamedata.base": 2800, "579-gamedata.base": 1400, "42160-gamedata.base": 1100, "42164-gamedata.base": 800, "1514-gamedata.base": 1200 }
   }
 }
 ```
@@ -196,8 +234,10 @@ inventory record IDs from the active load order, including mods. Use up to 64 no
 For example, `"hubCosts": {"2":{"42159-gamedata.base":500}}` charges just 500 Iron Plates at tier II.
 Unfinished quotas keep delivered counts by ID. Funded construction keeps its deadline. Completed tiers stay complete.
 
-**Verified** by looking up the records in the base game load order with `GameDatabase`. Building Materials use `580-gamedata.base`,
-Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
+**Verified** by looking up the records in the base game load order (`gamedata.base` and `rebirth.mod`). Building Materials use
+`580-gamedata.base`, Iron Plates use `42159-gamedata.base`, Fabrics use `584-gamedata.base`, Steel Bars use `579-gamedata.base`,
+Copper Alloy Plates use `42160-gamedata.base`, Electrical Components use `42164-gamedata.base`, Fuel uses `1514-gamedata.base`,
+CPU Unit uses `43394-changes_otto.mod` and The Hub uses `18919-Newwworld.mod`.
 
 - F10 → Tools → `/hub` lets an admin cycle tiers 0–5 with Left and Right. Changes affect the shared town and persist in saves.
   Each tier keeps its own contributions and remaining construction time. Lowering a tier preserves purchased homes.
@@ -206,7 +246,10 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
   are in town. `/hub` opens the same dialog from anywhere. Select a local carrier, choose an amount and confirm.
   The server takes materials from that character's inventory and bags. Only leaders can spend clan funds.
   Each delivery is capped at the outstanding balance. A full bill starts 24 real hours of construction.
-- Each tier expands the build exclusion radius by 10% of its original size and adds 40 sale plots on clear ground.
+- **Observed** in `HubDistrict.ReserveGround` and `PlacementRules.TownBlock`. From tier 0, restoration reserves 410.5 m around
+  the Hub marker for the final walls and their clearance. A nearer outpost cannot allow outdoor building or moves there.
+  Existing bases stay in place and owners can still furnish their houses.
+- Each tier expands the live town radius by 10% of its original size and adds 40 sale plots on clear ground.
   Graded lanes connect the ridge courts. The outer gates move with the town, with cliffs and the Stationhouse closing the perimeter.
   The project repairs vacant sale ruins where available. Clan ownership and the normal house cap still apply.
   Public buildings stay off the market. From tier I, the town reserves surplus Small Shacks to keep them within 4%
@@ -246,8 +289,8 @@ Iron Plates use `42159-gamedata.base`, CPU Unit uses `43394-changes_otto.mod` an
 
 ### Server database
 
-**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances,
-custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder. World loads leave these records intact.
+**Verified** on a local hub with legacy files. Dedicated servers store tickets, bans, mutes, warnings, rule acceptances, last-seen player names and routable IPs (`players_seen`),
+custom channels and Global opt-outs in `multiplayer/server.sqlite3` under the data folder (schema v4, with `tickets.discord_message` for Discord edits). World loads leave these records intact.
 
 On first start the server imports `tickets.json`, `moderation.json` and `channels.json` from that directory in one transaction.
 Missing files start empty. If import fails, startup stops. Correct the reported problem and restart. The originals stay untouched
@@ -277,7 +320,8 @@ can read answers after reconnecting. The server keeps the latest ten tickets per
 staff-only text channel in `meitou.server.json`. Treat URLs as secrets. Prefer the file because launch arguments can appear in process lists.
 
 - `ticketWebhook` (`--ticket-webhook`) sends a Discord embed with the ticket number, player name, sanitized request text, server name,
-  timestamp and in-game reply instructions. Replies stay on the server. Mentions are disabled.
+  timestamp and in-game reply instructions. Resolving a ticket in game or in web administration edits that message in place to green with
+  the answering admin's name and sanitized reply (tracked across restarts in `tickets.discord_message` in `multiplayer/server.sqlite3`). Mentions are disabled.
 - `moderationWebhook` (`--moderation-webhook`) sends successful bans and warnings with the player, actor, reason and ban length.
   Web administration and RCON actions show the server as actor. Mentions and link previews are disabled.
 
@@ -306,7 +350,7 @@ Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Ba
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
 
-The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server). Use the arrow keys on a tab to switch views.
+The dashboard has eight tabs (Overview, Economy, Map, Chat, Players, Tickets, History and Server), plus Hub when `clanProgression` and `hubRestoration` are enabled in server settings. Use the arrow keys on a tab to switch views.
 The dashboard starts in the first browser language the client supports, falling back to English. The language menu remembers
 your choice in this browser and reloads the current tab. It does not change the server language, chat text or console commands.
 Server holds saves and the console. Save archives can be downloaded (`GET /api/saves/download?name=<slot>`) or uploaded as `.zip` files
@@ -343,6 +387,10 @@ Both use the same HTTP login. Commands share the RCON dispatcher without opening
 Tickets shows open tickets oldest first and resolved tickets newest first, with status filtering, search and an open-count badge on the tab.
 `GET /api/tickets?version=<n>` returns 204 while the inbox is unchanged. `POST /api/tickets/{id}/reply` (`{"reply": "..."}` with `X-Meitou: admin`,
 up to 300 characters, line breaks saved as spaces) resolves an open ticket as the server (`by`: `server`) and refreshes online in-game admins and the ticket's owner.
+
+Hub (shown when `clanProgression` and `hubRestoration` are enabled) displays the current restoration tier, funding or construction countdown,
+contributing clans, restored ruins, built plots, the active resource bill, the five-tier milestone schedule, and per-resource contributor leaderboards.
+`GET /api/hub?version=<n>` returns 204 while unchanged.
 
 Server load keeps up to 24 hours of completed hub log windows (about 10 seconds each) in memory.
 **Loop work / tick** shows the [cadence controller](simulation.md#server-scaling)'s smoothed main-thread time per step, including replication
@@ -421,6 +469,7 @@ The initial entry describes the character at load or first sight. Later entries 
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
 Each cheat, world edit, faction recovery, rename, kick or coalition change via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Removing a player-built building through the F10 level editor (`DebugRemovePlayerBuilding`) also logs an `Admin` entry (naming the admin, owning faction, coordinates, removed children and stored item stack count) and writes an `admin` line to the server log.
 Read-only queries such as `characters`, `npcs`, `towns`, `clans` and `coalitions` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
@@ -488,7 +537,8 @@ frame thread. The web console runs the same commands:
 - `channels [--json] | add <name> [--default] [--no-opt-out] [--invite-only] [--password <pw>] | set <name> [--default on|off] [--opt-out on|off] [--invite-only on|off] [--password <pw>|off] | delete <name> | allow-players <on|off> | global-opt-out <on|off> | reload`: lists or manages persistent custom chat channels and Global chat opt-out in the [server database](#server-database)
 - `granttitle <veteran|distinguished-veteran> <player|identity>` and `revoketitle` with the same arguments manage permanent
   [chat awards](replication.md#chat-badges) when Clans titles are enabled. In-game admins use the same commands with a leading slash.
-- `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity>`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
+- `grantadmin <player|identity>` and `revokeadmin <player|identity>`: grant or remove admin access without entering the admin password (the host and asking admin are protected from removal). On dedicated servers with an admin password configured, grants are remembered in the server database and cleared if the password changes or is removed on restart.
+- `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]`, `unban <player|identity|ip>`, `mute <player|identity> [duration|0]`, `unmute <player|identity>`, `warn <player|identity> <reason...>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces); `ban` bans by both identity and IP by default (`--no-ip` for identity only, `--ip <address>` for an explicit IP) and `unban` also accepts a banned IP; `mute` blocks both text and proximity voice chat and accepts minutes or `Nm`/`Nh`/`Nd` (`0` or omitted: permanent); a warning is shown to the player at once, or when they next join, until they type "I understand" ([moderation](replication.md#moderation))
 - `unstuck <player|identity> [character|--all] [--release]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns (`--release` also frees imprisoned characters, including orphaned holds whose cage is gone)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)

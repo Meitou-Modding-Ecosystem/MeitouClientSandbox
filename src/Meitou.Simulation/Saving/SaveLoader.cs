@@ -118,6 +118,9 @@ public static class SaveLoader
         world.GameHours = camera.Day * 24 + loaded.Clock.HourOfDay;
         NoteMissingMods(camera, data, loaded);
 
+        // The data's towns are shared too: a claim of the last game would name its owners to what is loaded before the towns are.
+        data.ClearClaims();
+
         // The table is shared by the data: its change count (read by the state hash) starts with this game, not the previous one of the session.
         if (options.ResetRelations) data.Relations.Reset();
         else if (options.ApplyRelations) data.Relations.RestartChanges();
@@ -141,6 +144,7 @@ public static class SaveLoader
         var bySource = new Dictionary<SaveCharacter, CharacterId>();
         var assembly = new CharacterAssembly(data);
         LoadTowns(world, save, data, context);
+        world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
         TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
@@ -454,7 +458,7 @@ public static class SaveLoader
         };
         world.Saved = context;
         context.Memory = world.Systems.OfType<Dialogue.DialogueSystem>().FirstOrDefault()?.Memory;
-        ReadNests(save, data, context);
+        ReadNests(save, world, data, context);
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
         ReadSlaveLists(save, context);
@@ -464,11 +468,25 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// The towns' cleared camps, once each town has its owner (a change of owner forgets them).
+    /// </summary>
+    static void LoadClearedCamps(PopulationData data, SavedPopulation context)
+    {
+        foreach (var site in data.Sites)
+        {
+            if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
+
+            foreach (string home in TownCamps.Read(state)) site.MarkCamp(home, cleared: true);
+        }
+    }
+
+    /// <summary>
     /// The towns' replacements and ruins, the town handles the war states name, and the factions' wars and prosperity.
     /// </summary>
     static void LoadTowns(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
-        // The towns' replacements (replacementTown: the TOWN in their place, "" none) and the code mods' guest flags, before anything houses them.
+        // The towns' replacements (replacementTown: the TOWN in their place, "" none), the code mods' guest flags and claims, before anything houses
+        // them.
         data.ClearReplacements();
 
         foreach (var site in data.Sites)
@@ -476,6 +494,7 @@ public static class SaveLoader
             if (site.InstanceId.Length == 0 || !context.TownStates.TryGetValue(site.InstanceId, out var state)) continue;
 
             data.Guests.Read(site.Index, state);
+            if (TownClaims.Read(state) is { } held) data.SetClaim(site.Index, held);
             if (state.Strings.GetValueOrDefault("replacementTown") is not { Length: > 0 } replacement) continue;
 
             // A replacement the data lacks (a removed mod's TOWN) is kept in the save only: the town stands as its own record meanwhile.
@@ -485,13 +504,15 @@ public static class SaveLoader
                 site.KeepUnknownReplacement(replacement);
         }
 
+        LoadClearedCamps(data, context);
+        world.Fixtures.GivenFromSave(world, data);
         world.Fixtures.SwapsFromSave(world, data, save, context.TownStates);   // the buildings their factions have there
         world.Fixtures.LayoutsFromSave(world, data, save, context.Handles);   // the layouts the original furnished the saved buildings with
         world.Fixtures.RuinsFromSave(world, data);
 
         foreach (var site in data.Sites)
         {
-            if (site.Replacement is not null)
+            if (site.Replacement is not null || site.Held is { Furnished: true })
                 world.Fixtures.ApplyTownRuins(world, data, site.Index);   // the ruins its residents made
         }
 
@@ -848,7 +869,7 @@ public static class SaveLoader
 
             // One saved before its first corpse update (decay 0) starts its clock now, as the original's does on its first update, so no alive test
             // takes it for a living player character meanwhile.
-            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.Tick;
+            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.ClockTick;
             if (corpse) continue;
 
             if (firstAlive.IsNone) firstAlive = id;
@@ -932,6 +953,7 @@ public static class SaveLoader
             Unmade = unmade,
             Target = MissionTownOf(platoon.Record, data),
             Guest = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.GuestKey),
+            Superseded = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.SupersededKey),
             Regenerate = remade,
             MovedOut = !travels && MovedOut(platoon.Record),
         };
@@ -1182,11 +1204,15 @@ public static class SaveLoader
 
     /// <summary>
     /// The save's nests (docs/formats/save.md "Nests"): the entries of <c>quick.save</c>'s town list whose GAMESTATE_TOWN is a nest (<c>is nest</c>,
-    /// a type-85 <c>hand</c>) and whose target is a TOWN of the game data, in list order.
+    /// a type-85 <c>hand</c>) and whose target is a TOWN of the game data, in list order. A wiped-out one (<c>ded</c>) is gone after a load: the
+    /// original writes no entry for it (<c>FUN_14036e8f0</c>, <b>Verified</b>). Only a server's nest respawn
+    /// (<see cref="World.NestRespawnHours"/>) keeps it, to stand it up again at its place.
     /// </summary>
-    static void ReadNests(SaveGame save, PopulationData data, SavedPopulation context)
+    static void ReadNests(SaveGame save, World world, PopulationData data, SavedPopulation context)
     {
         if (save.TownInstanceList is not { } list) return;
+
+        bool keepsWiped = world.NestRespawnHours > 0;
 
         var byId = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         foreach (var r in save.Quick.Records) byId.TryAdd(r.StringId, r);
@@ -1202,60 +1228,40 @@ public static class SaveLoader
             if (hand.Type != (int)FcsRecordType.Nest || data.Db.Find(entry.Target) is not { Type: FcsRecordType.Town })
                 continue;
 
-            context.Nests.Add(new SavedNest(entry.Id, entry.Target, entry.Position, hand, state));
+            var nest = new SavedNest(entry.Id, entry.Target, entry.Position, hand, state);
+            bool gone = !keepsWiped && state.Bools.GetValueOrDefault("ded");
+            context.NestEntries.Add(nest);
+            (gone ? context.WipedNests : context.Nests).Add(nest);
         }
     }
 
     /// <summary>
     /// A wild platoon (docs/formats/save.md "Wild and nest platoons"): one whose <c>hometown</c> names a nest of the save is that nest's, one with no
-    /// home town and no placed <c>basetown</c> is homeless. Either becomes a stand-in at its saved place that travels only for a code mod;
-    /// the population binds it to its nest or its sector, which make that much less of their own. One a code mod drafted brings its characters along
-    /// from where they left (<see cref="SavedPlatoon.GuestAnchorKey"/>). False when it is neither (the caller notes it).
+    /// home town and no placed <c>basetown</c> is homeless, and so is one whose nest is gone (<b>Observed</b>, docs/formats/save.md "Wiped-out
+    /// nests"). Either becomes a stand-in at its saved place that travels only for a code mod; the population binds it to its nest or its sector,
+    /// which make that much less of their own. One a code mod drafted brings its characters along from where they left
+    /// (<see cref="SavedPlatoon.GuestAnchorKey"/>). False when it is neither (the caller notes it).
     /// </summary>
     static bool LoadWildPlatoon(World world, SavePlatoon platoon, GameRecord templateRecord, PopulationData data, LoadedSave loaded,
         SavedPopulation context)
     {
         var home = Hand.Read(platoon.Record, "hometown");
-        SavedNest? nest = null;
+        var nest = home.Type == (int)FcsRecordType.Nest
+            ? context.Nests.FirstOrDefault(n => n.Handle.C == home.C && n.Handle.Cs == home.Cs)
+            : null;
 
-        if (home.Type == (int)FcsRecordType.Nest)
-        {
-            foreach (var n in context.Nests)
-            {
-                if (n.Handle.C == home.C && n.Handle.Cs == home.Cs)
-                {
-                    nest = n;
-                    break;
-                }
-            }
-        }
-
-        if (nest is null && !home.IsNull) return false;
+        if (nest is null && !home.IsNull && home.Type != (int)FcsRecordType.Nest) return false;
 
         bool hasCharacters = platoon.IsLoaded && platoon.Characters.Count > 0;
         bool unmade = !hasCharacters && UnmadeWild(platoon);
         if (!hasCharacters && !unmade)
             return true;   // nothing to make: it stays in the save as it is
 
-        var kind = nest is null ? WildKind.Sector : WildKind.Nest;
-        var place = new Vector2(platoon.Position.X, platoon.Position.Z);
-        var anchor = AnchorOf(platoon);
-        if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
-        {
-            // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
-            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
-                anchor = place;
-        }
-        else if (context.MeitouWritten && hasCharacters && DivergedWildAnchor(platoon, place) is { } repaired)
-        {
-            place = anchor = repaired;
-        }
-
-        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
-        foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
+        var template = SquadTemplate.From(templateRecord);
+        var (sp, place) = WildPlacement(platoon, nest, context.MeitouWritten && hasCharacters, LocalPatrol.Enabled(world, template));
 
         string? saved = platoon.Record.Strings.TryGetValue("currentPackage", out var current) && current.Length > 0 ? current : null;
-        var (package, job) = Ai.PlatoonJobs.For(data.Ai, SquadTemplate.From(templateRecord), platoon.FactionId, true, saved);
+        var (package, job) = Ai.PlatoonJobs.For(data.Ai, template, platoon.FactionId, true, saved);
         int faction = data.FactionIndex(platoon.FactionId);
         var p = new Platoon
         {
@@ -1282,6 +1288,39 @@ public static class SaveLoader
     }
 
     /// <summary>
+    /// Resolve the squad's position and the anchor for its members. An older save starts its local patrol at the repaired position.
+    /// </summary>
+    static (SavedPlatoon Saved, Vector2 Place) WildPlacement(SavePlatoon platoon, SavedNest? nest, bool repair, bool localPatrols)
+    {
+        var kind = nest is null ? WildKind.Sector : WildKind.Nest;
+        var place = new Vector2(platoon.Position.X, platoon.Position.Z);
+        var anchor = AnchorOf(platoon);
+        if (platoon.Record.Vector3S.ContainsKey(SavedPlatoon.GuestAnchorKey))
+        {
+            // A version that does not know it leaves the key on a squad that has come back since, whose characters then stand at the platoon's place.
+            if (platoon.Characters.Count(c => Nearer(c.Position, place, anchor)) * 2 > platoon.Characters.Count)
+                anchor = place;
+        }
+        else if (repair && DivergedWildAnchor(platoon, place) is { } repaired)
+        {
+            place = anchor = repaired;
+        }
+
+        var sp = new SavedPlatoon { Source = platoon, Pinned = false, Wild = kind, Nest = nest, Anchor = anchor };
+        if (localPatrols && kind == WildKind.Sector && !sp.SplitOff && !sp.OwnPersistent)
+        {
+            sp.PatrolOrigin = platoon.Record.Vector3S.TryGetValue(SavedPlatoon.PatrolOriginKey, out var origin)
+                && float.IsFinite(origin.X) && float.IsFinite(origin.Z)
+                ? new Vector2(origin.X, origin.Z)
+                : place;
+        }
+
+        foreach (var sc in platoon.Characters) sp.Members.Add(new SavedMember { Source = sc });
+
+        return (sp, place);
+    }
+
+    /// <summary>
     /// State common to NPC and wild platoons: purse, imprisoned flag (and <see cref="Platoon.CagedAtLoad"/> when every saved member is caged),
     /// dead and intact flags, a code mod's marks (its spawn flag, tags and named hold, <see cref="ModPlatoonSave"/>) and its
     /// blackboard's town and arrival hour (<see cref="Platoon.SavedTown"/>).
@@ -1295,7 +1334,8 @@ public static class SaveLoader
         p.Dead = record.Bools.GetValueOrDefault("dead");
         p.IntactFlag = record.Bools.GetValueOrDefault("intact", true);
         p.CanRegenerate = record.Bools.GetValueOrDefault("canref", true);
-        p.SlaveCreated = !p.CanRegenerate && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
+        p.ModSplit = record.Bools.GetValueOrDefault(SavedPlatoon.ModSplitKey);
+        p.SlaveCreated = !p.CanRegenerate && !p.ModSplit && record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage
             && Hand.Read(record, "separated").IsNull;
         p.RaidReinforcement = record.Floats.TryGetValue(RaidRetirement.ReleaseKey, out float release);
         p.RaidReleaseHour = p.RaidReinforcement ? release : -1;

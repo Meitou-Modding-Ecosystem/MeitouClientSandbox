@@ -813,7 +813,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Tick ahead row's hint.
     /// </summary>
     internal const string TickAheadHint =
-        "Runs the next world tick while the frame draws: higher frame rates in big fights and crowds, up to 33 ms more input delay.";
+        "Runs the next world tick while the frame draws. Higher frame rates in big fights and crowds, up to 33 ms more input delay.";
     /// <summary>
     /// The Simulation downshift row's label.
     /// </summary>
@@ -822,12 +822,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Simulation downshift row's hint.
     /// </summary>
     internal const string DownshiftHint =
-        "Drops the simulation to 15 ticks per game second under heavy load: smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active.";
+        "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, "
+            + "combat and AI steps while active.";
     /// <summary>
     /// The Frame generation row's hint, its state in place of {1}.
     /// </summary>
     const string FrameGenerationTemplate =
-        "Adds a generated frame between rendered ones: nearly twice the frame rate, a little more input delay. Now: {1}";
+        "Adds a generated frame between rendered ones. Nearly twice the frame rate, a little more input delay. Now: {1}";
     /// <summary>
     /// The Frame generation row's choices.
     /// </summary>
@@ -840,13 +841,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Full screen row's hint on a host with screen modes (<see cref="ScreenModeRows"/>).
     /// </summary>
     internal const string ScreenModeHint =
-        "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below: "
+        "Borderless fills the monitor at its own resolution and switches away instantly. Exclusive changes the monitor to the Resolution below - "
             + "use it if borderless does not work for you.";
     /// <summary>
     /// The Resolution row's hint (<see cref="UserConfig.Resolution"/>).
     /// </summary>
     internal const string ResolutionHint =
-        "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window, the monitor's own mode.";
+        "The window's size, and the monitor's mode in exclusive full screen. Automatic: a maximized window.";
     /// <summary>
     /// The Monitor row's name.
     /// </summary>
@@ -855,7 +856,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Monitor row's hint (<see cref="UserConfig.Monitor"/>).
     /// </summary>
     internal const string MonitorHint =
-        "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor).";
+        "Which monitor the game starts and goes full screen on. Automatic uses the monitor the window is on, or the first monitor on Wayland.";
     /// <summary>
     /// The Graphics card row's name.
     /// </summary>
@@ -864,7 +865,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The Graphics card row's hint (<see cref="UserConfig.Gpu"/>).
     /// </summary>
     internal const string GpuHint =
-        "The graphics card the game draws on. Automatic: the fastest kind there is, a dedicated card before one built into the processor, never the CPU.";
+        "The graphics card the game draws on. Automatic: the fastest one there is, a dedicated card before one built into the processor, never the "
+            + "CPU's integrated one.";
     /// <summary>
     /// The highest monitor number the launcher offers: it cannot list the computer's monitors, the game's own row does.
     /// </summary>
@@ -876,15 +878,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The HDR output row's hint.
     /// </summary>
-    internal const string HdrHint = "An HDR10 picture for an HDR display (turn HDR on in Windows first).";
+    internal const string HdrHint = "Outputs an HDR10 signal for HDR displays. Turn HDR on in Windows first.";
     /// <summary>
     /// The White brightness row's hint.
     /// </summary>
-    internal const string HdrPaperHint = "Brightness of white, in nits. Automatic matches the Windows desktop.";
+    internal const string HdrPaperHint = "Brightness of white in nits. Automatic matches your Windows desktop.";
     /// <summary>
     /// The Peak brightness row's hint.
     /// </summary>
-    internal const string HdrPeakHint = "Your display's brightest level, in nits.";
+    internal const string HdrPeakHint = "Maximum brightness of your display in nits.";
     /// <summary>
     /// The settings read once, when the game starts (by their row's key): their row says so, and says it louder once the value is no longer the one
     /// the game started with.
@@ -902,13 +904,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     static readonly (string Choice, int First, string Label, string[] Options, string Hint, string Section)[] Techniques =
     [
         (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced"],
-            "Soft shadow cascades or per-pixel ray-traced sun shadows.",
+            "Choose between soft shadow cascades and per-pixel ray-traced sun shadows.",
             "Lighting"),
         (WorldFrame.OcclusionChoice, 1, "Ambient occlusion technique", ["SSAO", "GTAO"],
-            "Fast screen-space SSAO or accurate horizon-based GTAO.",
+            "Choose between fast screen-space SSAO and more accurate horizon-based GTAO.",
             "Lighting"),
         (WorldFrame.GiChoice, 1, "Indirect light technique", ["Probes", "Probes and cache"],
-            "Ray-traced light probes, or probes with a near-camera cache.", "Lighting"),
+            "Choose between ray-traced light probes alone, or probes paired with a near-camera cache.", "Lighting"),
     ];
     /// <summary>
     /// The technique each effect had when it was last on (this session), by its choice: turning the effect back on returns to it.
@@ -997,7 +999,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
 
-        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || S("Shadow")) return "Lighting";
+        if (label == WorldFrame.SunShadowsChoice || label == WorldFrame.SunSizeSlider || label == WorldFrame.SunStrengthSlider || S("Shadow"))
+            return "Lighting";
         if (WorldFrame.ChoiceSliders.Contains(label) || S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine"))
             return "Lighting";
         if (S("Water") || S("Far water") || label == WorldFrame.ReflectionRangeSlider || label == WorldFrame.ReflectionSamplesSlider)
@@ -1009,7 +1012,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (S("Haze") || S("Volumetric haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || WorldFrame.HighCloudSliders.Contains(label) || WorldFrame.ParticleSliders.Contains(label))
             return "Sky & weather";
-        if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure")) return "Colour";
+        if (label == WorldFrame.ExposureSlider || S("Tone map") || S("Hybrid") || S("Custom curve") || S("Grading") || S("Night grading")
+            || S("Adaptive exposure"))
+            return "Colour";
         if (S("Bloom") || S("Depth of field") || S("Heat haze") || S("Vignette") || S("Film grain") || S("Letterbox")) return "Post FX";
         if (label == WorldFrame.CharacterDistanceSlider) return "Characters";
 
@@ -1100,7 +1105,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (d is { Kind: global::Meitou.Settings.SettingKind.Slider, Labels: null })
         {
             slider = slider with { Min = d.Min, Max = d.Max, Logarithmic = d.Logarithmic
-                && d.Min > 0, Reversed = d.Reversed, Text = d.Text, Scale = d.Scale };
+                && d.Min > 0, Reversed = d.Reversed, Text = v => d.Text(v, Loc.TrCatalog), Scale = d.Scale };
         }
 
         // An on / off setting in the catalogue (full screen, VSync; colour grading's Off / On) is a switch, whatever the panel's slider; two
@@ -1119,10 +1124,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : d?.Labels;
         string label = d?.Name ?? Label(key);
         string hint = key == MetalPresetSlider
-            ? "MetalFX temporal is the default at every tier; spatial rows are explicit alternatives. The preset sets the render scale, "
-                + "and the render scale slider fine-tunes it (Custom)."
+            ? "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the "
+                + "slider lets you fine-tune it."
             : key == WorldFrame.UpscalerSliders[0]
-                ? Loc.Tr("Smooths edges and upscales the render. Active: {1}", Loc.Tr(UpscalerStatus?.Invoke() ?? "unavailable"))
+                ? Loc.Tr("Smooths jagged edges and upscales the image. Active: {1}", Loc.Tr(UpscalerStatus?.Invoke() ?? "unavailable"))
             : SettingHints.SliderHint(slider);
 
         // The options are the slider's whole values from its left end (the preset row's are its own, from the panel's slider: the catalogue's
@@ -1184,7 +1189,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
             WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
                 or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
-            WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
+            WorldFrame.LandmarkDistanceSlider or WorldFrame.SkylinkSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
                 or WorldFrame.SmallFoliageRangeSlider => SwitchOn("Foliage ranges"),
@@ -1199,6 +1204,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ToneMapSlider or WorldFrame.GradingSlider => SwitchOn("Tone map and grade"),
             WorldFrame.ToneMixSlider => SwitchOn("Tone map and grade")
                 && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Hybrid,
+            WorldFrame.ToneToeSlider or WorldFrame.ToneSlopeSlider or WorldFrame.ToneShoulderSlider => SwitchOn("Tone map and grade")
+                && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Custom,
+            WorldFrame.GradeSaturationSlider or WorldFrame.GradeContrastSlider or WorldFrame.GradeShadowsSlider
+                or WorldFrame.GradeHighlightsSlider => SwitchOn("Tone map and grade") && ChoiceAt(WorldFrame.GradingSlider) != 0,
             WorldFrame.NightGradeStrengthSlider => SwitchOn("Night grading"),
             WorldFrame.AdaptiveExposureSlider => SwitchOn("Adaptive exposure"),
             WorldFrame.BloomStrengthSlider => SwitchOn(WorldFrame.BloomSwitch),
@@ -1277,7 +1286,12 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             return new("Shadows", hint, Segmented: true, Choice: faithfulShadows, Raw: choice.Label);
         }
 
-        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i => SetEffect(choice, 2, i));
+        // Off keeps no range to measure a tier by: from and to it, the choice alone sets the distance.
+        var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i =>
+        {
+            if (i == 0 || choice.Get() < 0.5f) SetEffect(choice, 2, i);
+            else Tiers.KeepTier("Shadows", () => SetEffect(choice, 2, i));
+        });
 
         return new("Shadows", hint, Segmented: true, Choice: shadows, Raw: choice.Label);
     }
@@ -1297,7 +1311,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         return label is not null && Values.Sliders.FirstOrDefault(s => s.Label == label) is { } choice
             ? toggle with { Set = v => SetEffect(choice, 1, v ? 1 : 0) }
-            : toggle;
+            : toggle with { Set = v => Tiers.KeepTier(toggle.Label, () => toggle.Set(v)) };
     }
 
     /// <summary>
@@ -1410,7 +1424,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             foreach (var (id, name, byDefault) in SkinRaceList)
             {
-                string hint = byDefault ? "Skin scatters light on this race (the default)." : "A robot race: no skin scattering unless turned on.";
+                string hint = byDefault ? "Uses warm skin light scattering on this race (on by default)." : "Robot race - no skin light scattering unless turned "
+                    + "on.";
                 result.Add(new(name, hint,
                     Toggle: new(name, () => Config.SkinRaces.TryGetValue(id, out bool on) ? on : byDefault, v =>
                     {
@@ -1646,7 +1661,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// An action's name for its row: its words spaced.
     /// </summary>
-    internal static string ActionLabel(InputAction action) => Regex.Replace(action.ToString(), "(?<=[a-z0-9])(?=[A-Z])|(?<=[a-z])(?=[0-9])", " ");
+    internal static string ActionLabel(InputAction action) => action switch
+    {
+        InputAction.ToggleReplayMode => Loc.Mark("Toggle Replay Mode"),
+        _ => Regex.Replace(action.ToString(), "(?<=[a-z0-9])(?=[A-Z])|(?<=[a-z])(?=[0-9])", " "),
+    };
 
     /// <summary>
     /// An action's name in the notices: a code mod's action's caption (docs/modding.md "Key actions"), else <see cref="ActionLabel"/>.
@@ -2871,7 +2890,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 {
                     int tabIndex = visibleTabs[start + i];
                     var bounds = Canvas.C(i * tabWidth, rowY, tabWidth, tabHeight);
-                    Canvas.UnderlineTab(GraphicsTabLabels[tabIndex], bounds, () =>
+                    Canvas.UnderlineTab(Loc.TrIn("people", GraphicsTabLabels[tabIndex]), bounds, () =>
                     {
                         GraphicsPage = tabIndex;
                         ScrollOffset = ScrollTarget = 0;
@@ -2926,11 +2945,18 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Collapse all and Expand all on the Display page and a Graphics tab while it has features to fold (the Mods page draws its own).
+    /// Collapse all and Expand all over the search's results, and on the Display page and a Graphics tab while it has features to fold (the Mods
+    /// page draws its own).
     /// </summary>
     void DrawFoldButtons()
     {
-        if (Search.Active || Page is not (0 or GraphicsPageIndex)) return;
+        if (Search.Active)
+        {
+            if (Search.Results().Any(r => r.Open is not null)) Canvas.FoldButtons(() => Search.FoldAll(false), () => Search.FoldAll(true));
+            return;
+        }
+
+        if (Page is not (0 or GraphicsPageIndex)) return;
 
         var rows = FoldedRows();
         if (!rows.Any(r => r.Open is not null)) return;

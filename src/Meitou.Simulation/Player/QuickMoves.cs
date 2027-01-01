@@ -93,7 +93,8 @@ sealed class QuickMoves(PopulationData? data)
         if (cold.Medical?.LimbPart(fitted) is not { Limb: Bodies.LimbState.Replaced } part || part.ReplacementItem != item)
             return;
         holder.Items.Remove(item);
-        if (!root.AddTo("main", item) && !(bag?.AddTo("backpack_content", item) ?? false))
+        bool intoBag = bag is not null && InventoryCommands.FitsInBag(item, root.Backpack) && bag.AddTo("backpack_content", item);
+        if (!root.AddTo("main", item) && !intoBag)
         {
             holder.Items.Add(item);
             return;
@@ -175,7 +176,7 @@ sealed class QuickMoves(PopulationData? data)
         if (InventoryCommands.MoveInto(holder, item, InventoryCommands.ClickCount(item, quick.All ? 0 : 1), into, quick.IntoBag, out bool wear,
                 taker) == 0)
         {
-            world.Post(quick, $"{world.ShownName(taker, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            world.Post(quick, Loc.Tr("{1} has no room for {2}.", world.ShownName(taker, ShownPlace.Notice), item.ShownName()));
             return;
         }
         if (worn) _assembly?.RefreshEquipment(from);

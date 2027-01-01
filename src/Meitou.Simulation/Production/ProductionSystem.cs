@@ -330,7 +330,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Per-slot cache of <see cref="AtSite"/> within a tick, so an operator that did not move between <see cref="Schedule"/> and
-    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="SameRoom"/> twice.
+    /// <see cref="SlowWorld"/> reuses its arrival answer without running <see cref="UseNodeMarker"/> and <see cref="InWorkRoom"/> twice.
     /// </summary>
     (long Tick, Vector3 Position, ushort MoveFlag, string? Site, bool Result)[] _atSiteCache = [];
 
@@ -1051,14 +1051,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Whether <paramref name="a"/> and <paramref name="b"/> stand on the same building's interior navmesh, or both outside any
-    /// (<see cref="IWalkability.InteriorNear"/>). Two closest-face queries, asked by <see cref="AtSite"/> only for a machine inside a building once
-    /// the worker is within its reach.
-    /// </summary>
-    static bool SameRoom(IWalkability walk, Vector3 a, Vector3 b) =>
-        string.Equals(walk.InteriorNear(a, SiteReach.RoomFaceReach), walk.InteriorNear(b, SiteReach.RoomFaceReach), StringComparison.Ordinal);
-
-    /// <summary>
     /// Where a rock's operator at <paramref name="from"/> walks to (<c>getPosWithinChoppingRange</c> <c>FUN_14059bf30</c>, the foliage branch,
     /// <b>Verified</b>): <see cref="RockApproach"/> from the rock's position <paramref name="origin"/> toward the walker, put on the navmesh
     /// (<see cref="RockSnap"/>), at the height found there; the rock's position when no surface lies within reach. The rock's middle or position is
@@ -1420,7 +1412,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var (spot, _) = ShopCounterPose(world, site);
         if (!SiteReach.SameFloorOutdoors(world, slot, n, site) && !SiteReach.AtHeight(n, site, spot.Y, door: false)) return false;
-        if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot)) return false;
+        if (SiteReach.InBuilding(site) && !InWorkRoom(world, site, n.Position, spot, out _)) return false;
 
         float gap = Gap(n.Position, spot);
         if (gap <= DirectSpotReach) return true;
@@ -1447,9 +1439,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             if (!SiteReach.Within(n, Gap(n.Position, marker), m.Data.UseRange)) return false;
             if (!SiteReach.AtHeight(n, site, marker.Y, door) && !OnGroundOf(world, slot, n, site)) return false;
-            if (inside && !SameRoom(world.Walkability, n.Position, marker)) return false;
+            bool usedRoomMap = false;
+            if (inside && !InWorkRoom(world, site, n.Position, marker, out usedRoomMap)) return false;
 
-            _arrivals.Remember(arrival, marker);
+            // The room map can change without a navmesh revision, including when the room first loads (#4605).
+            if (!usedRoomMap) _arrivals.Remember(arrival, marker);
             return true;
         }
 
@@ -2099,11 +2093,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             if (m.Burning && IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) FurnaceStep(world, m, dt);
 
-            float metal = FurnaceMetal(m.Storage!);
-            if (metal == m.Metal) return;
-
-            m.Metal = metal;
-            world.Machines.Touch();
+            KeepMetal(world, m, m.Storage!);
         }
     }
 
@@ -2157,7 +2147,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void OperatorsStep(World world, float dt)
     {
-        CountClaims(world);
         var table = world.Characters;
         foreach (int i in table.TaskSlots(CharacterTask.Haul, CharacterTask.Operate))
         {
@@ -2917,8 +2906,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     internal static bool FarmNeedsNoWork(Machine m)
     {
-        if (m.Farm is not { } f) return false;
-        if (f.Harvested < f.Plants.Length && (f.Death >= m.Data.Farm!.DeathThreshold || f.Growth >= 1)) return false;
+        if (m.Farm is null || m.CropDue) return false;
 
         return !m.HasEmptyInputs;
     }
@@ -3643,14 +3631,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (level > research.BenchLevel)
         {
             world.Post(faction, research.BenchLevel == 0
-                ? "Research needs a research bench."
-                : $"{ShownResearchName(r, times)} needs a level {level} research bench.");
+                ? Loc.Tr("Research needs a research bench.")
+                : Loc.Tr("{1} needs a level {2,num} research bench.", ShownResearchName(r, times), level));
             return;
         }
 
         if (!Affordable(world, faction, r))
         {
-            world.Post(faction, $"Not enough materials in the research benches for {ShownResearchName(r, times)}.");
+            world.Post(faction, Loc.Tr("Not enough materials in the research benches for {1}.", ShownResearchName(r, times)));
             return;
         }
 
@@ -4305,7 +4293,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// "No room for that item.", result 2 of <c>FUN_140713d20</c>, whatever window the item comes out of).
     /// </summary>
     static void PostNoRoom(World world, CharacterCold cold, ItemInstance item) =>
-        world.PostAbout(cold, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        world.PostAbout(cold, Loc.Tr("{1} has no room for {2}.", world.ShownName(cold, ShownPlace.Notice), item.ShownName()));
 
     /// <summary>
     /// The crime side of a take out of <paramref name="container"/>: the Theft and the steal roll (<see cref="Crime.CrimeSystem.Steal"/>), or the
@@ -4400,9 +4388,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (m.Storage is not { } storage || m.Closed || item.Contents is not null && item.Section == "backpack_attach") return false;
 
-        if (m.Data.IsStorage && (!m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item)))
+        if (m.Data.IsStorage && !m.Data.TakesByHand(item.Record, item.Type) || !InventoryCommands.KeptIn(m.Data.Id, item))
         {
-            world.Post(put, $"{ShownText.Record(m.Data.Id, m.Data.Name)} does not take {item.ShownName()}.");
+            world.Post(put, Loc.Tr("{1} does not take {2}.", ShownText.Record(m.Data.Id, m.Data.Name), item.ShownName()));
             return false;
         }
 

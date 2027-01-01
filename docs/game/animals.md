@@ -110,12 +110,17 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
 
 Clip filter (`FUN_14051d660`, **Verified** for the strafe list, Inferred for walk and run): a clip with `stealth mode` 1 is kept only while the animal sneaks; animals never sneak (the stealth flag is written only by the Character sneak setter), so such a clip is never picked. Meitou drops it in `AnimationLibrary.BuildAnimals`.
 
+Turning (`AnimAnimal` vslot 8 `FUN_1405b1370`, **Verified** disassembly `0x1405b14ca..0x1405b14f5`; `FUN_14088806b`): an animal turns toward its target yaw at `0.2 × turn rate` rad/s (`step = 0.2 * turnRate * dt`) and sets its turning flag (`+0x304`) while `|delta| > 10 × step` (`halfAngle > dt × turnRate`); `chooseAttack` returns none while `+0x304` is set. Animal root motion (`AnimationClass::update` `FUN_1405b68c0`) rotates by orientation only and is not scaled by `ScaleK`. Meitou: `AnimationSystem.FollowFacing`, `CharacterAnimation.AnimalTurning`, `CombatSystem.PickTechnique`.
+
 Job clips: an animal standing in a captive job's clip (eating a body: `eat`) plays the ANIMAL_ANIMATION of that record name from its own list; the library's first record of the name is the humanoid ANIMATION `eat` (43889), which an animal skeleton cannot play. Blood Spider, Skin Spider, the dogs and raptors have it; the Skimmer's `eat (attack1)` is taken by its name's start (engine choice); the gorillos' and Land Bat's skeletons lack the clip, so they stand in an idle (**Verified** by headless check of the merged base data, #623). Meitou: `AnimalPlan.Action`.
 
 Sleeping on the ground: `Task_SleepOnFloor`'s start (`FUN_140348170`, **Verified** by decompile) names its animation `sleeponfloor`, the record name of
 the Down column, so an animal asleep plays its fall once, then its lying clip, as a downed one does. **Observed** (original 1.0.68, issue #1438's save, a
 `skimmer patrol group nocturnal` pack by day): the Skimmers lie sunk in the sand, only their backs and spines showing (its `sleep`). Meitou:
-`AnimationSystem.UpdateAnimal` for an animal resting with the sleep behaviour. The same start turns the sleeper, human or animal, to a random
+`AnimationSystem.AnimalSleeps` for an animal resting with the sleep behaviour, and for one in a bed (#4419): a bedroll's functionality names `sleeponfloor`,
+the record name of the Down column; a raised bed names `sleepinbed`, which no animal has, and an animal lies in one the same way (engine choice). After a load, or
+when it comes into a client's view, it lies in its bed at once, without the fall (engine choice); one whose skeleton has no clip in the Down column stays in its
+idle. The same start turns the sleeper, human or animal, to a random
 heading: x and z each uniform in -1..1, normalised, set at once through CharMovement `faceDirection` (vfunc `0x30`, `FUN_140665250` writes the
 heading; **Verified** by decompile). Spawned members all face one way (the squad maker passes the identity rotation, `FUN_1405836e0`, and
 `FUN_140583400` and the factory `FUN_140581770` keep the rotation given, their only rolls being the morph index and the money item; **Verified**), so a pack that lies down where it spawned keeps its spawn row ([offsets](factions-squads-towns.md)) but faces
