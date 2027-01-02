@@ -91,7 +91,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The recipe of a bench option on the machine.
     /// </summary>
-    CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.Inputs);
+    CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.CraftConsumes);
 
     /// <summary>
     /// The research of the human faction that owns the machine's building, the first's for a machine of none.
@@ -138,11 +138,11 @@ public sealed partial class ProductionSystem
     /// </summary>
     void AdjustBill(World world, AdjustCraftBill order)
     {
-        if (order.Delta is not (-1 or 1) || world.Machines.Find(order.Site)?.Craft is not { } state
+        if (!order.HasValidDelta || world.Machines.Find(order.Site)?.Craft is not { } state
             || state.Queue.Find(job => job.Bill?.Id == order.BillId)?.Bill is not { } bill) return;
 
         var settings = bill.Settings;
-        int quantity = (int)Math.Clamp((long)(settings.StockTarget ?? settings.Remaining) + order.Delta, 0, int.MaxValue);
+        int quantity = AdjustCraftBill.AdjustQuantity(settings.StockTarget ?? settings.Remaining, order.Delta);
         settings = settings.StockTarget.HasValue ? settings with { StockTarget = quantity } : settings with { Remaining = quantity };
         EditBill(world, new(order.Site, order.BillId, settings) { Tick = order.Tick });
     }
@@ -179,19 +179,13 @@ public sealed partial class ProductionSystem
             bool latchChanged = false;
             foreach (var job in craft.Queue)
             {
-                if (job.Bill is not { } bill) continue;
-
-                int current = CraftBillSettings.CountStock(craft.BillStock, craft.GradedBillStock, job.Option.Kind, job.Option.Item,
-                    job.Option.Level, bill.Settings);
-                var updated = bill.WithStock(current);
-                if (updated == bill) continue;
-
-                job.Bill = updated;
-                latchChanged = true;
+                if (job.UpdateStock(stock)) latchChanged = true;
             }
 
+            if (!latchChanged) continue;
+
             if (craft.NextCraft is { } next && next != before) Bind(world, machine, craft, next);
-            if (latchChanged) world.Machines.Touch();
+            world.Machines.Touch();
         }
     }
 
@@ -869,12 +863,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A queued craft read from a save (dropped when the bench no longer offers it).
+    /// A queued craft read from a save (dropped when the bench no longer offers it). <paramref name="extra"/> is the save's
+    /// <c>currentExtraData</c>: it picks a weapon's model; for any other craft it names the item's material, or nothing in a save Meitou wrote,
+    /// and picks nothing.
     /// </summary>
-    internal void RestoreCraft(Machine m, string item, string? model, float progress, byte critical, CraftBill? bill = null)
+    internal void RestoreCraft(Machine m, string item, string? extra, float progress, byte critical, CraftBill? bill = null)
     {
-        string key = model is null ? item : item + "|" + model;
-        if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(o => o.Key == key) is not { } option) return;
+        bool Queued(CraftOption o) => o.Item == item && (o.Kind != CraftKind.Weapon || o.Model == extra);
+
+        if (m.Craft is not { } state || m.Data.Craft?.Options.FirstOrDefault(Queued) is not { } option) return;
+
         bool firstActive = state.NextCraft is null;
         var restored = new CraftJob(RecipeOf(m, option))
         {

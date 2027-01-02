@@ -275,13 +275,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Whether a BUILDING record is a shell with interior (its functionality's <c>function</c> 19); read once.
     /// </summary>
-    bool IsShell(string record) => _shells.GetOrAdd(record, id =>
-        _db.Find(id) is { } r && TownBuildings.FunctionOf(_db, r, []) is { } f && f.GetInt("function") == ShellWithInterior);
+    bool IsShell(string record) => _shells.GetOrAdd(record, static (id, db) =>
+    {
+        return db.Find(id) is { } r && TownBuildings.FunctionOf(db, r, []) is { } f && f.GetInt("function") == ShellWithInterior;
+    }, _db);
 
     /// <summary>
     /// The build data of a BUILDING record (null for any other record); read once.
     /// </summary>
-    public BuildingBuildData? Data(string record) => _buildData.GetOrAdd(record, ReadData);
+    public BuildingBuildData? Data(string record) => _buildData.GetOrAdd(record, static (id, system) => system.ReadData(id), this);
 
     /// <summary>
     /// <see cref="Data"/>'s first read of a record.
@@ -377,7 +379,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var site = world.Buildings.Find(order.Site!)!;
         var cold = world.Characters.Cold(slot)!;
         if (site.LevelPlacement is not null) Touch(world, site);
-        if (Stalled(world, site) && !Carries(cold, site) && Source(world, slot, cold, site) is null)
+        if (Stalled(world, site) && !Carries(cold, site) && Source(world, slot, cold, site, ignoreClaims: true) is null)
             world.Bark(world.Characters.IdOf(slot), MissingLine(world, site));
 
         Start(world, slot, new TaskRequest(CharacterTask.Build, TaskType.Build, TaskSource.Order) { Site = site.Id });
@@ -2904,9 +2906,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// last source (the original's is a cache emptied at each AI update, so it changes no answer), the exact record (the original also lets any
     /// record of the same type stand in for a non-ITEM material). With <paramref name="beyondCarried"/> (<see cref="FetchOnward"/>), a material the
     /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
+    /// With FetchAllFix, active builders' loads and fetch claims reduce the demand before source selection.
     /// </summary>
     MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false,
-        MaterialSearch? search = null)
+        MaterialSearch? search = null, bool ignoreClaims = false)
     {
         var at = beyondCarried ? site.Position : world.Characters.Next[slot].Position;
 
@@ -2920,7 +2923,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             if (material.Required <= material.Delivered) continue;
             string want = material.Item;
-            if (beyondCarried && cold.Inventory is { } inv && Short(site, inv, want) <= 0) continue;
+            if (world.FetchAllFix && !ignoreClaims && Unclaimed(world, slot, cold, site, want) <= 0) continue;
 
             if (sources is null || !sources.TryGetValue(want, out var source))
             {
@@ -3071,10 +3074,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         int taken = 0;
         if (cold.Inventory is { } inv && cold.FetchRecord is { } record)
         {
-            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) taken = PickUpLoose(world, slot, inv, id, loose);
+            int limit = world.FetchAllFix ? Unclaimed(world, slot, cold, site, record, pickingUp: true) : int.MaxValue;
+            if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose)
+                taken = PickUpLoose(world, slot, inv, id, loose, limit);
             else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } m)
             {
-                int limit = world.FetchAllFix ? Short(site, inv, record) : PickupUnits;
+                if (!world.FetchAllFix) limit = PickupUnits;
                 taken = TakeFrom(world, m, inv, record, limit);
             }
         }
@@ -3160,16 +3165,24 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Picks up a loose material item whole, or what of it fits (<c>Task_Pickup</c>); the units taken.
     /// </summary>
-    static int PickUpLoose(World world, int slot, Inventory inv, int id, GroundItem loose)
+    static int PickUpLoose(World world, int slot, Inventory inv, int id, GroundItem loose, int limit)
     {
-        int before = loose.Item.Quantity;
+        if (limit <= 0) return 0;
+
+        int before = Math.Min(loose.Item.Quantity, limit);
+        var item = before == loose.Item.Quantity ? loose.Item : loose.Item.WithQuantity(before);
         int taken;
-        if (inv.Add(loose.Item))
+        if (inv.Add(item))
         {
-            world.GroundItems.Take(id);
             taken = before;
+            if (ReferenceEquals(item, loose.Item)) world.GroundItems.Take(id);
+            else loose.Item.Quantity -= taken;
         }
-        else taken = before - loose.Item.Quantity;
+        else
+        {
+            taken = before - item.Quantity;
+            if (!ReferenceEquals(item, loose.Item)) loose.Item.Quantity -= taken;
+        }
 
         if (taken > 0) world.EmitSound(SoundKind.PickedUp, slot, world.Characters.Next[slot].Position);
         return taken;
@@ -3202,10 +3215,155 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The units of <paramref name="record"/> the site still owes beyond what <paramref name="inv"/> carries: what a fetch with
-    /// <see cref="World.FetchAllFix"/> takes and goes on for.
+    /// Demand left after this builder's load, other active builders' loads and their fetch claims. At pickup, earlier slots have first claim,
+    /// so fetches restored from an older save cannot wait on each other. Claims are derived from live tasks and vanish on interruption.
     /// </summary>
-    static int Short(BuildSite site, Inventory inv, string record) => Owed(site, record) - Count(inv, record);
+    int Unclaimed(World world, int slot, CharacterCold cold, BuildSite site, string record, bool pickingUp = false)
+    {
+        int left = Owed(site, record) - (cold.Inventory is { } inv ? Count(inv, record) : 0);
+        var table = world.Characters;
+        foreach (int other in table.Slots(ColdColumn.BuildSite))
+        {
+            if (other == slot || MaterialWorker(world, other, site) is not { Inventory: { } load }) continue;
+
+            left -= Count(load, record);
+        }
+
+        if (left <= 0) return 0;
+        Dictionary<int, int>? looseLeft = null;
+        Dictionary<string, int>? siteLeft = null;
+        foreach (int other in table.Slots(ColdColumn.BuildSite))
+        {
+            if (other == slot || pickingUp && other > slot || table.Next[other].Task != (byte)CharacterTask.FetchMaterials) continue;
+            if (MaterialWorker(world, other, site) is not { } worker || worker.FetchRecord != record) continue;
+
+            int taken = FetchCapacity(world, worker, record, left, ref looseLeft, ref siteLeft);
+            left -= taken;
+            if (left <= 0) return 0;
+        }
+
+        return left;
+    }
+
+    /// <summary>
+    /// A living, available builder whose current task can deliver materials to this root site; stale task targets hold no claim.
+    /// </summary>
+    static CharacterCold? MaterialWorker(World world, int slot, BuildSite site)
+    {
+        var table = world.Characters;
+        ref var hot = ref table.Next[slot];
+        if (!hot.Alive || !IsWork(hot.Task) || hot.Task == (byte)CharacterTask.Dismantle) return null;
+        var cold = table.Cold(slot)!;
+        if (!Able(cold) || world.Offline.Frozen(WorkOwner(cold)) || cold.BuildSite is not { } id) return null;
+
+        return Root(world.Buildings, world.Buildings.Find(id))?.Id == site.Id ? cold : null;
+    }
+
+    /// <summary>
+    /// The units an active fetch can supply from its current source, bounded by shared source stock, inventory room and remaining demand. No
+    /// inventory is changed or copied.
+    /// </summary>
+    int FetchCapacity(World world, CharacterCold cold, string record, int demand,
+        ref Dictionary<int, int>? looseLeft, ref Dictionary<string, int>? siteLeft)
+    {
+        int stock = 0;
+        int? looseKey = null;
+        string? siteKey = null;
+        if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose)
+        {
+            looseKey = id;
+            looseLeft ??= [];
+            if (!looseLeft.TryGetValue(id, out stock)) stock = loose.Item.Quantity;
+        }
+        else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } machine)
+        {
+            siteKey = from;
+            siteLeft ??= new(StringComparer.Ordinal);
+            if (!siteLeft.TryGetValue(from, out stock))
+            {
+                if (machine.Data.IsStorage && machine.Storage is { } store)
+                {
+                    foreach (var item in store.Items)
+                        if (item.Record == record && item.Section == "main" && item.Contents is null) stock += item.Quantity;
+                }
+                else if (machine.Output is { } output && output.Recipe.Item == record) stock = output.Count;
+            }
+        }
+
+        if (stock <= 0 || cold.Inventory is not { } inventory || _items.Create(record, 1) is not { } unit) return 0;
+
+        int limit = Math.Min(stock, demand);
+        int count = Math.Min(limit, InventoryRoom(inventory, unit, limit));
+        if (looseKey is { } lk) looseLeft![lk] = stock - count;
+        else if (siteKey is { } sk) siteLeft![sk] = stock - count;
+        return count;
+    }
+
+    /// <summary>
+    /// Units of <paramref name="unit"/> (capped at <paramref name="limit"/>) that fit in <paramref name="inventory"/> and its backpack without
+    /// allocating copies: counts stack top-up room plus non-overlapping free grid cells.
+    /// </summary>
+    static int InventoryRoom(Inventory inventory, ItemInstance unit, int limit)
+    {
+        int total = SectionRoom(inventory, "main", unit, limit);
+        if (total < limit && InventoryCommands.FitsInBag(unit, inventory.Backpack) && inventory.Backpack?.Contents is { } bag)
+            total += SectionRoom(bag, "backpack_content", unit, limit - total);
+
+        return Math.Min(total, limit);
+    }
+
+    /// <summary>
+    /// Units of <paramref name="unit"/> (capped at <paramref name="limit"/>) that fit in one inventory <paramref name="section"/>.
+    /// </summary>
+    static int SectionRoom(Inventory inv, string section, ItemInstance unit, int limit)
+    {
+        int stackLimit = Math.Max(inv.LimitOf(unit), 1);
+        int room = 0;
+        if (stackLimit > 1)
+        {
+            foreach (var other in inv.Items)
+            {
+                if (other.Section != section || !Inventory.SameStack(other, unit) || other.Contents is not null) continue;
+                room += Math.Max(stackLimit - other.Quantity, 0);
+                if (room >= limit) return limit;
+            }
+        }
+
+        int w = Math.Max(unit.Width, 1), h = Math.Max(unit.Height, 1);
+        if (w > inv.Width || h > inv.Height) return room;
+
+        int cells = inv.Width * inv.Height;
+        Span<bool> used = cells <= 256 ? stackalloc bool[cells] : new bool[cells];
+        foreach (var item in inv.Items)
+        {
+            if (item.Section != section) continue;
+            int iw = item.Rotated ? item.Height : item.Width;
+            int ih = item.Rotated ? item.Width : item.Height;
+            for (int y = Math.Max(0, item.Y); y < Math.Min(inv.Height, item.Y + ih); y++)
+                for (int x = Math.Max(0, item.X); x < Math.Min(inv.Width, item.X + iw); x++)
+                    used[y * inv.Width + x] = true;
+        }
+
+        for (int y = 0; y <= inv.Height - h; y++)
+        {
+            for (int x = 0; x <= inv.Width - w; x++)
+            {
+                bool fits = true;
+                for (int dy = 0; dy < h && fits; dy++)
+                    for (int dx = 0; dx < w; dx++)
+                        if (used[(y + dy) * inv.Width + x + dx]) { fits = false; break; }
+
+                if (!fits) continue;
+                for (int dy = 0; dy < h; dy++)
+                    for (int dx = 0; dx < w; dx++)
+                        used[(y + dy) * inv.Width + x + dx] = true;
+                room += stackLimit;
+                if (room >= limit) return limit;
+            }
+        }
+
+        return room;
+    }
 
     /// <summary>
     /// Whether a fetcher is on a later stop of <see cref="FetchOnward"/>'s: the fix is on and it carries something the site owes.

@@ -146,7 +146,8 @@ public static class SaveLoader
         LoadTowns(world, save, data, context);
         world.Projects.ClansRestored(world, data);
         world.Projects.RestoreDistrict(world, data);
-        TownTwins.Make(world, data);   // the twins the save does not hold, and the radius of those it does
+        TownTwins.Make(world, data);   // the twins the save does not hold, and the place of those it does
+        Construction.TownRefit.SizeTwins(world, data);
         LoadPlatoons(world, save, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
         ChristmasOutfitSave.Restore(world, bySource);
         LinkSlavePlatoons(world, context);
@@ -154,11 +155,12 @@ public static class SaveLoader
         // Stolen items name their owners once those are made (the rest as NPC platoons are).
         context.ResolveOwners(world);
 
-        // What the player's squads remembered (of the characters made so far; an NPC not made yet is not named again).
+        // What the player's squads remembered (an NPC not made yet is named once it is).
         if (context.Memory is { } memory)
         {
             foreach (var lp in loaded.PlayerPlatoons.Concat(loaded.ClanPlatoons))
                 memory.Restore(lp.Squad.Id, context.ReadMemory(lp.Platoon.Record));
+            context.ResolveMemories();
         }
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
@@ -336,6 +338,7 @@ public static class SaveLoader
         world.Fixtures.SavedPlayer = save.PlayerFaction?.Id;
         world.Fixtures.SavedSpots = HeldSave.BuildingSpots(save);
         world.Fixtures.SavedPieces = new SavedPieces(save);
+        world.ItemSlots.SavedPlaces = new SavedPlaces(save.Zones.Values);
         world.Fixtures.Items = data.Items;
         var instanceOf = new Dictionary<FcsRecord, string>(ReferenceEqualityComparer.Instance);
         foreach (var (instance, record) in buildingStates) instanceOf[record] = instance;
@@ -381,10 +384,12 @@ public static class SaveLoader
         // Player-listed town houses on the global multiplayer market.
         HouseMarketSave.Load(world, data, save);
 
+        // An outpost without a building, once the houses other factions hold are back in theirs; a save of the original keeps what it lists.
+        if (camera.Record.Strings.ContainsKey(SeedKey)) Construction.TownRefit.RemoveEmpty(world);
+
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
-        if (GroundItemSave.Load(save, world, data.Items,
-            id => data.FactionIndex(id) is var f and >= 0 && !data.FactionRecord(f).NotReal ? f : -1, context) is > 0 and var lost)
+        if (GroundItemSave.Load(save, world, data.Items, id => GroundItemSave.OwningFaction(data, id), context) is > 0 and var lost)
             loaded.Notes.Add($"{lost} loose items name records this game does not have; they stay in the zone files.");
     }
 

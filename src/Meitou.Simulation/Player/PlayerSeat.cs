@@ -70,8 +70,7 @@ public sealed class PlayerSeat
 
     /// <summary>
     /// The name the seat's player joined with last (<see cref="SeatJoinCommand.PlayerName"/>); null for seat 0 and for a join that gave none. Not
-    /// saved and not who the player is: a player keeps their seat and faction under another name. A server numbers a name another
-    /// connected player goes by ("Name (2)").
+    /// part of the world save. A player keeps their seat and faction under another name. Dedicated servers reserve exact names in player history.
     /// </summary>
     public string? PlayerName { get; internal set; }
 
@@ -90,6 +89,11 @@ public sealed class PlayerSeat
     /// (runtime-only, cleared on admin logout).
     /// </summary>
     public bool HideName { get; set; }
+
+    /// <summary>
+    /// Runtime-only receipt for the last arena request, delivered with the next private progression snapshot.
+    /// </summary>
+    internal int ArenaReply { get; set; }
 
     /// <summary>
     /// Server-published per-member progress.
@@ -148,6 +152,7 @@ public sealed class PlayerSeat
     {
         Faction = faction;
         Projects = null;
+        ArenaReply = 0;
         Starter = CharacterId.None;
         CreationMembers = null;
         OwnsFactionCreation = false;

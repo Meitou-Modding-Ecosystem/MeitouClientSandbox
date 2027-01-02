@@ -93,9 +93,9 @@ cadence old, so a moving caster stood in the shadow it cast frames before and fl
 walking away from the sun in open desert, seen from high above, flickers visibly without the switch and not at all with it. With the traced
 sun no cascade is drawn and the switch does nothing.
 
-- **Base and copy.** Cascades 1 and up draw what stands still (terrain, objects, foliage: `DepthCasters.Still`) into a second depth array
+- **Base and copy.** Cascades 1 and up draw what stands still (terrain, static objects, foliage: `DepthCasters.Still`) into a second depth array
   of the cascade array's size (`shadow still base`, 81 MB with five 2048 x 2048 layers), which is copied to the cascade's layer, and the
-  movers (characters, moved meshes: `ShadowPass.MoverCasters`) are drawn over the copy. Cascade 0 is drawn whole every frame.
+  movers (characters, moved meshes and animated building parts — rotors, doors and turrets: `ShadowPass.MoverCasters`) are drawn over the copy. Cascade 0 is drawn whole every frame.
 - **Between redraws** (`ShadowPass.PlanMoverPatches`, `ShadowMovers.MovedArea`): a mover that went over half the cascade's texel since it
   was last drawn there (`ShadowMovers.MoverStep`; a moved mesh also when it turned that far at its rim) has the rectangle round its old and
   new place restored from the base (`CopyTextureRegion`), and the movers in it are drawn again, cut and culled to it (`AreaPlanes`); the
@@ -204,6 +204,8 @@ shadow and a caster's dark side lit the ground at its foot (**Observed** in play
 foot, a lit rim round a character's boots). Each separable pass (rows, then columns) gathers along its axis out to `MaxRadius` (16 pixels) the distance-weighted (`1 / (1 + 0.5 k)`) mean world-space spread of blockers on the pixel's own surface (within the plane the depth shows and normal dot >= 0.35) whose own radius reaches the pixel, scaling each pass's tap count and plane tolerance by the active axis's world-space footprint (`axisFootprint`, clamped to 1–8× the pixel footprint) so grazing views do not stretch the vertical blur wider across dunes than horizontally; it then averages along the axis with a smooth cubic bell (`t²(3 - 2t)` to 0 at `radius + 0.5`, radius 1 to 16 pixels) whose value and slope both reach zero at the support edge. The former 16-tap 12-pixel sunflower search in the row pass clipped wide/diagonal penumbrae past 12 pixels (skipping the column pass where `c.a == 0`), and the flat box kernel left a C⁰ Mach-band halo along the outer silhouette (**Observed**, a character's shadow on flat sand at 2560×1440, `Sun size x` 3.2, zoom 42: sharp outer rim along both sides of the shadow before, completely smooth feathering after; `post` 3.30 → 3.31 ms, `lamp-shadows` 0.24 → 0.22 ms; Metal shares the shader, untested on macOS). The one-pixel least radius anti-aliases contact edges (the rays alone stair-stepped them under DLSS, **Observed** in play); the
 rays leave from the jittered pixel's own depth, so the upscaler sees the edge move with its jitter. A still view gives the same mask every frame; under motion nothing
 trails. Contact hardening follows from the blocker distance.
+Each strip marks positive spreads in a 32-bit mask (**Observed** in `PenumbraFilter.SourceFor`). Each pixel searches marked distances nearest first.
+The ends of a 40-pixel strip share bits, so both taps still check their own spread. The cubic blur uses every tap in reach, including lit ones.
 
 **Characters** are in the rays (`TracedCharacters`, [render-lights](render-lights.md#traced-lamp-shadows)): the nearest 128 whose shadow can be in view, within 4000 and past it by their size on screen ("Casters by size on screen"), at the level the
 colour pass draws, skinned with the frame's palettes, so a surface's ray leaves the same triangles it drew and a body shadows itself only where it does (armour layers, hair over
@@ -214,6 +216,10 @@ by distance from the eye. **Observed** (zone 14,30, 16:00, before this rule): a 
 shadows: at boom 1400 the whole view; at boom 900 the far half. Now 152 patches, 90 MB at boom 900. A kernel expands the arena's blades at rest into a vertex buffer (65536
 blades a patch at most), one rigid instance each. Blades whose foot or top is in a drawn interior mask's box collapse to a point (KenshiNative's fix, by box: over-cuts a
 non-convex mask's concavity). A changed mask set or density rebuilds the page. Within `SwayReach` (800 units, where traced cards sway with the drawn blades using a frame-latched phase), a blade's ray starts right past its pixel footprint (`tMin`) and fades grass-on-grass cards in over tuft scale (`max(8.0, 3 * pixel)`) by `min(t, perp)` and `smoothstep(0.04, 0.20, |dir · N|)`, keeping layered multi-tuft meadow depth and full occlusion at shadowed bases while preventing perpendicular cross-quads from slicing a bright vertical seam down the middle of their own tuft (grass-on-ground and solid-on-grass stay untouched); past `SwayReach` (where traced cards hold still) it skips the 4-unit sway blind range (`BlindRange`). Patches within 800 units of the eye across the ground (`SwayReach`, up to `MaxSwayTriangles = 350_000` scaled down by frame build cost, nearest first) sway with the drawn blades (same phase and length as the blade program, top edge): the kernel writes their vertices again and their structures are refitted, the top level refitted over them. Past that the cards hold still.
+
+**Observed** in `TracedGrass.ShowPatches` and `MetalTracedGrass.ShowPatches`: once no build can fit, the scan stops beyond the farthest resident
+page in range, measured from the gather's snapped cell. Buffers never traced can skip the entry and cut checks. Vulkan defers the remaining
+range by index after any nearer gaps. Deferred builds recheck buffer lifetime and resolve cuts when consumed.
 
 **Scene fill.** Objects within the probes' 6000 go in first, then the foliage, then the objects out to the shadows' range while room is left past the reserve for grass and
 characters (a longer range filled the instances and cut the trees). A foliage group's spheres and bounds are filled when the traced scene asks for them (the culls filled them
@@ -234,7 +240,7 @@ fading instance's share into the frame's copy of its records.
 (bolts, dropped items) and birds (no caster in any mode; the mods' moving meshes are world objects and cast, [modding](modding.md#moving-meshes)), particles, objects past the range or their own part distance (`ObjectStreamer.Instance.Limit`, which the frame does not draw either) or drawn only as impostors, foliage past the shadows' range (nearest first within the instance budget; small foliage and characters under 3 pixels across), grass
 past the reach, characters past the 128 nearest. Landmarks keep their map.
 
-**Limits.** Blood on surfaces (`RecordSurfaces`) blends before the sun is added. Objects are traced at each instance's drawn LOD level (`WorldObjectRenderer.RayLevel`, keyed per `(source, level)` in `GiScene` and `MetalGiScene` so manual and generated LODs such as `Bones_Town_Ribs_Lo01.mesh` do not self-shadow against LOD 0); rotors and doors keep their GI transforms, and an object's texture tile is not read in the alpha test. The penumbra filter works on what the screen shows: a blocker's shadow whose taps fall on another
+**Limits.** Blood on surfaces (`RecordSurfaces`) blends before the sun is added. Objects are traced at each instance's drawn LOD level (`WorldObjectRenderer.RayLevel`, keyed per `(source, level)` in `GiScene` and `MetalGiScene` so manual and generated LODs such as `Bones_Town_Ribs_Lo01.mesh` do not self-shadow against LOD 0); animated parts (rotors, turrets and doors) are posed to this frame's transform when `RayInstances` gathers them, and an object's texture tile is not read in the alpha test. The penumbra filter works on what the screen shows: a blocker's shadow whose taps fall on another
 surface keeps its hard edge there. **Observed** costs: see Measured.
 
 **Observed** (RTX 4090, 1920 x 1080 with DLSS, the median GPU frame time of 36, a still camera, shafts on). Cascades / traced / Off: the Hub at 17:12

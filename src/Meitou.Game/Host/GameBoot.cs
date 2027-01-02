@@ -496,6 +496,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         player.ShowTownLimits = config.ShowTownLimits;
         player.WorldMap.SingleplayerMapPins = config.SingleplayerMapPins;
         player.PlayerTagRange = config.PlayerTagRange;
+        player.HideObscuredPlayerTags = config.HideObscuredPlayerTags;
         player.PlayerTagDots = config.PlayerTagDots;
         player.PortraitBar.HighlightIdlePortraits = config.HighlightIdlePortraits;
         player.Floaters = config.Floaters;
@@ -510,7 +511,6 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         player.FixFloaterRange = config.FixFloaterRange;
         player.FixReplaceTargetWindow = config.FixReplaceTargetWindow;
         player.FeedbackButtonInPlay = config.FeedbackButton;
-        player.AdminHelpButtonInPlay = config.AdminHelpButton;
         player.FeedbackCheckActivity = config.FeedbackCheckActivity;
         if (guardActive is not null) player.MemoryWarning.GuardActive = guardActive;
         player.MemoryWarning.Enabled = config.MemoryWarning;

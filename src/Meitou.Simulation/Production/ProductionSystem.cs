@@ -385,8 +385,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
             if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
-            SetCover(world, m, site);   // the power tick keeps it
-            m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, InBuilding(data, site));
+            SetCover(world, m, site);   // the power tick keeps it, and the crop match with it
+            m.CropMatch = CropMatch(m, farm, site);
             m.WaterRate = farm.ConsumptionRate / MachineData.DaySeconds * _resources.WaterUsage(p.X, p.Z);
             Replant(world, m);
         }
@@ -1291,6 +1291,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         m.Indoors = inside || shelter == Weather.Shelter.Enclosed;
         m.Roofed = inside || shelter != Weather.Shelter.None;
+    }
+
+    /// <summary>
+    /// The crop match of <paramref name="farm"/>, machine <paramref name="m"/>'s, at <paramref name="site"/>: full for interior furniture in or on a
+    /// building (<see cref="InBuilding"/>), and closed in by a code mod (<see cref="Machine.Indoors"/>, which <see cref="SetCover"/> set); else the
+    /// biome's. Any thread.
+    /// </summary>
+    float CropMatch(Machine m, FarmData farm, BuildSite? site)
+    {
+        bool inside = InBuilding(m.Data, site) || m.Data.InteriorFurniture && m.Indoors;
+        return _resources.CropMatch(farm, m.Position.X, m.Position.Z, inside);
     }
 
     /// <summary>
@@ -3010,7 +3021,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     long _researchBatch;
 
     /// <summary>
-    /// Per-faction seat focus zones built once per <see cref="World.ViewBatch"/> on servers.
+    /// Per-faction seat focus zones built once per <see cref="World.ViewBatch"/> on servers. Reuse each ordinal's list across captures.
     /// </summary>
     readonly Dictionary<int, List<Meitou.Data.World.ZoneCoordinate>> _batchFocusZones = [];
 
@@ -3110,9 +3121,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Where the queue entry at <paramref name="index"/> stands after the entry at <paramref name="from"/> is taken out and put back at
-    /// <paramref name="to"/> (<see cref="ResearchState.Move"/>).
+    /// <paramref name="to"/> (<see cref="ResearchState.Move"/>). The one place for it: a client's echo of the move asks here too.
     /// </summary>
-    static int IndexAfterMove(int index, int from, int to)
+    public static int IndexAfterMove(int index, int from, int to)
     {
         if (index == from) return to;
         if (from < to && index > from && index <= to) return index - 1;
@@ -3410,7 +3421,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         _researchBatch = world.ViewBatch.Current;
         GroupBenches(world);
-        _batchFocusZones.Clear();
+        foreach (var zones in _batchFocusZones.Values) zones.Clear();
 
         if (world.Settings.Server is null) return;
 
@@ -3528,7 +3539,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (world.ViewBatch.Current != 0)
         {
             EnsureResearchBatch(world);
-            return _batchFocusZones.TryGetValue(faction.Ordinal, out var cached) ? cached : null;
+            return _batchFocusZones.TryGetValue(faction.Ordinal, out var cached) && cached.Count > 0 ? cached : null;
         }
 
         List<Meitou.Data.World.ZoneCoordinate>? zones = null;

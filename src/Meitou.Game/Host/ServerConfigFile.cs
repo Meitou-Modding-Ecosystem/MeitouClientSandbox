@@ -60,7 +60,7 @@ static class ServerConfigFile
         ("--town-property-upkeep", true), ("--outpost-upkeep", true), ("--offline-upkeep", false), ("--town-house-buyback", true),
         ("--no-offline-rent", false), ("--rent-grace-hours", true), ("--real-day-billing", false),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--vendor-leash", true), ("--boss-guards", true),
-        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true),
+        ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--relocate-nests", false), ("--loot-respawn", true), ("--guard-lab-loot", false),
         ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--bar-recruit-despawn", true), ("--npc-redress", true), ("--boss-regear", true),
         ("--town-guard-respawn", true),
         ("--police-respawn", true),
@@ -78,7 +78,7 @@ static class ServerConfigFile
         ("--remove-empty-outposts", true),
         ("--spawn-towns", true), ("--start-stats", true),
         ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),
-        ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
+        ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--npc-ally-town-fights", false), ("--no-boss-assassination", false),
         ("--no-player-shops", false), ("--hide-speed-voters", false), ("--no-feedback-saves", false), ("--player-quicksaves", false), ("--max-houses-per-town", true),
         ("--player-chat-channels", false), ("--global-chat-opt-out", false),
         ("--chat-local-radius", true),
@@ -86,11 +86,11 @@ static class ServerConfigFile
         ("--chat-translation-daily-chars", true), ("--chat-translation-channels", true),
         ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
-        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--logout-near-enemies", true), ("--war-open-reinforcements", false), ("--no-sparring", false), ("--sparring-xp", true),
+        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--logout-near-enemies", true), ("--max-ko-minutes", true), ("--war-open-reinforcements", false), ("--no-sparring", false), ("--sparring-xp", true),
         ("--combat-data", false),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
-        ("--plugins-dir", true),
+        ("--plugins-dir", true), ("--share-mods", true),
     ];
 
     /// <summary>

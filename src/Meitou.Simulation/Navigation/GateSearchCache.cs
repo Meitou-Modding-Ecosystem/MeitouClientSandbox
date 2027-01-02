@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
 
@@ -51,14 +52,29 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     int _entries;
 
     /// <summary>
-    /// Cached portals in consecutive runs per polygon.
+    /// Portal slots per page. Each polygon fits entirely on one page so its exits can be read as a span.
     /// </summary>
-    Portal[] _portals = [];
+    const int PageSize = 8192;
 
     /// <summary>
-    /// Used length of the portal buffer.
+    /// Pages in expansion order. Growing the cache never copies previously expanded polygons.
     /// </summary>
-    int _count;
+    readonly List<Portal[]> _pages = [];
+
+    /// <summary>
+    /// Current write page.
+    /// </summary>
+    int _page;
+
+    /// <summary>
+    /// Slots written in the current page.
+    /// </summary>
+    int _used;
+
+    /// <summary>
+    /// Logical portal offset, counting the unused tail of each completed page.
+    /// </summary>
+    int Offset => _page * PageSize + _used;
 
     /// <summary>
     /// The start of this search's node indices. Every previous search's indices fall below this.
@@ -71,12 +87,24 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     int _next = 1;
 
     /// <summary>
+    /// Which slots have at least one node in the current search.
+    /// </summary>
+    readonly bool[] _visited = new bool[query.World.ZoneCount];
+
+    /// <summary>
+    /// The slots to inspect for border dependencies, once each in order of first discovery.
+    /// </summary>
+    readonly List<int> _reached = [];
+
+    /// <summary>
     /// Keeps the cached geometry and invalidates every node index. Recycle before the next search could overflow its indices.
     /// </summary>
     public void Begin()
     {
-        if (_entries >= RecycleAt || _count >= RecycleAt || _next > int.MaxValue / 2) Clear();
+        if (_entries >= RecycleAt || Offset >= RecycleAt || _next > int.MaxValue / 2) Clear();
 
+        foreach (int slot in _reached) _visited[slot] = false;
+        _reached.Clear();
         _first = _next;
     }
 
@@ -93,6 +121,10 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
         var zone = _zones[face.Zone] ??= RentZone(face.Zone);
         zone[face.Polygon].Node = _first + index;
         _next = _first + index + 1;
+        if (_visited[face.Zone]) return;
+
+        _visited[face.Zone] = true;
+        _reached.Add(face.Zone);
     }
 
     /// <summary>
@@ -101,20 +133,67 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     public ReadOnlySpan<Portal> Exits(NavRef face, ZoneNavMesh mesh)
     {
         ref var entry = ref _zones[face.Zone]![face.Polygon];
-        if (entry.First == 0)
+        if (entry.First != 0)
         {
-            entry.First = _count + 1;
-            var edges = mesh.EdgesOf(face.Polygon);
-            while (edges.Next(out int edge, out int to))
-                AddPortal(face, edge, new NavRef(face.Zone, to));
-
-            foreach (var link in query.World.LinksOf(face))
-                AddPortal(face, link.Edge, link.To);
-
-            entry.Count = _count - entry.First + 1;
+            int offset = entry.First - 1;
+            return _pages[offset / PageSize].AsSpan(offset % PageSize, entry.Count);
         }
 
-        return _portals.AsSpan(entry.First - 1, entry.Count);
+        var edges = mesh.EdgesOf(face.Polygon);
+        var links = query.World.LinksOf(face);
+        var page = Reserve(edges.MaxCount + links.Length);
+        int start = _used;
+        entry.First = Offset + 1;
+
+        while (edges.Next(out int edge, out int to))
+            AddPortal(page, face, edge, new NavRef(face.Zone, to));
+
+        foreach (var link in links) AddPortal(page, face, link.Edge, link.To);
+
+        entry.Count = _used - start;
+
+        return page.AsSpan(start, entry.Count);
+    }
+
+    /// <summary>
+    /// The zone slots of all reached polygons, including nodes still in the open list.
+    /// </summary>
+    public IReadOnlyCollection<int> Reached => _reached;
+
+    /// <summary>
+    /// The meshes A* read, including missing neighbours across any reached border. A new link can change this search only at a polygon
+    /// it reached. NavWorld.LinkZones builds links exclusively from BorderEdges, so an untouched side needs no neighbour dependency.
+    /// </summary>
+    public void AddDependencies(HashSet<ZoneCoordinate> read)
+    {
+        foreach (int slot in _reached)
+        {
+            var mesh = query.World.Mesh(slot);
+            read.Add(new ZoneCoordinate(mesh.ZoneX, mesh.ZoneZ));
+
+            var sides = ZoneKeptClosure.SideOffsets;
+            for (int i = 0; i < sides.Count; i++)
+            {
+                var (dx, dz) = sides[i];
+                var neighbour = new ZoneCoordinate(mesh.ZoneX + dx, mesh.ZoneZ + dz);
+                if (query.World.TryGetSlot(neighbour, out int other) && _visited[other]) continue;
+
+                if (ReachedBorder(slot, mesh, dx, dz)) read.Add(neighbour);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether this search reached any polygon that can have a link across this side, even if the exit was blocked or absent.
+    /// </summary>
+    bool ReachedBorder(int slot, ZoneNavMesh mesh, int dx, int dz)
+    {
+        foreach (var (polygon, _) in mesh.BorderEdges(dx, dz))
+        {
+            if (NodeAt(new NavRef(slot, polygon)) >= 0) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -123,9 +202,8 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     public void Dispose()
     {
         Clear();
-        if (_portals.Length > 0) ArrayPool<Portal>.Shared.Return(_portals);
-
-        _portals = [];
+        foreach (var page in _pages) ArrayPool<Portal>.Shared.Return(page);
+        _pages.Clear();
     }
 
     /// <summary>
@@ -144,30 +222,38 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
     /// <summary>
     /// Adds an exit under the closed-door gate filter, including its clearance for this pass's fixed footprint.
     /// </summary>
-    void AddPortal(NavRef from, int edge, NavRef to)
+    void AddPortal(Portal[] page, NavRef from, int edge, NavRef to)
     {
         var mesh = query.World.Mesh(to.Zone);
         if (!GateFaces.Passable(mesh, to.Polygon)) return;
         if (!query.TryPortal(from, edge, to, footprint, out var left, out var right, out bool narrow)) return;
 
-        if (_count == _portals.Length) Grow();
-
-        _portals[_count++] = new Portal(to, left, right, mesh.Areas[to.Polygon], narrow);
+        page[_used++] = new Portal(to, left, right, mesh.Areas[to.Polygon], narrow);
     }
 
     /// <summary>
-    /// Grows the portal buffer without retaining the old one.
+    /// Reserves a contiguous run before filtering exits. An unusually connected polygon can take a larger page on its own.
     /// </summary>
-    void Grow()
+    Portal[] Reserve(int maximum)
     {
-        var larger = ArrayPool<Portal>.Shared.Rent(Math.Max(1024, _count * 2));
-        if (_count > 0)
+        if (_used != 0 && (_used >= PageSize || maximum > PageSize - _used))
         {
-            _portals.CopyTo(larger, 0);
-            ArrayPool<Portal>.Shared.Return(_portals);
+            _page++;
+            _used = 0;
         }
 
-        _portals = larger;
+        if (_page == _pages.Count)
+        {
+            _pages.Add(ArrayPool<Portal>.Shared.Rent(Math.Max(PageSize, maximum)));
+        }
+        else if (_pages[_page].Length < maximum)
+        {
+            var previous = _pages[_page];
+            _pages[_page] = ArrayPool<Portal>.Shared.Rent(maximum);
+            ArrayPool<Portal>.Shared.Return(previous);
+        }
+
+        return _pages[_page];
     }
 
     /// <summary>
@@ -180,7 +266,8 @@ internal sealed class GateSearchCache(NavQuery query, float footprint) : IDispos
 
         Array.Clear(_zones);
         _entries = 0;
-        _count = 0;
+        _page = 0;
+        _used = 0;
         _next = 1;
     }
 }

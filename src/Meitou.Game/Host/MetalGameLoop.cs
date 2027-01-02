@@ -179,6 +179,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _runFullScreen;
 
     /// <summary>
+    /// Live HDR output tracking: what the run wants (CLI override until the user toggles <see cref="UserConfig.Hdr"/>) and the last config value seen.
+    /// </summary>
+    bool _hdrWanted, _hdrConfigSeen;
+
+    /// <summary>
     /// A headless run's frame limit unless <c>--fps-limit</c> gives one, as the Vulkan loop's.
     /// </summary>
     const int HeadlessFpsLimit = 30;
@@ -302,11 +307,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _savedVSync = _display.VSync;
 
         _runFullScreen = StartsFullScreen();
+        _hdrConfigSeen = host.Config.Hdr;
+        _hdrWanted = !_headless && (host.GameOptions.Hdr ?? host.Config.Hdr);
         if (_headless) ShowNothing();
         else
         {
             _windowFocused = !host.WorldOptions.Background;
             _display.MacWindow.Show(host.WorldOptions.Background, _runFullScreen);
+            if (_hdrWanted)
+            {
+                _display.RefreshEdrHeadroom(force: true);
+                if (_display.WantHdrActive(true)) _display.ApplyHdr(true);
+            }
         }
         WindowKeepAlive.Use(KeepWindowAlive);
         if (host.WorldOptions.Screenshot is null && host.GameOptions.Benchmark is null && !_headless) _display.MacWindow.LoadProgress = LoadFraction;
@@ -676,9 +688,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Loader.LoadingStep("characters");
         CreateCharacters();
 
-        // The squad tour and character flights (docs/viewer.md "Squad tour"). Metal has no cinema, so a held camera is
-        // only the tour's; EndTour hands the view back to the rig as the Vulkan host does.
-        _tour = new SquadTour();
+        // The squad tour, character flights and cinematic camera (docs/viewer.md "Squad tour", "Cinematic camera").
+        SetUpCameraFlights();
     }
 
     /// <summary>
@@ -737,6 +748,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         (_startCovered, _startLoading) = (false, false);
         host.Transitions.BeginWarm();
+
+        // Exclude the first covered draw from the live clock when no panel animation follows it.
+        if (host.Transitions.HeadlessView) _last = _clock.Elapsed.TotalSeconds;
     }
 
     /// <summary>
@@ -1180,7 +1194,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
     #endregion
 
-    #region Squad tour
+    #region Squad tour and cinema
 
     /// <summary>
     /// The squad tour and the character flights.
@@ -1188,7 +1202,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     SquadTour _tour = null!;
 
     /// <summary>
-    /// The tour holds the camera.
+    /// The cinematic camera (docs/viewer.md "Cinematic camera", F6 its editor): while it flies, previews or cuts to a key it holds the drawn camera.
+    /// </summary>
+    Cinema _cinema = null!;
+
+    /// <summary>
+    /// The tour or the cinema holds the camera.
     /// </summary>
     bool _tourHolds;
 
@@ -1196,6 +1215,52 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// The camera follows the tour's character when it ends.
     /// </summary>
     bool _tourFollows;
+
+    /// <summary>
+    /// Previous frame's <see cref="Cinema.Playing"/> and <see cref="Cinema.Recording"/> states for detecting flight and PNG-take start/stop edges.
+    /// </summary>
+    bool _cinemaWasPlaying, _cinemaWasRecording;
+
+    /// <summary>
+    /// Whether the free camera or a cinema/tour hold owned the lens on the previous frame (<see cref="ResetLensOnLeavingFree"/>).
+    /// </summary>
+    bool _freeHadLens;
+
+    /// <summary>
+    /// Initializes the squad tour and the cinematic camera with its saved keyframes and loop panel click handler.
+    /// </summary>
+    void SetUpCameraFlights()
+    {
+        _tour = new SquadTour();
+        _cinema = new Cinema(() => host.Camera, () => (float)host.Session.Clock.HourOfDay, null, () => _display.MacWindow.FullScreen,
+            ToggleFullScreen, Cinema.GameFile, lensKeysAlways: host.Duel.IsDuel);
+        _cinema.Moved = () => _tourHolds = true;
+        _cinema.LensKeys = () => host.Session.Camera.IsFree || _tourHolds;
+        _cinema.Load();
+        host.Input.LoopPanelClick = CinemaClick;
+    }
+
+    /// <summary>
+    /// A click on the cinema editor's panel (<see cref="HostInput.LoopPanelClick"/>; true: taken).
+    /// </summary>
+    bool CinemaClick(Vector2 at)
+    {
+        if (!_cinema.Contains(at)) return false;
+
+        if (_cinema.MouseDown(at)) _cinema.MouseUp();
+        return true;
+    }
+
+    /// <summary>
+    /// Back in the strategy camera from the free camera or one the cinema held, the lens they zoomed returns to its default; photo mode puts back
+    /// its own.
+    /// </summary>
+    void ResetLensOnLeavingFree()
+    {
+        bool live = host.Session.Camera.IsFree || _tourHolds;
+        if (_freeHadLens && !live && _photo is not { Active: true }) _cinema.ResetLens();
+        _freeHadLens = live;
+    }
 
     /// <summary>
     /// Where a character is drawn (null when it is not in the snapshot).
@@ -1232,14 +1297,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         if (_hud is null) return;
 
-        _photo = host.Photo = new PhotoMode(host) { Allowed = PhotoAllowed };
+        _photo = host.Photo = new PhotoMode(host) { Allowed = PhotoAllowed, Entering = () => _tourHolds = false };
     }
 
     /// <summary>
-    /// Photo mode starts only over a running game scene: not the title, a loading cover, a duel or a squad tour.
+    /// Photo mode starts only over a running game scene: not the title, a loading cover, a duel, a cinema flight/recording or a squad tour.
     /// </summary>
     bool PhotoAllowed() => !host.Transitions.Covered && !host.TitleScreen.TitleVisible && !host.Duel.IsDuel && host.Transitions.SkyArrival is null
-        && !host.GameOptions.NoPopulation && !_tour.Active && !_tourHolds;
+        && !host.GameOptions.NoPopulation && !_cinema.Playing && !_cinema.Recording && !_tour.Active;
 
     /// <summary>
     /// A key that goes down with modifiers held as a tick-resolved chord (<see cref="InputBindings.TakeChord"/>): it reaches that key action only,
@@ -1347,11 +1412,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// The mode's frame bars, grid, panel and message over the finished picture; a saved picture keeps the bars alone (true: something was written).
     /// </summary>
-    bool DrawPhotoMode(DebugOverlay overlay, DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, bool feedbackShot)
+    bool DrawPhotoMode(DebugOverlay overlay, DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, bool feedbackShot, bool take)
     {
         if (_photo is not { Active: true } || host.Transitions.Covered) return false;
 
-        _photo.Panel.Draw(overlay, size.X, size.Y, _shotFrame || feedbackShot, overlayPass);
+        _photo.Panel.Draw(overlay, size.X, size.Y, _shotFrame || take || feedbackShot, overlayPass);
         return true;
     }
 
@@ -1409,7 +1474,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // ends the flight on that member. With the setting off PlayerInterface centres on them instead.
         hud.FlyTo = id =>
         {
-            if (!host.Config.CharacterFlights || host.Duel.IsDuel || host.Session.Camera.IsFree || TourPosition(id) is not { } at) return false;
+            if (!host.Config.CharacterFlights || host.Duel.IsDuel || host.Session.Camera.IsFree || _cinema.Playing || _cinema.Recording
+                || TourPosition(id) is not { } at) return false;
             if (new Vector2(at.X - host.Camera.Target.X, at.Z - host.Camera.Target.Z).Length() <= UserConfig.FlightDistance) return false;
             hud.Follow = null;
             _tour.HopSeconds = host.Config.CharacterFlightSeconds;
@@ -1419,7 +1485,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         };
         hud.FlyToPosition = at =>
         {
-            if (host.Duel.IsDuel || host.Session.Camera.IsFree) return false;
+            if (host.Duel.IsDuel || host.Session.Camera.IsFree || _cinema.Playing || _cinema.Recording) return false;
 
             float ground = new Vector2(at.X - host.Camera.Target.X, at.Z - host.Camera.Target.Z).Length();
             if (ground < 1f) return false;
@@ -1624,6 +1690,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             UpscalerStatus = _upscaling.UpscalerStatusText,
             DisplayRowShown = DisplayRowShown,
             RenderResolutionLabels = RenderResolutionLabels,
+            HdrSupported = HdrDisplaySupported,
         };
         SettingsLink.Connect(_settings, host);
         ApplySavedSettings(_settingsValues, _settings);
@@ -2198,48 +2265,74 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return;
         }
         if (ConsoleKey(keyboard, key, ctrl) || MenuKey(key, ctrl) || ChordKey(key, ctrl) || PhotoKey(key, ctrl)) return;
-        // With the interface hidden (F7) Esc brings it back with the game menu open, as the Vulkan host does.
-        if (key == SilkKey.Escape && _hud is { UiVisible: false })
+        // Esc is the game menu's, never Quit's while there is a game: with the interface hidden (F7) it comes back with the menu open,
+        // under the cinema's clean picture or a recording take it does nothing.
+        if (key == SilkKey.Escape && !host.GameOptions.NoPopulation && (_hud is { UiVisible: false } || _cinema.Recording))
         {
-            host.AgentChannel.InterfaceHidden = false;
-            _hud.UiVisible = true;
-            _hud.UiKey(EngineKey.Escape);
+            if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinema.Recording && _hud is not null)
+            {
+                host.AgentChannel.InterfaceHidden = false;
+                _hud.UiVisible = true;
+                _hud.UiKey(EngineKey.Escape);
+            }
             return;
         }
         if (ViewKey(key)) return;
         if (CameraCodeKey(keyboard, key, ctrl)) return;
         if (TourKey(key)) return;
         var mappedKey = key == SilkKey.KeypadEnter && _hud?.FaithfulScreens.IsOpen("message") == true ? EngineKey.Enter : KeyMap.Map(key);
-        if (mappedKey is not { } mapped) return;
-        var replayHeld = InputBindings.Modifiers(ctrl, _shiftDown, Alt());
-        if (_hud is not { UiEditing: true })
+        if (mappedKey is { } replayKey)
         {
-            if (host.Session.Bindings.Matches(InputAction.ToggleReplayMode, mapped, replayHeld))
+            var replayHeld = InputBindings.Modifiers(ctrl, _shiftDown, Alt());
+            if (_hud is not { UiEditing: true })
             {
-                host.Replays.ToggleReplayMode();
-                return;
+                if (host.Session.Bindings.Matches(InputAction.ToggleReplayMode, replayKey, replayHeld))
+                {
+                    host.Replays.ToggleReplayMode();
+                    return;
+                }
+                if (host.Session.Bindings.Matches(InputAction.ToggleReplayRecord, replayKey, replayHeld))
+                {
+                    host.Replays.ToggleRecording();
+                    return;
+                }
+                if (host.Session.Bindings.Matches(InputAction.SaveInstantReplay, replayKey, replayHeld))
+                {
+                    host.Replays.SaveInstantReplay();
+                    return;
+                }
+                if (host.Replays.InReplay && host.Replays.Bar.KeyDown(host, replayKey)) return;
             }
-            if (host.Session.Bindings.Matches(InputAction.ToggleReplayRecord, mapped, replayHeld))
-            {
-                host.Replays.ToggleRecording();
-                return;
-            }
-            if (host.Session.Bindings.Matches(InputAction.SaveInstantReplay, mapped, replayHeld))
-            {
-                host.Replays.SaveInstantReplay();
-                return;
-            }
-            if (host.Replays.InReplay && host.Replays.Bar.KeyDown(host, mapped)) return;
+            // The interface's keys come first (I/C, M/T/Y, Esc, B), as in the Vulkan host; what it does not take reaches
+            // the cinema camera and the session (WASD, Q/E, Space, F2..F4, PageUp/PageDown, the camera bindings).
+            if (_hud is not null && _hud.UiKey(replayKey, ctrl, _shiftDown)) return;
         }
-        // The interface's keys come first (I/C, M/T/Y, Esc, B), as in the Vulkan host; what it does not take reaches
-        // the session (WASD, Q/E, Space, F2..F4, PageUp/PageDown, the camera bindings).
-        if (_hud is not null && (_hud.UiKey(mapped, ctrl, _shiftDown) || _hud.Build.BuildKey(mapped, _shiftDown))) return;
+        if (CinemaKeyDown(key, mappedKey, ctrl)) return;
+        if (mappedKey is not { } mapped) return;
+        if (_hud is not null && _hud.Build.BuildKey(mapped, _shiftDown)) return;
         var held = InputBindings.Modifiers(ctrl, _shiftDown, Alt());
         if (!host.Session.Bindings.HasChord(mapped, held, buildMap: false)) host.Session.Input.SetKey(mapped, true);
         if (_hud is not null) _hud.GameHotkeys.Key(mapped, _shiftDown);
         host.Sandbox.SandboxKey(mapped);
         if (host.Duel.IsDuel && mapped == EngineKey.Backspace) host.Duel.DuelRestartRequested = true;
         if (host.Battle.IsBattle && mapped == EngineKey.Backspace) host.Battle.BattleRestartRequested = true;
+    }
+
+    /// <summary>
+    /// Handles cinematic camera keys (F6 editor, playback, keyframe saves, lens keys) unless a bound game hotkey claims them (true: taken).
+    /// </summary>
+    bool CinemaKeyDown(SilkKey key, EngineKey? mapped, bool ctrl)
+    {
+        if (!host.Input.CameraKeyAllowed(key)) return false;
+
+        var mods = _hud?.HeldModifiers ?? InputBindings.Modifiers(ctrl, _shiftDown, Alt());
+        bool boundChord = mods != KeyModifiers.None && mapped is { } chordKey
+            && (host.Session.Bindings.HasChord(chordKey, mods, buildMap: false)
+                || (_hud is { Build.Active: true } && host.Session.Bindings.HasChord(chordKey, mods, buildMap: true)));
+        bool hotkey = !host.Duel.IsDuel && !_cinema.EditorVisible && mapped is { } gameKey
+            && (boundChord || (!ctrl && _hud is not null && (_hud.GameHotkeys.IsHotkey(gameKey)
+                || host.Session.Bindings.IsNumpadBound(gameKey) || _hud.Build.OwnsBuildNumpad(gameKey))));
+        return !hotkey && Enum.TryParse(key.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown);
     }
 
     /// <summary>
@@ -2353,7 +2446,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return true;
         if (key == SilkKey.F11 && _shiftDown)
         {
-            host.DebugOverlays.ToggleNavOverlay();
+            // Ctrl+Shift+F11 is the original's navmesh rebuild, which players press by habit: not the view (as in the Vulkan loop).
+            if (!Ctrl()) host.DebugOverlays.ToggleNavOverlay();
             return true;
         }
         if (key == SilkKey.F9 && (_shiftDown || Ctrl()))
@@ -2405,7 +2499,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null && host.Input.SquadTourKey(key))
         {
             if (_tour.Active) EndTour();
-            else
+            else if (!_cinema.Playing && !_cinema.Recording)
             {
                 _hud.Follow = null;
                 _tour.HopSeconds = host.Config.CharacterFlightSeconds;
@@ -2448,7 +2542,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 return;
             }
             if (_hud is { UiVisible: true } && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.Scroll(wheel.Y) == true) return;
-            // A panel's own scroll wins; over any HUD rectangle the wheel does not zoom the camera, as in the Vulkan host.
+            // A panel's own scroll wins; over the cinema editor or any HUD rectangle the wheel does not zoom the camera, as in the Vulkan host.
+            if (_cinema.Contains(at)) return;
             if (_hud is not null && (_hud.UiScroll(at, wheel.Y) || _hud.ContainsUi(at))) return;
             host.Session.Input.AddWheel(wheel.Y);
         };
@@ -2485,7 +2580,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
-        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == EngineButton.Left)
+        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.InterfaceButton(mapped) == EngineButton.Left)
         {
             if (host.DebugMenu.DebugMenuContains(at))
             {
@@ -2500,7 +2595,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
         }
 
-        bool select = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool select = host.Input.InterfaceButton(mapped) == EngineButton.Left;
 
         // F12's legend opens and closes rows
         if (select && host.DebugMenu.Profiler?.Click(at) == true)
@@ -2512,12 +2607,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is { UiVisible: true } && select && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true)
             return;
         if (_hud is { UiVisible: true } && select && host.Sandbox.SandboxToggleClick(at)) return;
+        if (select && _cinema.MouseDown(at)) return;
+        if (_cinema.Contains(at)) return;
 
         // PlayerInterface sees every click: it takes the HUD's controls, selects, starts a drag box or gives a move order.
         bool ctrl = Ctrl();
         bool alt = host.Input.HighlightHeld();
-        if (_hud is not null && host.Input.SharedPointerDown(mapped, at, _shiftDown, ctrl, alt)) return;
-        if (_hud is not null && _hud.MouseDown(host.Input.PlayerButton(mapped), at, _shiftDown, ctrl, alt)) return;
+        if (_hud is not null)
+        {
+            var seen = host.Input.PressedButton(mapped, at);
+            if (host.Input.SharedPointerDown(mapped, seen, at, _shiftDown, ctrl, alt)) return;
+            if (_hud.MouseDown(seen, at, _shiftDown, ctrl, alt)) return;
+        }
         host.Session.Input.SetMouseButton(mapped, true);
     }
 
@@ -2559,11 +2660,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Session.Input.SetMouseButton(mapped, false);
             return;
         }
-        bool selectUp = host.Input.PlayerButton(mapped) == EngineButton.Left;
+        bool cinemaDrag = _cinema.MouseUp();
+        bool selectUp = host.Input.InterfaceButton(mapped) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
-        bool suppressPlayerUp = menuClick || pickerRelease;
+        bool suppressPlayerUp = menuClick || cinemaDrag || pickerRelease;
         if (!host.Input.SharedPointerUp(mapped, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
-            _hud?.MouseUp(host.Input.PlayerButton(mapped), at, _shiftDown);
+            _hud?.MouseUp(host.Input.ReleasedButton(mapped), at, _shiftDown);
         host.Session.Input.SetMouseButton(mapped, false);
     }
 
@@ -2576,14 +2678,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (host.ReplaysDialog.MouseMove(at)) return true;
         if (_settings?.MouseMove(at) == true) return true;
         if (!host.Input.OrbitHeld() && host.Replays.Bar.MouseMove(at)) return true;
-        if (_photo is { Active: true } photo)
+        if (_photo is { Active: true } activePhoto)
         {
-            if (photo.Poses.Dragging) photo.Poses.Drag(at);
-            if (_hud is not null && photo.Lights.Dragging) photo.Lights.Drag(_hud, at);
-            if (_hud is not null && photo.Gizmo.Dragging) photo.Gizmo.Drag(_hud, at);
-            if (!host.Input.OrbitHeld() && (photo.Poses.Dragging || photo.Lights.Dragging || photo.Gizmo.Dragging || photo.Panel.MouseMove(at)))
-                return true;
+            if (activePhoto.Poses.Dragging) activePhoto.Poses.Drag(at);
+            if (_hud is not null && activePhoto.Lights.Dragging) activePhoto.Lights.Drag(_hud, at);
+            if (_hud is not null && activePhoto.Gizmo.Dragging) activePhoto.Gizmo.Drag(_hud, at);
         }
+        if (_cinema.MouseMove(at)) return true;
+        if (_photo is { Active: true } photo && !host.Input.OrbitHeld()
+            && (photo.Poses.Dragging || photo.Lights.Dragging || photo.Gizmo.Dragging || photo.Panel.MouseMove(at)))
+            return true;
 
         return false;
     }
@@ -2706,6 +2810,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 actions.Held(InputAction.MoveLeft) || actions.Held(InputAction.MoveRight) ||
                 actions.Pressed(InputAction.ToggleFreeCamera)) _hud.Follow = null;
             if (_tour.Active && HostInput.CameraInput(actions)) EndTour();
+            else if (_tourHolds && !_cinema.Playing && HostInput.CameraInput(actions))
+            {
+                _tourHolds = false;
+                host.Session.Camera.TakeOver(new CameraState(host.Camera.Eye, host.Camera.Forward, Vector3.UnitY, host.Camera.Target,
+                    host.Camera.Yaw, host.Camera.Pitch, host.Camera.Distance, true), strategy: actions.Pressed(InputAction.ToggleFreeCamera));
+            }
         }
     }
 
@@ -2946,17 +3056,145 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's is cut to its
-    /// frame (<see cref="PhotoMode.Cropped"/>). Its Picture size is not drawn larger on Metal: the frame as drawn is saved.
+    /// Writes the control channel's <paramref name="picture"/> to <paramref name="file"/> and gives the size it saved; photo mode's uses
+    /// <see cref="SavePhoto"/> (drawing larger when Picture size scales above the window and cropping to the photo frame).
     /// </summary>
     (int Width, int Height) SaveControlPicture(GpuTexture picture, string file)
     {
+        if (_photo is { Saving: true })
+            return SavePhoto(file, new Vector2D<int>(picture.Desc.Width, picture.Desc.Height), picture);
+
         var pixels = OpaquePixels(_ctx, picture);
-        var (kept, width, height) = _photo is { Saving: true } photo
-            ? photo.Cropped(pixels, picture.Desc.Width, picture.Desc.Height)
-            : (pixels, picture.Desc.Width, picture.Desc.Height);
-        GameScreenshots.WritePng(file, width, height, kept);
-        return (width, height);
+        GameScreenshots.WritePng(file, picture.Desc.Width, picture.Desc.Height, pixels);
+        return (picture.Desc.Width, picture.Desc.Height);
+    }
+
+    /// <summary>
+    /// Photo mode's picture into <paramref name="file"/>: the frame as drawn, or the world drawn again larger by the Picture size
+    /// (<see cref="PhotoMode.PictureScale"/>, <see cref="DrawLarger"/>); then the frame's shape cut out of it (<see cref="PhotoMode.Cropped"/>). The
+    /// size saved.
+    /// </summary>
+    (int Width, int Height) SavePhoto(string file, Vector2D<int> size, GpuTexture picture)
+    {
+        float scale = _photo!.PictureScale(size.X, size.Y);
+        var (pixels, width, height) = scale > 1
+            ? DrawLarger((int)MathF.Round(size.X * scale), (int)MathF.Round(size.Y * scale), scale)
+            : (OpaquePixels(_ctx, picture), size.X, size.Y);
+        var (kept, w, h) = _photo.Cropped(pixels, width, height);
+        GameScreenshots.WritePng(file, w, h, kept);
+        return (w, h);
+    }
+
+    /// <summary>
+    /// Draws one offscreen world frame at <paramref name="width"/> x <paramref name="height"/> into <see cref="MetalPostChain.Target"/> while
+    /// keeping the macOS window responsive across multi-frame warm-ups and tile loops.
+    /// </summary>
+    void DrawOffscreenWorld(int width, int height)
+    {
+        WindowKeepAlive.Tick();
+        bool titleLook = _hud is not null && host.TitleScreen.TitleVisible;
+        float hour = host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : host.FrameRunner.ShownHourOfDay());
+        host.CameraSync.ViewAspect = width / (float)Math.Max(height, 1);
+        _ctx.BeginOffscreenFrame(width, height);
+        try
+        {
+            DrawSharedFrame(new Vector2D<int>(width, height), _clock.Elapsed.TotalSeconds, titleLook, hour);
+        }
+        finally
+        {
+            _ctx.EndHeadlessFrame();
+        }
+    }
+
+    /// <summary>
+    /// The world alone (no interface) drawn once more as a whole view at <paramref name="width"/> x <paramref name="height"/>, as RGBA8 rows from the
+    /// top: the lens, depth of field and every camera effect as in the window, the depth of field's largest blur grown by <paramref name="scale"/>
+    /// (<see cref="PostOptions.PictureScale"/>). The temporal history is dropped and warmed up again, and the live exposure is pinned on GPU.
+    /// </summary>
+    (byte[] Pixels, int Width, int Height) DrawLarger(int width, int height, float scale)
+    {
+        int warm = _postChain.WarmupFrames;
+        _postChain.HoldExposure(warm + 3);
+        var savedOverride = _postChain.TargetOverride;
+        var liveTarget = _postChain.Target;
+        float savedPictureScale = host.WorldOptions.Post.PictureScale;
+        float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
+        float savedAspect = host.CameraSync.ViewAspect;
+        using var target = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, width, height,
+            Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "photo picture"));
+        using var captureScope = _upscaling.BeginOffscreenCapture();
+        _postChain.TargetOverride = _postChain.Target = target;
+        host.WorldOptions.Post.PictureScale = scale;
+        host.WorldOptions.Post.HdrPeak = 0f;
+        try
+        {
+            _postChain.ResetHistory();
+            for (int i = 0; i <= warm; i++) DrawOffscreenWorld(width, height);
+            _ctx.Finish();
+            return (OpaquePixels(_ctx, target), width, height);
+        }
+        finally
+        {
+            ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
+            _postChain.Target = liveTarget;
+            host.WorldOptions.Post.PictureScale = savedPictureScale;
+            host.WorldOptions.Post.HdrPeak = savedHdrPeak;
+            host.CameraSync.ViewAspect = savedAspect;
+            _postChain.ResetHistory();
+        }
+    }
+
+    /// <summary>
+    /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> <paramref name="n"/> (docs/game/ui-input.md "Screenshots"): the
+    /// world alone, no interface, <paramref name="n"/> x <paramref name="n"/> tiles of window size with a <see cref="GameScreenshots.TileGuard"/>
+    /// border so screen-space effects stay seamless across tile edges, pinned to the live adapted exposure on GPU.
+    /// </summary>
+    void SaveTiles(int n, int width, int height)
+    {
+        int warm = _postChain.WarmupFrames;
+        int guard = GameScreenshots.TileGuard(width, height);
+        int tw = width + 2 * guard;
+        int th = height + 2 * guard;
+        _postChain.HoldExposure(n * n * (warm + 1) + 2);
+        var savedOverride = _postChain.TargetOverride;
+        var liveTarget = _postChain.Target;
+        float savedPictureScale = host.WorldOptions.Post.PictureScale;
+        float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
+        float savedAspect = host.CameraSync.ViewAspect;
+        using var tile = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, tw, th,
+            Use: TextureUse.ColourTarget | TextureUse.TransferSrc | TextureUse.Sampled, Name: "screenshot tile"));
+        using var captureScope = _upscaling.BeginOffscreenCapture();
+        var picture = new byte[n * width * n * height * 4];
+        _postChain.TargetOverride = _postChain.Target = tile;
+        host.WorldOptions.Post.PictureScale = 1f;
+        host.WorldOptions.Post.HdrPeak = 0f;
+        try
+        {
+            for (int row = 0; row < n; row++)
+            {
+                for (int column = 0; column < n; column++)
+                {
+                    ViewWindow.Current = ViewWindow.Tile(n, column, row, width, height, guard);
+                    _postChain.ResetHistory();
+                    for (int i = 0; i <= warm; i++) DrawOffscreenWorld(tw, th);
+                    _ctx.Finish();
+                    GameScreenshots.BlitTile(OpaquePixels(_ctx, tile), tw, guard, picture, n * width,
+                        column * width, row * height, width, height);
+                }
+            }
+        }
+        finally
+        {
+            ViewWindow.Current = ViewWindow.Whole;
+            _postChain.TargetOverride = savedOverride;
+            _postChain.Target = liveTarget;
+            host.WorldOptions.Post.PictureScale = savedPictureScale;
+            host.WorldOptions.Post.HdrPeak = savedHdrPeak;
+            host.CameraSync.ViewAspect = savedAspect;
+            _postChain.ResetHistory();
+        }
+        host.Screenshots.Save(n * width, n * height, picture, $" ({n * width} x {n * height}, multiplier {n})");
     }
 
     /// <summary>
@@ -3171,8 +3409,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         ShowLoadBar();
         CountFps(dt);
         if (!_still && !_bench.BeginFrame(dt)) return false;
+        string? takeFile = _still ? null : _cinema.TakeFrame();
+        bool take = takeFile is not null;
+        double frameDt = _cinema.Recording ? _cinema.FrameTime(dt) : dt;
         bool highlighting = false;
-        if (!_still) highlighting = AdvanceWorld(dt);
+        if (!_still) highlighting = AdvanceWorld(frameDt, take, pointerAt);
         else if (!ShowStillPanel(size)) return false;
         PollControl();
         // Ctrl+/ records the next complete frame for Xcode. Start before BeginFrame makes the command buffer and stop
@@ -3182,6 +3423,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // A live resize can leave the window without pixels for a moment: wait for the next frame instead of spinning
         // the main thread (the window would stop responding to its own resize).
+        FollowHdrMode();
         bool began = _ctx.BeginFrame();
         if (!began)
         {
@@ -3197,6 +3439,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         host.AgentChannel.FrameDrawn();
         (_shotFrame, host.ScreenshotRequested) = (host.ScreenshotRequested, false);
+        ApplyHdrTone();
         _bench.FrameBegun();
         if (!_bench.Active) host.DebugMenu.Profiler?.BeginFrame();   // the play benchmark runs the stage clock itself
         SettleBeforeDraw();
@@ -3207,7 +3450,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var aspect = size.X / (float)Math.Max(size.Y, 1);
         var eye = host.Camera.Eye;
         var view = host.Camera.View;
-        DrawWorldOrSky(picture, worldSize, now, highlighting);
+        float savedHdrPeak = host.WorldOptions.Post.HdrPeak;
+        if (take) host.WorldOptions.Post.HdrPeak = 0f;
+        try
+        {
+            DrawWorldOrSky(picture, worldSize, now, highlighting);
+        }
+        finally
+        {
+            if (take) host.WorldOptions.Post.HdrPeak = savedHdrPeak;
+        }
         host.Saves.ScreenshotCaptureAvailable = !_still;
         var shown = ShowPicture(picture);
         // Capture the clean world before DrawOverlays paints HUD, Save Dialog, ReplayBar and cursor onto shown.
@@ -3215,13 +3467,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The feedback screenshot: the frame without the menus, the settings, the debug overlays and the pointer (FeedbackCapture).
         bool feedbackShot = host.FeedbackCapture.FeedbackShotRequested && _hud is not null && !_still;
         if (_hud is not null) _hud.FeedbackPanel.ShotWithoutMenus = feedbackShot;
-        if (_overlay is not null) DrawOverlays(_overlay, size, dt, eye, view, aspect, shown, feedbackShot, pointerMouse, pointerAt);
+        if (_overlay is not null) DrawOverlays(_overlay, size, dt, eye, view, aspect, shown, feedbackShot, take, pointerMouse, pointerAt);
         PresentFrame(gpuCapture, recordStart);
         RevealStart();
         _bench.FramePresented(_lastRecord);
         if (!_bench.Active) host.DebugMenu.Profiler?.EndFrame();
         TrimManagedHeap(now);
-        SavePictures(shown, worldSnapshot, feedbackShot);
+        SavePictures(shown, worldSnapshot, feedbackShot, takeFile);
         if (!CaptureStill(shown)) return false;
         UpdateTitle(dt);
         double period = FramePeriod();
@@ -3237,7 +3489,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PollControl()
     {
-        if (_hud is null || _still) return;
+        if (_hud is null || _still || _startCovered && host.Transitions.HeadlessView) return;
         host.DevConsoleHost.PumpPendingSay();
         host.AgentChannel.PollControl();
         host.ScreenshotRequested = _hud.GateScreenshot(host.ScreenshotRequested);
@@ -3250,6 +3502,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     double FramePeriod()
     {
+        if (host.Transitions.UnpacedLoading) return 0;
+
         if (!_still && !_bench.Active && !_headless && _display.MacWindow.InBackground)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, _display.MacWindow.RefreshRate);
 
@@ -3265,6 +3519,58 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_headless) return double.PositiveInfinity;
 
         return _bench.Active ? BackgroundPacing.BenchmarkPresentPeriod(_display.MacWindow.InBackground, _display.MacWindow.RefreshRate) : 0;
+    }
+
+    /// <summary>
+    /// Whether the current display can present HDR/EDR output (always false in headless mode).
+    /// </summary>
+    bool HdrDisplaySupported()
+    {
+        if (_headless) return false;
+
+        _display.RefreshEdrHeadroom();
+        return _display.WantHdrActive(true);
+    }
+
+    /// <summary>
+    /// Follows the HDR output setting and the screen's EDR headroom between frames, switching the Metal layer between SDR and Extended Linear sRGB
+    /// without a restart.
+    /// </summary>
+    void FollowHdrMode()
+    {
+        bool configChanged = host.Config.Hdr != _hdrConfigSeen;
+        if (configChanged)
+        {
+            _hdrConfigSeen = host.Config.Hdr;
+            _hdrWanted = !_headless && host.Config.Hdr;
+        }
+
+        if (_headless) return;
+
+        _display.RefreshEdrHeadroom(force: configChanged);
+        bool targetHdr = _display.WantHdrActive(_hdrWanted);
+        if (targetHdr == _display.HdrActive) return;
+
+        _ctx.Finish();
+        _display.ApplyHdr(targetHdr);
+        _ctx.SyncPresentFormat();
+    }
+
+    /// <summary>
+    /// Sets this frame's composite highlight ceiling and present white scale for EDR output; player screenshots keep the SDR composite.
+    /// </summary>
+    void ApplyHdrTone()
+    {
+        if (!_display.HdrActive)
+        {
+            _postChain.Options.HdrPeak = 0f;
+            _ctx.HdrPaperScale = 1f;
+            return;
+        }
+
+        var (hdrPeak, paperScale) = PostOptions.EdrToneFor(_display.EdrHeadroom, host.Config.HdrPeakNits, host.Config.HdrPaperNits);
+        _postChain.Options.HdrPeak = _shotFrame ? 0f : hdrPeak;
+        _ctx.HdrPaperScale = paperScale;
     }
 
     /// <summary>
@@ -3347,24 +3653,25 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Transitions.SkyArrival is not null);
 
     /// <summary>
-    /// Whether the HUD is visible this frame (hidden by F7, <c>--no-population</c> or a scene cover other than the final reveal).
+    /// Whether the HUD is visible this frame (hidden by F7, <c>--no-population</c>, cinema clean/take frames, or a scene cover other than the final
+    /// reveal).
     /// </summary>
-    bool UiShown() =>
-        IsUiShown(host.AgentChannel.InterfaceHidden, host.GameOptions.NoPopulation, host.Transitions.Covered, Revealing());
+    bool UiShown(bool take = false) =>
+        !_cinema.Clean && !take && IsUiShown(host.AgentChannel.InterfaceHidden, host.GameOptions.NoPopulation, host.Transitions.Covered, Revealing());
 
     /// <summary>
     /// The simulation, the camera and the world's state for this frame (the Highlight key's state).
     /// </summary>
-    bool AdvanceWorld(double dt)
+    bool AdvanceWorld(double dt, bool take, Vector2 pointerAt)
     {
         if (_hud is not null)
         {
-            // F7 and the agent channel's `hud hide` hide the interface, as on Vulkan; --no-population has none to show.
-            _hud.UiVisible = UiShown();
+            // F7, cinema clean/take frames and the agent channel's `hud hide` hide the interface, as on Vulkan; --no-population has none to show.
+            _hud.UiVisible = UiShown(take);
             host.Session.StorageLevelsApply = _hud.UiMode == Meitou.Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
         }
         AdvanceSession(dt);
-        if (_hud is not null) _hud.UiVisible = UiShown();   // a scene load or sky arrival begun in AdvanceSession hides the HUD on this frame
+        if (_hud is not null) _hud.UiVisible = UiShown(take);   // a scene load or sky arrival begun in AdvanceSession hides the HUD on this frame
         FollowWithCamera(dt);
         _bench.Lap(3);
         // The pointer's Ctrl/Alt modifiers and the Highlight key (Alt): labels on the ground items near the focus, signs and the hover
@@ -3373,7 +3680,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         bool altHeld = host.Input.HighlightHeld();
         if (host.TitleScreen.TitleVisible) _hud?.Highlight.Reset();
         bool allowed = _windowFocused && !host.Transitions.Covered && !host.TitleScreen.TitleVisible && _hud is { UiVisible: true } &&
-            _settings?.Modal != true && !host.Session.Camera.IsFree;
+            _settings?.Modal != true && !host.Session.Camera.IsFree && !_cinema.Clean && !_tourHolds && !_cinema.EditorVisible
+            && !_cinema.Contains(pointerAt);
         bool highlighting = _hud is null ? altHeld && allowed : _hud.Highlight.Update(altHeld, host.Config.HighlightToggles, allowed);
         if (_hud is not null)
         {
@@ -3401,14 +3709,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             host.Session.Input.Consume();
         }
 
-        // Edge scrolling only while the world owns the pointer (the interface is visible and not dragging a panel).
+        // Edge scrolling only while the world owns the pointer (the interface is visible and not dragging a panel or cinema editor).
         host.Session.Camera.Settings.EdgeScroll = host.Config.EdgeScroll != false;
-        host.Session.Camera.Strategy.EdgePointer = host.Transitions.Covered || _hud is not null && host.TitleScreen.TitleVisible || _settings?.Modal == true || host.ReplaysDialog.IsOpen ||
-            _hud is { UiVisible: false } or { UiCapturesPointer: true } ? null : WindowPointer.InWindow(_window);
+        host.Session.Camera.Strategy.EdgePointer = host.Transitions.Covered || _hud is not null && host.TitleScreen.TitleVisible
+            || _settings?.Modal == true || host.ReplaysDialog.IsOpen || _hud is { UiVisible: false } or { UiCapturesPointer: true }
+            || _tourHolds || _cinema.EditorVisible ? null : WindowPointer.InWindow(_window);
         host.CameraSync.UpdateCameraLeash(_tourHolds || _tour.Active);
 
-        // The duel restarts between ticks when Backspace asks or its measured lap ends; its sun then holds at the lap's hour.
-        if (_hud is not null) host.Duel.DuelFrame(false);
+        // The duel restarts between ticks when Backspace asks, a cinema flight starts, or its measured lap ends; replays sync with cinema starts/takes.
+        bool cinemaStarted = _cinema.Playing && !_cinemaWasPlaying || _cinema.Recording && !_cinemaWasRecording;
+        if (_hud is not null) host.Duel.DuelFrame(cinemaStarted);
+        if (cinemaStarted) host.Replays.SyncCinemaStart(_cinema.Recording);
+        if (!_cinema.Recording && _cinemaWasRecording) host.Replays.SyncCinemaRecordingEnd();
+        (_cinemaWasPlaying, _cinemaWasRecording) = (_cinema.Playing, _cinema.Recording);
         host.Battle.BattleFrame();
         AdvanceTicks(dt);
 
@@ -3451,24 +3764,24 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     {
         host.AgentWorld.ControlCameraMoveTick();   // a timed `camera ... --over` move, before the camera is drawn
 
-        // The squad tour and character flights hold the camera while they fly; otherwise the rig owns the view.
+        // The squad tour, character flights and cinema hold the camera while active; otherwise the rig owns the view.
         if (_photo is { Active: true } && (host.Transitions.Covered || host.TitleScreen.TitleVisible)) _photo.Abandon();   // its world is gone
         if (!_tourHolds) host.CameraSync.ApplyCamera(host.Session.CameraAt());
+        ResetLensOnLeavingFree();
+        _cinema.Advance(_cinema.FrameTime(dt));   // a flight through the keys moves the camera (and takes it from the rig)
         bool photo = _photo is { Active: true };
+        bool cinema = _tourHolds || _cinema.Playing || _cinema.Recording || _cinema.EditorVisible;
+        bool cinematicView = !host.TitleScreen.TitleVisible && (host.Session.Camera.IsFree || cinema);
 
-        // The code mods' camera modifiers (docs/modding.md "Camera modifiers"). Metal draws the camera effects in every camera (it never sets
-        // PostOptions.CinematicView), so a modifier's CinematicView only takes the near tree fade away here.
-        bool modCinematicView = false;
+        // The code mods' camera modifiers (docs/modding.md "Camera modifiers") move the camera placed above and may ask for the camera effects.
         if (!host.TitleScreen.TitleVisible && host.Modding?.Mods?.CameraModifiers is { Any: true } cameraMods)
-            modCinematicView = cameraMods.Apply(host.Camera, dt, host.Session.Camera.IsFree, _tourHolds, photo, false);
+            cinematicView = cameraMods.Apply(host.Camera, dt, host.Session.Camera.IsFree, cinema, photo, cinematicView);
+        host.WorldOptions.Post.CinematicView = cinematicView;
 
-        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, a flight, a mod's cinematic view, photo mode or the
-        // title.
+        // The near tree fade (FoliageNearFade): the gameplay camera only, not the free camera, cinema/flight, a mod's cinematic view, photo mode or
+        // the title.
         if (_foliage is not null)
-        {
-            bool gameplayCamera = !host.Session.Camera.IsFree && !_tourHolds && !modCinematicView;
-            _foliage.NearFade.Gameplay = gameplayCamera && !host.TitleScreen.TitleVisible && !photo;
-        }
+            _foliage.NearFade.Gameplay = !host.WorldOptions.Post.CinematicView && !host.TitleScreen.TitleVisible && !photo;
         _photo?.Apply();   // the roll, lens, exposure and hour for this frame's draw, over the camera the rig just placed
         if (_tour.Active && !_tour.Advance(dt, host.Camera, TourPosition)) EndTour();
         host.Gpu.Ahead = _tour.ArrivalEye(TourPosition) ?? host.Transitions.LoadAhead;
@@ -3536,11 +3849,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // Diagnostic isolation for the far-travel freeze: skip the runtime building/ground-item/lamps diff.
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_NO_BUILDINGS") != "1") host.BuildingSync.UpdateBuildings();
         // The interior view (docs/formats/zones.md): the player's building opens, its upper floors and their characters are hidden.
-        // It must run before the character draw list (which carries aboveFloor) and before the shadow casters.
-        host.Interiors.UpdateInteriorView();
+        // It must run before the character draw list (which carries aboveFloor) and before the shadow casters. The title's scene holds its own
+        // view (TitleScreen.ApplyTitleCamera): the player's, empty there, would close the bar it opens again.
+        if (host.TitleScreen.TitleVisible) host.Interiors.ClearSurfaceHide();
+        else host.Interiors.UpdateInteriorView();
         // The next world tick may run on its own thread while the frame is drawn, as in the Vulkan loop (docs/simulation.md "Tick ahead").
-        host.FrameRunner.TickAhead = !host.Transitions.Covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !host.TitleScreen.TitleVisible
-            && !host.Player.CharacterEditor.EditorOpen && host.GameOptions.PlayBench is null && host.FrameRunner.TickAheadWanted();
+        host.FrameRunner.TickAhead = !host.Transitions.Covered && host.Transitions.SkyArrival is null && !host.Duel.IsDuel && !_cinema.Recording
+            && !host.TitleScreen.TitleVisible && !host.Player.CharacterEditor.EditorOpen && host.GameOptions.PlayBench is null
+            && host.FrameRunner.TickAheadWanted();
     }
 
     /// <summary>
@@ -3647,18 +3963,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.GroundItemPicks.SavedPicture = _shotFrame;
             if (_shotFrame) _hud.GroundItemPicks.HighlightFocus = null;
         }
-        var hoverKeys = new List<(long Key, Vector4 Colour)>();
         bool outlines = !host.Session.Camera.IsFree && _hud is { UiVisible: true } && !host.Transitions.Covered && _settings?.Modal != true
             && !_shotFrame;
         bool outlining = host.Config.HoverOutline && outlines;
-        if (outlining)
-        {
-            if (highlighting)
-                hoverKeys.AddRange(_hud!.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
-                    .Select(t => (host.Characters.DrawKey(t.Id), t.Colour)));
-            else if (_hud!.PointerPanel.HoverTarget is { } hover)
-                hoverKeys.Add((host.Characters.DrawKey(hover.Id), hover.Colour));
-        }
+        var hoverKeys = outlining ? host.Characters.HoverKeys(_hud!, highlighting, pointerWorld: true) : [];
+
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo is { Active: true, PanelShown: true } && _photo.Panel.Group == PhotoMode.PoseGroup
                 && _photo.Poses.Selected is { } chosen && !_shotFrame)
@@ -3874,13 +4183,13 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// The overlays over the finished picture (<paramref name="target"/>, <paramref name="size"/> big), then the loading screen.
     /// </summary>
     void DrawOverlays(DebugOverlay overlay, Vector2D<int> size, double dt, Vector3 eye, Matrix4x4 view, float aspect, GpuTexture target,
-        bool feedbackShot, Silk.NET.Input.IMouse? pointerMouse, Vector2 pointerAt)
+        bool feedbackShot, bool take, Silk.NET.Input.IMouse? pointerMouse, Vector2 pointerAt)
     {
         overlay.Target = target;
         // One overlay pass: the HUD, the direct HUD lines and the stats/settings text would otherwise each load/store the whole backbuffer.
-        DrawOverlayPass(overlay, size, dt, eye, view, aspect, feedbackShot, pointerMouse, pointerAt);
+        DrawOverlayPass(overlay, size, dt, eye, view, aspect, feedbackShot, take, pointerMouse, pointerAt);
         // F12's chart flushes the overlay itself: after the pass, never in a saved picture or over a cover.
-        if (!feedbackShot && !_shotFrame && (!host.Transitions.Covered || Revealing())) DrawProfiler(target, size);
+        if (!feedbackShot && !_shotFrame && !take && (!host.Transitions.Covered || Revealing())) DrawProfiler(target, size);
         // The loading screen over the frame while covered (with the sky arrival: only once it is at the stars, or exiting), else it frees its
         // pictures once gone.
         bool covered = _startCovered || host.Transitions.Covered;
@@ -3920,7 +4229,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// One overlay pass: the sky arrival fade, the HUD, the stats and settings text and the pointer.
     /// </summary>
     void DrawOverlayPass(DebugOverlay overlay, Vector2D<int> size, double dt, Vector3 eye, Matrix4x4 view, float aspect, bool feedbackShot,
-        Silk.NET.Input.IMouse? pointerMouse, Vector2 pointerAt)
+        bool take, Silk.NET.Input.IMouse? pointerMouse, Vector2 pointerAt)
     {
         // Disposing the pass draws its runs; Reset empties it for the frame.
         using var overlayPass = (_overlayPass ??= overlay.BeginPass(size.X, size.Y)).Reset(size.X, size.Y);
@@ -3951,34 +4260,44 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 if (host.Sandbox.IsSandbox && !host.GameOptions.UiShowcase) host.Sandbox.DrawSandbox(overlay, size.X, size.Y);
                 if (host.Battle.IsBattle && !host.GameOptions.UiShowcase) host.Battle.DrawBattleCounter(overlay, size.X, size.Y, overlayPass);
             }
-            else if (host.AgentChannel.InterfaceHidden && !host.Transitions.Covered && !host.GameOptions.NoPopulation)
+            else if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && !host.Transitions.Covered && !host.GameOptions.NoPopulation)
                 _hud.DrawSpeechOnly(overlay, size.X, size.Y, overlayPass, speech: _photo is { Active: true });
         }
-        bool wrote = (!host.Transitions.Covered || Revealing()) && DrawDebugText(overlay, overlayPass, size, dt, feedbackShot);
-        if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot)) wrote = true;
+        bool wrote = (!host.Transitions.Covered || Revealing()) && DrawDebugText(overlay, overlayPass, size, dt, feedbackShot, take);
         if (!host.Transitions.Covered)
         {
-            if (host.Replays.Bar.Draw(host, overlay, size.X, size.Y, _shotFrame || feedbackShot, overlayPass)) wrote = true;
-            if (host.ReplaysDialog.IsOpen && !_shotFrame && !feedbackShot
+            bool cinemaSaving = _shotFrame || take || feedbackShot || (host.AgentChannel.InterfaceHidden && !_cinema.EditorVisible);
+            _cinema.Draw(overlay, size.X, size.Y, cinemaSaving, showStatus: false);
+            if (_cinema.Clean || (!cinemaSaving && _cinema.EditorVisible))
+            {
+                overlay.Flush(size.X, size.Y, null, overlayPass);
+                wrote = true;
+            }
+        }
+        if (DrawPhotoMode(overlay, overlayPass, size, feedbackShot, take)) wrote = true;
+        if (!host.Transitions.Covered)
+        {
+            if (host.Replays.Bar.Draw(host, overlay, size.X, size.Y, _shotFrame || take || feedbackShot || _cinema.Clean, overlayPass)) wrote = true;
+            if (host.ReplaysDialog.IsOpen && !_shotFrame && !take && !feedbackShot
                 && host.ReplaysDialog.Draw(overlay, size.X, size.Y, overlayPass))
                 wrote = true;
         }
         // The mouse pointer over everything, as Vulkan draws it: the system cursor when Hardware mouse is on (enhanced, with the action's
         // pointer beside it and the hand over what a click acts on), else the game's own pointer. The free camera hides it, and saved
         // pictures never contain it.
-        if (DrawPointer(overlayPass, size, feedbackShot, pointerMouse, pointerAt)) wrote = true;
+        if (DrawPointer(overlayPass, size, feedbackShot, take, pointerMouse, pointerAt)) wrote = true;
         if (wrote) overlay.Flush(size.X, size.Y, null, overlayPass);
     }
 
     /// <summary>
-    /// The debug panels (not in a saved picture) and the settings dialog (not in the feedback picture) (true: something was written).
+    /// The debug panels (not in a saved picture) and the settings dialog (not in the feedback picture or cinema take) (true: something was written).
     /// </summary>
-    bool DrawDebugText(DebugOverlay overlay, DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, double dt, bool feedbackShot)
+    bool DrawDebugText(DebugOverlay overlay, DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, double dt, bool feedbackShot, bool take)
     {
         // The framebuffer is 2x the window's points on a Retina display: the fixed-pixel debug text would be half size.
         float textScale = MathF.Max(1, size.X / (float)Math.Max(_window.Size.X, 1));
-        bool wrote = !feedbackShot && !_shotFrame && DrawDebugPanels(overlay, overlayPass, size, dt, textScale);
-        if (_settings?.Visible == true && !feedbackShot)
+        bool wrote = !feedbackShot && !_shotFrame && !take && DrawDebugPanels(overlay, overlayPass, size, dt, textScale);
+        if (_settings?.Visible == true && !feedbackShot && !take && !_cinema.Clean)
         {
             _settings.Draw(size.X, size.Y, overlayPass);
             wrote = true;
@@ -4065,6 +4384,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var menu = host.DebugMenu;
         if (_hud.WorldMap.MapPick is not null && _hud.WorldMap.MapTabShown) menu.DrawMapPickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.ExplodeClickOn) menu.DrawExplodeClickHint(overlay, size.X, size.Y, scale, overlayPass);
+        if (menu.HealClickOn) menu.DrawHealClickHint(overlay, size.X, size.Y, scale, overlayPass);
         if (menu.InspectorMenuOpen) menu.DrawInspectorMenu(overlay, size.X, size.Y, top, scale, overlayPass);
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DrawConsole(overlay, size.X, size.Y, scale, overlayPass);
         return true;
@@ -4082,13 +4402,14 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// <summary>
     /// The mouse pointer over everything: the system cursor or the game's own (true: the game's was drawn).
     /// </summary>
-    bool DrawPointer(DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, bool feedbackShot, Silk.NET.Input.IMouse? pointerMouse,
+    bool DrawPointer(DebugOverlay.OverlayPass overlayPass, Vector2D<int> size, bool feedbackShot, bool take, Silk.NET.Input.IMouse? pointerMouse,
         Vector2 pointerAt)
     {
         bool wrote = false;
-        if (!_still && !_shotFrame && !feedbackShot && pointerMouse is not null && _hud is not null)
+        if (!_still && !_shotFrame && !take && !feedbackShot && pointerMouse is not null && _hud is not null)
         {
-            bool pointerWorld = !host.Transitions.Covered && !host.GameOptions.NoPopulation && _settings?.Modal != true && !host.ReplaysDialog.IsOpen && !host.Replays.Bar.Contains(pointerAt) && !host.TitleScreen.TitleVisible;
+            bool pointerWorld = !host.Transitions.Covered && !host.GameOptions.NoPopulation && _settings?.Modal != true && !host.ReplaysDialog.IsOpen
+                && !host.Replays.Bar.Contains(pointerAt) && !_cinema.Contains(pointerAt) && !host.TitleScreen.TitleVisible;
             // Photo mode flies the free camera too, but its panel is worked with the pointer: hidden only while the view is turned or the panel is.
             bool freeLook = pointerWorld && host.Session.Camera.IsFree
                 && (_photo is not { Active: true } || !_photo.PanelShown || host.Input.OrbitHeld());
@@ -4189,10 +4510,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     GpuTexture SnapshotWorld(GpuTexture source)
     {
-        if (_worldSnapshot is not { } snap || snap.Desc.Width != source.Desc.Width || snap.Desc.Height != source.Desc.Height)
+        if (_worldSnapshot is not { } snap || snap.Desc.Width != source.Desc.Width || snap.Desc.Height != source.Desc.Height
+            || snap.Desc.Format != source.Desc.Format)
         {
             _worldSnapshot?.Dispose();
-            _worldSnapshot = _ctx.CreateTexture(new TextureDesc(InternalFormat.Rgba8, source.Desc.Width, source.Desc.Height,
+            _worldSnapshot = _ctx.CreateTexture(new TextureDesc(source.Desc.Format, source.Desc.Width, source.Desc.Height,
                 Use: TextureUse.TransferDst | TextureUse.Sampled, Name: "world snapshot"));
         }
 
@@ -4203,12 +4525,17 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The pictures asked of this frame: the screenshot, the dev console's <c>studio shot</c>, the feedback shot and clean-world save/replay
-    /// thumbnails.
+    /// The pictures asked of this frame: the cinema's take, the screenshot, the dev console's <c>studio shot</c>, the feedback shot and clean-world
+    /// save/replay thumbnails.
     /// </summary>
-    void SavePictures(GpuTexture backbuffer, GpuTexture? worldSnapshot, bool feedbackShot)
+    void SavePictures(GpuTexture backbuffer, GpuTexture? worldSnapshot, bool feedbackShot, string? takeFile)
     {
-        if (_shotFrame) SaveShot(backbuffer);
+        if (takeFile is not null)
+        {
+            WritePicture(_ctx, backbuffer, takeFile);
+            _cinema.FrameDone();
+        }
+        else if (_shotFrame) SaveShot(backbuffer);
         if (host.CharacterEditor.TakeStudioShot() is { } studio) Capture(_ctx, studio.Picture, studio.Path);
         if (feedbackShot)
         {
@@ -4249,13 +4576,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             bool saved = host.AgentChannel.SaveControlShot(file => SaveControlPicture(picture, file));
             host.Photo?.PictureSaved(shotPath, saved);
         }
-        else
-        {
-            // The tiled shot of screens.cfg's multiplier (docs/game/ui-input.md "Screenshots") is not done on Metal.
-            if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
-                Console.WriteLine($"shot      screens.cfg multiplier {multiplier} is not done on Metal: saving the window's picture");
-            host.Screenshots.Save(picture.Desc.Width, picture.Desc.Height, OpaquePixels(_ctx, picture));
-        }
+        else if (GameScreenshots.Multiplier(host.Install.Root) is >= 2 and var multiplier)
+            SaveTiles(multiplier, picture.Desc.Width, picture.Desc.Height);
+        else host.Screenshots.Save(picture.Desc.Width, picture.Desc.Height, OpaquePixels(_ctx, picture));
         _hud?.EndScreenshot();
     }
 

@@ -89,6 +89,40 @@ public sealed record BuildingFootprint(Vector2[] Hull, float YMin, float YMax)
     }
 
     /// <summary>
+    /// Whether two convex polygons overlap (the separating axis test on their edge normals).
+    /// </summary>
+    internal static bool Overlap(Vector2[] a, Vector2[] b)
+    {
+        foreach (var polygon in (Vector2[][])[a, b])
+            for (int i = 0; i < polygon.Length; i++)
+            {
+                var edge = polygon[(i + 1) % polygon.Length] - polygon[i];
+                var axis = new Vector2(-edge.Y, edge.X);
+                if (axis.LengthSquared() < 1e-9f) continue;
+                Project(a, axis, out float aMin, out float aMax);
+                Project(b, axis, out float bMin, out float bMax);
+                if (aMax <= bMin || bMax <= aMin) return false;
+            }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The interval the polygon's vertices project to on <paramref name="axis"/>.
+    /// </summary>
+    static void Project(Vector2[] polygon, Vector2 axis, out float min, out float max)
+    {
+        min = float.MaxValue;
+        max = float.MinValue;
+        foreach (var p in polygon)
+        {
+            float d = Vector2.Dot(p, axis);
+            min = Math.Min(min, d);
+            max = Math.Max(max, d);
+        }
+    }
+
+    /// <summary>
     /// The X/Z distance from <paramref name="point"/> to the hull of a building at <paramref name="position"/> turned by <paramref name="rotation"/>,
     /// 0 inside it (the hull is convex).
     /// </summary>
@@ -604,26 +638,9 @@ public sealed class BuildingFootprints
         Func<string, bool> record, Func<double, double, float> terrainHeight)
     {
         if (_levels is null) yield break;
-        var map = Index();
-        var home = WorldLayout.ZoneOf(centre.X, centre.Y);
-        int span = (int)MathF.Ceiling(radius / WorldLayout.ZoneSize);
-        var maps = TerrainEditLayer.Shared.Maps;
-        bool checkClear = !maps.Clear.IsEmpty;
-        for (int dz = -span; dz <= span; dz++)
-            for (int dx = -span; dx <= span; dx++)
-            {
-                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
-                if (checkClear && maps.ClearsBuildings(zone)) continue;
-                if (!map.TryGetValue(zone, out var list)) continue;
-                foreach (var b in list)
-                {
-                    if (b.TargetsZoneRecord || b.Position == Vector3.Zero
-                            || Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) > radius * radius)
-                        continue;
-                    if (record(b.BuildingId) && BuildingPlacements.Resolve(b, _db, _levels, terrainHeight) is { } r)
-                        yield return (b.Key, b.BuildingId, r.Position, b.Rotation);
-                }
-            }
+        foreach (var b in Within(centre, radius))
+            if (record(b.BuildingId) && BuildingPlacements.Resolve(b, _db, _levels, terrainHeight) is { } r)
+                yield return (b.Key, b.BuildingId, r.Position, b.Rotation);
     }
 
     /// <summary>
@@ -634,32 +651,12 @@ public sealed class BuildingFootprints
     public List<(Vector2 A, Vector2 B)> PlaneCut(Vector2 centre, float radius, float y)
     {
         var segments = new List<(Vector2, Vector2)>();
-        var map = Index();
-        const float reach = 200;
-        var home = WorldLayout.ZoneOf(centre.X, centre.Y);
-        int span = (int)MathF.Ceiling((radius + reach) / WorldLayout.ZoneSize);
-        var maps = TerrainEditLayer.Shared.Maps;
-        bool checkClear = !maps.Clear.IsEmpty;
-        for (int dz = -span; dz <= span; dz++)
+        foreach (var b in Within(centre, radius + BuildingReach))
         {
-            for (int dx = -span; dx <= span; dx++)
-            {
-                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
-                if (checkClear && maps.ClearsBuildings(zone)) continue;
-                if (!map.TryGetValue(zone, out var list)) continue;
+            if (Wait(b.BuildingId) is not { } footprint || y < b.Position.Y + footprint.YMin - 1 || y > b.Position.Y + footprint.YMax + 1)
+                continue;
 
-                foreach (var b in list)
-                {
-                    if (b.TargetsZoneRecord || b.Position == Vector3.Zero
-                        || Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) > (radius + reach) * (radius + reach))
-                        continue;
-
-                    if (Wait(b.BuildingId) is not { } footprint || y < b.Position.Y + footprint.YMin - 1 || y > b.Position.Y + footprint.YMax + 1)
-                        continue;
-
-                    Cut(Mesh(b.BuildingId, destroyed: false), b.Position, b.Rotation, y, segments);
-                }
-            }
+            Cut(Mesh(b.BuildingId, destroyed: false), b.Position, b.Rotation, y, segments);
         }
 
         return segments;
@@ -698,24 +695,42 @@ public sealed class BuildingFootprints
     /// The level data's building placements within <paramref name="radius"/> of <paramref name="centre"/> (X, Z); no footprint is waited for (the
     /// agent control channel lists them).
     /// </summary>
-    public IEnumerable<BuildingPlacement> PlacementsAround(Vector2 centre, float radius)
+    public IEnumerable<BuildingPlacement> PlacementsAround(Vector2 centre, float radius) => Within(centre, radius, spare: 1);
+
+    /// <summary>
+    /// A building's own extent beyond its placement point, for finding those that reach into a circle they are placed outside of.
+    /// </summary>
+    const float BuildingReach = 200;
+
+    /// <summary>
+    /// The one way to go through the level data's buildings placed within <paramref name="radius"/> of <paramref name="centre"/> (X, Z), without the
+    /// zones a terrain edit cleared, the entries that name a record of their zone and those with no place; never walk the zones of
+    /// <see cref="Index"/> round a point by hand. <paramref name="spare"/>: that many zones further out are looked in too, for a building standing
+    /// outside the zone whose file holds it.
+    /// </summary>
+    IEnumerable<BuildingPlacement> Within(Vector2 centre, float radius, int spare = 0)
     {
         var map = Index();
         var home = WorldLayout.ZoneOf(centre.X, centre.Y);
-        int span = (int)MathF.Ceiling(radius / WorldLayout.ZoneSize) + 1;
+        int span = (int)MathF.Ceiling(radius / WorldLayout.ZoneSize) + spare;
         var maps = TerrainEditLayer.Shared.Maps;
         bool checkClear = !maps.Clear.IsEmpty;
         for (int dz = -span; dz <= span; dz++)
+        {
             for (int dx = -span; dx <= span; dx++)
             {
                 var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
                 if (checkClear && maps.ClearsBuildings(zone)) continue;
                 if (!map.TryGetValue(zone, out var list)) continue;
+
                 foreach (var b in list)
+                {
                     if (!b.TargetsZoneRecord && b.Position != Vector3.Zero
-                            && Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) <= radius * radius)
+                        && Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) <= radius * radius)
                         yield return b;
+                }
             }
+        }
     }
 
     /// <summary>
@@ -733,26 +748,8 @@ public sealed class BuildingFootprints
     /// </summary>
     public IEnumerable<PlacedFootprint> StaticAround(Vector2 centre, float radius)
     {
-        var map = Index();
-        const float reach = 200;   // a building's own extent beyond its placement point
-        var home = WorldLayout.ZoneOf(centre.X, centre.Y);
-        int span = (int)MathF.Ceiling((radius + reach) / WorldLayout.ZoneSize);
-        var maps = TerrainEditLayer.Shared.Maps;
-        bool checkClear = !maps.Clear.IsEmpty;
-        for (int dz = -span; dz <= span; dz++)
-            for (int dx = -span; dx <= span; dx++)
-            {
-                var zone = new ZoneCoordinate(home.X + dx, home.Y + dz);
-                if (checkClear && maps.ClearsBuildings(zone)) continue;
-                if (!map.TryGetValue(zone, out var list)) continue;
-                foreach (var b in list)
-                {
-                    if (b.Position == Vector3.Zero
-                            || Vector2.DistanceSquared(new Vector2(b.Position.X, b.Position.Z), centre) > (radius + reach) * (radius + reach))
-                        continue;
-                    if (Of(b.BuildingId) is { } footprint)
-                        yield return new PlacedFootprint(b.Key, footprint.Place(b.Position, b.Rotation), b.BuildingId, b.Position, b.Rotation);
-                }
-            }
+        foreach (var b in Within(centre, radius + BuildingReach))
+            if (Of(b.BuildingId) is { } footprint)
+                yield return new PlacedFootprint(b.Key, footprint.Place(b.Position, b.Rotation), b.BuildingId, b.Position, b.Rotation);
     }
 }

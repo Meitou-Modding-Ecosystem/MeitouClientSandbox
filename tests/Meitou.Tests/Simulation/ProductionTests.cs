@@ -20,6 +20,7 @@ using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Production;
+using Meitou.Simulation.Replication;
 using Meitou.Simulation.Towns;
 using Meitou.Tests.Combat;
 using Meitou.Tests.Navigation;
@@ -36,7 +37,8 @@ public class ProductionTests
 {
     const string Water = "50-t", Crop = "51-t", Book = "52-t", Gadget = "53-t", Well = "60-t", Farm = "61-t", Bench = "62-t", Workshop = "63-t",
         Study = "70-t", Fuel = "54-t", Generator = "64-t", Battery = "65-t", Lamp = "66-t", BigLamp = "67-t", PoweredWorkshop = "68-t",
-        Tank = "69-t", Mill = "90-t", Bin = "91-t", Tinkering = "71-t", GadgetChest = "72-t";
+        Tank = "69-t", Mill = "90-t", Bin = "91-t", Tinkering = "71-t", GadgetChest = "72-t", Bindings = "55-t", Lantern = "56-t",
+        ElectricalComponents = "57-t", ClothingBench = "58-t";
     /// <summary>
     /// The stat that gives skill factor 1: lerp(0.5, 1.4, x/100) = 1.
     /// </summary>
@@ -205,6 +207,35 @@ public class ProductionTests
         tinkering.Ints["level"] = 1;
         tinkering.References["enable item"] = [new FcsReference(Gadget, 0, 0, 0)];
         return tinkering;
+    }
+
+    /// <summary>
+    /// A bench whose only <c>consumes</c> is Fabrics, crafting a two-ingredient lantern and an ingredient-less armour (20 chest coverage, so 30
+    /// total coverage; <c>fabrics amount</c> 0.2); the research unlocks both crafts.
+    /// </summary>
+    static GameDatabase ClothingBenchDatabase()
+    {
+        var function = Function("59-t", CraftBench.CraftingFunction, (int)StatsEnumerated.Engineering);
+        function.References["armour crafts"] = [new FcsReference(Bindings, 1, 0, 0)];
+        function.References["item crafts"] = [new FcsReference(Lantern, 1, 0, 0)];
+        function.References["consumes"] = [new FcsReference(CraftBench.Fabrics, 10, 100, 0)];
+        var bindings = Rec(Bindings, FcsRecordType.Armour, "Test Bindings");
+        bindings.References["part coverage"] = [new FcsReference("101-gamedata.quack", 20, 0, 0)];
+        bindings.Floats["fabrics amount"] = 0.2f;
+        var lantern = Item(Lantern, "Lantern");
+        lantern.Ints["production time"] = 1;
+        lantern.References["ingredients"] = [new FcsReference(CraftBench.Fabrics, 100, 0, 0),
+            new FcsReference(ElectricalComponents, 34, 0, 0)];
+        var research = Rec(Tinkering, FcsRecordType.Research, "Test Tinkering");
+        research.Ints["level"] = 1;
+        research.References["enable armour"] = [new FcsReference(Bindings, 0, 0, 0)];
+        research.References["enable item"] = [new FcsReference(Lantern, 0, 0, 0)];
+        var file = new FcsFile();
+        file.Records.AddRange([Item(CraftBench.Fabrics, "Fabrics"), Item(ElectricalComponents, "Electrical Components"), bindings, lantern,
+            function, Building(ClothingBench, "Test Clothing Bench", "59-t"), research]);
+        var db = new GameDatabase();
+        db.Apply(file, "test.mod");
+        return db;
     }
 
     /// <summary>
@@ -495,6 +526,43 @@ public class ProductionTests
         Assert.True(rig.World.Research.IsDone(Study));
         Assert.InRange(seconds, 0.3f * MachineData.DaySeconds / 24, 0.3f * MachineData.DaySeconds / 24 * 1.15f);
         Assert.Contains(rig.World.TakeMessages(), m => m == "Research complete: Test Study");
+    }
+
+    /// <summary>
+    /// A bench with a Fabrics-only <c>consumes</c> and a two-ingredient lantern has two physical input sections, but an ingredient-less armour draws
+    /// only the bench's raw Fabrics at its coverage; binding leaves section 2 idle, while the lantern still draws both. Catches passing
+    /// <see cref="MachineData.Inputs"/> instead of <see cref="MachineData.CraftConsumes"/> into <see cref="CraftBench.Recipe"/>.
+    /// </summary>
+    [Fact]
+    public void Bench_sections_added_for_one_recipe_do_not_become_ingredients_of_another()
+    {
+        using var rig = new Rig(ClothingBenchDatabase(), Constants, [ClothingBench]);
+        rig.World.RunTick();
+        var machine = rig.Machine(0);
+
+        Assert.Equal([CraftBench.Fabrics, ElectricalComponents], machine.Data.Inputs.Select(i => i.Item));
+        Assert.Equal(CraftBench.Fabrics, Assert.Single(machine.Data.CraftConsumes).Item);
+
+        var options = rig.Production.CraftOptions(rig.World, rig.Sites[0]);
+        var bindings = options.Single(o => o.Key == Bindings);
+        var ingredient = Assert.Single(bindings.Inputs);
+        Assert.Equal("Fabrics", ingredient.Name);
+        Assert.Equal(0.06f, ingredient.PerItem, 4);
+
+        var lantern = options.Single(o => o.Key == Lantern);
+        Assert.Equal(["Fabrics", "Electrical Components"], lantern.Inputs.Select(i => i.Name));
+        Assert.Equal(1f, lantern.Inputs[0].PerItem, 4);
+        Assert.Equal(0.34f, lantern.Inputs[1].PerItem, 4);
+
+        rig.World.Commands.Enqueue(new QueueCraft(rig.Sites[0], Bindings) { Tick = rig.World.Tick });
+        rig.World.RunTick();
+
+        var first = machine.Inputs[0];
+        var second = machine.Inputs[1];
+        Assert.Equal((CraftBench.Fabrics, false), (first.Item, first.Idle));
+        Assert.Equal(0.06f, first.Rate, 4);
+        Assert.True(second.Idle);
+        Assert.Equal(0f, second.Rate);
     }
 
     /// <summary>
@@ -1506,6 +1574,64 @@ public class ProductionTests
         world.ApplyPausedInterfaceCommands();
         Assert.Null(craft.NextCraft);
         Assert.Equal(2, craft.Queue.Count);
+    }
+
+    /// <summary>
+    /// The command gate and the local handler accept only arrow steps. A large step stops at either end of the quantity range.
+    /// </summary>
+    [Theory]
+    [InlineData(0, -1, 0)]
+    [InlineData(0, 1, 1)]
+    [InlineData(10, 100, 110)]
+    [InlineData(12, -10, 2)]
+    [InlineData(9, -100, 0)]
+    [InlineData(int.MaxValue - 2, 10, int.MaxValue)]
+    [InlineData(20, 0, null)]
+    [InlineData(20, 2, null)]
+    [InlineData(20, -99, null)]
+    [InlineData(20, int.MinValue, null)]
+    public void Bill_adjustments_accept_only_supported_steps(int initial, int delta, int? expected)
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var world = rig.World;
+        world.RunTick();
+
+        string site = rig.Sites[0];
+        var id = Guid.NewGuid();
+        var adjust = new AdjustCraftBill(site, id, delta) { Tick = world.Tick };
+        Assert.Equal(expected.HasValue, CommandGuards.Guard(world, world.Players.Seat(0)!, adjust) is not null);
+
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = id, BillSettings = new("", initial), Tick = world.Tick });
+        world.Commands.Enqueue(adjust);
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(expected ?? initial, Assert.Single(rig.Machine(0).Craft!.Queue).Bill!.Settings.Remaining);
+    }
+
+    /// <summary>
+    /// Stepping down a stock target caps its resume threshold and preserves the fixed count.
+    /// </summary>
+    [Fact]
+    public void Bill_adjustments_update_stock_target_and_resume_threshold_together()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop]);
+        var world = rig.World;
+        world.RunTick();
+
+        string site = rig.Sites[0];
+        var id = Guid.NewGuid();
+        world.Commands.Enqueue(new QueueCraft(site, Gadget) { BillId = id, BillSettings = new("Stock", 3, 105, 90), Tick = world.Tick });
+        world.Commands.Enqueue(new AdjustCraftBill(site, id, -100) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+
+        var job = Assert.Single(rig.Machine(0).Craft!.Queue);
+        Assert.Equal(new CraftBillSettings("Stock", 3, 5, 4), job.Bill!.Settings);
+
+        world.Commands.Enqueue(new AdjustCraftBill(site, id, -10) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(new CraftBillSettings("Stock", 3, 0), job.Bill!.Settings);
+        Assert.False(job.Bill.Active);
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ static class GameRelaunch
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-rate", "--bots", "--bot-order", "--transport", "--max-players",
-        "--interaction-time", "--boss-attack-slots", "--raid-scaling", "--raid-budget", "--sparring-xp", "--logout-near-enemies",
+        "--interaction-time", "--boss-attack-slots", "--raid-scaling", "--raid-budget", "--sparring-xp", "--logout-near-enemies", "--max-ko-minutes",
         "--admin-pause-key", "--boss-respawn", "--boss-leash", "--vendor-leash",
         "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
         "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--release-normal-seconds", "--dye-all-gear", "--max-houses-per-town",
@@ -33,9 +33,9 @@ static class GameRelaunch
     /// </summary>
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty", "--public",
-            "--allow-non-latin-names", "--relocate-nests",
+            "--allow-non-latin-names", "--relocate-nests", "--guard-lab-loot",
             "--freeze-offline", "--no-offline-war", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--no-sparring", "--learn-in-place",
-            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--no-boss-assassination", "--no-landlords", "--no-road-building", "--no-meitou-chat-highlight",
+            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--npc-ally-town-fights", "--no-boss-assassination", "--no-landlords", "--no-road-building", "--no-meitou-chat-highlight",
             "--free-building-moves", "--local-hidden-slots", "--shared-hidden-slots", "--hide-speed-voters"];
 
     /// <summary>

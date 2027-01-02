@@ -708,7 +708,8 @@ public sealed partial class World : IDisposable
     public bool MissingMaterialsFix { get; set; } = true;
     /// <summary>
     /// A builder fetching a material from a storage or a machine takes all the site still owes of it that fits, and one delivery hands over all it
-    /// carries that is owed (Fixes settings, Meitou, #1999); off, it takes 2 units a trip and delivers one unit of each material per 5 s, as the game
+    /// carries that is owed; builders share demand after carried loads and pending fetches (Fixes settings, Meitou, #1999). Off, it takes
+    /// 2 units a trip and delivers one unit of each material per 5 s, as the game
     /// does (docs/game/buildings-production.md "Material delivery").
     /// </summary>
     public bool FetchAllFix { get; set; } = true;
@@ -932,6 +933,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float LootRespawnHours => Settings.Server?.LootRespawnHours ?? 0;
     /// <summary>
+    /// Whether guarded labs wait for players to leave and restore missing spider defenders before refilling containers
+    /// (<c>--guard-lab-loot</c>, Meitou, off by default; docs/simulation.md "Loot respawn").
+    /// </summary>
+    public bool GuardLabLoot => Settings.Server?.GuardLabLoot == true;
+    /// <summary>
     /// The server's unique respawn (<c>--unique-respawn</c>, Meitou, off by default; docs/simulation.md "Unique respawn"): a town's artifacts
     /// and its homes' special items that are gone from its containers are put back this many game hours after one was first missed
     /// (<see cref="Trading.UniqueRespawn"/>); 0: never, as in the game.
@@ -985,6 +991,13 @@ public sealed partial class World : IDisposable
     /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world or Co-op.
     /// </summary>
     public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false } && Players.Mode == PlayerMode.FreeClans;
+
+    /// <summary>
+    /// The server's town-peace guard for resident NPCs (Meitou, on by default on a Clans server, <c>--npc-ally-town-fights</c> turns it off;
+    /// docs/simulation.md "Resident NPCs stay out of town guard fights"): resident NPCs do not use <c>Protect allies</c> to attack their host
+    /// town's non-hostile guards on behalf of an allied player faction. Never in a single player's world or Co-op.
+    /// </summary>
+    public bool NoNpcAllyTownFights => Settings.Server is { NpcAllyTownFights: false } && Players.Mode == PlayerMode.FreeClans;
 
     /// <summary>
     /// Whether this character is a registered boss outside player control.
@@ -1049,6 +1062,12 @@ public sealed partial class World : IDisposable
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
     /// </summary>
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+
+    /// <summary>
+    /// The server's knock-out timer cap in seconds of medical time (<see cref="ServerScaling.MaxKoMinutesFor"/>, <c>--max-ko-minutes</c>): 0 in
+    /// single player and by default in Co-op (uncapped), 900 s (15 minutes at 1x speed) by default in Clans.
+    /// </summary>
+    public float MaxKoSeconds => (Settings.Server?.MaxKoMinutesFor(Players.Mode) ?? 0) * 60f;
 
     /// <summary>
     /// What a BF_BED's healing bonus is multiplied by for a <paramref name="bedroll"/> or a raised bed:
@@ -1156,6 +1175,16 @@ public sealed partial class World : IDisposable
     /// (docs/game/buildings-production.md "Stock town buildings").
     /// </summary>
     public bool StockBuildings { get; set; }
+    /// <summary>
+    /// Adds the Traders Backpack Large (<see cref="Items.VendorTables.TradersBackpackLargeId"/>) to vendor lists that already stock the Large
+    /// Backpack (<see cref="Items.VendorTables.LargeBackpackId"/>), at the same weight (Advanced settings, off by default; docs/optional-fixes.md).
+    /// Off keeps vanilla vendor lists unchanged.
+    /// </summary>
+    public bool TraderBackpacksInShops
+    {
+        get => VendorTables.TraderBackpacks;
+        set => VendorTables.TraderBackpacks = value;
+    }
     /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
@@ -1481,6 +1510,11 @@ public sealed partial class World : IDisposable
     internal Progression.ClanProjects Projects { get; } = new();
 
     /// <summary>
+    /// The counters in building order for the shop listings and signs.
+    /// </summary>
+    internal Trading.ShopCounterSites ShopCounters { get; } = new();
+
+    /// <summary>
     /// The player shops published to every viewer (<see cref="Trading.PlayerShopListings"/>).
     /// </summary>
     internal Trading.PlayerShopListings ShopListings { get; } = new();
@@ -1580,7 +1614,7 @@ public sealed partial class World : IDisposable
     public long Tick { get; private set; }
 
     /// <summary>
-    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a tick under Slowshift counts as two.
+    /// The game time run so far in steps of the configured length (<see cref="WorldSettings.TickSeconds"/>): a Slowshift tick counts as two or three.
     /// Ages and deadlines of game hours are kept in it, so that a change of <see cref="TickSeconds"/> leaves them alone; <see cref="Tick"/> while
     /// the length never changed.
     /// </summary>
@@ -2411,6 +2445,7 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Commit, e.System);
         }
 
+        Projects.Arena?.Commit(this);
         Squads.Refresh(table, Player.Faction);
         prof?.Lap(TickProfile.Commit);
         table.Phase = TablePhase.SlowWorld;

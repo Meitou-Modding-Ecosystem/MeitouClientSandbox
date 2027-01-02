@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -579,6 +579,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float PlayerTagRange { get; set; } = DefaultPlayerTagRange;
+
+    /// <summary>
+    /// Hide other clans' name tags behind terrain and buildings in multiplayer (Interface settings, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HideObscuredPlayerTags { get; set; } = true;
+
     /// <summary>
     /// On-screen player character threshold above which overlapping multiplayer overhead name tags collapse to small faction dots (Interface
     /// settings, <see cref="MinPlayerTagDots"/> = always … <see cref="MaxPlayerTagDots"/> = off; default <see cref="DefaultPlayerTagDots"/>).
@@ -610,12 +617,12 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public bool NoAnimations { get; set; }
     /// <summary>
-    /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
+    /// The Help &amp; Reports button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
     /// <summary>
-    /// Show the Admin help shortcut during play on multiplayer servers that offer tickets.
+    /// Legacy config member retained for compatibility. The combined shortcut follows FeedbackButton.
     /// </summary>
     public bool AdminHelpButton { get; set; } = true;
     /// <summary>
@@ -653,6 +660,11 @@ sealed class UserConfig
     /// Whether the multiplayer chat panel is collapsed to its compact toggle button (both UIs; default expanded).
     /// </summary>
     public bool ChatCollapsed { get; set; }
+
+    /// <summary>
+    /// Whether the private-message tab is shown; private delivery and the All view remain available when hidden.
+    /// </summary>
+    public bool ChatWhisperTab { get; set; } = true;
     /// <summary>
     /// Saved width of the Faithful UI chat panel as a fraction of the screen width (null: default).
     /// </summary>
@@ -798,8 +810,8 @@ sealed class UserConfig
     /// </summary>
     public TickAheadMode TickAhead { get; set; } = TickAheadMode.Always;
     /// <summary>
-    /// Drops the local simulation rate to 15 ticks per game second under sustained load (Display settings, next to <see cref="TickAhead"/>): on by
-    /// default on Medium quality and below, off on High and above.
+    /// Drops the local simulation rate to 15 or 10 ticks per game second under sustained load (Display settings, next to <see cref="TickAhead"/>).
+    /// On by default on Medium quality and below, off on High and above.
     /// </summary>
     public bool Downshift { get; set; }
     /// <summary>
@@ -1378,6 +1390,12 @@ sealed class UserConfig
     /// </summary>
     [WorldSetting]
     public bool StockBuildings { get; set; }
+    /// <summary>
+    /// Adds the Traders Backpack Large to backpack vendors' stock (Advanced settings, off by default and left alone by the Faithful and Meitou
+    /// looks; <c>World.TraderBackpacksInShops</c>).
+    /// </summary>
+    [WorldSetting]
+    public bool TraderBackpacksInShops { get; set; }
     /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).

@@ -752,14 +752,14 @@ public sealed partial class PopulationSystem
     /// <paramref name="recordId"/> in squad role <paramref name="role"/>, made as a resident of its home is (<see cref="SpawnMember"/>: a look
     /// rolled for its faction and template, body, kit, name) at a node of its home building, else round the squad's spot, leading the squad when it
     /// has no leader. With <paramref name="atHome"/>, fall back to the town instead of the squad's spot. A unique record must be claimed
-    /// by the caller. Returns its id. Serial.
+    /// by the caller. Returns its id. A roaming seller supplies its current position in <paramref name="near"/>.
     /// </summary>
     internal CharacterId SpawnResident(World world, Squad squad, string recordId, SquadRole role, bool atHome = false,
-        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false)
+        CharacterSpawnKind spawnKind = CharacterSpawnKind.Town, bool isRespawn = false, Vector3? near = null)
     {
         var site = squad.Town >= 0 && squad.Town < _data.Sites.Count ? _data.Sites[squad.Town] : null;
         using var setup = world.BeginCharacterSetup();
-        var built = ResidentMember(world, squad, recordId, role, atHome ? site : null);
+        var built = ResidentMember(world, squad, recordId, role, atHome ? site : null, near);
         bool hasLeader = !squad.Leader.IsNone;
         var id = SpawnMember(world, built, squad, built.Members[0], hasLeader, player: false, idle: false, yaw: 0, site);
         squad.Members.Add(id);
@@ -797,17 +797,7 @@ public sealed partial class PopulationSystem
         int faction = wantedFaction is not null && _data.FactionIndex(wantedFaction) is >= 0 and var f ? f : townFaction;
         if (faction < 0 || _data.IsPlayerFaction(world, faction)) return CharacterId.None;
 
-        var next = world.Characters.PeekNextId();
-        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
-        bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
-        float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
-        var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
-        int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = CustomizersOf(world);
-        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, site.Index, isPlayer: false, isAnimal,
-            options: null, customizers, world.Tick, out _);
-        var plan = new SquadPlan(template, [member], [], []);
-        var members = new List<BuiltMember> { new(member, look) };
+        var (plan, members, key) = OneMember(world, template, templateId, recordId, role, faction, site.Index);
         var built = TownUniqueBuilt(world, site, faction, plan, members, home, key);
 
         using var setup = world.BeginCharacterSetup();
@@ -890,6 +880,12 @@ public sealed partial class PopulationSystem
     /// Whether town <paramref name="siteIndex"/> is currently loaded in the world.
     /// </summary>
     internal bool TownLoaded(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length && _states[siteIndex].Status == SiteStatus.Loaded;
+
+    /// <summary>
+    /// Prepares a due home refill (<see cref="LabLootGuard.PrepareRefill"/>): with <see cref="World.GuardLabLoot"/> on, guarded labs wait until
+    /// all players leave the site and restore missing non-unique spider defenders before exposing fresh container stock.
+    /// </summary>
+    internal bool PrepareLabLootRefill(World world, int siteIndex, TownBuilding home) => _labLootGuard.PrepareRefill(world, siteIndex, home);
 
     /// <summary>
     /// Squad ids currently registered on loaded town <paramref name="siteIndex"/>.
@@ -1109,30 +1105,41 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The built squad <see cref="SpawnResident"/> makes its member from: the one member, the new character's slot as its member index (its own spot
     /// and name rolls), its look rolled as a town squad's (<see cref="BuildOne"/>), at a spot of the squad's home building (<see cref="SpotIn"/>),
-    /// else in the supplied town for a returning boss or at the squad's own spot for other residents.
+    /// else in the supplied town for a returning boss, by a travelling seller or at the squad's own spot.
     /// </summary>
-    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town)
+    BuiltSquad ResidentMember(World world, Squad squad, string recordId, SquadRole role, TownSite? town, Vector3? near)
     {
-        var template = TemplateOf(squad);
+        var (plan, members, key) = OneMember(world, TemplateOf(squad), squad.TemplateId, recordId, role, squad.Faction, squad.Town);
+
+        if (town is not null) return TownUniqueBuilt(world, town, squad.Faction, plan, members, squad.HomeBuilding, key);
+
+        if (squad.HomeBuilding is not { } home)
+        {
+            var centre = near ?? squad.Position;
+            return new BuiltSquad(plan, new Vector2(centre.X, centre.Z), squad.Faction, members, Grounded: true);
+        }
+
+        var (at, nearY) = SpotIn(home, world.Seed, key);
+        return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
+    }
+
+    /// <summary>
+    /// The one way to plan a single new town member of <paramref name="recordId"/>: its place in a squad of <paramref name="template"/>, its age and
+    /// its look, rolled from the slot it will take (<c>Key</c>, which its spot rolls from too).
+    /// </summary>
+    (SquadPlan Plan, List<BuiltMember> Members, ulong Key) OneMember(World world, SquadTemplate template, string? templateId, string recordId,
+        SquadRole role, int faction, int town)
+    {
         var next = world.Characters.PeekNextId();
         ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(next));
         bool isAnimal = _data.Db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter };
         float age = isAnimal ? AnimalAge(template, recordId, world.Seed, key) : 1;
         var member = new MemberPlan(recordId, role, next.Slot, default, isAnimal, age);
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.MemberLook) & 0x7FFFFFFF);
-        var customizers = CustomizersOf(world);
-        var look = CreateLook(recordId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, squad.TemplateId, squad.Town,
-            isPlayer: false, isAnimal, options: null, customizers, world.Tick, out _);
-        var plan = new SquadPlan(template, [member], [], []);
-        var members = new List<BuiltMember> { new(member, look) };
+        var look = CreateLook(recordId, _data.FactionRecord(faction).Id, faction, lookSeed, templateId, town, isPlayer: false, isAnimal, options: null,
+            CustomizersOf(world), world.Tick, out _);
 
-        if (town is not null) return TownUniqueBuilt(world, town, squad.Faction, plan, members, squad.HomeBuilding, key);
-
-        if (squad.HomeBuilding is not { } home)
-            return new BuiltSquad(plan, new Vector2(squad.Position.X, squad.Position.Z), squad.Faction, members, Grounded: true);
-
-        var (at, nearY) = SpotIn(home, world.Seed, key);
-        return new BuiltSquad(plan, at, squad.Faction, members, nearY, home);
+        return (new SquadPlan(template, [member], [], []), [new(member, look)], key);
     }
 
     /// <summary>
@@ -1209,6 +1216,18 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// Match one planned slot to one living member of the same record. Keep exhausted records in the counts so callers can distinguish
+    /// a filled post from one with no survivors.
+    /// </summary>
+    internal static bool MatchLiving(Dictionary<string, int> counts, string recordId)
+    {
+        if (counts.GetValueOrDefault(recordId) <= 0) return false;
+
+        counts[recordId]--;
+        return true;
+    }
+
+    /// <summary>
     /// Spawns only the missing members of a regenerating squad into <paramref name="squad"/>, leaving living survivors untouched (including renamed
     /// or edited characters).
     /// </summary>
@@ -1253,11 +1272,7 @@ public sealed partial class PopulationSystem
         foreach (var member in plan.Members)
         {
             if (p.MemberCap > 0 && living + missing.Count >= p.MemberCap) break;
-            if (counts.GetValueOrDefault(member.RecordId) > 0)
-            {
-                counts[member.RecordId]--;
-                continue;
-            }
+            if (MatchLiving(counts, member.RecordId)) continue;
 
             if (room <= 0 && (counts.ContainsKey(member.RecordId) || plan.Template.ChooseFrom.Any(c => c.Id == member.RecordId))) continue;
             if (_data.Db.Find(member.RecordId) is null || SquadFactory.Gated(_data.Db, states, member.RecordId)) continue;

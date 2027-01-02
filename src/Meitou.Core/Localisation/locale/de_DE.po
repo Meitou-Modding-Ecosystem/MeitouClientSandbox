@@ -7,6 +7,36 @@ msgstr ""
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Multiplayer mod cache"
+msgstr "Multiplayer-Modcache"
+
+msgid "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept."
+msgstr "Zwischengespeicherte Multiplayer-Mods löschen? Installierte Mods und Steam-Abos bleiben erhalten."
+
+msgid "Mod cache cleared."
+msgstr "Modcache geleert."
+
+msgid "Restart the game before clearing mods in use."
+msgstr "Starte das Spiel neu, bevor du verwendete Mods aus dem Cache löschst."
+
+msgid "Mod cache full. Clear it in Settings."
+msgstr "Modcache voll. Leere ihn in den Einstellungen."
+
+msgid "Download from server?"
+msgstr "Vom Server herunterladen?"
+
+msgid "Download {1} from {2}? Server files may contain malware. Continue only if you trust this server."
+msgstr "{1} von {2} herunterladen? Dateien vom Server können Schadsoftware enthalten. Fahre nur fort, wenn du diesem Server vertraust."
+
+msgid "Download and join"
+msgstr "Herunterladen und beitreten"
+
+msgid "Install these mods manually: {1}"
+msgstr "Installiere diese Mods manuell: {1}"
+
+msgid "Steam will subscribe to these mods, which may run code: {1}"
+msgstr "Steam wird diese Mods abonnieren. Sie können Code ausführen: {1}"
+
 msgid "Syncing mods"
 msgstr "Mods werden synchronisiert"
 
@@ -218,7 +248,7 @@ msgid "Adds a soft sheen along the edges of cloth, and a subtler one on leather.
 msgstr "Ein sanfter Schimmer an Stoffkanten, etwas auch auf Leder."
 
 msgid "Squads heal for the time they spent outside your loaded area before returning. In vanilla they come back in the exact same state."
-msgstr "Ein Trupp, der in die Umgebung deiner Trupps zurückkehrt, ist für die Zeit seiner Abwesenheit geheilt. Im Spiel kommt er so zurück, wie er ging."
+msgstr "Trupps heilen auch in der Zeit, die sie außerhalb deines geladenen Gebiets verbringen. In Vanilla heilen sie nicht weiter, wenn sie außerhalb des geladenen Gebiets sind."
 
 msgid "Swamp turtles headbutt and bite in combat. In vanilla they try to use sword or club animations they don't have, dealing hits with no animation."
 msgstr "Eine Sumpfschildkröte rammt und beißt im Kampf. Im Spiel kämpft sie mit einem für sie gezogenen Schwert oder Knüppel, dessen Bewegungen ihr Körper nicht abspielen kann, sodass ihre Schläge ohne jede Bewegung treffen."
@@ -239,7 +269,7 @@ msgid "Applies town takeovers and world-state changes immediately even when you 
 msgstr "Eine Stadt fern deiner Trupps wird übernommen oder zerstört, sobald ihre Geschichte es verlangt, sodass Karte und Fraktionen es sofort zeigen. Im Spiel ändert sie sich erst, wenn du in die Nähe kommst."
 
 msgid "Uses a ray-traced cache for finer indirect lighting near the camera."
-msgstr "Ein verfolgter Cache fügt feines indirektes Licht nahe der Kamera hinzu."
+msgstr "Nutzt einen Raytracing-Cache für feineres indirektes Licht nahe der Kamera."
 
 msgid "A trader or anyone else checking your squad for an item, a race or a carried body never turns the conversation to one of your animals. In the game a pack animal carrying the item takes over the talk, so trade and the other answers do nothing."
 msgstr "Ein Händler oder jemand anderes, der deinen Trupp nach einem Gegenstand, einer Rasse oder einem getragenen Körper überprüft, lenkt das Gespräch nie auf eines deiner Tiere. Im Spiel übernimmt ein Lasttier mit dem Gegenstand das Gespräch, sodass Handel und die anderen Antworten nichts bewirken."
@@ -714,7 +744,7 @@ msgid "Choose how bright scene colours are mapped to your display."
 msgstr "Wähle, wie helle Szenenfarben in den Bereich des Bildschirms passen."
 
 msgid "Choose between original Kenshi UI skins and Meitou's native UI."
-msgstr "Wähle die Original-Skins von Kenshi oder die Materialien von Meitou."
+msgstr "Wähle zwischen den originalen Skins von Kenshi und Meitous eigener Oberfläche."
 
 msgid "Choose between the original Kenshi title screen and Meitou's main menu over a live world scene, independent of UI style."
 msgstr "Wähle den originalen Kenshi-Titelbildschirm oder das Meitou-Hauptmenü vor einer lebendigen Weltszene, unabhängig vom Oberflächenstil."
@@ -1306,7 +1336,7 @@ msgid "Font size"
 msgstr "Schriftgröße"
 
 msgid "Blends sand and soil smoothly onto the base of buildings, rocks and tree trunks instead of a hard seam."
-msgstr "Sand und Erde wehen am Fuß von Gebäuden, Felsen und Stämmen hoch, statt einer harten Linie, wo sie den Boden berühren."
+msgstr "Lässt Sand und Erde am Fuß von Gebäuden, Felsen und Baumstämmen weich übergehen, statt an einer harten Kante zu enden."
 
 msgid "Leaves footprints and drag marks in sand, mud and snow that gradually fade with wind and rain."
 msgstr "Fußspuren und Schleifspuren in Sand, Schlamm und Schnee; Wind und Regen verwischen sie."
@@ -1387,7 +1417,7 @@ msgid "big heads"
 msgstr "große Köpfe"
 
 msgid "Classic arcade big-head mode that enlarges every character's head, hair, beard and headgear. Visual only, off by default."
-msgstr "klassischer Arcade-Großkopf-Modus: vergrößert die Köpfe aller Charaktere (Menschen, benutzerdefinierte Rassen und Tiere) samt Kiefer, Haaren, Bärten, Helmen und am Kopf befestigter Ausrüstung um das Hals-Kopf-Gelenk (nur Darstellung; standardmäßig aus)"
+msgstr "Klassischer Arcade-Modus mit großen Köpfen: Vergrößert Kopf, Haare, Bart und Kopfbedeckung aller Figuren. Nur optisch, standardmäßig aus."
 
 msgid "Bobblehead wobble"
 msgstr "Wackelkopf-Effekt"
@@ -1396,7 +1426,7 @@ msgid "spring wobble"
 msgstr "Federwackeln"
 
 msgid "Adds springy bobblehead wobble to Big head mode that reacts to movement, turns and combat. Visual only, off by default."
-msgstr "optionales Feder-Dämpfer-Wackeln für den Großkopf-Modus: Köpfe wackeln bei Bewegung, Drehungen und im Kampf, in Spielzeit berechnet und beim Pausieren sauber angehalten (nur Darstellung; standardmäßig aus)"
+msgstr "Lässt die Köpfe im Großkopf-Modus bei Bewegungen, Drehungen und im Kampf federnd wackeln. Nur optisch, standardmäßig aus."
 
 msgid "German"
 msgstr "Deutsch"
@@ -1450,7 +1480,7 @@ msgid "Grass"
 msgstr "Gras"
 
 msgid "Grass casts ray-traced shadows on the ground. This is the main performance cost of ray-traced shadows in grassy areas."
-msgstr "Gras wirft per Raytracing Schatten auf den Boden: der größere Teil der Kosten verfolgter Schatten in Grasland."
+msgstr "Gras wirft Raytracing-Schatten auf den Boden. In Gebieten mit viel Gras hat dies enorme Performance-Auswirkungen."
 
 msgid "Grass density multiplier"
 msgstr "Multiplikator der Grasdichte"
@@ -1708,7 +1738,7 @@ msgid "How many surrounding zones can show distant towns."
 msgstr "Wie viele umliegende Zonen entfernte Städte anzeigen können."
 
 msgid "How strongly bright areas glow into their surroundings."
-msgstr "Wie viel des Lichts jedes Pixels in seine Umgebung strahlt."
+msgstr "Legt fest, wie stark helle Bereiche in ihre Umgebung leuchten."
 
 msgid "Scales how often factions launch raids on your towns (default is 1)."
 msgstr "Wie oft Fraktionen Überfälle auf deine Städte beginnen (im Spiel: 1)."
@@ -2269,7 +2299,7 @@ msgid "MetalFX temporal"
 msgstr "MetalFX temporal"
 
 msgid "MetalFX temporal is the default at every tier, while spatial options are alternatives. The preset sets the render scale, and the slider lets you fine-tune it."
-msgstr "MetalFX temporal ist auf jeder Stufe der Standard; räumliche Zeilen sind ausdrückliche Alternativen. Die Voreinstellung legt die Renderskalierung fest, der Schieberegler der Renderskalierung verfeinert sie (Benutzerdefiniert)."
+msgstr "MetalFX temporal ist auf jeder Stufe der Standard, während die räumlichen Optionen Alternativen sind. Die Voreinstellung legt die Renderskalierung fest, mit dem Regler kannst du sie verfeinern."
 
 msgid "Mine"
 msgstr "Abbauen"
@@ -2947,10 +2977,10 @@ msgid "Rounds off flat polygonal edges on rocks and cliffs up close."
 msgstr "Die flachen Facetten von Felsen und Klippen aus der Nähe abrunden."
 
 msgid "Set simulation speed to fast (2x by default)."
-msgstr "Die Simulation mit doppelter Geschwindigkeit laufen lassen."
+msgstr "Setzt die Spielgeschwindigkeit auf schnell (standardmäßig 2x)."
 
 msgid "Set simulation speed to fastest (5x by default)."
-msgstr "Die Simulation mit fünffacher Geschwindigkeit laufen lassen."
+msgstr "Setzt die Spielgeschwindigkeit auf die höchste Stufe (standardmäßig 5x)."
 
 msgid "Set simulation speed to normal (1x)."
 msgstr "Die Simulation mit normaler Geschwindigkeit laufen lassen."
@@ -3078,8 +3108,8 @@ msgstr "Wähle eine Version, um ihre Hinweise zu lesen."
 msgid "Select all"
 msgstr "Alle auswählen"
 
-msgid "Select characters and click UI elements (default left mouse button). Rebinding this shifts the other mouse buttons along."
-msgstr "Figuren auswählen und die Oberfläche bedienen (die linke Taste des Spiels). Eine andere Belegung verschiebt die anderen Tasten mit."
+msgid "Select characters in the world. The interface always keeps the left mouse button."
+msgstr "Figuren in der Welt auswählen. Die Oberfläche behält immer die linke Maustaste."
 
 msgid "Select none"
 msgstr "Keine auswählen"
@@ -3209,6 +3239,12 @@ msgstr "Im Hinweis des überfahrenen Gegenstands den vorzeichenbehafteten Unters
 
 msgid "Show names"
 msgstr "Namen anzeigen"
+
+msgid "Hide obscured player tags"
+msgstr "Verdeckte Namensschilder ausblenden"
+
+msgid "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view."
+msgstr "Blendet im Mehrspielermodus Namensschilder und Punkte anderer Clans aus, wenn Gelände oder Gebäude die Sicht versperren."
 
 msgid "Player tag range"
 msgstr "Spieler-Namensreichweite"
@@ -3412,7 +3448,7 @@ msgid "Swamp turtle attacks on the Fixes page is on"
 msgstr "Angriffe der Sumpfschildkröte auf der Seite Korrekturen ist an"
 
 msgid "Swaps left and right mouse buttons everywhere, matching vanilla Kenshi."
-msgstr "Linke und rechte Maustaste tauschen (im Spiel: aus; die Spielansicht folgt, wie im Original)."
+msgstr "Vertauscht die linke und rechte Maustaste überall, wie im Original."
 
 msgid "Replaces strong language in dialogue with milder words."
 msgstr "Tauscht einige derbe Wörter im Dialog gegen mildere (die Zensuroption des Spiels)."
@@ -3493,7 +3529,7 @@ msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrechen."
 
 msgid "The DLSS model. L and M ghost less than K and cost more."
-msgstr "Das DLSS-Modell. Standard wählt nach Renderskalierung; L und M ziehen weniger Schlieren als K und kosten mehr."
+msgstr "Das DLSS-Modell. L und M ziehen weniger Schlieren als K, kosten aber mehr Leistung."
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1. On integrated graphics FSR can cost more than it saves, no anti-aliasing and a low render scale are faster there."
 msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1. Auf integrierter Grafik kann FSR mehr kosten, als es einspart: Dort ist es ohne Kantenglättung und mit niedriger Renderskalierung schneller."
@@ -3571,7 +3607,7 @@ msgid "Also hides hats and helmets on characters from other factions."
 msgstr "Die Hüte aller anderen Figuren werden ebenso weggelassen, nicht nur die deiner eigenen."
 
 msgid "Shows a small right-click action icon next to the system cursor (except for walking) and a hand cursor over buttons and targets."
-msgstr "Das Symbol dessen, was ein Rechtsklick tun würde, neben dem Windows-Cursor (keines beim Gehen) und die Hand über Schaltflächen und Zielen."
+msgstr "Zeigt neben dem Mauszeiger des Systems ein kleines Symbol für die Rechtsklick-Aktion (außer beim Gehen) und über Schaltflächen und Zielen eine Hand."
 
 msgid "The launch arguments have --benchmark-baseline: the game ignores the graphics sliders while it is set."
 msgstr "Die Startargumente enthalten --benchmark-baseline: Das Spiel ignoriert die Grafikregler, solange es gesetzt ist."
@@ -3607,7 +3643,7 @@ msgid "The plugins of these RE_Kenshi mods do not run in Meitou."
 msgstr "Die Plugins dieser RE_Kenshi-Mods laufen in Meitou nicht."
 
 msgid "Multiplies skill and stat XP earned by everyone outside your faction, including NPCs, enemies and wild animals (vanilla is 1x)."
-msgstr "Dasselbe für alle außerhalb deiner Fraktion: andere Fraktionen, Feinde und wilde Tiere (im Spiel: 1x)."
+msgstr "Multipliziert die Erfahrung, die alle außerhalb deiner Fraktion für Fertigkeiten und Werte erhalten, auch NPCs, Feinde und wilde Tiere (Original: 1x)."
 
 msgid "The save '{1}' has no mod list."
 msgstr "Der Spielstand '{1}' hat keine Modliste."
@@ -3616,13 +3652,13 @@ msgid "The save '{1}' was made with other mods ({2}); Mods > From save applies i
 msgstr "Der Spielstand '{1}' wurde mit anderen Mods erstellt ({2}); Mods > Aus Spielstand übernimmt seine Liste."
 
 msgid "Order selected characters carrying someone to put them down."
-msgstr "Die ausgewählten Träger legen ihre Körper ab."
+msgstr "Ausgewählte Figuren setzen die getragene Person ab."
 
 msgid "Order selected characters to rescue nearby downed allies. Hold Shift to add the rescue job."
-msgstr "Die Auswahl sucht jemanden zum Retten (Umschalt: Rettungsjob hinzufügen)."
+msgstr "Ausgewählte Figuren retten am Boden liegende Verbündete in der Nähe. Mit Umschalt wird die Rettungsaufgabe hinzugefügt."
 
 msgid "Order selected characters to heal nearby wounded. Hold Shift to add the medic job."
-msgstr "Die Auswahl sucht jemanden zum Behandeln (Umschalt: Sanitäterjob hinzufügen)."
+msgstr "Ausgewählte Figuren versorgen Verwundete in der Nähe. Mit Umschalt wird die Arztaufgabe hinzugefügt."
 
 msgid "Order selected characters to sit down and rest."
 msgstr "Die Auswahl setzt sich zum Ausruhen."
@@ -3631,7 +3667,7 @@ msgid "Overall size of the UI, including text, buttons and windows. 100% scales 
 msgstr "Die Größe der gesamten Oberfläche: Text, Schaltflächen und Fenster (100 %: wie die Fensterhöhe es ergibt)."
 
 msgid "Scene resolution in full screen, stretched to fit with nearest-neighbour scaling. In windowed mode this always matches the window size."
-msgstr "Die Größe, in der die Szene im Vollbild gerendert wird, auf den Bildschirm mit dem nächsten Pixel gestreckt. Im Fenster ist es die Fenstergröße."
+msgstr "Auflösung der Szene im Vollbild, per Nearest-Neighbour-Skalierung auf den Bildschirm gestreckt. Im Fenstermodus entspricht sie immer der Fenstergröße."
 
 msgid "Controls sky light in shade, at night and indoors."
 msgstr "Das Himmelslicht im Schatten, nachts und in Innenräumen."
@@ -3716,7 +3752,7 @@ msgid "Traced sun shadows"
 msgstr "Verfolgte Sonnenschatten"
 
 msgid "How close to the camera large trees start fading out."
-msgstr "Bis zu welcher Entfernung von der Kamera große Bäume um die Bildmitte herum ausblenden."
+msgstr "Ab welcher Nähe zur Kamera große Bäume ausgeblendet werden."
 
 msgid "Fades out large trees near the camera around the centre of the screen so they don't block your view. Off by default in photo mode."
 msgstr "Bäume innerhalb der Ausblenddistanz zur Kamera blenden um die Bildmitte herum aus (im Fotomodus standardmäßig aus). Aus: wie im Original."
@@ -3863,7 +3899,7 @@ msgid "Use temporal smoothing and upscaling instead of FXAA."
 msgstr "Zeitliche Glättung und Hochskalierung statt FXAA verwenden."
 
 msgid "Uses your system cursor instead of the game's drawn pointer. Hover icons are hidden unless Enhanced hardware mouse is on."
-msgstr "Den Windows-Mauszeiger statt des gezeichneten Zeigers des Spiels verwenden (keine Hover-Zeiger, außer wenn Erweiterte Hardwaremaus an ist)."
+msgstr "Verwendet den Mauszeiger deines Systems statt des vom Spiel gezeichneten. Symbole am Zeiger erscheinen nur, wenn Erweiterte Hardwaremaus an ist."
 
 msgid "Applies depth of field in the normal strategy camera too."
 msgstr "Die Schärfentiefe auch in der Strategiekamera verwenden."
@@ -4028,7 +4064,7 @@ msgid "What happened"
 msgstr "Was passiert ist"
 
 msgid "Controls when destroyed limbs get severed. Rare only severs on a single heavy hit, while Frequent also severs when wounds worsen (default is Rare)."
-msgstr "Wann ein zerstörtes Glied abgetrennt wird: Selten nur durch einen einzelnen schweren Treffer, Häufig auch, wenn sich eine Wunde verschlimmert (im Spiel: Selten)."
+msgstr "Legt fest, wann zerstörte Gliedmaßen abgetrennt werden. Selten: nur durch einen einzelnen schweren Treffer. Häufig: auch, wenn sich Wunden verschlimmern (Standard: Selten)."
 
 msgid "Where game versions are downloaded and installed (in its versions folder)."
 msgstr "Wo Spielversionen heruntergeladen und installiert werden (in dessen Ordner versions)."
@@ -5622,7 +5658,7 @@ msgid "Unavailable menu rows"
 msgstr "Nicht verfügbare Menüzeilen"
 
 msgid "Greyed dims context menu actions your selection can't do right now, like First Aid without a medkit (Shift-click still adds the job). Faithful shows every row normally."
-msgstr "Ausgegraut: Eine Menüzeile, die deine Auswahl gerade nicht ausführen kann, etwa Erste Hilfe ohne Medikit, wird ausgegraut; mit Umschalt-Klick richtest du die Aufgabe trotzdem ein. Originalgetreu: jede Zeile wie im Spiel."
+msgstr "Ausgegraut: Aktionen im Kontextmenü, die deine Auswahl gerade nicht ausführen kann, werden ausgegraut, etwa Erste Hilfe ohne Verbandskasten (Umschalt+Klick fügt die Aufgabe dennoch hinzu). Original: Alle Zeilen sehen gleich aus."
 
 #. machine-translated
 msgid "Lockpick chance on the pointer"
@@ -6403,9 +6439,8 @@ msgstr "Eine Figur, die jemandem folgen soll, hört auf zu folgen und wehrt sich
 msgid "Dying only while bleeding"
 msgstr "Sterbend nur bei Blutung"
 
-#. machine-translated
 msgid "Only shows Dying on a downed character with negative blood while they are still bleeding. Once bleeding stops, shows the knockout timer instead."
-msgstr "Eine bewusstlose Figur, die eine Gliedmaße verloren hat und deren Blut unter null liegt, wird nur als Sterbend angezeigt, solange sie noch blutet. Hat die Blutung aufgehört, kommt das Blut von selbst zurück, daher zeigt die Kopfzeile stattdessen die Dauer der Bewusstlosigkeit. Das Spiel zeigt Sterbend, bis das Blut wieder über null liegt."
+msgstr "Zeigt bei einer am Boden liegenden Figur mit negativem Blutwert nur dann „Im Sterben“ an, wenn sie noch blutet. Hat die Blutung aufgehört, steht dort stattdessen die Dauer der Bewusstlosigkeit."
 
 #. machine-translated
 msgid "Animals eat severed limbs"
@@ -6582,7 +6617,7 @@ msgid "Steady slave hunger"
 msgstr "Stabiler Sklavenhunger"
 
 msgid "Keeps fed slaves (at 100 hunger) and prisoners (at 200) steady instead of dipping below the threshold every tick and flickering between Starving and Hungry."
-msgstr "Charaktere, die vom Spiel versorgt werden, wie Sklaven bei 100 Hunger und Gefangene bei 200, bleiben auf diesem Wert, statt in jedem Tick knapp darunter zu fallen und wieder zurückzuspringen. Im Spiel flackert der Status eines Sklaven zwischen Verhungert und Hungrig oder Verwundet."
+msgstr "Hält den Hunger von Sklaven (bei 100) und Gefangenen (bei 200) stabil, statt ihn unter die Schwelle fallen zu lassen. So springt die Anzeige nicht ständig zwischen Am Verhungern und Hungrig."
 
 msgid "Formation drag"
 msgstr "Formation ziehen"
@@ -6624,13 +6659,13 @@ msgid "Haulers carry full loads"
 msgstr "Träger tragen volle Ladungen"
 
 msgid "Faithful limits haulers to 5 items per trip from farms, mines and machines like vanilla. Meitou lets them carry as much as fits in their inventory and the target storage."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen Ausbeute einer Farm, Mine oder Maschine in ein Lager. Meitou: so viel, wie ins Lager passt und der Arbeiter tragen kann."
+msgstr "Original: Träger bringen wie in Kenshi höchstens 5 Gegenstände pro Gang von Farmen, Minen und Maschinen weg. Meitou: Sie tragen so viel, wie in ihr Inventar und das Ziellager passt."
 
 msgid "Workers carry what no storage takes"
 msgstr "Arbeiter tragen, was kein Lager nimmt"
 
 msgid "Faithful stops workers at a full farm, mine or machine when no storage accepts its output. Meitou lets them carry the output and keep working until their inventory is full, while haulers move on to their next job if storage is full."
-msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist. Ein Arbeiter mit einem Transportauftrag für ein Lager oder eine Maschine, die die Ausbeute nimmt, lässt sie liegen, solange dort alles voll ist, und geht zu seinem nächsten Auftrag über."
+msgstr "Original: Arbeiter hören an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager die Ausbeute annimmt. Meitou: Sie nehmen die Ausbeute selbst und arbeiten weiter, bis ihr Inventar voll ist. Träger gehen zur nächsten Aufgabe über, wenn das Lager voll ist."
 
 msgid "Stats & Vitals"
 msgstr "Werte & Vitalität"
@@ -6774,7 +6809,7 @@ msgid "Plate opacity"
 msgstr "Platten-Deckkraft"
 
 msgid "Overall opacity of the Meitou HUD panels."
-msgstr "Gesamtdeckkraft der Meitou-HUD-Rostplatten."
+msgstr "Gesamtdeckkraft der Meitou-HUD-Panels."
 
 msgid "Rust grain"
 msgstr "Roststruktur"
@@ -7044,7 +7079,7 @@ msgid "Choose between fast screen-space SSAO and more accurate horizon-based GTA
 msgstr "Schnelles Screen-Space-SSAO oder präzises horizontbasiertes GTAO."
 
 msgid "Choose between ray-traced light probes alone, or probes paired with a near-camera cache."
-msgstr "Raytracing-Lichtproben oder Proben mit kameranahem Detail-Cache."
+msgstr "Wähle zwischen reinen Raytracing-Lichtsonden und Lichtsonden mit einem Cache nahe der Kamera."
 
 msgid "Sun and lamp shadows across terrain, buildings and characters."
 msgstr "Sonnen- und Lampenschatten über Gelände, Gebäude und Charaktere."
@@ -9406,6 +9441,9 @@ msgstr "Spielerfraktionen"
 msgid "No players currently seated."
 msgstr "Derzeit sind keine Spieler aktiv."
 
+msgid "Not online since the server started"
+msgstr "Seit dem Serverstart nicht online"
+
 msgid "Away"
 msgstr "Abwesend"
 
@@ -9608,7 +9646,7 @@ msgid "Dye all colourable player gear"
 msgstr "Alle färbbare Spieler-Ausrüstung färben"
 
 msgid "Off uses vanilla dye rules. Per item lets you toggle dye on extra colourable player gear. On dyes it by default. Use the drop button under the eye icon to override individual items."
-msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt das Färben weiterer Spielerausrüstung mit Farbkarte. Ein färbt sie standardmäßig. Der Tropfen unter dem Auge ändert die Einstellung für alle, die den Gegenstand sehen."
+msgstr "Aus verwendet die Färberegeln des Originals. Pro Gegenstand lässt dich das Färben weiterer färbbarer Spielerausrüstung einzeln einschalten. An färbt sie standardmäßig. Mit der Tropfen-Schaltfläche unter dem Augensymbol änderst du einzelne Gegenstände."
 
 msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
 msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt Spielern, weitere Ausrüstung einzeln zu färben. Ein färbt sie standardmäßig."
@@ -10069,7 +10107,7 @@ msgid "Makes sun and lamp highlights match physical lighting intensity, so metal
 msgstr "Glanzlichter von Sonne und Lampen so hell, wie es die eigene Beleuchtung des Spiels vorgibt: Metall sowie nasse und glänzende Flächen glänzen stärker."
 
 msgid "Lets some sunlight pass through thin grass in ray-traced shadows instead of blocking it completely."
-msgstr "In den verfolgten Grasschatten dringt etwas Sonnenlicht durch dünnes Gras, statt dass jeder Halm es ganz aufhält."
+msgstr "Lässt bei Raytracing-Schatten etwas Sonnenlicht durch dünnes Gras, statt es ganz aufzuhalten."
 
 msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
 msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal schwächer, als es sein eigenes diffuses Licht vorgibt (seinem Spekularterm fehlt ein Faktor Pi hoch drei durch 4); Meitou fügt den Faktor wieder ein, sodass Metall sowie nasse und glänzende Flächen Sonne und Lampen so hell auffangen, wie es der Rest der Beleuchtung vorgibt (docs/formats/lighting.md \"Light model\")"
@@ -10111,7 +10149,7 @@ msgid "Sun size multiplier"
 msgstr "Sonnengrößen-Multiplikator"
 
 msgid "Controls how wide the sun is for ray-traced shadows. Higher values soften edges, especially behind distant objects."
-msgstr "Wie breit die Sonne für die verfolgten Schatten ist, in echten Sonnen: breiter macht ihre Ränder weicher, vor allem hinter fernen Objekten."
+msgstr "Legt fest, wie breit die Sonne bei Raytracing-Schatten ist. Höhere Werte machen die Kanten weicher, vor allem hinter weit entfernten Objekten."
 
 msgid "Volumetric haze"
 msgstr "Volumetrischer Dunst"
@@ -11543,6 +11581,9 @@ msgstr "Server"
 
 msgid "SERVERS"
 msgstr "SERVER"
+
+msgid "Direct connect (host:port)"
+msgstr "Direkt verbinden (Host:Port)"
 
 msgid "Hide full"
 msgstr "Volle ausblenden"
@@ -13333,8 +13374,8 @@ msgstr "Einem Clan ohne Spieler online kann kein Krieg erklärt werden."
 msgid "Simulation downshift"
 msgstr "Simulations-Herunterschaltung"
 
-msgid "Drops the simulation to 15 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
-msgstr "Senkt die Simulation unter hoher Last auf 15 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
+msgid "Drops the simulation to 15 or 10 ticks per game second under heavy load. Smoother frame rates at high speeds in crowds, but coarser physics, combat and AI steps while active."
+msgstr "Senkt die Simulation unter hoher Last auf 15 oder 10 Ticks pro Spielsekunde: flüssigere Bildraten bei hoher Geschwindigkeit in Menschenmengen, aber gröbere Physik-, Kampf- und KI-Schritte, solange aktiv."
 
 msgid "Camera leash"
 msgstr "Kamera-Leine"
@@ -13397,7 +13438,7 @@ msgid "Blood"
 msgstr "Blut"
 
 msgid "Shows blood pools, smears, splashes and bloody weapons or clothes (on by default)."
-msgstr "Zeigt Blutlachen, Schmier- und Spritzspuren sowie Blut auf Waffen und Kleidung (aus settings.cfg übernommen; Spielstandard: an)."
+msgstr "Zeigt Blutlachen, Schmierspuren, Spritzer sowie Blut auf Waffen und Kleidung (standardmäßig an)."
 
 msgid "Debug menu"
 msgstr "Debug-Menü"
@@ -13415,7 +13456,7 @@ msgid "Shows the Feedback button during gameplay (movable in HUD layout edit). W
 msgstr "Die FEEDBACK-Schaltfläche im Spiel (im HUD-Layout-Editor verschiebbar). Ausgeschaltet erscheint sie weiterhin im Titelbildschirm und im Esc-Menü."
 
 msgid "Faithful shows only vanilla loading screens and uses the last mod's tips.txt. Meitou also shows modded loading screens and merges tips from all enabled mods."
-msgstr "Originalgetreu zeigt nur die Ladebilder des Spiels und ersetzt Tipps durch die tips.txt des letzten Mods. Meitou zeigt auch Mod-Bilder und fügt Tipps aus der tips.txt jedes aktiven Mods zusammen."
+msgstr "Original zeigt nur die Ladebildschirme des Spiels und nutzt die tips.txt der letzten Mod. Meitou zeigt auch Ladebildschirme aus Mods und führt die Tipps aller aktiven Mods zusammen."
 
 msgid "Storage size:"
 msgstr "Lagergröße:"
@@ -13537,7 +13578,7 @@ msgid "Player dogs play near their squad and obey Hold"
 msgstr "Eigene Hunde spielen beim Trupp und befolgen HALTEN"
 
 msgid "Your dogs play with severed limbs near their squad instead of running far away, and leave limbs alone when set to Hold."
-msgstr "Deine Hunde laufen beim Spielen mit einem abgetrennten Körperglied nur kurze Strecken um das nächste Truppmitglied, und mit dem Befehl HALTEN lassen sie Gliedmaßen liegen. Im Spiel rennen sie damit weit davon, egal welche Befehle sie haben."
+msgstr "Deine Hunde spielen mit abgetrennten Gliedmaßen in der Nähe ihres Trupps, statt weit wegzulaufen. Mit dem Befehl Halten lassen sie Gliedmaßen liegen."
 
 msgid "Workers skip leftovers that don't fit"
 msgstr "Arbeiter lassen Reste liegen, die nicht passen"
@@ -13789,6 +13830,10 @@ msgstr "Spielerstädte"
 msgctxt "admin"
 msgid "Owned city buildings"
 msgstr "Eigene Stadtgebäude"
+
+msgctxt "admin"
+msgid "Nametags"
+msgstr "Namensschilder"
 
 msgctxt "admin"
 msgid "Filter map markers by name"
@@ -14507,8 +14552,16 @@ msgid "No players found"
 msgstr "Keine Spieler gefunden"
 
 msgctxt "admin"
-msgid "{1} of {2}"
-msgstr "{1} von {2}"
+msgid "{1} of {2} in this world"
+msgstr "{1} von {2} in dieser Welt"
+
+msgctxt "admin"
+msgid "Total players: {1}"
+msgstr "Spieler insgesamt: {1}"
+
+msgctxt "admin"
+msgid "Distinct logins recorded by this server, including offline players"
+msgstr "Alle auf diesem Server erfassten Spielerkonten, einschließlich der Offline-Spieler"
 
 msgctxt "admin"
 msgid "{1} online"
@@ -14675,14 +14728,6 @@ msgid "Normal"
 msgstr "Normal"
 
 msgctxt "admin"
-msgid "Resume normal cadence"
-msgstr "Normalen Takt fortsetzen"
-
-msgctxt "admin"
-msgid "Enter Slowshift"
-msgstr "Verlangsamung aktivieren"
-
-msgctxt "admin"
 msgid "Restore background work"
 msgstr "Hintergrundarbeit wiederherstellen"
 
@@ -14715,8 +14760,8 @@ msgid "Background NPCs"
 msgstr "Hintergrund-NSCs"
 
 msgctxt "admin"
-msgid "Routine NPC checks follow the world clock, including 15 Hz during Slowshift."
-msgstr "Regelmäßige NSC-Prüfungen folgen dem Welttakt, bei Verlangsamung also 15 Hz."
+msgid "Routine NPC checks follow the world clock, including 15 or 10 Hz during Slowshift."
+msgstr "Regelmäßige NSC-Prüfungen folgen dem Welttakt, bei Verlangsamung also 15 oder 10 Hz."
 
 msgctxt "admin"
 msgid "Reduced"
@@ -16111,6 +16156,12 @@ msgstr "Gegenstandsforschung"
 msgid "Model research"
 msgstr "Modellforschung"
 
+msgid "Click +1  |  Shift +10  |  Ctrl+Shift +100"
+msgstr "Klick +1  |  Umschalt +10  |  Strg+Umschalt +100"
+
+msgid "Click -1  |  Shift -10  |  Ctrl+Shift -100"
+msgstr "Klick -1  |  Umschalt -10  |  Strg+Umschalt -100"
+
 msgid "Craft a fixed amount"
 msgstr "Feste Menge herstellen"
 
@@ -16184,6 +16235,12 @@ msgstr "Server-Warteschlange"
 
 msgid "Position {1} of {2}"
 msgstr "Position {1} von {2}"
+
+msgid "That player name is taken. Choose a different name."
+msgstr "Dieser Spielername ist vergeben. Wähle einen anderen Namen."
+
+msgid "The server could not reserve your player name. Try again later."
+msgstr "Der Server konnte deinen Spielernamen nicht reservieren. Versuche es später erneut."
 
 msgid "Server is full"
 msgstr "Der Server ist voll"
@@ -17104,8 +17161,242 @@ msgstr "The Hub hat Stufe {1} erreicht."
 msgid "The Hub received {1} × {2}."
 msgstr "The Hub erhielt {1} × {2}."
 
-msgid "Tier {1} · Guards {2} · Homes {3} · Merchants {4}"
-msgstr "Stufe {1} · Wachen {2} · Häuser {3} · Händler {4}"
+msgid "Admin"
+msgstr "Admin"
+
+msgid "Round {1}"
+msgstr "Runde {1}"
+
+msgid "Invite a nearby fighter to spar in the ring."
+msgstr "Lade einen Kämpfer in der Nähe zum Sparring im Ring ein."
+
+msgid "Queue for a duel or challenge an NPC."
+msgstr "Stell dich für ein Duell an oder fordere einen NSC heraus."
+
+msgid "Enter with one fighter and check in when called."
+msgstr "Melde einen Kämpfer an und bestätige beim Aufruf deine Bereitschaft."
+
+msgid "No entries yet."
+msgstr "Noch keine Einträge."
+
+msgid "Prize"
+msgstr "Preisgeld"
+
+msgid "Arena"
+msgstr "Arena"
+
+msgid "Move your fighter inside the arena."
+msgstr "Bring deinen Kämpfer in die Arena."
+
+msgid "Arena champion: {1}"
+msgstr "Arenameister: {1}"
+
+msgid "Arena winner: {1}"
+msgstr "Arenasieger: {1}"
+
+msgid "Tournament"
+msgstr "Turnier"
+
+msgid "Rankings"
+msgstr "Rangliste"
+
+msgid "Champions"
+msgstr "Meister"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Unarmed"
+msgstr "Unbewaffnet"
+
+msgid "Melee"
+msgstr "Nahkampf"
+
+msgid "Bracket"
+msgstr "Turnierbaum"
+
+msgid "{1} Cats"
+msgstr "{1} Cats"
+
+msgid "Add NPCs"
+msgstr "NPCs hinzufügen"
+
+msgid "Award win"
+msgstr "Sieg vergeben"
+
+msgid "Create tournament"
+msgstr "Turnier erstellen"
+
+msgid "Disqualify"
+msgstr "Disqualifizieren"
+
+msgid "Join tournament"
+msgstr "Für Turnier anmelden"
+
+msgid "Leave queue"
+msgstr "Warteschlange verlassen"
+
+msgid "Registered"
+msgstr "Angemeldet"
+
+msgid "Rules"
+msgstr "Regeln"
+
+msgid "Schedule"
+msgstr "Zeitplan"
+
+msgid "Swap"
+msgstr "Tauschen"
+
+msgid "Clan limit"
+msgstr "Maximum pro Clan"
+
+msgid "Combat"
+msgstr "Kampf"
+
+msgid "Draw"
+msgstr "Auslosung"
+
+msgid "Final"
+msgstr "Finale"
+
+msgid "Registration closes"
+msgstr "Anmeldeschluss"
+
+msgid "YYYY-MM-DD HH:MM UTC / Leave blank to disable"
+msgstr "JJJJ-MM-TT HH:MM UTC / Zum Deaktivieren leer lassen"
+
+msgid "Add at least two fighters to start"
+msgstr "Zum Start sind mindestens zwei Kämpfer nötig"
+
+msgid "Arena request declined"
+msgstr "Arena-Anfrage abgelehnt"
+
+msgid "Cancel tournament"
+msgstr "Turnier absagen"
+
+msgid "No response from server"
+msgstr "Keine Antwort vom Server"
+
+msgid "Select one fighter"
+msgstr "Wähle einen Kämpfer"
+
+msgid "Check the fields"
+msgstr "Eingaben prüfen"
+
+msgid "Leave tournament"
+msgstr "Turnier verlassen"
+
+msgid "Concede"
+msgstr "Aufgeben"
+
+msgid "The bracket appears when the tournament starts"
+msgstr "Der Turnierbaum erscheint beim Start"
+
+msgid "Pit {1}"
+msgstr "Kampfring {1}"
+
+msgid "View pit {1}"
+msgstr "Kampfring {1} ansehen"
+
+msgid "Move your fighter into pit {1}"
+msgstr "Bring deinen Kämpfer in Kampfring {1}"
+
+msgid "Arena / The Hub's north pass"
+msgstr "Arena / Nordpass von The Hub"
+
+msgid "Arena / north of the Stephouse bar"
+msgstr "Arena / nördlich der Stephouse-Bar"
+
+msgid "Ranked 1v1"
+msgstr "Rangkampf 1v1"
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "In progress"
+msgstr "Läuft"
+
+msgctxt "admin"
+msgid "Arena"
+msgstr "Arena"
+
+msgctxt "admin"
+msgid "Tournament"
+msgstr "Turnier"
+
+msgctxt "admin"
+msgid "Create"
+msgstr "Erstellen"
+
+msgctxt "admin"
+msgid "Melee"
+msgstr "Nahkampf"
+
+msgctxt "admin"
+msgid "Unarmed"
+msgstr "Unbewaffnet"
+
+msgctxt "admin"
+msgid "Apply"
+msgstr "Anwenden"
+
+msgctxt "admin"
+msgid "Bracket"
+msgstr "Turnierbaum"
+
+msgctxt "admin"
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgctxt "admin"
+msgid "In progress"
+msgstr "Läuft"
+
+msgctxt "admin"
+msgid "Start"
+msgstr "Starten"
+
+msgctxt "admin"
+msgid "Pause"
+msgstr "Pause"
+
+msgctxt "admin"
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgctxt "admin"
+msgid "Queue"
+msgstr "Warteschlange"
+
+msgctxt "admin"
+msgid "Pit {1}"
+msgstr "Kampfring {1}"
+
+msgctxt "admin"
+msgid "Replay"
+msgstr "Wiederholung"
+
+msgid "No sparring partner in the ring."
+msgstr "Kein Trainingspartner im Ring."
+
+msgid "Return to the ring within five seconds."
+msgstr "Kehre innerhalb von fünf Sekunden in den Ring zurück."
+
+msgid "Manual"
+msgstr "Manuell"
+
+msgid "Random"
+msgstr "Zufällig"
+
+msgid "Seeded"
+msgstr "Gesetzt"
+
+msgid "{1} / Arena pits {2}"
+msgstr "{1} / Kampfringe {2}"
+
+msgid "Tier {1} / Guards {2} / Homes {3} / Merchants {4}"
+msgstr "Stufe {1} / Wachen {2} / Häuser {3} / Händler {4}"
 
 msgid "Veteran"
 msgstr "Veteran"
@@ -17131,8 +17422,8 @@ msgstr "Titel aktualisiert."
 msgid "A new title is available in /titles."
 msgstr "Unter /titles ist ein neuer Titel verfügbar."
 
-msgid "/granttitle or /revoketitle <veteran|distinguished-veteran> <player>"
-msgstr "/granttitle oder /revoketitle <veteran|distinguished-veteran> <Spieler>"
+msgid "/granttitle or /revoketitle <title> <player> [#RRGGBB]"
+msgstr "/granttitle oder /revoketitle <Titel> <Spieler> [#RRGGBB]"
 
 msgid "Town guards protect resident shops"
 msgstr "Stadtwachen schützen ansässige Läden"
@@ -17255,7 +17546,7 @@ msgid "Custom curve: highlights"
 msgstr "Eigene Kurve: Lichter"
 
 msgid "Controls how softly bright highlights roll off (shoulder) on the custom tone curve."
-msgstr "Steuert, wie sanft helle Lichter auf der eigenen Tonwertkurve abrollen (Schulter)."
+msgstr "Steuert, wie sanft helle Bildbereiche auf der eigenen Tonwertkurve auslaufen (Schulter)."
 
 msgid "Grading: saturation"
 msgstr "Farbkorrektur: Sättigung"
@@ -17301,6 +17592,9 @@ msgstr "{1}/10 Rekruten den Sklavenhändlern überlassen."
 
 msgid "One-time charter: {1} Cats"
 msgstr "Einmalige Urkunde: {1} Cats"
+
+msgid "{1} Cats / real day"
+msgstr "{1} Cats / echter Tag"
 
 msgid "Create channel"
 msgstr "Kanal erstellen"
@@ -18147,3 +18441,274 @@ msgstr "Dies entfernt das ganze Lager hier: Feuer, Sitze, Betten und Müll.\nMö
 
 msgid "Clear camp"
 msgstr "Lager räumen"
+
+msgid "Claimed"
+msgstr "Kassiert"
+
+msgid "Another player has already claimed this bounty."
+msgstr "Ein anderer Spieler hat dieses Kopfgeld bereits kassiert."
+
+msgid "Your faction has already claimed this bounty."
+msgstr "Deine Fraktion hat dieses Kopfgeld bereits kassiert."
+
+msgid "This bounty has already been claimed."
+msgstr "Dieses Kopfgeld wurde bereits kassiert."
+
+msgid "Merged with a related incident."
+msgstr "Mit einem ähnlichen Vorfall zusammengeführt."
+
+msgid "Help & Reports"
+msgstr "Hilfe & Meldungen"
+
+msgid "Help & Reports ({1})"
+msgstr "Hilfe & Meldungen ({1})"
+
+msgid "Open an admin ticket"
+msgstr "Admin-Ticket öffnen"
+
+msgid "Private help with lost items, player reports or lag."
+msgstr "Private Hilfe bei verlorenen Gegenständen, Spielermeldungen oder Lags."
+
+msgid "Get server assistance"
+msgstr "Serverhilfe anfordern"
+
+msgid "{1} / Private tickets for recovery, player reports and lag"
+msgstr "{1} / Private Anfragen zu Wiederherstellung, Spielern und Lags"
+
+msgid "Report a game bug"
+msgstr "Spielfehler melden"
+
+msgid "Public GitHub issue / Crashes, glitches and broken mechanics"
+msgstr "Öffentlich auf GitHub / Abstürze, Grafik- und Spielfehler"
+
+msgid "Suggest an improvement"
+msgstr "Verbesserung vorschlagen"
+
+msgid "Discord #suggestions / Features and balance"
+msgstr "Discord #suggestions / Funktionen und Balance"
+
+msgid "Need help with installation, mods or gameplay?"
+msgstr "Fragen zur Installation, zu Mods oder zum Spiel?"
+
+msgid "Ask on Discord"
+msgstr "Auf Discord fragen"
+
+msgid "Show Help & Reports during play."
+msgstr "Hilfe und Meldungen im Spiel anzeigen."
+
+msgid "Once"
+msgstr "Einmal"
+
+msgid "Sometimes"
+msgstr "Manchmal"
+
+msgid "What were you doing?"
+msgstr "Was hast du gemacht?"
+
+msgid "What did you expect?"
+msgstr "Was hast du erwartet?"
+
+msgid "How often?"
+msgstr "Wie oft?"
+
+msgid "Steps to reproduce (optional)"
+msgstr "Schritte zum Nachstellen (optional)"
+
+msgid "Create public GitHub issue"
+msgstr "Öffentlich auf GitHub melden"
+
+msgid "Your report, logs, settings and attachments will be public."
+msgstr "Dein Bericht, Protokolle, Einstellungen und Anhänge werden veröffentlicht."
+
+msgid "Need recovery or moderation? Switch to a private ticket."
+msgstr "Etwas verloren oder Ärger mit Spielern? Stelle eine private Anfrage."
+
+msgid "Game bug? Switch to a public report."
+msgstr "Spielfehler? Öffentlich melden."
+
+msgid "Which character is missing or stuck? Where and since when?"
+msgstr "Welche Figur fehlt oder steckt fest? Wo und seit wann?"
+
+msgid "Which items, how many and when were they lost?"
+msgstr "Welche Gegenstände gingen wann verloren und wie viele?"
+
+msgid "Which building, where and who owns it?"
+msgstr "Welches Gebäude, wo und wem gehört es?"
+
+msgid "Which player? What happened and when?"
+msgstr "Welcher Spieler? Was ist wann passiert?"
+
+msgid "What slowed down, for how long and who else was affected?"
+msgstr "Was wurde langsamer, wie lange und wer war noch betroffen?"
+
+msgid "Choose a category and describe what happened."
+msgstr "Wähle eine Kategorie und beschreibe den Vorfall."
+
+msgid "Copy your text to a public draft? Remove private details before sending."
+msgstr "Text in einen öffentlichen Entwurf kopieren? Entferne private Angaben vor dem Senden."
+
+msgid "Send private ticket"
+msgstr "Private Anfrage senden"
+
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgid "Assign to me"
+msgstr "Übernehmen"
+
+msgid "Awaiting player"
+msgstr "Warte auf Spieler"
+
+msgctxt "admin"
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgctxt "admin"
+msgid "Assign"
+msgstr "Zuweisen"
+
+msgctxt "admin"
+msgid "Ask for details"
+msgstr "Rückfrage stellen"
+
+msgctxt "admin"
+msgid "Investigating"
+msgstr "In Bearbeitung"
+
+msgctxt "admin"
+msgid "Awaiting player"
+msgstr "Warte auf Spieler"
+
+msgctxt "admin"
+msgid "Merge duplicate"
+msgstr "Duplikat zusammenführen"
+
+msgctxt "admin"
+msgid "Open ticket number"
+msgstr "Nummer der offenen Anfrage"
+
+msgctxt "admin"
+msgid "Draft public issue"
+msgstr "Öffentliche Meldung entwerfen"
+
+msgctxt "admin"
+msgid "Public summary without player details"
+msgstr "Öffentliche Kurzfassung ohne Spielerdaten"
+
+msgctxt "admin"
+msgid "Link GitHub issue"
+msgstr "GitHub-Issue verknüpfen"
+
+msgctxt "admin"
+msgid "GitHub issue number"
+msgstr "GitHub-Issue-Nummer"
+
+msgctxt "admin"
+msgid "Ticket updated"
+msgstr "Anfrage aktualisiert"
+
+msgctxt "admin"
+msgid "Ticket update failed. Please try again."
+msgstr "Aktualisierung fehlgeschlagen. Bitte erneut versuchen."
+
+msgid "Trader backpacks in shops"
+msgstr "Händlerrucksäcke in Läden"
+
+msgid "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't want to deal with players knocking out traders to get access to this backpack."
+msgstr "Fügt den großen Händlerrucksack zum Sortiment der üblichen Rucksackhändler hinzu - sehr nützlich für Mehrspieler-Server, die nicht wollen, dass Spieler Händler niederschlagen müssen, um an diesen Rucksack zu kommen."
+
+msgid "Resident NPCs fight town guards for allies"
+msgstr "Ansässige NPCs kämpfen für Verbündete gegen Stadtwachen"
+
+msgid "Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards; off by default so one player's crime in a city does not start a prolonged guard brawl."
+msgstr "Ansässige NPCs (wie die Shinobi-Diebe) verteidigen verbündete Spieler gegen die Wachen der Gaststadt; standardmäßig aus, damit das Verbrechen eines einzelnen Spielers in einer Stadt keinen stundenlangen Wachkampf auslöst."
+
+msgid "Hub tier costs"
+msgstr "Hub-Stufenkosten"
+
+msgid "Tier {1} *"
+msgstr "Stufe {1} *"
+
+msgid "Reset tier"
+msgstr "Stufe zurücksetzen"
+
+msgid "Required items ({1})"
+msgstr "Benötigte Gegenstände ({1})"
+
+msgid "No items required for this tier."
+msgstr "Für diese Stufe sind keine Gegenstände erforderlich."
+
+msgid "Add item"
+msgstr "Gegenstand hinzufügen"
+
+msgid "Tier {1} needs at least one cost above 0."
+msgstr "Stufe {1} benötigt mindestens eine Kostenposition über 0."
+
+msgid "Edit ({1} custom)"
+msgstr "Bearbeiten ({1} angepasst)"
+
+msgid "Edit costs"
+msgstr "Kosten bearbeiten"
+
+msgid "Shared Hub construction tiers, new shops, guards and housing."
+msgstr "Gemeinsame Hub-Ausbaustufen, neue Läden, Wachen und Häuser."
+
+msgid "Customise Cats and item bills for restoration tiers 1 to 5."
+msgstr "Cats- und Gegenstandslisten für die Wiederaufbaustufen 1 bis 5 anpassen."
+
+msgid "Faction chat badge rentals and proofs."
+msgstr "Fraktions-Chat-Abzeichen, Mieten und Nachweise."
+
+msgid "{1} custom"
+msgstr "{1} angepasst"
+
+msgid "Your own characters and outposts."
+msgstr "Deine eigenen Charaktere und Außenposten."
+
+msgid "Characters in your faction controlled by other players."
+msgstr "Charaktere deiner Fraktion, die von anderen Spielern gesteuert werden."
+
+msgid "Temporary coalition mates. Their online characters appear across the entire map."
+msgstr "Zeitweilige Koalitionspartner. Ihre aktiven Charaktere werden auf der gesamten Karte angezeigt."
+
+msgid "Player factions with a permanent alliance treaty (shown map-wide), allied NPC factions (relation 50+), and hired mercenaries."
+msgstr "Spielerfraktionen mit dauerhaftem Bündnisvertrag (kartenweit sichtbar), verbündete NPC-Fraktionen (Beziehung 50+) und angeheuerte Söldner."
+
+msgid "Allied NPC factions (relation 50+) and hired mercenary squads."
+msgstr "Verbündete NPC-Fraktionen (Beziehung 50+) und angeheuerte Söldnertrupps."
+
+msgid "Neutral NPC factions, and nearby non-allied players within your loaded range."
+msgstr "Neutrale NPC-Fraktionen sowie nicht verbündete Spieler in deiner geladenen Reichweite."
+
+msgid "Neutral NPC factions and towns."
+msgstr "Neutrale NPC-Fraktionen und Städte."
+
+msgid "Non-allied player factions. Only shown while within your loaded range."
+msgstr "Nicht verbündete Spielerfraktionen. Nur sichtbar, solange sie sich in deiner geladenen Reichweite befinden."
+
+msgid "Hostile factions, enemy raids, and downed allies."
+msgstr "Feindliche Fraktionen, gegnerische Überfälle und niedergeschlagene Verbündete."
+
+msgid "Hostile factions and enemy raids."
+msgstr "Feindliche Fraktionen und gegnerische Überfälle."
+
+msgid "Extended Dynamic Range output for an HDR or XDR display."
+msgstr "Extended-Dynamic-Range-Ausgabe für einen HDR- oder XDR-Bildschirm."
+
+msgid "The current display does not support HDR output."
+msgstr "Der aktuelle Bildschirm unterstützt keine HDR-Ausgabe."
+
+msgid "Brightness of white, in nits. Automatic matches macOS white."
+msgstr "Helligkeit von Weiß in Nits. Automatisch entspricht dem macOS-Weiß."
+
+msgid "Guard lab loot"
+msgstr "Laborbeute bewachen"
+
+msgid "Wait for players to leave and restore lab spider defenders before refilling lab containers."
+msgstr "Warten, bis alle Spieler den Ort verlassen, und Spinnenwächter im Labor wiederherstellen, bevor Laborbehälter neu gefüllt werden."
+
+msgid "Max KO duration (minutes)"
+msgstr "Maximale K.-o.-Dauer (Minuten)"
+
+msgid "Maximum knockout timer in minutes at 1x speed (0: uncapped). Recovery coma and blood loss still apply."
+msgstr "Maximaler Bewusstlosigkeits-Timer in Minuten bei 1x-Geschwindigkeit (0: unbegrenzt). Erholungskoma und Blutverlust gelten weiterhin."

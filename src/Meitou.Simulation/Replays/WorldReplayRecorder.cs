@@ -78,6 +78,11 @@ public sealed class WorldReplayRecorder : IDisposable
     public bool BufferEnabled { get; set; }
 
     /// <summary>
+    /// Optional loose-sound id resolver for loaded code mods, assigned to the attached <see cref="WorldEventCollector"/> when none is set yet.
+    /// </summary>
+    public IModSoundAssets? SoundAssets { get; set; }
+
+    /// <summary>
     /// Whether manual disk recording is active.
     /// </summary>
     public bool IsRecordingFile => _writer is not null;
@@ -193,7 +198,7 @@ public sealed class WorldReplayRecorder : IDisposable
 
         var capture = ReplicationCapture.Take(world, [seat.Id]);
         var send = ReplicationSend.Encode(capture, isKeyframe ? null : _previousSend, isKeyframe, world.ParallelFor);
-        _previousSend?.DetachSources();
+        _previousSend?.DetachSources(send);
         _previousSend = send;
 
         var eventSegment = ReadEventSegment(world, seat.Id, seat.Faction.Index);
@@ -224,6 +229,7 @@ public sealed class WorldReplayRecorder : IDisposable
         _forceKeyframe = true;
 
         _collector = world.EventCollector ?? new WorldEventCollector(world);
+        if (_collector.Assets is null && SoundAssets is not null) _collector.Assets = SoundAssets;
         _eventCursor = _collector.Log.Next;
     }
 

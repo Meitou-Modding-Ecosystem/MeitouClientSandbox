@@ -312,6 +312,12 @@ sealed class GameOptions
     public float LootRespawn { get; set; }
 
     /// <summary>
+    /// Wait for players to leave and restore missing lab spider defenders before refilling lab containers (<c>--guard-lab-loot</c>, with
+    /// <c>--server --loot-respawn</c>; <see cref="Simulation.ServerScaling.GuardLabLoot"/>); off by default.
+    /// </summary>
+    public bool GuardLabLoot { get; set; }
+
+    /// <summary>
     /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
     /// (<c>--unique-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.UniqueRespawnHours"/>); 0: never.
     /// </summary>
@@ -436,6 +442,13 @@ sealed class GameOptions
     /// <see cref="Simulation.ServerScaling.NpcRelationsChange"/>); without it a server keeps them as they are.
     /// </summary>
     public bool NpcRelationsChange { get; set; }
+
+    /// <summary>
+    /// Resident NPCs defend allied players against the host town's guards, as in the original (<c>--npc-ally-town-fights</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NpcAllyTownFights"/>); without it a Clans server keeps resident NPCs out of host-town guard fights over
+    /// allied players.
+    /// </summary>
+    public bool NpcAllyTownFights { get; set; }
 
     /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>, with <c>--server</c>;
@@ -638,6 +651,11 @@ sealed class GameOptions
     /// disables the plugins folder).
     /// </summary>
     public string? PluginsDir;
+
+    /// <summary>
+    /// Comma-separated data mods the operator allows joining players to download. Empty by default.
+    /// </summary>
+    public string? ShareMods;
     /// <summary>
     /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
     /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
@@ -801,7 +819,7 @@ sealed class GameOptions
     public double? ReleaseNormalSeconds;
 
     /// <summary>
-    /// When to use the 15 Hz clock on a dedicated server. Omission selects automatic switching.
+    /// When to reduce the simulation rate on a dedicated server. Omission selects automatic switching.
     /// </summary>
     public SlowshiftMode? Slowshift;
 
@@ -827,6 +845,10 @@ sealed class GameOptions
     /// (default 0: as long as it is near).
     /// </summary>
     public float LogoutNearEnemySeconds;
+    /// <summary>
+    /// <c>--max-ko-minutes</c>: cap on knock-out timer duration in minutes at 1x speed (null follows mode: 15 in Clans, 0 in Co-op; 0: uncapped).
+    /// </summary>
+    public float? MaxKoMinutes;
     /// <summary>
     /// <c>--war-open-reinforcements</c>: allow factions to join ongoing wars without both war leaders approving under <c>--mutual-war</c>.
     /// </summary>
@@ -1236,7 +1258,7 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
-          --slowshift <on|off|always> dedicated server: use 15 ticks per game second under load (on, default), never (off) or always
+          --slowshift <on|off|always> dedicated server: automatic 30/15/10 Hz (on, default), fixed 30 Hz (off) or fixed 15 Hz (always)
           --send-rate <n>            with --listen: target sends to clients per second (default 15)
           --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks under pressure on the 15 TPS budget (default on)
           --combat-data              dedicated server: record anonymous fights, knockouts, deaths and goods taken between players (docs/dedicated-server.md "Combat data")
@@ -1298,11 +1320,13 @@ sealed class GameOptions
           --relocate-nests           with --server: try a new location in the same zone on nest respawn (default off)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
+          --guard-lab-loot           with --server --loot-respawn: wait for players to leave and restore missing lab spider defenders before refilling lab containers (default off)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
           --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
+          --npc-ally-town-fights     with --server: resident NPCs defend allied players against the host town's guards, as in the original (default: off in Clans)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --spawn-towns <list>       with --server: extra starting towns by comma-separated name or record id (default none)
           --start-stats <n|n-n>      with --server: every stat of a new player's characters starts at that level, 1-100, or is rolled in that range (default: the game start's)
@@ -1326,6 +1350,7 @@ sealed class GameOptions
           --voice-radius <units>     with --listen: how far proximity voice chat carries from the speaker, 1-100000 world units (default: same as --chat-local-radius, 2250)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --logout-near-enemies <s>  with --server: how long an enemy that only stands near keeps a character in the world after its player left, 0-3600 game seconds (default 0: as long as it is near)
+          --max-ko-minutes <m>       with --server: maximum knockout timer in minutes at 1x speed for all characters, 0-1440 (default 15 in Clans, 0 in Co-op; 0: uncapped)
           --sparring-xp <x>          with --server: multiplier on combat XP gained while sparring, 0-10 (default 0.5; 0: none, 1: normal)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
@@ -1337,7 +1362,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: up to 500 on dedicated UDP/TCP, 200 on Steam or hosted games (default 0: no limit)
           --join-rate <n>            with --listen: max players admitted from the login queue per second (default 2 on dedicated, 0: unlimited)
-          --max-queue <n>            with --listen: max players waiting in the login queue (default 64 on dedicated, 0: reject when full)
+          --max-queue <n>            with --listen: max players waiting in the login queue (default 500 on dedicated, 0: reject when full)
           --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
           --public-host <name>       with --public: DNS name resolving to this server's public IPv4 address
@@ -1571,6 +1596,7 @@ sealed class GameOptions
         if (g.CombatData && (g.Listen is null || g.StopWithHost))
             throw new ArgumentException("--combat-data requires a dedicated server with --listen");
 
+        if (g.ShareMods is not null && !g.Server) throw new ArgumentException("--share-mods needs --server");
         if (g.PluginsDir is not null && !g.Server) throw new ArgumentException("--plugins-dir needs --server");
         if (g.PluginsDir is not null && string.IsNullOrWhiteSpace(g.PluginsDir))
             throw new ArgumentException("--plugins-dir needs a directory path or 'off'");
@@ -1893,6 +1919,9 @@ sealed class GameOptions
             case "--loot-respawn":
                 g.LootRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--guard-lab-loot":
+                g.GuardLabLoot = true;
+                break;
             case "--unique-respawn":
                 g.UniqueRespawn = ParseRespawnHours(Next(), a);
                 break;
@@ -1995,6 +2024,9 @@ sealed class GameOptions
             case "--logout-near-enemies":
                 g.LogoutNearEnemySeconds = ParseLogoutNearEnemies(Next());
                 break;
+            case "--max-ko-minutes":
+                g.MaxKoMinutes = ParseMaxKoMinutes(Next());
+                break;
             case "--allow-non-latin-names":
                 g.AllowNonLatinNames = true;
                 break;
@@ -2036,6 +2068,9 @@ sealed class GameOptions
                 break;
             case "--npc-relations-change":
                 g.NpcRelationsChange = true;
+                break;
+            case "--npc-ally-town-fights":
+                g.NpcAllyTownFights = true;
                 break;
             case "--no-boss-assassination":
                 g.NoBossAssassination = true;
@@ -2247,6 +2282,17 @@ sealed class GameOptions
         if (seconds is >= 0 and <= Simulation.ServerScaling.MaxLogoutNearEnemySeconds) return seconds;
 
         throw new ArgumentException("--logout-near-enemies must be from 0 to 3600");
+    }
+
+    /// <summary>
+    /// The minutes of <c>--max-ko-minutes</c> <paramref name="value"/>, 0 to <see cref="Simulation.ServerScaling.MaxKoMinutesLimit"/>.
+    /// </summary>
+    static float ParseMaxKoMinutes(string value)
+    {
+        float minutes = float.Parse(value, CultureInfo.InvariantCulture);
+        if (minutes is >= 0 and <= Simulation.ServerScaling.MaxKoMinutesLimit) return minutes;
+
+        throw new ArgumentException("--max-ko-minutes must be from 0 to 1440");
     }
 
     /// <summary>
@@ -2532,6 +2578,7 @@ sealed class GameOptions
             NestRespawnHours = NestRespawn,
             RelocateNests = RelocateNests,
             LootRespawnHours = LootRespawn,
+            GuardLabLoot = GuardLabLoot,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnOverride = BarRecruitRespawn,
             BarRecruitDespawnOverride = BarRecruitDespawn,
@@ -2555,6 +2602,7 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NpcRelationsChange = NpcRelationsChange,
+            NpcAllyTownFights = NpcAllyTownFights,
             NoBossAssassination = NoBossAssassination,
             VendorLeash = VendorLeash,
             BossLeashOverride = BossLeash,
@@ -2576,6 +2624,7 @@ sealed class GameOptions
             MaxCoalitionFactions = MaxCoalitionFactions,
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
             LogoutNearEnemySeconds = LogoutNearEnemySeconds,
+            MaxKoMinutesOverride = MaxKoMinutes,
             AllowNonLatinNames = AllowNonLatinNames,
             NoSparring = NoSparring,
             SparringXp = SparringXp,
@@ -2734,6 +2783,9 @@ sealed class GameOptions
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();
+                break;
+            case "--share-mods":
+                g.ShareMods = Next();
                 break;
             case "--plugins-dir":
                 g.PluginsDir = Next();

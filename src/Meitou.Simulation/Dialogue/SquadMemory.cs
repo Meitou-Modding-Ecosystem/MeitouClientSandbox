@@ -1,3 +1,4 @@
+using Meitou.Data.Save;
 using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation.Dialogue;
@@ -43,7 +44,8 @@ public static class MemoryTag
 /// +0x28</c>). Each human faction (<see cref="Player.PlayerFaction.Ordinal"/>) has its own such entry and flag; the first's are the original's, the
 /// others' are Meitou's and saved in the clans' sidecar (docs/formats/save.md "Clans"). Times are game hours. Hashed by the dialogue system; saved
 /// on the squad's platoon (the original's keys, <c>taglong</c> / <c>tagshort</c> / <c>tagtime</c>; <see cref="Saving.MemorySave"/>) and kept by the
-/// platoon while its squad is out of the world (<see cref="Take"/>, <see cref="Restore"/>).
+/// platoon while its squad is out of the world (<see cref="Take"/>, <see cref="Restore"/>). What a loaded save's squad remembers of people not made
+/// since waits by their handle (<see cref="Meet"/>).
 /// </summary>
 public sealed class SquadMemory
 {
@@ -83,6 +85,16 @@ public sealed class SquadMemory
         /// Faction ordinals in snapshot order.
         /// </summary>
         internal readonly SortedSet<int> Factions = [];
+
+        /// <summary>
+        /// What the squad remembers of people of the loaded save not made yet, in the save's order.
+        /// </summary>
+        internal readonly List<SquadMemoryData.AbsentItem> Absent = [];
+
+        /// <summary>
+        /// Whether nothing is left to remember.
+        /// </summary>
+        internal bool IsEmpty => Own.Count == 0 && Factions.Count == 0 && Absent.Count == 0;
     }
 
     /// <summary>
@@ -220,6 +232,98 @@ public sealed class SquadMemory
     }
 
     /// <summary>
+    /// Clears the long-term tag bits in <paramref name="mask"/> that <paramref name="squad"/> holds on <paramref name="faction"/> (its shared
+    /// player-faction entry when human, plus any per-character entries of that faction). Drops entries that become empty.
+    /// </summary>
+    public void ClearLongOfFaction(World world, int squad, int faction, uint mask)
+    {
+        if (squad < 0 || faction < 0 || mask == 0 || !_groups.TryGetValue(squad, out var group)) return;
+
+        if (world.Players.Of(faction) is { } human && _player.TryGetValue((human.Ordinal, squad), out var shared))
+        {
+            shared.Long &= ~mask;
+            if (shared.Long == 0 && shared.Short == 0)
+            {
+                _player.Remove((human.Ordinal, squad));
+                if (!_tempPlayerAlly.Contains((human.Ordinal, squad))) group.Factions.Remove(human.Ordinal);
+            }
+        }
+
+        List<CharacterId>? empty = null;
+        foreach (var (who, entry) in group.Own)
+        {
+            if ((entry.Long & mask) == 0) continue;
+            if (!world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s)?.Faction != faction) continue;
+
+            entry.Long &= ~mask;
+            if (entry.Long == 0 && entry.Short == 0) (empty ??= []).Add(who);
+        }
+
+        if (empty is not null)
+        {
+            foreach (var who in empty) Drop((squad, who));
+        }
+
+        if (_groups.TryGetValue(squad, out var remaining) && remaining.Own.Count == 0 && remaining.Factions.Count == 0) DropSquad(squad);
+    }
+
+    /// <summary>
+    /// Clears <paramref name="shortMask"/> and <paramref name="longMask"/> on an unloaded platoon's <see cref="SquadMemoryData"/> for
+    /// <paramref name="faction"/>; returns whether any entry changed.
+    /// </summary>
+    internal static bool ClearDataOfFaction(World world, SquadMemoryData data, int faction, uint shortMask, uint longMask)
+    {
+        if (faction < 0 || (shortMask == 0 && longMask == 0)) return false;
+
+        bool changed = ClearDataFactionEntry(world, data, faction, shortMask, longMask);
+        for (int i = data.Entries.Count - 1; i >= 0; i--)
+        {
+            var item = data.Entries[i];
+            if ((item.Short & shortMask) == 0 && (item.Long & longMask) == 0) continue;
+            if (!world.Characters.TryResolveNext(item.Who, out int s) || world.Characters.Cold(s)?.Faction != faction) continue;
+
+            uint nextShort = item.Short & ~shortMask, nextLong = item.Long & ~longMask;
+            if (nextShort == 0 && nextLong == 0) data.Entries.RemoveAt(i);
+            else data.Entries[i] = item with { Long = nextLong, Short = nextShort };
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Clears <paramref name="shortMask"/> and <paramref name="longMask"/> on the human-faction entry of <paramref name="data"/>, if any.
+    /// </summary>
+    static bool ClearDataFactionEntry(World world, SquadMemoryData data, int faction, uint shortMask, uint longMask)
+    {
+        if (world.Players.Of(faction) is not { } human) return false;
+
+        if (human.Ordinal == 0)
+        {
+            if (data.Player is not { } p || ((p.Short & shortMask) == 0 && (p.Long & longMask) == 0)) return false;
+
+            uint nextShort = p.Short & ~shortMask, nextLong = p.Long & ~longMask;
+            data.Player = nextShort == 0 && nextLong == 0 ? null : p with { Long = nextLong, Short = nextShort };
+            return true;
+        }
+
+        for (int i = data.Others.Count - 1; i >= 0; i--)
+        {
+            var other = data.Others[i];
+            if (other.Faction != human.Ordinal || other.Entry is not { } e) continue;
+            if ((e.Short & shortMask) == 0 && (e.Long & longMask) == 0) return false;
+
+            uint nextShort = e.Short & ~shortMask, nextLong = e.Long & ~longMask;
+            var nextEntry = nextShort == 0 && nextLong == 0 ? (SquadMemoryData.Item?)null : e with { Long = nextLong, Short = nextShort };
+            if (nextEntry is null && !other.TempAlly) data.Others.RemoveAt(i);
+            else data.Others[i] = other with { Entry = nextEntry };
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Clears a short-term tag on every character the squad remembers (<c>FUN_140671e70</c>, <b>Verified</b>; <see cref="ClearShort"/> on each).
     /// </summary>
     public void ClearShortOfAll(int squad, int tag)
@@ -270,6 +374,7 @@ public sealed class SquadMemory
             if (_tempPlayerAlly.Contains((faction, from))) SetAlly(to, faction);
         }
 
+        AddAbsent(to, [.. group.Absent]);
         if (_tempEnemySquads.Contains(from)) _tempEnemySquads.Add(to);
     }
 
@@ -508,6 +613,7 @@ public sealed class SquadMemory
 
         foreach (int faction in group.Factions) AddFaction(data, faction, squad);
 
+        data.Absent.AddRange(group.Absent);
         return data;
     }
 
@@ -593,6 +699,7 @@ public sealed class SquadMemory
         }
 
         _tempEnemySquads.Remove(squad);
+        _absentSquads.Remove(squad);
         _fade.Cancel(squad);
         _forget.Cancel(squad);
     }
@@ -618,6 +725,8 @@ public sealed class SquadMemory
             if (other.Entry is { } e) StoreFaction(squad, other.Faction, new Entry { Time = e.Time, Long = e.Long, Short = e.Short });
             if (other.TempAlly) SetAlly(squad, other.Faction);
         }
+
+        AddAbsent(squad, data.Absent);
     }
 
     /// <summary>
@@ -674,7 +783,7 @@ public sealed class SquadMemory
         _index.Remove(key);
         _protected.Remove(key);
         if (group.Own.Count <= ForgetAbove) _forget.Cancel(key.Squad);
-        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(key.Squad);
+        if (group.IsEmpty) DropSquad(key.Squad);
     }
 
     /// <summary>
@@ -726,7 +835,60 @@ public sealed class SquadMemory
         if (_player.ContainsKey((faction, squad)) || !_groups.TryGetValue(squad, out var group)) return;
 
         group.Factions.Remove(faction);
-        if (group.Own.Count == 0 && group.Factions.Count == 0) DropSquad(squad);
+        if (group.IsEmpty) DropSquad(squad);
+    }
+
+    #endregion
+
+    #region People not made yet
+
+    /// <summary>
+    /// The squads that remember someone not made yet (a derived index, not hashed).
+    /// </summary>
+    readonly SortedSet<int> _absentSquads = [];
+
+    /// <summary>
+    /// Adds to what the squad remembers of people not made yet.
+    /// </summary>
+    void AddAbsent(int squad, List<SquadMemoryData.AbsentItem> items)
+    {
+        if (items.Count == 0) return;
+
+        GroupOf(squad).Absent.AddRange(items);
+        _absentSquads.Add(squad);
+    }
+
+    /// <summary>
+    /// The squads remember as themselves the people who are in the world now: <paramref name="inWorld"/> gives the characters a handle names, one or
+    /// every member of a squad; none while they are not made.
+    /// </summary>
+    internal void Meet(Func<Hand, List<CharacterId>> inWorld)
+    {
+        foreach (int squad in _absentSquads.ToArray())
+        {
+            var absent = _groups[squad].Absent;
+            absent.RemoveAll(item =>
+            {
+                var met = inWorld(item.Who);
+                foreach (var who in met) Merge((squad, who), item);
+
+                return met.Count > 0;
+            });
+            if (absent.Count == 0) _absentSquads.Remove(squad);
+        }
+    }
+
+    /// <summary>
+    /// Adds what the squad remembered of a person to its own entry: every tag of both, the later time.
+    /// </summary>
+    void Merge((int Squad, CharacterId Who) key, in SquadMemoryData.AbsentItem item)
+    {
+        var entry = Own(key.Squad, key.Who);
+        entry.Time = Math.Max(entry.Time, item.Time);
+        entry.Long |= item.Long;
+        entry.Short |= item.Short;
+        Noted(key.Squad, entry);
+        if ((entry.Short >> MemoryTag.TempEnemy & 1) != 0) _tempEnemySquads.Add(key.Squad);
     }
 
     #endregion
@@ -767,6 +929,26 @@ public sealed class SquadMemory
         }
 
         HashOtherFactions(ref hasher);
+        HashAbsent(ref hasher);
+    }
+
+    /// <summary>
+    /// Adds what the squads remember of people not made yet (nothing when everyone is).
+    /// </summary>
+    void HashAbsent(ref StateHasher hasher)
+    {
+        foreach (int squad in _absentSquads)
+        {
+            foreach (var item in _groups[squad].Absent)
+            {
+                hasher.Add(squad);
+                hasher.Add(item.Who.C);
+                hasher.Add(item.Who.I);
+                hasher.Add(item.Time);
+                hasher.Add((ulong)item.Long);
+                hasher.Add((ulong)item.Short);
+            }
+        }
     }
 
     /// <summary>
@@ -833,6 +1015,17 @@ public sealed class SquadMemoryData
     public List<FactionItem> Others { get; } = [];
 
     /// <summary>
+    /// What a loaded save's squad remembers of someone not made yet: the handle as saved (a character's, or the original's key of a whole squad), the
+    /// game hour of the last note and the tag bits.
+    /// </summary>
+    public readonly record struct AbsentItem(Hand Who, double Time, uint Long, uint Short);
+
+    /// <summary>
+    /// An item per remembered character or squad of the save that is not made yet.
+    /// </summary>
+    public List<AbsentItem> Absent { get; } = [];
+
+    /// <summary>
     /// A copy that shares nothing with this one (the items are values).
     /// </summary>
     public SquadMemoryData Copy()
@@ -840,6 +1033,7 @@ public sealed class SquadMemoryData
         var copy = new SquadMemoryData { Player = Player, TempAlly = TempAlly };
         copy.Entries.AddRange(Entries);
         copy.Others.AddRange(Others);
+        copy.Absent.AddRange(Absent);
         return copy;
     }
 }
