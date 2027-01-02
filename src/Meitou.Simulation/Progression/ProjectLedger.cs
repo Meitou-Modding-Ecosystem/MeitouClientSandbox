@@ -12,6 +12,11 @@ namespace Meitou.Simulation.Progression;
 sealed class ProjectLedger
 {
     /// <summary>
+    /// Arena results and the current tournament.
+    /// </summary>
+    public ArenaBook Arena { get; set; } = new();
+
+    /// <summary>
     /// Completed tiers.
     /// </summary>
     public int Tier { get; set; }
@@ -70,6 +75,11 @@ sealed class ProjectLedger
     /// Permanent admin awards by server identity, independent of clan membership.
     /// </summary>
     public Dictionary<string, int> Awards { get; init; } = [];
+
+    /// <summary>
+    /// Permanent admin-granted custom titles by server identity, independent of clan membership.
+    /// </summary>
+    public Dictionary<string, List<CustomTitle>> CustomTitles { get; init; } = [];
 
     /// <summary>
     /// Proofs and display settings by faction and player (<see cref="MemberKeyOf"/>).
@@ -206,6 +216,11 @@ sealed class Charter
     /// Leased insignia.
     /// </summary>
     public int Badge { get; set; }
+
+    /// <summary>
+    /// Name of the selected custom title when <see cref="Badge"/> is <see cref="ChatBadge.Custom"/>.
+    /// </summary>
+    public string CustomTitle { get; set; } = "";
 
     /// <summary>
     /// Hide the insignia without losing the remainder of the lease.

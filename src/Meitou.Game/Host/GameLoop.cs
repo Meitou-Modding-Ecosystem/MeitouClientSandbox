@@ -123,6 +123,11 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     (bool? Look, bool Given) _savedLook;
 
+    /// <summary>
+    /// Whether <see cref="DlssOffWhereUnsupported"/> has already logged replacing DLSS on this run.
+    /// </summary>
+    bool _dlssOffLogged;
+
     // The cinematic camera and the squad tour; while either holds the drawn camera the rig's state is not applied.
     /// <summary>
     /// The cinematic camera.
@@ -447,6 +452,7 @@ sealed class GameLoop(GameHost host)
         _frameGenerationLoaded = _display.ActiveFrameGeneration;
         host.Streamline = _display.Streamline;
         host.Ngx = _display.Ngx;
+        DlssOffWhereUnsupported();   // known once the device is made, so before the world is built on it
         _window = _headless ? null : _display.Window!;
         _screen = _window is null || Mac is not null ? null : new GameScreen(_window, _display, host.Config, ChosenMonitor);
         return _display;
@@ -776,6 +782,7 @@ sealed class GameLoop(GameHost host)
         if (_panel is not null && !_lowEnd) ApplySavedSwitches(args);
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
+        DlssOffWhereUnsupported();   // a saved DLSS: it was the start value where it cannot run too
         if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
     }
 
@@ -811,6 +818,19 @@ sealed class GameLoop(GameHost host)
         }
 
         if (!RunOnlySettings.SwitchesOnCommandLine(args)) _panel.Tiers.ApplySavedPreset(SliderOverridden);
+    }
+
+    /// <summary>
+    /// DLSS is the anti-aliasing's start value; on a GPU that cannot run it the choice becomes FSR or TAA, which ran in its place anyway
+    /// (<see cref="VendorUpscalers.TakeDlssOff"/>), and the log says so once.
+    /// </summary>
+    void DlssOffWhereUnsupported()
+    {
+        if (VendorUpscalers.TakeDlssOff(host.WorldOptions.Post.Upscale, host.Streamline, host.Ngx) is not { } instead) return;
+        if (_dlssOffLogged) return;
+
+        _dlssOffLogged = true;
+        Console.WriteLine($"upscaler  DLSS cannot run on this GPU: the anti-aliasing is {instead.ToString().ToUpperInvariant()} instead");
     }
 
     /// <summary>
@@ -1541,7 +1561,7 @@ sealed class GameLoop(GameHost host)
         }
 
         host.Player.UiVisible = PanelLive() && !host.GameOptions.NoPopulation;
-        bool select = physical is { } pressed && host.Input.PlayerButton(pressed) == EngineButton.Left;   // the Select button, whichever it is bound to
+        bool select = physical is { } pressed && host.Input.InterfaceButton(pressed) == EngineButton.Left;   // the interface's left button
         if (PanelLive() && physical is { } settingsButton && _panel?.MouseDown(at, settingsButton) == true)
         {
             _panelDrag = true;
@@ -1565,8 +1585,9 @@ sealed class GameLoop(GameHost host)
             // Ctrl and Highlight (Alt) with the right button: pick up / put down and loot (docs/game/ui-input.md, Meitou's carry bindings).
             bool ctrl = Held(SilkKey.ControlLeft, SilkKey.ControlRight);
             bool alt = host.Input.HighlightHeld();
-            if (host.Input.SharedPointerDown(button, at, _shiftDown, ctrl, alt)) return;
-            if (host.Player.MouseDown(host.Input.PlayerButton(button), at, _shiftDown, ctrl, alt)) return;
+            var seen = host.Input.PressedButton(button, at);
+            if (host.Input.SharedPointerDown(button, seen, at, _shiftDown, ctrl, alt)) return;
+            if (host.Player.MouseDown(seen, at, _shiftDown, ctrl, alt)) return;
             host.Session.Input.SetMouseButton(button, true);
         }
     }
@@ -1681,12 +1702,12 @@ sealed class GameLoop(GameHost host)
         }
 
         bool cinemaDrag = _cinema.MouseUp();
-        bool selectUp = physical is { } lifted && host.Input.PlayerButton(lifted) == EngineButton.Left;
+        bool selectUp = physical is { } lifted && host.Input.InterfaceButton(lifted) == EngineButton.Left;
         bool pickerRelease = selectUp && host.Sandbox.SandboxPicker?.MouseUp(at) == true;
         bool suppressPlayerUp = host.Transitions.Covered || cinemaDrag || pickerRelease || _panelDrag || _debugMenuClick
             || _panel?.Modal == true;
         if (physical is { } released && !host.Input.SharedPointerUp(released, allowClick: !suppressPlayerUp) && !suppressPlayerUp)
-            host.Player.MouseUp(host.Input.PlayerButton(released), at, _shiftDown);
+            host.Player.MouseUp(host.Input.ReleasedButton(released), at, _shiftDown);
         _debugMenuClick = false;
         _panel?.MouseUp(at, physical);
         _panelDrag = false;
@@ -1800,7 +1821,12 @@ sealed class GameLoop(GameHost host)
         RepeatEditKey();
         double now = _frame.Elapsed.TotalSeconds, dt = now - _last;
         _last = now;
+        bool loading = host.Transitions.UnpacedLoading;
         double frameDt = BeginFrameTime(dt);
+
+        // A headless reveal can follow a slow upload or HUD build. None of that covered time belongs to the first live tick.
+        if (loading && !host.Transitions.Covered) (dt, frameDt) = (0, 0);
+
         AdvanceWorld(frameDt);
         MoveCamera(dt);
         host.AgentChannel.PollControl();
@@ -1850,6 +1876,8 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     double FramePeriod()
     {
+        if (host.Transitions.UnpacedLoading) return 0;
+
         if (Mac is { InBackground: true } mac && !Unpaced && !host.WorldOptions.HiddenWindow)
             return BackgroundPacing.Period(_display.VSync, _fpsLimit, mac.RefreshRate);
 
@@ -2189,12 +2217,8 @@ sealed class GameLoop(GameHost host)
             && !host.ScreenshotRequested && takeFile is null;
         bool outlining = host.Config.HoverOutline && outlines;
         if (host.Gpu.HoverOutline is { } renderer) renderer.Tints = host.Config.OutlineTint;
-        if (outlining && highlighting)
-            host.Gpu.HoverKeys = [.. host.Player.PointerPanel.HighlightTargets(host.Camera.Target, host.Session.HighlightReach)
-                .Select(t => (host.Characters.DrawKey(t.Id), t.Colour))];
-        else
-            host.Gpu.HoverKeys = outlining && pointerWorld && host.Player.PointerPanel.HoverTarget is { } hover
-                ? [(host.Characters.DrawKey(hover.Id), hover.Colour)] : [];
+        host.Gpu.HoverKeys = outlining ? host.Characters.HoverKeys(host.Player, highlighting, pointerWorld) : [];
+
         // Photo mode's Pose tab outlines the chosen character (never in a saved picture).
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
@@ -2442,9 +2466,11 @@ sealed class GameLoop(GameHost host)
     {
         // Hidden by F7, the cinema's clean picture and in recorded frames.
         bool revealing = host.Loader.Screen is { Exiting: true } && host.Transitions.ActiveSceneLoad is null && !host.Transitions.Warming && host.Transitions.SkyArrival is null;
-        // Bake/upload menu surfaces, fonts and pipelines behind the opaque cover, before timing the reveal.
-        bool warmTitleUi = host.Transitions.Warming && host.Player.TitleOpen && host.Transitions.SkyArrival is null;
-        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmTitleUi);
+
+        // Bake menu surfaces, fonts and pipelines behind the opaque cover. Offscreen there is no animated reveal to prepare the HUD.
+        bool warmUi = host.Transitions.Warming && host.Transitions.SkyArrival is null
+            && (host.Player.TitleOpen || host.Transitions.HeadlessView && host.Transitions.MeasuresPace);
+        bool ui = !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && (!covered || revealing || warmUi);
         host.Player.UiVisible = ui && !host.GameOptions.NoPopulation;
         host.ScreenshotRequested = false;
 
@@ -2543,6 +2569,7 @@ sealed class GameLoop(GameHost host)
         }
         if (host.Player.WorldMap.MapPick is not null && host.Player.WorldMap.MapTabShown) host.DebugMenu.DrawMapPickHint(overlay, size.X, size.Y);
         if (host.DebugMenu.ExplodeClickOn) host.DebugMenu.DrawExplodeClickHint(overlay, size.X, size.Y);
+        if (host.DebugMenu.HealClickOn) host.DebugMenu.DrawHealClickHint(overlay, size.X, size.Y);
         if (host.DebugMenu.InspectorMenuOpen) host.DebugMenu.DrawInspectorMenu(overlay, size.X, size.Y, panelsBottom);
         if (host.DevConsoleHost.ConsoleOpen) host.DevConsoleHost.DrawConsole(overlay, size.X, size.Y);
         host.DebugMenu.Profiler?.Draw(overlay, size.X, size.Y);
@@ -2849,14 +2876,14 @@ sealed class GameLoop(GameHost host)
     /// Draws and saves the tiled shot of <c>screens.cfg</c>'s <c>multiplier</c> n (docs/game/ui-input.md "Screenshots"): the world alone, no
     /// interface, n x n tiles of window size, each drawn with the camera frustum offset to it (<see cref="ViewWindow"/>) and blitted into one
     /// picture n times the window in each direction, as the original does. Screen-space effects therefore keep the window's pixel scale. Each tile
-    /// is drawn <see cref="TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
+    /// is drawn <see cref="GameScreenshots.TileGuard"/> pixels larger on every side and cropped, so what samples neighbours (ambient occlusion, bloom) has them at
     /// the tile's border; its temporal history is dropped and warmed up again. The exposure of the live view is pinned for the whole shot, as the
     /// original zeroes the adaptation rate. Handed to the screenshot writer (<see cref="ScreenshotWriter"/>).
     /// </summary>
     void SaveTiles(GpuContext context, int n, int width, int height)
     {
         var post = host.Gpu.Post!;
-        int warm = post.WarmupFrames, guard = TileGuard(width, height), tw = width + 2 * guard, th = height + 2 * guard;
+        int warm = post.WarmupFrames, guard = GameScreenshots.TileGuard(width, height), tw = width + 2 * guard, th = height + 2 * guard;
         var (adapted, _) = post.ReadExposure();
         if (!float.IsNaN(adapted)) post.HoldExposure(adapted, n * n * (warm + 1) + 2);
         var live = post.Target;
@@ -2877,7 +2904,7 @@ sealed class GameLoop(GameHost host)
                         context.EndFrame();   // headless frames: the window's own frame was presented already
                     }
                     context.Finish();
-                    BlitTile(FramebufferCapture.ReadPicture(context, tile, tw, th), tw, guard, picture, n * width,
+                    GameScreenshots.BlitTile(FramebufferCapture.ReadPicture(context, tile, tw, th), tw, guard, picture, n * width,
                         column * width, row * height, width, height);
                 }
         }
@@ -2940,21 +2967,6 @@ sealed class GameLoop(GameHost host)
             post.Target = live;
             post.ResetHistory();
         }
-    }
-
-    /// <summary>
-    /// The guard band of a tiled shot's tiles: an eighth of the height, at least 16 pixels.
-    /// </summary>
-    static int TileGuard(int width, int height) => Math.Max(16, Math.Min(width, height) / 8);
-
-    /// <summary>
-    /// Copies the middle <paramref name="width"/> x <paramref name="height"/> of a drawn tile (<paramref name="guard"/> pixels of guard round it)
-    /// into the picture at (<paramref name="x"/>, <paramref name="y"/>).
-    /// </summary>
-    static void BlitTile(byte[] tile, int tileWidth, int guard, byte[] picture, int pictureWidth, int x, int y, int width, int height)
-    {
-        for (int r = 0; r < height; r++)
-            tile.AsSpan(((r + guard) * tileWidth + guard) * 4, width * 4).CopyTo(picture.AsSpan(((y + r) * pictureWidth + x) * 4));
     }
 
     /// <summary>

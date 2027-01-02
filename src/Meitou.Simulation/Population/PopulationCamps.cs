@@ -59,6 +59,7 @@ public sealed partial class PopulationSystem
         if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(layout.Drops);
 
         var furniture = ResidentNests(world, site, layout);
+        world.Fixtures.AddSavedTownCages(world, _data, layout, site);
         if (!layout.IsEmpty) StandCamp(world, camp, layout, owner, at, town.Id, site.Index, fresh: true, furniture);
         else if (world.NestBuildings.RecordOf(camp) is not null) FoldCamp(world, camp);
     }
@@ -80,19 +81,18 @@ public sealed partial class PopulationSystem
         CampGround? ground = null;
         foreach (var home in site.Buildings)
         {
-            string templateId = world.Fixtures.ResidentsTemplate(home);
-            housed.Add(templateId);
+            housed.Add(world.Fixtures.ResidentsTemplate(home));
             housed.Add(home.ResidentsTemplate);
-            if (campFree.Contains(home.Key) || _data.Db.Find(templateId) is not { } template) continue;
+            if (campFree.Contains(home.Key)) continue;
 
-            var nests = template.GetReferences(NestLinks);
+            var nests = NestsOf(world, _data, home);
             if (nests.Count == 0) continue;
 
             bool fresh = !world.SavedZones.Contains(home.Zone);
             var ray = PlacementRayOf(world, home, layout, ground ??= new CampGround(world, _data, site));
-            foreach (var link in nests)
+            foreach (string id in nests)
             {
-                var nest = NestAt(world, home.Position, link.TargetStringId, HomeCampPrefix(site.Index, home.Key) + $"{link.TargetStringId}:", ray);
+                var nest = NestAt(world, home.Position, id, HomeCampPrefix(site.Index, home.Key) + $"{id}:", ray);
                 if (nest is not null) Merge(layout, nest, fresh, home, HomeFurniture(furniture, home.Key));
             }
         }
@@ -100,6 +100,12 @@ public sealed partial class PopulationSystem
         if (!campFree.Contains(TownCamps.Centre)) layout.Drops.AddRange(HomelessNestDrops(world, site, housed));
         return furniture;
     }
+
+    /// <summary>
+    /// The ids of the nests that lie round <paramref name="home"/>: those its resident template names (none for an empty home).
+    /// </summary>
+    internal static List<string> NestsOf(World world, PopulationData data, TownBuilding home) =>
+        data.Db.Find(world.Fixtures.ResidentsTemplate(home))?.GetReferences(NestLinks).Select(static l => l.TargetStringId).ToList() ?? [];
 
     /// <summary>
     /// The furniture list of home <paramref name="key"/> in <paramref name="furniture"/>, made when it has none yet.
@@ -146,10 +152,7 @@ public sealed partial class PopulationSystem
         if (_data.Sight is not { } sight || world.NestBuildings.RecordOf(NestBuildings.TownCamp(site.Index)) == site.Town.Id) return null;
 
         var nests = site.Buildings
-            .Select(world.Fixtures.ResidentsTemplate)
-            .Distinct(StringComparer.Ordinal)
-            .SelectMany(t => _data.Db.Find(t)?.GetReferences(NestLinks) ?? [])
-            .Select(n => n.TargetStringId)
+            .SelectMany(home => NestsOf(world, _data, home))
             .Distinct(StringComparer.Ordinal)
             .ToList();
         if (nests.Count == 0) return null;
@@ -345,7 +348,7 @@ public sealed partial class PopulationSystem
     /// The homes of <paramref name="site"/> no camp is laid round: a human faction's, but not one it has only by a code mod's claim while the people
     /// kept there live in it, and those whose camp was cleared (<see cref="TownSite.ClearedCamps"/>, <see cref="TownCamps.Centre"/> among them).
     /// </summary>
-    HashSet<string> CampFreeHomes(World world, TownSite site)
+    internal HashSet<string> CampFreeHomes(World world, TownSite site)
     {
         var free = _data.PlayerFactionsOf(world).Any(f => f >= 0) ? _data.PlayerOwnedIn(world, site.Index) : [];
         if (free.Count > 0 && site.Claim?.Faction is not null)

@@ -24,14 +24,9 @@ public static class TownLookup
     /// </summary>
     public static int NearestKey(World world, Vector3 at)
     {
-        int found = 0;
-        float best = float.MaxValue;
         var here = new Vector2(at.X, at.Z);
-        foreach (var t in world.Buildings.Towns)
-        {
-            float d = Vector2.DistanceSquared(new Vector2(t.Position.X, t.Position.Z), here);
-            if (d < best) (found, best) = (t.Number, d);
-        }
+        var (town, best) = world.Buildings.NearestTown(here);
+        int found = town?.Number ?? 0;
 
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return found;
 
@@ -52,7 +47,7 @@ public static class TownLookup
             if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
 
             float distance = Vector2.Distance(new Vector2(town.Position.X, town.Position.Z), new Vector2(at.X, at.Z));
-            if (distance > town.Town.Radius || distance >= bestDistance) continue;
+            if (distance > town.Radius || distance >= bestDistance) continue;
 
             (closest, bestDistance) = (town.Index, distance);
         }
@@ -209,6 +204,34 @@ public static class TownLookup
     /// </summary>
     internal static string? ParentKeyOf(World world, BuildSite site) =>
         site.Parent is { Length: > 0 } parent ? HostKeyOf(world, site, parent) : null;
+
+    /// <summary>
+    /// The zone whose file a save being written lists <paramref name="site"/> in: that of the building it stands in, which can reach over a zone
+    /// border (docs/formats/save.md "Player-built buildings"), else its own (<see cref="BuildSite.OwnFileZone"/>).
+    /// </summary>
+    internal static ZoneCoordinate FileZoneOf(World world, BuildSite site)
+    {
+        const int maxDepth = 64;
+        var current = site;
+        for (int depth = 0; depth < maxDepth; depth++)
+        {
+            if (ParentKeyOf(world, current) is not { } host || host == current.Id) return current.OwnFileZone;
+            if (world.Buildings.Find(host) is { } built)
+            {
+                current = built;
+                continue;
+            }
+
+            return BuildingKey.ZoneOf(host) ?? current.OwnFileZone;
+        }
+
+        return current.OwnFileZone;
+    }
+
+    /// <summary>
+    /// <paramref name="site"/>'s <see cref="BuildingKey"/> in a save being written (<see cref="FileZoneOf"/>).
+    /// </summary>
+    internal static string FileKeyOf(World world, BuildSite site) => BuildingKey.Of(FileZoneOf(world, site), site.Id);
 
     /// <summary>
     /// The one way to read which building <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of

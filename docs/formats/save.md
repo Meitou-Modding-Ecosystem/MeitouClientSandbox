@@ -111,9 +111,13 @@ GAMESTATE_BUILDING `<id>-S23` carrying `name`, `owner faction ID`, `floornum`, `
 The list is not always the position's zone: the original lists a piece in its house's zone, also where the house reaches over the border, and
 the piece's `handle` names that zone's container (**Observed** in two saves of the original: ten pieces of a house listed in 20.32 stand in
 20.33, #493; 14 of a house listed in 20.32 stand in 21.32, #4756). Its state, inventory and items are in the file that lists it, so Meitou reads them
-by that zone (`BuildSite.LoadedKey`) and lists the site there again (`BuildSite.FileZone`), which keeps its handle and all that names it; a new
-site, or one moved to another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
+by that zone (`BuildSite.LoadedKey`). It lists a site in a building in that building's file, whichever zone the site stands in
+(`TownLookup.FileZoneOf`), any other in the file that listed it, which keeps its handle and all that names it; a new site outdoors, or one moved to
+another zone since the load, goes to its position's zone. A save lists a site once: entries in other files are dropped, and
 on load a copy outside the position's zone loses to one inside it.
+**Verified** live (1.0.65, a Longhouse across a zone border): furniture listed in the zone beside its house's shows at first, but the original saves it into the
+house's file and leaves the old entry, so the next load has each piece and its contents twice. When the furniture's zone loads before its house's (the squad on that
+side), the pieces are gone at once with their contents, and stay gone.
 A site of a faction no player plays (what stands in a house sold back to its city) keeps the player's `owner faction ID` and names its owner in
 the string `meitou site owner`; without the key it is the player's.
 **Observed**, native 1.0.68 authored-fixture load/save: an outdoor player placement's raw instance Y is a terrain offset (0 places it on
@@ -122,7 +126,7 @@ Indoors, `player furniture Y offset` is child world Y minus the parent's origin 
 interiors). Zero makes the loader use raw instance Y as the parent-relative offset instead (**Observed**, eight authored placements
 crossing raw encodings and offsets on two floors). Nonzero offsets preserve placement independently of raw instance Y; zero with an
 absolute raw Y raises furniture by that absolute value. Meitou writes both indoor height fields parent-relative, outdoor instance Y
-terrain-relative, and reads absolute `world Y pos` back for its own buildings; the original never reads it ([placement height](zones.md#placement-height)). Native save output can have absolute indoor instance Y.
+relative to the building ground or the building it is mounted on, and reads absolute `world Y pos` back for its own buildings; the original never reads it ([placement height](zones.md#placement-height)). Native save output can have absolute indoor instance Y.
 **Observed**, native 1.0.68 load/save of eight placements written by Meitou: offsets 0, -1.5, 8 and 32 all retained their exact parent-relative heights.
 Its doors get the door keys of [locks](../game/locks.md#save-keys), each door's own `construction progress<i>` and `is complete<i>` among
 them: the original writes every door of every building, unfinished ones too (**Verified**, `FUN_140552320`; its quicksave of an unfinished
@@ -164,7 +168,7 @@ the 166 player buildings whose BUILDING the data lacks, as the original does ([p
 
 **Town machines** (Meitou `Saving/TownMachineSave`, [NPC town machines](../game/buildings-production.md#npc-town-machines)): as the original, a town building's machine writes `resource mult`, `production amount`, `consumption amount-<k>` and a farm's [farm keys](../game/buildings-production.md#farming) into the building's GAMESTATE_BUILDING of its zone file, and its items (machine inventory sections above) into the INVENTORY_STATE the building's instance lists, a new one `<n>-zone<X>.<Y>-INGAME` listed first ([production](../game/buildings-production.md#production) save keys); not the power keys (a town's generators are not its machines) nor the status (not saved, a load starts at 2). A machine reads them back when it is made (its town registering), so the original's NPC mine states load too. A layout object's machine (a house's battery bank, refinery or hydroponic farm, [layout objects](../game/buildings-production.md#npc-town-machines)) uses the original's own entry for that object: the building-list entry of its record within 1 unit of it (**Observed**: one game's Stack Battery Bank entry `10406-zone20.28-INGAME` stands at Meitou's placement of the house's Power Station layout), read only from a zone that loads (not `imported`), with `power on` and `batterycharge` for a battery bank (`FUN_1402a1750`), and written back into that entry with `batterycharge`; **Observed** (headless, that game): a capture with the bank's charge set writes only that float of the entry, and a load reads it back. A bench's queue is read back too. A machine with no entry (a house without `serialised interior`: the original makes that interior again from its layout) that is no longer as it was made has its house's interior written for it ([zone files](#zone-files), `MachineSave.Differs`: items, a started unit, a drawn input, a bench's queue, a farm's harvested plants; not a farm's growth or a bank's charge alone). Any other saves nothing and loads new, its banks empty, and so does a ruin's or a bought house's (a save removes their entries) and one of a house the player's faction owns; CAMERA keys naming a layout object are dropped. A machine whose building has no state record in the save keeps Meitou-only keys on CAMERA, which older Meitou saves wrote for every town machine and which are still read before the first tick: string `meitou tm<i>` (the building's run-time key), int `meitou tm<i> st` (status), float `meitou tm<i> out` (progress), int `meitou tm<i> outn` (output items), int `meitou tm<i> in<k>` and float `meitou tm<i> lv<k>` (items and level of input k); a farm's as float `meitou tm<i> pg` (`plant growth`), `pd` (`plant death`), `ps` (`plant start`), `pt` (`save time`) and int `ph` (`plants harvested`), the plants set as a player farm's load sets them (a save without them keeps the random start); a key naming no town building is dropped.
 
-**Rock machines** (Meitou `Saving/RockMachineSave`, #596): a worked rock (a natural site, [rocks](../game/buildings-production.md#resources)) has no zone state, so its machine is Meitou-only keys on CAMERA: string `meitou rock<i>` (the natural site id), bool `meitou rock<i> own` (claimed by the player's faction), int `meitou rock<i> town` (player town number, absent: none), and the town machines' `st`, `out`, `outn`, `in<k>`, `lv<k>`. Read back before the first tick; the machine waits for the foliage to place its rock again. An id naming no rock BUILDING is dropped.
+**Rock machines** (Meitou `Saving/RockMachineSave`, #596): a worked rock (a natural site, [rocks](../game/buildings-production.md#resources)) has no zone state, so its machine is Meitou-only keys on CAMERA: string `meitou rock<i>` (the natural site id), bool `meitou rock<i> own` (claimed by the player's faction), int `meitou rock<i> town` (player town number, absent: none), ints `meitou rock<i> outpost` and `meitou rock<i> outpost serial` (the container and serial of that town's handle, read before the number: a load numbers the towns anew), and the town machines' `st`, `out`, `outn`, `in<k>`, `lv<k>`. Read back before the first tick; the machine waits for the foliage to place its rock again. An id naming no rock BUILDING is dropped.
 
 **Platoon mission town** (Meitou key `meitou mission town` on a roaming or stored platoon record: the TOWN id of the town its package was taking it to when it left the world, absent: none; read back as `Platoon.Target`, which a TRAVEL_TARGET stand-in heads for).
 
@@ -208,7 +212,7 @@ No extra instance or outpost is created. **Verified** by `HouseRepairTests` agai
 and a save/read round trip. Persistent job targets use its zone-qualified identity; queued work orders are saved as the [order queue](#order-queue).
 **Building condition** (Meitou float `meitou condition` on a town building's GAMESTATE_BUILDING, absent: whole): the condition 0 to 1 code mods'
 damage left (`FixtureRegistry.Condition`, [modding](../modding.md) "Damaging town buildings"), written for every building with one below 1 and
-dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a level-file ruin a mod stood up:
+dropped from the others; 0 with `destroyed` true is a ruin a mod made. Bool `meitou stood up` (absent: false) marks a ruin a mod stood up:
 its saved `destroyed` false then holds, as a repair's does (`FixtureRegistry.SavedDestroyed`); dropped when it is ruined again. **Verified** by
 `TownBuildingDamageTests` (save/read round trips). The original ignores both keys.
 **Bought or taken over**: a level building a human faction bought or was given, in this session or an earlier one, is written with `destroyed` as it
@@ -221,6 +225,13 @@ ends, and the next save has a finished building: the bool dropped, progress and 
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null
 `residents` link as for a bought house; the loader registers it as the player's property (any building, not only a house) and keeps its interior, where a
 player owner alone counts as a bought, emptied house. **Verified** by `BuildingTakeOverTests` (save/read round trip). The original ignores the key.
+Some level buildings (lights, market stalls, fences) have instance ids of the placed pattern `<n>-zone<X>.<Y>-INGAME` (**Observed**, base game); the
+key keeps a taken-over one from being read, or removed, as a placed building.
+Its layout names are written as they are now (`interior layout name`, `exterior layout name`), and when a town change chose the faction whose building
+swaps furnished it, that faction's id as `meitou furniture owner` (Meitou string, absent: the level's; dropped once no human faction has the building):
+containers, locks and beds are keyed by each piece's running number after the swaps, and a human faction's building gets no residents to choose it
+from again. A level ruin that was stood up and taken over loads standing. **Verified** by `TownOverrideSaveTests` (save/read
+round trips, synthetic town).
 
 Save runtime state, derive definitions/race/gear/material/terrain from merged base/mod data,
 regenerate unsaved foliage/weather particles. Reused declared type IDs do not imply declared
@@ -792,7 +803,8 @@ saved look.
 ### NPC platoons (Meitou mapping)
 
 The optional [NPC shopping](../simulation.md#npc-shopping) budget stores the last purse check as the PLATOON integer
-`meitou shopping day` alongside `money`. Absent before the first eligible check.
+`meitou shopping day` alongside `money`. [Daily restock](../simulation.md#daily-restock-meitou-only) stores an animal seller's
+last stock check in `meitou animal restock day`. Each key is absent until its first eligible check.
 
 A load first gives each placed town the save has no state of a fresh one with its level state's handle, as the import does (`SaveLoader.AddLackingTowns`):
 without one nothing of the town is saved (`started`, discovery, its residents' `hometown`), so it made its residents again at every load. **Observed** (#2047,
@@ -860,9 +872,11 @@ PLATOON keys (**Verified**):
   every NPC squad it writes (`SaveCapture.KeepsDead`): a squad of no platoon (wild, stray, or a town's) is declared dead with no one left alive unless it is a
   town's or nest's whose template `regenerates` and whose site is not `ded`, and its place is then where its last member died; a save's platoon that loaded with
   only its dead (made as corpses with no squad) counts as declared dead at its saved place, its decayed corpses leaving the list; a declared-dead one not made
-  yet since the load counts as loaded at its saved place (the original makes the loaded zones' platoons active at load); one unloaded since (a campaign's
-  stand-in or stored squad) is dropped. **Observed** (headless, #860, two save/load rounds each): 21 Holy Nation soldiers of a platoon and two wild
-  squads of 13 and 7, killed beside the player, load back as corpses where they fell, also when the second save is made 5 ticks after the load; Squin's wiped `regenerates` gate guards, saved with
+  yet since the load counts as loaded at its saved place with the living of the save (the original makes the loaded zones' platoons active at load); one
+  unloaded since (a campaign's stand-in or stored squad) is dropped. The original does save living people in platoons with `dead` set: 126 such squads in
+  38 of 142 of its saves, for example a slaver with a captive and ten Dust Bandits, still there in saves it wrote later (**Observed**).
+  **Observed** (headless, #860, two save/load rounds each): 21 Holy Nation soldiers of a platoon and two wild squads of 13 and 7,
+  killed beside the player, load back as corpses where they fell, also when the second save is made 5 ticks after the load; Squin's wiped `regenerates` gate guards, saved with
   the player 1400 away, are made afresh at the load; with the player over 500 away at the second save, the soldiers are
   dropped; knocked-out NPCs round-trip either way. Meitou (`SaveLoader.Unmade`, engine rule): only a file-less, never-activated town platoon with `char count` > 0 and a BUILDING
   `homebuilding` becomes a stand-in made from its template on activation (in the player's box at load, else after its 5 s dwell, `PopulationSystem.ActivatesAtLoad`);
@@ -887,6 +901,12 @@ PLATOON keys (**Verified**):
   slaves obeying that squad (`SlaveMaster`), keeping read entries the save still holds whose master it does not know (a character it did not write,
   or a slave still waiting for its listed master); at load a listed slave takes the listing platoon's squad as master, and its faction as owner when it has none, over its `slaver`
   handle, which decides only for an unlisted slave or one whose listing platoon is gone.
+- A platoon with a `homebuilding` of type 0 owns it: `owned stuff count` 1 and `owned0` the same handle; one without has 0 (**Observed**: 6563 and 3915
+  platoons of saves the original wrote, no exception). The load (`FUN_140624640`) restores the list as it is saved and does not add the home. With the home
+  missing from it (**Observed** live in Stack, 1.0.65, one save with only these keys changed, against an original save): residents on 43 Staying home
+  stand in the middle of the house instead of operating its furniture, the church's staff do not stay home at all, and when the player buys the house the
+  one at home stays in it, aimless, while the squad loses its home all the same. An entry naming another building does the same as none; the price and a
+  shop's window do not change. Meitou adds the missing entry to every platoon it saves (`SaveCapture.WriteOwnedHomes`), an older Meitou save's too.
 - A platoon moved out of a house the player bought, or a code mod took over or ruined: `homebuilding` its new home, else the null handle (C 0, TYPE 11); `owned stuff count` and
   `owned<k>` with that house's entry replaced by the new home, else dropped; `persistent` false when it got no home; `is resident`, `sqt` and
   `hometown` as they were (**Observed**: Squin's `Shek Kingdom_15`, the Longhouse's residents, has the Longhouse as `homebuilding` and `owned0`,
@@ -970,6 +990,20 @@ of the same TOWN within 1 of an earlier one is a twin: its platoons go to the ea
 older Meitou saves, whose load missed such a nest and wrote it again as a new entry (#2653). **Observed** (a multiplayer server's save after several restarts):
 five `Nest of Beak Things` entries at one spot 3 × Mourn's radius out, in another group's cell, with 125 eggs on its 22 places.
 
+#### A town's own nests
+
+A placed town's state lists the nests it scatters as instances `nest<k>` (k from 0): the town itself at its centre when it has `spawn in town centre` (no state), then
+each home whose resident template names a `nest`: target = that TOWN, position = the home's X and Z and its world height, rotation the identity, and one state, a record of type 39
+(STATE, name `0`, id `nest<k>-S27` or `<n>-quick.save-INGAME`) whose only keys are the home building's handle under the prefix `B` (`BTYPE` 0, `BC`, `BCS`, `BI`, `BS`).
+**Verified** against five original saves (Deadhive Overrun, The Hub, Bast, two Lost Libraries, a Ruined Holy Outpost): all 25 entries with a state name a home whose template has that nest.
+Wild nests' states have no list.
+
+The original stands the homes' campfires, seats, torches and poles from this list alone when it loads a town already housed. **Observed** (1.0.65 through KenshiHarness): Deadhive Overrun
+without the list has the 6 poles of its centre, still 6 after the original saved and loaded it again, and 74 with it; The Hub has 7 camp beds without and 23 with it, as in the original's own save.
+
+**Meitou** finds these nests from the housing and does not read the list; saving writes it for each placed town (`TownNestSave`), for homes the save has a building state of, none for a home the
+player owns or a [cleared camp](#folder-and-state-mapping). A list that names the same nests and homes stays as loaded; a save of an earlier version gets its list at the next save.
+
 #### Wiped-out nests
 
 - The original writes no entry for a wiped-out nest: `Nest`'s state maker (`FUN_14036e8f0`, slot 17) returns an empty one when slot 81 (`FUN_140927470`: the
@@ -1029,13 +1063,17 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   have `resource mult` 1, `production amount` and one `consumption amount-<k>` per input section, a bench (10) also `num crafts`, `repeat`,
   `craft partial item size`; `usagenode_<k>` only while used. The house's state names each furniture entry by `internalbuildings-<k>`
   (`FUN_1405547f0`). An item slot's entry targets its ITEM_PLACEMENT_GROUP, with a state of that type under its own `<n>-zone<X>.<Y>-INGAME`
-  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; its height is above the ground
-  (**Observed**, the 5627 groups against their layout slots), and a group made with no parent building adds its zone's ground height to its
-  own (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code).
+  id (`is inside building`, `isInsideBuilding`, `floornum`, `respawn time`, `base data sid`) and no handle; the item it holds is an ITEM record named by
+  the state's one instance, "1" (no states), which has the item's world position and rotation (X and Z the slot's, **Observed**, 174 items); the ITEM has a loose
+  item's keys, `insideBuilding` the house's handle and `ownedby` the residents' leader. Its height is above the
+  [building ground](zones.md#placement-height) (**Verified**, 1.0.65: 1,462 groups the original saved in three towns, one of them over deep water,
+  against their layout slots, all within 0.01), and a group made with no parent building adds its zone's ground height to its own
+  (`FUN_1405534f0`, `FUN_1409b3710`, **Verified** by code). Over deep water the original loads its own saved groups lower, by the depth under the
+  level 100 (**Verified** live: 202 of 202, 18 to 79 units).
   The original keeps a loaded entry as it is saved (**Observed**, harness: a Meitou-written interior of 242 objects and 36 groups loaded and saved
   again came back with the same ids, handles and values, `usagenode_<k>` added).
-- Meitou (`Saving/InteriorSave`) writes a house's interior this way when one of its layout's cages holds a prisoner or one of its machines is
-  no longer as it was made (Town machines, above), and its state has no `serialised interior` 1 (a zone file Meitou
+- Meitou (`Saving/InteriorSave`) writes a house's interior this way when one of its layout's cages holds a prisoner, one of its machines is
+  no longer as it was made (Town machines, above) or one of its containers holds goods, and its state has no `serialised interior` 1 (a zone file Meitou
   made): a standing house that was neither bought nor furnished anew by an override, nor is the player's. The locks are
   the fixtures' (else the house's `meitou lock <i>`), an empty slot's `respawn time` its due hour, new handles take the slots after the
   zone's last, and the machine and furniture-inventory writers then fill the entries as they do the original's. A group's height is taken
@@ -1044,6 +1082,11 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   49 objects and 19 groups and the police station's are written, a reload registers the same fixtures, occupants and container items, and
   a second save writes the same file; (harness) the original loads it with the prisoner "Locked (lvl: 22)", still held an hour later, and
   the shop's chest holding the 3 stacks Meitou saved.
+- An interior the original makes again has empty containers (**Observed**, 1.0.65 live, a new Meitou game saved in Stack with the goods only under
+  `meitou container`: 330 containers, 1 with an item, the traders' purses as saved). Loading does not fill them: with only the platoons' `inventory
+  refresh time` set to the past the traders' containers were filled at the load (109 with goods), the residents' stayed empty; left alone, the
+  traders' came with the next restock a day later. With the interior written the original shows each container as saved (Stack and Squin, 536 of 537; a well fills itself, also in a save of the original).
+  `FurnitureInventorySave.WriteLeft` moves the goods an older Meitou save holds for a town that is not registered now into the entries too.
 - A ruin (`destroyed` true) has no entry inside it: no state names it as `isInsideBuilding` (**Observed**, five
   saves); its `internalbuildings-<k>` handles may name objects that are gone, their slots kept in the slot list
   ([ruins](../game/buildings-production.md#ruined-by-residents)). Meitou (`Saving/RuinSave`): a capture removes each entry inside a town building the
@@ -1072,8 +1115,12 @@ has an override world state (its lists are then replaced) or `0-buildinglist` ho
   only when it is a cage (function 8) with a user (`FUN_140550120`, asked by `FUN_14036c9e0`), whoever it is. A load gives the pole its saved `locked` and `lock lvl` and puts
   the prisoner back (`FUN_140627b30`, or each frame until the pole stands, `FUN_140797ec0`) without locking it. **Observed**, 1.0.65: a player's character that got onto a
   scattered pole and a Dust Bandit put on one, each saved and loaded: held, locked, same level. Keys: `flags` 4, `is inside building` false, Y 0 with the ground's height as `world Y pos`.
-  Meitou writes the same entry for the cages of wild nests only, not of towns (`InteriorSave.WriteNestCages`), also while the nest is out of the world, and the
-  prisoner's `in what` names it.
+  **Observed**, 1.0.65, Deadhive Overrun, a player's character on a pole of the town's own scatter and on one that a home's nest scattered onto the home: 3 loads
+  each held, locked, same level; with the lock opened first, 3 loads held and open. A pole on the ground has the keys above and names the town by its `town` handle
+  (type 13). One on a home is saved as a building inside it: `is inside building` true, `isInsideBuilding` the home, its real Y, `player furniture Y offset` the
+  height above the home's `world Y pos`, `flags` 5, no `town`, and its handle is among the home's `internalbuildings-<k>`.
+  Meitou writes the same entries for the cages of wild nests and towns (`InteriorSave.WriteCampCages`), also while they are out of the world, and the
+  prisoner's `in what` names them. A town's come back at their saved height (`FixtureRegistry.AddSavedTownCages`), and go when the town is replaced.
   Meitou restores saved cages at terrain height when that nest loads at its saved centre, retaining their zone keys and lock states.
   Each takes the place of the closest generated cage of the same record (**engine choice**, `NestFurniture.RestoreCage`). If there
   are too few, the remaining saved cages still stand. An imported pole retained in a Meitou save after escape loads empty and unlocked.
@@ -1132,7 +1179,7 @@ does not name that have a level state and stand inside no building (`SaveZoneBui
 inside another is not added, since a save takes those out of a ruin, a bought house and a home furnished anew; a level state whose handle slot a state of the file holds is written without its
 handle) and makes
 the missing ones from the level data as above, with `town` set to the save's town state `hand` and a new save's town states taking their level `hand`; it writes no
-`serialised interior` but on a ruin's state and on a house that holds a prisoner in one of its layout's cages or a machine no longer as it was made, whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
+`serialised interior` but on a ruin's state and on a house whose interior it writes whole ([above](#zone-files)), no other furniture and no inventories but its town machines' (Town machines, above) and the furniture inventories of a save's entries (above), so the original makes every other interior as for a fresh zone from its `interior layout name` (only the residents differ: the
 saved platoons). A load lays each town building whose saved state names an interior layout out with the saved interior and exterior names (the original generated
 the saved furniture from them; **Observed** headless, one game: 972 such buildings, 117 named otherwise than Meitou's housing, all laid out with the saved names), and a
 save writes them back. A file that lacks level buildings comes from an import (it keeps the removals and the player's buildings only, [Importing a game](#importing-a-game-savemanagerimportgame-fun_140378a30)), from a save made
@@ -1146,6 +1193,11 @@ files. Once time passes a live farm's `save time` is the clock then, as the orig
 the player moved to zone 21.25: after 300 ticks all 13 `save time` values of 21.25 and 22.26 are 197.7247, the capture's clock; a reload saved with no tick keeps every
 zone file byte for byte). Four base-game
 saves (one moved to Admag) keep every zone file byte for byte except door keys added to buildings whose saved state has none (3 files in the one moved, 1 in another).
+Items in the slots of houses (`Saving/PlacedItemSave`, `Saving/SavedPlaces`): a house whose slots are registered (its town was loaded) gets its interior written whole too
+([above](#zone-files)), and in a house with a saved interior each slot's item, or its due hour (0 once past), is written into
+its ITEM_PLACEMENT_GROUP as the original keeps it, one that is as it was read left alone, and not into `1-itemlist`; a load lays it in its slot with its saved pose. The original
+loads them once each, a taken one missing and a dropped one lying (**Observed**, 1.0.65 live: a shop of 24 groups, two rounds through both games). A slot without such a group (a house
+furnished anew by an override, no saved interior) keeps its item in `1-itemlist`.
 Loose items (`Saving/GroundItemSave`, `Data/Save/SaveGroundItems`): a load puts every `1-itemlist` item the data can make on the ground at its saved position and rotation
 (a WEAPON, ARMOUR or CONTAINER turned about Y only is laid as a drop: [placement](../game/carry-loot.md#dropped-item-placement));
 an item dropped in play is written where the host draws it (`SaveCaptureOptions.GroundPoses`), as the original saves the placed pose; a container's contents load into its bag; a save writes each zone's list from the items lying in it, a read item with its own record (unmodelled keys kept), a new one with the key set above minus `uniform`
@@ -1271,6 +1323,8 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
 - GAMESTATE_CHARACTER handle `isindoors`: the building the character is in, on top of it too (`isIndoors`), null outdoors; read back with
   `floor` (`FUN_140626f50`). Meitou writes the building's save handle for `SightMap.LocationOf`, null when the save holds none.
 - GAMESTATE_CHARACTER float `age`: the character's age (1 for people, an animal's growth, [animals](../game/animals.md#ageing)); **Verified** in vanilla saves.
+- **Engine** (`BountySave`). GAMESTATE_CHARACTER string `meitou bounty paid to<k>` stores the multiplayer recipient's faction ID alongside `claim<k>`.
+  An absent or unknown ID leaves the claim in force with an unknown recipient.
 - GAMESTATE_CHARACTER `meitou kidnapped` (bool, held by a kidnapper: no sentence, no bail; not the original's `kidn`), `meitou recognition` (float 0..1, bounty recognition meter), `meitou access pass` (float, the game hour a released prisoner's [access pass](../game/economy.md#112-how-a-bounty-is-gained) runs out). The escaped and [kidnap victim](../game/carry-loot.md#the-kidnap-victim-flag) flags are the original's `escap` and `kidn` (above; `CrimeSave` writes them always). Older Meitou saves wrote `meitou escaped` and the recently-wanted seconds as `meitou recently wanted`; each is read when the original's key (`escap`, `disguiseblown`) is missing and dropped on save.
 - GAMESTATE_CHARACTER `meitou former vendor` (bool, a vendor the server's [vendor respawn](../simulation.md#vendor-respawn-meitou-only) replaced: it trades
   no more), written only while set.
@@ -1288,7 +1342,7 @@ Meitou-only crime keys (`Saving/CrimeSave`, `LockSystem`, `FixtureRegistry`), ea
   as the original's `homelok`, [platoon blackboard](#platoon-blackboard)).
 - GAMESTATE_BUILDING `meitou lock <layout index>` (int level x 4 + broken x 2 + locked) for each interior cage or container whose lock is locked or broken (their ids are not mapped, see above).
 
-Meitou-only loose-item key (`Items/ItemSlots.WriteDue`, [ground items](../simulation.md#items-and-eating); the original keeps the same fact as each placement group's own `respawn time`, [loose items](../game/factions-squads-towns.md#loose-items-in-buildings), which Meitou does not write): GAMESTATE_BUILDING `meitou slot due item<n>` (float, the absolute game hour the empty slot n of the building's interior is next due), written for each empty slot of a building whose slots are registered and that has a state record in the save, removed when the slot holds an item again; a building whose slots were not registered keeps the loaded save's keys. A loaded hour is capped at now plus the group's longest respawn time.
+Meitou-only loose-item key (`Items/ItemSlots.WriteDue`, [ground items](../simulation.md#items-and-eating); the original keeps the same fact as each placement group's own `respawn time`, [loose items](../game/factions-squads-towns.md#loose-items-in-buildings), which Meitou writes too, and drops this key when it saves, **Observed**): GAMESTATE_BUILDING `meitou slot due item<n>` (float, the absolute game hour the empty slot n of the building's interior is next due), written for each empty slot of a building whose slots are registered and that has a state record in the save, removed when the slot holds an item again; a building whose slots were not registered keeps the loaded save's keys. A loaded hour is capped at now plus the group's longest respawn time.
 
 Meitou-only refill key (`Trading/HomeRefill.Write`): GAMESTATE_BUILDING `meitou loot opened` (float, the game hour a player first opened one of
 the building's containers since its last fill), written while the server's [loot respawn](../simulation.md#loot-respawn-meitou-only) times the
@@ -1508,11 +1562,15 @@ campaigns keep their platoon after 600 ticks; before, the two on the wild path w
 ### Squad memory
 
 A platoon's memory of characters (`SquadMemory`, [dialogue](../game/dialogue.md#squad-memory)). **Observed** (writer `FUN_1406789e0`, reader `FUN_140678cb0`; the key
-prefix `tags` read from the exe bytes at `1416ffef4`): for entry `i` from 0, the key's handle `tags<i>*` (for an NPC its squad's key, [keys](../game/dialogue.md#squad-memory); Meitou writes the character's handle), ints `taglong<i>` / `tagshort<i>` (tag bit sets), float
+prefix `tags` read from the exe bytes at `1416ffef4`): for entry `i` from 0, the key's handle `tags<i>*` (for an NPC its squad's key, [keys](../game/dialogue.md#squad-memory)), ints `taglong<i>` / `tagshort<i>` (tag bit sets), float
 `tagtime<i>`; the reader stops at the first missing `taglong<i>`. Meitou (`Saving/MemorySave`) writes the same keys on the PLATOON (time in game hours), plus
 `meitou tags player long` / `short` (int) / `time` (float) for the squad's shared player-faction entry and bool
-`meitou temp ally` (the TEMP ALLY flag for the player, not written by the original). A character the capture wrote no handle for, or a handle that names no character made
-yet, is left out. Round trip checked with a throwaway probe (write, read, clear), not with a game save: **Observed** only.
+`meitou temp ally` (the TEMP ALLY flag for the player, not written by the original). A character the capture wrote no handle for, or a handle that names nobody in the
+save, is left out. The original never finds an NPC's entry under the NPC's own handle (**Observed**, 1.0.65 live, a fight of 8 against 8 saved that way by Meitou: it
+added an entry per squad within the first second and left the others untouched, also in its next save). So Meitou writes one entry per NPC squad (every tag, the latest
+time) and keeps its own per person under the same keys with `meitou ` before them (`meitou tags<i>*`, `meitou taglong<i>`, ...). The original leaves such keys on a PLATOON
+as they were (**Observed**), so a load takes them only while a squad's persons still add up to its entry, else the squad's entry for everybody. An entry of someone in the save whose platoon is not
+made yet waits with its squad (`SquadMemoryData.Absent`, also through an unload and the next save, with the same keys) and is theirs once the platoon is made (`SavedPopulation.ResolveMemories`); the original's squad key then gives each member an entry.
 
 ### Faction trust, war flags, bed rent and turrets
 
@@ -1539,7 +1597,7 @@ yet, is left out. Round trip checked with a throwaway probe (write, read, clear)
   (`GunClass::serialise` `FUN_1404390a0` / `loadFromSerialise` `FUN_140439140`): int `current shots` (the gun's `+0x20` loaded harpoons) into the same state, read back as
   min(saved, `+0x1c` the gun's shots), a missing key as 0 (**Verified** by decompile). The reload timer (the gunner's controller), aim and rotation error are **not** saved,
   so a loaded turret keeps its harpoons, starts a fresh reload and re-acquires its target. Meitou writes `current shots` for each turret manned since loading (the others keep the
-  loaded value; `CombatSystem.WriteTurretShots`) and a turret's first manning reads it (capped at max(`num shots`, 1)); it writes no `mounted` link and adds no key. It reads the `mounted` handle of a player-built turret as the building it is mounted on (`BuildSite.MountedOn`, `BuildingSave`), for the turret finder's building filter ([ai-tasks](../game/ai-tasks.md#combat-goals)).
+  loaded value; `CombatSystem.WriteTurretShots`) and a turret's first manning reads it (capped at max(`num shots`, 1)); it adds no key. The `mounted` handle is written for a turret on its parent's outside ([mounted buildings](zones.md#mounted-buildings)). It reads the handle of a player-built turret that has no other parent as the building it is mounted on (`BuildSite.MountedOn`, `BuildingSave`), for the turret finder's building filter ([ai-tasks](../game/ai-tasks.md#combat-goals)).
 
 ### Cross-checks against base data (the sample vs `GameDatabase` of the four base files)
 

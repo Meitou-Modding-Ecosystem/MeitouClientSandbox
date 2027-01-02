@@ -4,7 +4,8 @@
 launcher, keeps mod presets and starts the game. Styled after the Meitou UI kit ([meitou-ui](meitou-ui.md)) with its own title bar; Exo 2
 (`KenshiFonts`) and the rust, parchment, forged button, tickbox and katana textures from `Kenshi_UI.png` (`MeitouSkin`, `NineSliceSurface`)
 are read from the Kenshi install at runtime (falling back to token gradients without an install), nothing is shipped. Mods come only from disk (`mods/` and downloaded workshop
-items); the launcher never downloads or hosts mods.
+items). The launcher never downloads or hosts mods. Settings → Multiplayer mod cache → Clear cache removes the game's
+[session downloads](replication.md#mod-parity) after confirmation while the game is closed.
 
 Tooltips open beside the pointer, never under it (`ToolTipPlacement.cs`): below the cursor, else above it with a 4 px gap. **Observed**
 (Avalonia 12.1.4 `ManagedPopupPositioner`, decompiled): a flip keeps the popup's offset, so the stock pointer placement (offset 20 px down)
@@ -357,7 +358,7 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   the technique choices among them: each stands for tier switches) saves Custom, so the game keeps that change. No saved preset shows High without saved graphics, else Custom.
 - Detect (when `presets.detect` names the game's option, `--recommend-preset <file>`) runs the played version's game, which makes a
   headless Vulkan device (the GPU it would pick), reads the memory and the cores, and writes `{ preset, summary, gpu, integrated,
-  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration, fsr4FrameGeneration }`; the launcher saves `preset` as above and shows `summary`.
+  videoMemoryMb, memoryMb, cores, problem, software, dlssFrameGeneration, fsr4FrameGeneration, rayQueries }`; the launcher saves `preset` as above and shows `summary`.
   `dlssFrameGeneration` (by name: a GeForce RTX 40 or later, on Windows and not Wine) turns DLSS frame generation on, and `fsr4FrameGeneration`
   (an AMD GPU with FSR 4 ML frame-generation features and a 4.x provider) turns FSR 4 frame generation on when no `frameGeneration` is
   saved yet; a saved on or off is kept. The Vulkan frame-generation provider slider offers FSR 3 (0), DLSS (1) and FSR 4 (2),
@@ -375,13 +376,21 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   the M3 to M5 Max and the M3 to M5 Ultra Ultra. A chip not in the table: a later generation counts as the
   newest, a missing variant is that variant's newest score scaled by the base chips (M6 Pro: M5 Pro x M6 / M5). Under 12 GB of memory Medium at
   most, under 8 GB Potato; a GPU name that is not an Apple chip's goes by memory (Medium from 16 GB, else Low). A GeForce goes by its model against the classes the tiers are meant for (`GeForceTier`: RTX 3060
-  Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a laptop
-  GPU a class lower) and a Radeon by its model (`RadeonTier`: Polaris RX 460–590 and entry RX 5300–5500 / 6400–6500 Low, mid-range RX 5600–5700 /
-  6600–6650 / 7600 / 9060 Medium, 6700 XT–6950 / 7700–7800 / 9070 High, 7900 / 9070 XT Ultra); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme); under
-  12 GB memory or 6 threads Medium at most. An Intel integrated GPU, a card under 3 GB, under 8 GB of memory or under 4 threads is Potato, any other integrated GPU Low.
+  Medium, 3070 to 4070 High, 4070 Ti to 4080 Ultra, 4080 Super and 4090 Extreme, other series by their place among these, a GTX of
+  three digits and an MX Low, a laptop GPU a class lower); a Radeon by its model (`RadeonTier`: R5 to R9, RX Vega, Polaris RX 460-590
+  and entry RX 5300-5500 / 6400-6500 Low, mid-range RX 5600-5700 / 6600-6650 / 7600 / 9060 Medium, 6700 XT-6950 / 7700-7800 / 7900 GRE / 9070 High, 7900 / 9070 XT Ultra; an M, S or Laptop GPU a class lower); an Intel Arc likewise (`ArcTier`: A5, A7 and B Medium, A3, Arc Pro A and laptop GPUs Low); any other card by video memory (under 6 GB Medium, under 12 GB High, under 24 GB Ultra, else Extreme; without ray queries Medium at most); under
+  12 GB memory or 6 threads Medium at most. An Intel integrated GPU, a card under 3 GB, under 8 GB of memory or under 4 threads is Potato, any other integrated GPU Low. Off Apple silicon (which goes by its chip) a device without
+  ray queries gets no tier whose switches need them (High at most, `QualityTiers.NeedsRayQueries`), and a card's summary says
+  `no ray tracing`.
 - The launcher detects once by itself (`PresetDetected` in `launcher.json`): when the version Play starts can detect and the game has no
   graphics settings or preset saved yet, so the first start (or first install) of a fresh setup gets a preset; saved settings are kept.
   A failed detection is tried again at the next start.
+- The game detects by itself too (`Program.ChooseFirstPreset`), so one started without the launcher gets a preset as well: a plain start
+  with neither `graphics` nor `graphicsPreset` saved runs the same probe in a process of its own (`HardwareProbe.ProbeInChild`, at most
+  15 s) before the world loads, logs the `hardware` line and takes the preset as the saved one, so the textures are sized for it on that
+  start. Not a benchmark (`--play-bench` too), a listing, `--screenshot-after`, `--low-end`, `--meitou` or `--faithful`, and not a start
+  whose command line has a world option (a graphics value, a picture, `--headless`, `--no-gpu`, `--gpu`): those start as before. A probe
+  that fails or finds no GPU or a software renderer takes nothing.
 - Each setting has one control: a switch two plates, Faithful (0) / Meitou (1), a slider with `labels` a drop-down of them, a slider with `modes`
   (named values; render scale's Ultra performance 0.33 to DLAA 1.00) a drop-down of them and Custom with the slider under it, locked to the
   mode's value but under Custom (the game's Display page alike; a value none of them reads Custom), any other slider a slider with a typed value; unsaved, a row shows the game's start value (`shown`). A setting with `shownWhen` (`key`, `value`)
@@ -395,7 +404,8 @@ Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyw
   [metal-backend](metal-backend.md)). A look setting that differs from the look's
   value has its name in brass and a Reset link that writes it, and so does its feature's header (for all of them, as in the game); quality and display settings are never marked (the Quality list reads Custom),
   as in the game's menu. Reset graphics, in a footer
-  under the scrolling rows, removes `graphics`, `graphicsPreset`, `faithfulLook` and `lookPreset`. A top-level Default writes the schema's `default`.
+  under the scrolling rows, removes `graphics`, `faithfulLook` and `lookPreset` and saves the default `graphicsPreset` (left out, the game
+  would take the hardware's at its next start). A top-level Default writes the schema's `default`.
   Whole values are written as integers.
 - A slider without `labels` takes a typed value (Enter or leaving the box; Esc restores): the suffix may stay, a comma is a decimal
   point, the value is divided by `scale`, snapped to `step` and clamped; `offText` (Unlimited, Off) means the left end.
@@ -584,7 +594,7 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   versioned accessors, so `ISteamUGC` and `ISteamUtils` come from the `SteamClient` export's `ISteamClient` by version string,
   `STEAMUGC_INTERFACE_VERSION008` and `SteamUtils008`. **Verified** (Kenshi 1.0.68, Steam): those strings are in `kenshi_x64.exe`, and the
   DLL exports `SteamAPI_Init`, `SteamClient`, `SteamAPI_GetHSteamUser`/`Pipe`, `SteamAPI_ISteamClient_GetISteamUGC`/`Utils`,
-  `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
+  `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem`/`GetItemDownloadInfo`/`GetItemInstallInfo` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
   A current library's accessors (`SteamAPI_SteamUGC_v0NN`, `SteamAPI_SteamUtils_v0NN`) are found by trying the version numbers.
 - It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeProcess` in `Meitou.Core/Steam`, shared with
   the game's mod sync), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
@@ -670,7 +680,8 @@ The Servers page (`ServersPage.cs`) shows the public server list ([replication](
 worker (`Meitou.Online.ServerScan`): a favorite star, each server's name and optional DNS address (full address on hover), players, mode,
 mod count, version, relative last-joined time and ping. Favorites stay at the top; the list opens sorted by players descending,
 and clicking any column header sorts by that column (flipping direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
-out; Refresh reads the list again. While the servers are asked the rows are drawn again as the answers come, but not while the player is at a
+out; Refresh reads the list again. A direct-connect bar (`host:port`, `udp://`, bare host defaulting to `27015`, or an invite link) starts
+the played version on an unlisted server through the same `+connect` path and remembers the address in `meitou.user.json`. While the servers are asked the rows are drawn again as the answers come, but not while the player is at a
 row's button (over it, pressing it, waiting for its Join or reading its popup), so no click is lost (#4634). Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
 marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod

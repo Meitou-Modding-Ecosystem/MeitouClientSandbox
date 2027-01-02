@@ -33,11 +33,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     [
         ("help", "help [command]", "list commands or show one command's usage"),
         ("status", "status [--json]", "server version, connected players, game day/clock and pause state"),
-        ("players", "players [--json]", "list all seats with identity, faction, ping and mute state"),
+        ("players", "players [--json [--total]]", "list all seats, optionally with the server's total distinct logins"),
         ("economy", "economy [gdp [--faction <name-or-id>]] [--days <1-30>] [--json]",
             "show economy stats, inflows/outflows, reconciliation, wealth, trading volume, item cashflows and alerts"),
         ("bans", "bans [search] [--json]", "list active bans, optionally filtered by text"),
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
+        ("arena", "arena [create|rules|schedule|draw|swap|remove|npc|start|pause|resume|replay|win|dq|cancel]", "view or run a Hub tournament"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
         ("tell", "tell <player|identity> <text...>", "send a private server message to one online player (alias: whisper)"),
         ("channels", "channels [--json | add | set | delete | allow-players | global-opt-out | reload]",
@@ -47,8 +48,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "ban a player by identity and IP for N minutes (0: permanent)"),
         ("unban", "unban <player|identity|ip>", "lift an active ban"),
         ("warn", "warn <player|identity> <reason...>", "warn a player: shown now or at their next join until they type 'I understand'"),
-        ("granttitle", "granttitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "award a permanent chat badge"),
-        ("revoketitle", "revoketitle <inquisitor|noble|unbroken|veteran|distinguished-veteran> <player|identity>", "remove a permanent chat badge"),
+        ("granttitle", "granttitle <badge|\"custom title\"> <player|identity> [#RRGGBB]", "award a permanent built-in or custom chat title"),
+        ("revoketitle", "revoketitle <badge|\"custom title\"> <player|identity>", "remove a permanent built-in or custom chat title"),
         ("mute", "mute <player|identity> [duration|0]",
             "mute a player in text and voice chat (minutes, or Nm/Nh/Nd; 0 or omitted: permanent)"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
@@ -127,6 +128,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             case "help":
                 reply(Help(rest));
                 return;
+            case "arena":
+                reply(Arena(rest));
+                return;
             case "say":
                 reply(Say(rest));
                 return;
@@ -136,6 +140,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
                 return;
             case "channels":
                 reply(Channels(rest));
+                return;
+            case "granttitle":
+                reply(Award(rest, HostRequestKind.GrantTitle));
+                return;
+            case "revoketitle":
+                reply(Award(rest, HostRequestKind.RevokeTitle));
                 return;
             case "save":
                 BeginSave(Unquote(rest), reply, stopAfter: false);
@@ -168,8 +178,6 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "saves" => Saves(args),
             "import" => Import(args),
             "kick" => ModerateTarget(args, HostRequestKind.Kick, "kick <player|identity>"),
-            "granttitle" => Award(args, HostRequestKind.GrantTitle),
-            "revoketitle" => Award(args, HostRequestKind.RevokeTitle),
             "mute" => Mute(args),
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
             "grantadmin" => ModerateTarget(args, HostRequestKind.GrantAdmin, "grantadmin <player|identity>"),
@@ -205,6 +213,21 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     #endregion
 
     #region Queries and announcements
+
+    /// <summary>
+    /// Marshal tournament commands onto the same authoritative queue as in-game administration.
+    /// </summary>
+    string Arena(string action)
+    {
+        if (host.LocalWorld is not { } world || world.Projects.Arena is not { } arena) return "error: arena unavailable";
+        if (action.Length == 0) return JsonSerializer.Serialize(arena.Board);
+        if (action.Length > 128 || action.Any(char.IsControl)) return "error: invalid arena command";
+        if (action != "cancel" && arena.Board == null) return "error: arena closed";
+
+        host.Session.Enqueue(new Simulation.Progression.ArenaAdmin(action) { Tick = host.Session.CommandTick });
+        Audit?.Invoke(world, "arena " + action);
+        return "queued";
+    }
 
     /// <summary>
     /// The <c>help</c> command: all commands or one matching <paramref name="topic"/>.
@@ -280,7 +303,18 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         if (Hub() is not { } hub) return "error: server hub is not running";
 
         var players = hub.Players;
-        if (args.Contains("--json")) return PlayersJson(players);
+        if (args.Contains("--json"))
+        {
+            try
+            {
+                return PlayersJson(players, args.Contains("--total") ? host.ServerHub?.TotalPlayers ?? players.Count : null);
+            }
+            catch (IOException)
+            {
+                return "error: could not read player history";
+            }
+        }
+
         if (players.Count == 0) return "no players";
 
         var sb = new StringBuilder();
@@ -321,14 +355,23 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// JSON representation of <see cref="Players"/>, matching the control channel's <c>server-players</c> schema.
+    /// Keep the control channel's array schema unless the caller requests the server-wide total alongside it.
     /// </summary>
-    static string PlayersJson(IReadOnlyList<HostPlayer> players) =>
+    static string PlayersJson(IReadOnlyList<HostPlayer> players, long? total) =>
         WriteJson(w =>
         {
+            if (total.HasValue)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("total", total.Value);
+                w.WritePropertyName("players");
+            }
+
             w.WriteStartArray();
             foreach (var p in players) AgentModeration.WritePlayer(w, p);
             w.WriteEndArray();
+
+            if (total.HasValue) w.WriteEndObject();
         });
 
     /// <summary>
@@ -511,11 +554,11 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The hub checks the title and resolves a player name or identity for every administration path.
     /// </summary>
-    string Award(List<string> args, HostRequestKind kind)
+    string Award(string rest, HostRequestKind kind)
     {
         if (Hub() is not { } hub) return "error: server hub is not running";
 
-        var result = hub.Moderate(kind, string.Join(' ', args));
+        var result = hub.Moderate(kind, rest);
         return result == HostResult.Ok ? "done" : $"error: {result}";
     }
 

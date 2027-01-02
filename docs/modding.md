@@ -110,8 +110,8 @@ the server's is refused with the server's manifest, so the client can show what 
 its `.mod` file, the `leveldata` folder, `.xml` collision files, every `*.lua` script and, for a code mod, its `meitou.json` and root-level DLLs
 (`.so`, `.dylib`), each by SHA-256 of the bytes; plus the load order, the game's build, the settings the replica's own data depends on and the
 fingerprints of what the code mods' data phases changed. A code mod is therefore the same code on both sides, not merely the same name. The client
-only ever fetches Workshop items by id through Steam, and a mod's code runs only after its files were checked against the server's digests; a server
-never makes a client download or run a DLL. Mods marked `"serverOnly": true` (and standalone plugins in `--plugins-dir`) are excluded
+fetches executable mods only through Steam and checks the result against the server's digests. Direct server downloads are restricted
+to [data packages](replication.md#mod-parity). Mods marked `"serverOnly": true` (and standalone plugins in `--plugins-dir`) are excluded
 from the parity manifest and hash: they run only on the simulation host, so installing or updating them never requires clients to install
 or update anything.
 
@@ -538,15 +538,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   in photo mode, which owns the lens). Modifiers run by `Priority` (default 0), lowest first, equal ones in load and registration order;
   one that sets `context.Exclusive` takes the camera for the frame and the later ones are not called (a kill-cam at a low priority, a shake
   at a high one). `CameraModifierContext`: the `Camera` (`WorldCamera`: target, yaw, pitch, distance, roll, eye, set directly), `DeltaTime`
-  (real seconds), `IsFreeCamera`, `IsCinemaActive` (the cinema holds, plays, records or has its editor open; on Metal a squad tour or
-  flight), `IsPhotoModeActive`; `FieldOfViewOverride` (radians, applied when in (0.05, 3); the camera's own comes back the first frame none
+  (real seconds), `IsFreeCamera`, `IsCinemaActive` (the cinema holds, plays, records or has its editor open, or a squad tour/flight), `IsPhotoModeActive`; `FieldOfViewOverride` (radians, applied when in (0.05, 3); the camera's own comes back the first frame none
   asks, unless the free camera or the cinema holds the camera), `FocusDistance` and `Aperture` (start at the camera's; what is left stays on
   the camera until changed, null gives them back to the automatic focus and the look's aperture) and `CinematicView` (starts at the game's:
   on in the free camera and the cinema's cameras; on asks for the camera effects, [render-post](render-post.md#camera-effects-order), and
   takes the near tree fade away). `OnPhotoModeChanged(active)` tells each modifier when photo mode opens and when it ends (left, or
   abandoned at a load). A throw is logged with the mod id and turns that modifier off. Both backends (`GameLoop.MoveCamera`,
-  `MetalGameLoop.FollowWithCamera`) and `--no-gpu` (`HeadlessGameLoop.MoveCamera`, not on a server nobody plays on); Metal draws the camera
-  effects in every camera, so there `CinematicView` only lifts the near fade; Metal untested. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
+  `MetalGameLoop.FollowWithCamera`) and `--no-gpu` (`HeadlessGameLoop.MoveCamera`, not on a server nobody plays on); both Vulkan and Metal apply `PostOptions.CinematicView` for camera effects and near tree fade. Engine API, not in the original. **Verified** by `ModCameraModifierTests` (order and `Exclusive`, the lens restored, photo
   mode, a throwing modifier); not seen in the game.
 - **Graphics overrides:** `context.Graphics` (`ModGraphics`) lays a mod's values over the player's look settings for as long as the mod
   holds them, without changing what the player set: `Override(setting, value)` (clamped to the setting's range, a switch on from 0.5),
@@ -987,8 +985,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="shelter"></a>**Shelter:** a registered system implementing `IShelterSource` (`Meitou.Simulation.Weather`) shelters places no building of the game
   covers (caves, tents, awnings): `ShelterAt(World, in ShelterAsk)` answers for a point (a character's feet, a building's position) `None`, `Roof`
   (the region's weather does not reach a character or take a corpse's flies, no rain on a farm or rain collector)
-  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, and the weapon's
-  indoors modifier in the fight and on the HUD). The most sheltered answer of all
+  or `Enclosed` (also no acid ground, burning or gas, no wind for a generator, a light building works by day, a hydroponic farm grows as in a
+  building whatever the biome, and the weapon's indoors modifier in the fight and on the HUD). The most sheltered answer of all
   mods counts. It makes no building: `Sight.Inside`, floors, ownership, orders, sight and what is drawn (rain, lamps, a turning rotor) stay as they
   are, acid water still burns, and the game's own `is shelter` buildings keep stopping acid rain alone. Asked in the parallel phases for each
   character and each light, farm, rain collector and wind generator not in a building, every update: quick, thread-safe,
@@ -3013,7 +3011,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   TownBuildingDamage)` (condition now, amount lost, attacker) and `BuildingRuinChanged(World, in TownBuildingRuin)` for every town building that
   becomes a ruin or stands again once the world is ready, an override's included (not a load's restored state), after the change; a throw disables
   both for that world. Saved: the condition as `meitou condition` ([save](formats/save.md) "Building condition"), the ruin as `destroyed`, a
-  level-file ruin stood up with `meitou stood up`; a load keeps what a mod did under a town override too. A town override resetting the zone makes
+  ruin stood up with `meitou stood up`; a load keeps what a mod did under a town override too. A town override resetting the zone makes
   its buildings whole again. The selected building's Condition bar shows the share.
   **Verified** by `TownBuildingDamageTests` (synthetic town): refusals, damage to a ruin and back, the notices, the residents and their shop
   moving out, and save/read round trips of the condition, a ruin and a stood-up level ruin.
@@ -3065,7 +3063,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   residents only as any town does: none for a town made once, its own at the next load of one never made or made with
   nobody in it (a ruin). Refusals are the plain call's. `ApplyTownBuildings(world, site, keepBuildings)` (on demand when called by a mod; zero
   per-tick cost when unused) applies the current version's building swaps, layouts, resident ruins and non-human ownership across previously loaded
-  zones of an unloaded town, skipping every human-owned building and keeping the structure and contents of any building key in `keepBuildings` (false
+  zones of an unloaded town, skipping every human-owned building, leaving as they are the buildings a mod ruined or stood up with `SetRuined`, and keeping the structure and contents of any building key in `keepBuildings` (false
   during the parallel phase or for an unknown, loaded, loading or active-zone town). `PopulateEmptyHomes(world, site)` (on demand when called by a
   mod; zero per-tick cost when unused) houses and spawns the current version's residents into the free standing homes of a loaded town only (keeping
   existing building layouts), skipping human-owned buildings, ruins and unfinished rebuilds, ruin-only templates, and homes already occupied by a

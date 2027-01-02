@@ -424,9 +424,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         pair.Checked = world.Tick;
 
-        // The XP step of the check (FUN_1408c7330) is reached by a mover that is not in combat mode, or one staying low or crippled (posture 1 or 2,
-        // the heard-ability gate FUN_1406643d0).
-        bool xpGate = speed > 0.01f && !combat || tc.Medical is { Prone: true };
+        // The XP step of the check (FUN_1408c7330) is reached only by one in stealth mode (sneaking and not in combat mode, FUN_1405c9750), or one
+        // staying low or crippled (posture 1 or 2): the gate FUN_1406643d0. Walking or running past a listener trains nothing.
+        bool xpGate = stealth >= 0 && !combat || tc.Medical is { Prone: true };
         pair.Heard = Roll(in s, target, stealth, effects, speed, place, sure, world.Tick < pair.AlarmUntil, xpGate, out xpCheck);
 
         return pair.Heard;
@@ -1164,15 +1164,16 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (cold.Ai?.Squad is not { } squad) return (default, 0);
 
-        static float R2(TownData town) => TerritoryScale * town.Radius is var r && town.Type != TownType.NestMarker && r > 0 ? r * r : -1;
+        static float R2(TownType type, float radius) =>
+            TerritoryScale * radius is var r && type != TownType.NestMarker && r > 0 ? r * r : -1;
 
         if (squad.Ai is { Town: >= 0 } board && Towns is { } towns && board.Town < towns.Sites.Count)
         {
             var site = towns.Sites[board.Town];
-            return (new Vector2(site.Position.X, site.Position.Z), R2(site.Town));
+            return (new Vector2(site.Position.X, site.Position.Z), R2(site.Town.Type, site.Radius));
         }
 
-        return Population?.NestOf(squad.Id) is { } nest ? (squad.HomeCentre, R2(nest)) : (default, 0);
+        return Population?.NestOf(squad.Id) is { } nest ? (squad.HomeCentre, R2(nest.Type, nest.Radius)) : (default, 0);
     }
 
     /// <summary>

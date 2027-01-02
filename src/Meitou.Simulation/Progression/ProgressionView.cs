@@ -104,6 +104,11 @@ public sealed record ContributorRank(string Clan, long Amount);
 public sealed record ResourceLeaderboard(string Id, string Name, IReadOnlyList<ContributorRank> Ranks);
 
 /// <summary>
+/// One admin-granted custom chat title with an optional <c>#RRGGBB</c> hex color (empty for default name color).
+/// </summary>
+public sealed record CustomTitle(string Name, string Color);
+
+/// <summary>
 /// Independent paid terms. Only the selected badge can renew.
 /// </summary>
 public readonly record struct BadgeTerms(long Inquisitor, long Noble, long Unbroken)
@@ -138,6 +143,46 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     int Badge, int Leased, int Ink, BadgeTerms Terms, bool Renew, bool Pure, bool Cpu, int Donations, bool Noble, bool Defended, int Contributors)
 {
     /// <summary>
+    /// Live arena standings on a restored Hub.
+    /// </summary>
+    public ArenaView? Arena { get; init; }
+
+    /// <summary>
+    /// Private one-based roster position, zero outside an active tournament.
+    /// </summary>
+    public int ArenaNumber { get; init; }
+
+    /// <summary>
+    /// This account is waiting for a ranked opponent.
+    /// </summary>
+    public bool ArenaQueued { get; init; }
+
+    /// <summary>
+    /// This account can concede the live bout.
+    /// </summary>
+    public bool ArenaFighting { get; init; }
+
+    /// <summary>
+    /// Assigned tournament, live match or ranked queue pit. Zero when unassigned.
+    /// </summary>
+    public int ArenaPit { get; init; }
+
+    /// <summary>
+    /// Latest arena request number for this seat, negative when declined.
+    /// </summary>
+    public int ArenaReply { get; init; }
+
+    /// <summary>
+    /// House challenges this account has already won.
+    /// </summary>
+    public int HouseWins { get; init; }
+
+    /// <summary>
+    /// Seconds before another house challenge is available.
+    /// </summary>
+    public int HouseWait { get; init; }
+
+    /// <summary>
     /// Whether the server offers the F10 tier control to administrators.
     /// </summary>
     public bool AdminHubTier { get; init; }
@@ -146,6 +191,21 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     /// Permanent awards for the viewer's server identity.
     /// </summary>
     public int Awards { get; init; }
+
+    /// <summary>
+    /// Name of the currently selected custom title when <see cref="Leased"/> is <see cref="ChatBadge.Custom"/>, otherwise empty.
+    /// </summary>
+    public string CustomTitle { get; init; } = "";
+
+    /// <summary>
+    /// Optional <c>#RRGGBB</c> hex color of <see cref="CustomTitle"/>, or empty for the unmodified name color.
+    /// </summary>
+    public string CustomColor { get; init; } = "";
+
+    /// <summary>
+    /// All admin-granted custom titles held by the viewer's server identity.
+    /// </summary>
+    public IReadOnlyList<CustomTitle> CustomTitles { get; init; } = [];
 
     /// <summary>
     /// Delivery proof bits (<see cref="TitleProofs"/>) for the viewer's current clan membership.
@@ -183,9 +243,9 @@ public sealed record ProgressionView(bool Hub, bool Titles, int Tier, long Due, 
     internal static int VendorBonus(int tier) => tier * 10_000;
 
     /// <summary>
-    /// Price for one day in cats.
+    /// Price for one real day (24 real hours) in cats.
     /// </summary>
-    public static int Rent(int badge) => badge == 2 ? 5000 : 2500;
+    public static int Rent(int badge) => badge == 2 ? 50_000 : 25_000;
 
     /// <summary>
     /// One-time fee for a noble charter.

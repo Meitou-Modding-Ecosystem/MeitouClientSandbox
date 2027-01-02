@@ -57,6 +57,16 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public float DamageTaken { get; init; } = 1;
 
     /// <summary>
+    /// Whether this melee blow must stop short of destroying a part or causing death from blood loss.
+    /// </summary>
+    internal bool PullBlow { get; init; }
+
+    /// <summary>
+    /// Score a tournament strike without applying it to the body.
+    /// </summary>
+    internal bool Arena { get; init; }
+
+    /// <summary>
     /// The strength stat, for the blood capacity.
     /// </summary>
     public float Strength { get; init; } = 50;
@@ -198,6 +208,11 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     /// Multiplies <c>dt</c> for the body-part and blood rates (not hunger or the KO timer): a Meitou knob for tests and tuning; 1 is the original.
     /// </summary>
     public float BodyTimeScale { get; init; } = 1;
+
+    /// <summary>
+    /// Server cap on the knock-out timer in seconds of medical time (<see cref="World.MaxKoSeconds"/>, <c>--max-ko-minutes</c>); 0: uncapped.
+    /// </summary>
+    public float MaxKoSeconds { get; init; }
 
     /// <summary>
     /// The world seed and the character's key (<see cref="Rng.Key"/>), for the rolls of hits, severed limbs and KO timers.

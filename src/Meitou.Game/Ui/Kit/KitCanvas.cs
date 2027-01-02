@@ -286,6 +286,16 @@ internal sealed class KitCanvas
     public bool PaperButton(ulong id, UiRect r, string label, bool disabled = false, float fontSize = 12f,
         bool uppercase = true, string? tooltip = null)
     {
+        var (clicked, drawR, ink) = PaperButtonFrame(id, r, disabled, tooltip);
+        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Share the paper button's interaction and worn edge with notices that print their own content on the moving face.
+    /// </summary>
+    internal (bool Clicked, UiRect DrawRect, Vector4 Ink) PaperButtonFrame(ulong id, UiRect r, bool disabled = false, string? tooltip = null)
+    {
         var (hovered, pressed, clicked, _, _) = disabled
             ? (false, false, false, false, false)
             : Input.Interact(id, r, tooltip, focusable: true);
@@ -296,9 +306,8 @@ internal sealed class KitCanvas
 
         PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.72f : (1f + 0.10f * hover), dropShadow: true);
         var ink = disabled ? Tokens.Secondary with { W = 0.78f } : Tokens.Secondary;
-        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
         FocusRingIfFocused(id, drawR, Tokens.RadiusButton * Scale);
-        return clicked;
+        return (clicked, drawR, ink);
     }
 
     /// <summary>
@@ -1055,7 +1064,13 @@ internal sealed class KitCanvas
     /// <summary>
     /// Draws a key-value row with left label and right-aligned value.
     /// </summary>
-    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour = null, float fontSize = 12f, string? tooltip = null)
+    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour = null, float fontSize = 12f, string? tooltip = null) =>
+        KeyValueRow(r, label, value, valueColour, fontSize, tooltip, false);
+
+    /// <summary>
+    /// Draws a key/value row with an optional strike through the fitted value.
+    /// </summary>
+    public void KeyValueRow(UiRect r, string label, string value, Vector4? valueColour, float fontSize, string? tooltip, bool strikeValue)
     {
         float px = fontSize * Scale;
         float ty = r.Y + (r.Height - Renderer.LineHeight(px)) * 0.5f;
@@ -1065,7 +1080,10 @@ internal sealed class KitCanvas
 
         // A label cut down to the ellipsis alone says nothing: a long value takes the whole row.
         if (fittedLbl != "...") Renderer.DrawText(fittedLbl, r.X, ty, px, Tokens.Main);
-        Renderer.DrawText(fittedVal, r.X + r.Width - valW, ty, px, valueColour ?? Tokens.PaperLight);
+        float valueX = r.X + r.Width - valW;
+        var ink = valueColour ?? Tokens.PaperLight;
+        Renderer.DrawText(fittedVal, valueX, ty, px, ink);
+        if (strikeValue && valW > 0) Renderer.Rect(UiPainter.StrikeThrough(valueX, ty, valW, Renderer.LineHeight(px)), ink);
 
         if (!string.IsNullOrEmpty(tooltip) && Input.PointerIn(r))
         {
@@ -1075,10 +1093,22 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane,
-    /// and an optional subtle fractional XP progress hairline underneath).
+    /// A stat row's change text size, before the scale.
     /// </summary>
-    public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, bool reserveDeltaLane,
+    public const float DeltaPx = 11.5f;
+
+    /// <summary>
+    /// The width the change <paramref name="deltaText"/> takes at the right of a stat row at scale <paramref name="s"/>, the gap before it included:
+    /// room for two digits, and more for a longer one. None without a change. Rows listed together share the widest, so their values line up.
+    /// </summary>
+    public float DeltaLane(string? deltaText, float s) =>
+        string.IsNullOrEmpty(deltaText) ? 0f : MathF.Max(24f * s, Renderer.MeasureText(deltaText, DeltaPx * s) + 6f * s);
+
+    /// <summary>
+    /// Draws a two-lane stat row (uppercase label, right-aligned base value, optional aligned <c>(+N)/(-N)</c> delta lane
+    /// <paramref name="deltaLaneW"/> pixels wide (<see cref="DeltaLane"/>), and an optional subtle fractional XP progress hairline underneath).
+    /// </summary>
+    public void TwoLaneStatRow(UiRect r, string label, string baseValue, string? deltaText, bool deltaGood, float deltaLaneW,
         float xpFraction, string? tooltip = null, bool showHairline = true, bool colourValue = false)
     {
         float lblPx = 11f * Scale;
@@ -1086,7 +1116,6 @@ internal sealed class KitCanvas
         float barH = showHairline ? MathF.Max(1f, MathF.Round(1.25f * Scale)) : 0f;
         float barGap = showHairline ? 1.25f * Scale : 0f;
         float textH = r.Height - barH - barGap;
-        float deltaLaneW = reserveDeltaLane ? 24f * Scale : 0f;
 
         float ty = r.Y + (textH - Renderer.LineHeight(valPx)) * 0.5f;
         float lTy = r.Y + (textH - Renderer.LineHeight(lblPx)) * 0.5f;
@@ -1102,7 +1131,7 @@ internal sealed class KitCanvas
 
         if (!string.IsNullOrEmpty(deltaText))
         {
-            float dPx = 11.5f * Scale;
+            float dPx = DeltaPx * Scale;
             float dW = Renderer.MeasureText(deltaText, dPx);
             Renderer.DrawText(deltaText, r.X + r.Width - dW, r.Y + (textH - Renderer.LineHeight(dPx)) * 0.5f, dPx,
                 deltaGood ? Tokens.Good : Tokens.BadBright);

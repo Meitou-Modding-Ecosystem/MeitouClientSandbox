@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meitou.Content;
 using Meitou.Data.Ui;
 using Meitou.Translation;
 using Meitou.Data.World;
@@ -633,19 +634,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("No animations", () => menu.Config.NoAnimations, v => menu.Player.NoAnimations = menu.Config.NoAnimations = v, OnOff: true)));
         result.Add(new("Settings window opacity", "How opaque the settings window is. Lower it to see the world behind it while tweaking settings.",
             Slider: menu.Window.OpacitySlider));
-        result.Add(new("Show names",
-            "Shows names above your characters. When off, only stealth and light icons stay visible.",
-            Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
-        if (menu.Config.ShowNames)
-        {
-            result.Add(new(PlayerTagRangeSlider.Label,
-                "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them.",
-                Slider: PlayerTagRangeSlider, Depth: 1));
-            result.Add(new(PlayerTagDotsSlider.Label,
-                "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are "
-                    + "on screen. Always uses dots at any count, and Off disables dots.",
-                Slider: PlayerTagDotsSlider, Depth: 1));
-        }
+        AddNameTagRows(result);
         result.Add(new("Show mod information",
             "Shows which mods an item or building comes from at the bottom of tooltips and descriptions.",
             Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
@@ -680,9 +669,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Shows your current region, combat status, day and squad or player count on Discord.",
             Toggle: new("Discord Rich Presence", () => menu.Config.DiscordPresence, v => menu.Config.DiscordPresence = v, OnOff: true)));
-        result.Add(new("Feedback button",
-            "Shows the Feedback button during gameplay (movable in HUD layout edit). When off, it still appears on the title screen and Esc menu.",
-            Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v =>
+        result.Add(new("Help & Reports",
+            "Show Help & Reports during play.",
+            Toggle: new("Help & Reports", () => menu.Config.FeedbackButton, v =>
             {
                 menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v;
                 if (menu.Config.HudLayout?.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var cfgDock) == true)
@@ -690,9 +679,6 @@ sealed class GamePages(SettingsMenu menu)
                 if (menu.Player.HudComposer?.Layout.Docks.TryGetValue(Ui.Hud.HudLayoutConfig.FeedbackButtonId, out var liveDock) == true)
                     liveDock.Visible = v;
             }, OnOff: true)));
-        result.Add(new("Admin help button", "Shows the Admin help button in multiplayer.",
-            Toggle: new("Admin help button", () => menu.Config.AdminHelpButton,
-                v => menu.Player.AdminHelpButtonInPlay = menu.Config.AdminHelpButton = v, OnOff: true)));
         result.Add(new("Check my feedback for activity",
             "Checks your submitted GitHub feedback issues on the main menu for new comments or status changes.",
             Toggle: new("Check my feedback for activity", () => menu.Config.FeedbackCheckActivity,
@@ -733,6 +719,30 @@ sealed class GamePages(SettingsMenu menu)
                     OnOff: true),
                 Depth: 1));
         }
+    }
+
+    /// <summary>
+    /// Name visibility and the multiplayer options under Show names.
+    /// </summary>
+    void AddNameTagRows(List<SettingsMenu.Entry> result)
+    {
+        result.Add(new("Show names",
+            "Shows names above your characters. When off, only stealth and light icons stay visible.",
+            Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        if (!menu.Config.ShowNames) return;
+
+        result.Add(new(PlayerTagRangeSlider.Label,
+            "How far from your characters other players' overhead names appear in multiplayer. Set to Off to hide them.",
+            Slider: PlayerTagRangeSlider, Depth: 1));
+        result.Add(new("Hide obscured player tags",
+            "In multiplayer, hide other clans' name tags and dots when terrain or buildings block your view.",
+            Toggle: new("Hide obscured player tags", () => menu.Config.HideObscuredPlayerTags,
+                v => menu.Player.HideObscuredPlayerTags = menu.Config.HideObscuredPlayerTags = v, OnOff: true),
+            Depth: 1));
+        result.Add(new(PlayerTagDotsSlider.Label,
+            "Replaces crowded overhead player name tags with small faction dots in multiplayer when more than this many player characters are "
+                + "on screen. Always uses dots at any count, and Off disables dots.",
+            Slider: PlayerTagDotsSlider, Depth: 1));
     }
 
     /// <summary>
@@ -1780,6 +1790,11 @@ sealed class GamePages(SettingsMenu menu)
                 + "via matching research. Mods that already unlock an item take priority. Existing buildings stay if turned off.",
             Toggle: new("Research town buildings", () => menu.WorldConfig.StockBuildings,
                 v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
+        result.Add(new("Trader backpacks in shops",
+            "Puts the large trading backpack items into the stock of the usual backpack vendors - very useful for multiplayer servers that don't "
+                + "want to deal with players knocking out traders to get access to this backpack.",
+            Toggle: new("Trader backpacks in shops", () => menu.WorldConfig.TraderBackpacksInShops,
+                v => menu.SetWorldSwitch(WorldSwitch.TraderBackpacksInShops, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",
             "When Blood on weapons and gear is on, blood slowly stains worn clothes and armour, lingers after healing, and washes out in water or "
                 + "rain. Turn off to only show blood from active wounds.",
@@ -2148,6 +2163,24 @@ sealed class GamePages(SettingsMenu menu)
             result.Add(new(_instantReplayLength.Label, "How many game seconds are kept in the rolling instant-replay buffer.",
                 Slider: _instantReplayLength, Depth: 1));
         }
+
+        AddCacheRows(result);
+    }
+
+    /// <summary>
+    /// Cache actions have their own confirmation and leave installed mods and subscriptions alone.
+    /// </summary>
+    void AddCacheRows(List<SettingsMenu.Entry> result)
+    {
+        const string question = "Delete cached multiplayer mods? Installed mods and Steam subscriptions will be kept.";
+        result.Add(new("Multiplayer mod cache", question, Run: () =>
+        {
+            menu.PendingAction = ClearModCache;
+            menu.ConfirmTitle = "Clear cached files?";
+            menu.Confirmation = Loc.Tr(question);
+            menu.Focus = -1;
+        }, RunLabel: "Clear cache"));
+
         foreach (var action in menu.Values.Actions)
         {
             result.Add(new(action.Label, "Deletes cached billboard images. They will be rebuilt automatically when needed.", Run: () =>
@@ -2157,6 +2190,40 @@ sealed class GamePages(SettingsMenu menu)
                 menu.Confirmation = action.Question();
                 menu.Focus = -1;
             }, RunLabel: "Clear cache"));
+        }
+    }
+
+    /// <summary>
+    /// Never remove files that are still streaming into the current session.
+    /// </summary>
+    string ClearModCache()
+    {
+        if (ModList.SessionMods.Count > 0) return Loc.Tr("Restart the game before clearing mods in use.");
+
+        try
+        {
+            var removal = MultiplayerCache.ClearAsync();
+            _ = ReportRemoval(removal);
+            return Loc.Tr("Mod cache cleared.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Report a locked file even if the cache directory was already detached.
+    /// </summary>
+    async Task ReportRemoval(Task removal)
+    {
+        try
+        {
+            await removal;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            menu.Notice = e.Message;
         }
     }
 }

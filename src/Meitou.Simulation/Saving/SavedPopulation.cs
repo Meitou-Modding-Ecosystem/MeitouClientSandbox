@@ -96,6 +96,25 @@ public sealed class SavedMember
     /// none. Its platoon is made without it, and it stays withheld. Not saved: a save writes it as a member.
     /// </summary>
     public string? WithheldBy { get; set; }
+
+    /// <summary>
+    /// The one way a member leaving the world is kept: its place, body, kit, look, race and bounties as they are on its live character, which it no
+    /// longer names.
+    /// </summary>
+    internal void KeepFrom(CharacterCold cold, in CharacterHot hot)
+    {
+        Position = hot.Position;
+        Yaw = hot.Yaw;
+        Stats = cold.Stats;
+        Medical = cold.Medical;
+        Inventory = cold.Inventory;
+        Look = cold.Appearance;
+        Race = cold.BaseRace;
+        Bounties = cold.Bounties;
+        if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) Dead = true;
+
+        Live = CharacterId.None;
+    }
 }
 
 /// <summary>
@@ -456,19 +475,39 @@ public sealed class SavedPopulation
         member.Gone = true;
         member.Cold = null;
         member.Live = CharacterId.None;
+        Spawned.Remove((member.Source.Handle.C, member.Source.Handle.I));
     }
 
     /// <summary>
-    /// What a platoon record's squad remembers: the record's keys (<see cref="MemorySave.Read"/>) and, from the sidecar, its memory of the clans.
+    /// What a platoon record's squad remembers: the record's keys (<see cref="MemorySave"/>)
+    /// and, from the sidecar, its memory of the clans. <see cref="ResolveMemories"/> follows once the squad has it.
     /// </summary>
     public Dialogue.SquadMemoryData? ReadMemory(FcsRecord platoon)
     {
-        var data = MemorySave.Read(platoon, CharacterOf);
+        var data = MemorySave.Read(platoon, CharacterOf, h => Remembered(h).Count > 0);
         if (!ClanMemory.TryGetValue(platoon.StringId, out var others)) return data;
 
         data ??= new();
         data.Others.AddRange(others);
         return data;
+    }
+
+    /// <summary>
+    /// The squads' memories name the people of the save who are in the world now (docs/formats/save.md "Squad memory").
+    /// </summary>
+    internal void ResolveMemories() => Memory?.Meet(h => [.. Remembered(h).Select(c => CharacterOf(c.Handle)).OfType<CharacterId>()]);
+
+    /// <summary>
+    /// The characters of the save a squad memory's handle names: the one of a character's handle, every member for the original's key of a squad
+    /// (a character handle of the platoon's container and serial with slot 0, which no character has).
+    /// </summary>
+    IReadOnlyList<SaveCharacter> Remembered(Hand h)
+    {
+        if (h.Type != (int)FcsRecordType.Character) return [];
+
+        if (h.I != 0) return Handles.Character(h) is { } one && one.Handle.Cs == h.Cs ? [one] : [];
+
+        return Handles.Platoon(h with { Type = (int)FcsRecordType.Platoon }) is { } squad && squad.Handle.Cs == h.Cs ? squad.Characters : [];
     }
 
     /// <summary>
@@ -1298,6 +1337,7 @@ internal static class SavedCharacters
 
         sp.Touched = true;
         context.ResolveOwners(world);
+        context.ResolveMemories();
 
         // A caged or sleeping member takes its fixture again: its town registered (and bound) before the platoon came in.
         world.Fixtures.Bind(world);
@@ -1376,6 +1416,7 @@ internal static class SavedCharacters
 
                 m.Leader = squad is not null && squad.Leader == m.Live;
                 PopulationSystem.Detach(world, slot, cold, clearJobs: false);
+                world.Saved?.Spawned.Remove((m.Source.Handle.C, m.Source.Handle.I));
                 m.Cold = cold;
             }
             else
@@ -1383,17 +1424,7 @@ internal static class SavedCharacters
                 m.Cold = null;
             }
 
-            m.Position = hot.Position;
-            m.Yaw = hot.Yaw;
-            m.Stats = cold.Stats;
-            m.Medical = cold.Medical;
-            m.Inventory = cold.Inventory;
-            m.Look = cold.Appearance;
-            m.Race = cold.BaseRace;
-            m.Bounties = cold.Bounties;
-            if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) m.Dead = true;
-
-            m.Live = CharacterId.None;
+            m.KeepFrom(cold, hot);
         }
 
         sp.Anchor = anchor;

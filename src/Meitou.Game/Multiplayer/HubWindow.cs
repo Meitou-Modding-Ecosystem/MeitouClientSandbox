@@ -83,7 +83,8 @@ sealed class HubWindow(PlayerInterface player)
     /// <summary>
     /// Use the same horizontal boundary as the server.
     /// </summary>
-    bool Inside(Vector3 position) => _hub.Radius > 0 && HubWorks.InRange(position, _hub.Centre, _hub.Radius);
+    bool Inside(Vector3 position) => _hub.Radius > 0
+        && HubWorks.InContributionRange(position, _hub.Centre, _hub.Radius, View?.Arena);
 
     /// <summary>
     /// The server checks control, freedom and inventory again before taking anything.
@@ -112,7 +113,7 @@ sealed class HubWindow(PlayerInterface player)
     internal bool CanSpendCats() => ClanSection.LeadsFaction(player.Session.CurrentSnapshot);
 
     /// <summary>
-    /// The HUD button's caption, with the town's tier.
+    /// The classic HUD's single-line caption, with the town's tier.
     /// </summary>
     string BannerCaption() => Loc.Tr("Hub contributions") + "   " + player.Viewer.Projects!.Tier + "/5";
 
@@ -129,37 +130,40 @@ sealed class HubWindow(PlayerInterface player)
                 $"""<MyGUI type="Layout"><Widget type="Button" skin="Kenshi_Button1" position_real="0.8 0.6 0.2 0.03" layer="Middle" name="{Banner}"/></MyGUI>"""),
             player.UiResources);
         var b = new UiBindings();
-        b.Positions[Banner] = ResolveBannerBounds(controls);
+        b.Positions[Banner] = ResolveBannerBounds(controls, BannerScale(), 36f);
         b.Text[Banner] = BannerCaption();
         b.Actions[Banner] = "meitou:" + OpenAction;
         return MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
     }
 
     /// <summary>
-    /// Draws the button with the Meitou HUD's docks, above the outpost card (or the command dock) so it never overlaps them and under every window.
+    /// Place the Meitou notice above the outpost card or command dock, under every window.
     /// </summary>
     internal void DrawBanner(KitCanvas canvas)
     {
-        if (!ShowBanner) return;
+        if (!ShowBanner || View is not { } view) return;
 
         float prevScale = canvas.Scale;
-        canvas.Scale = BannerScale();
-        var r = ResolveBannerBounds([]);
-        canvas.Input.RegisterHitArea(r);
-        string caption = canvas.Renderer.FitText(BannerCaption(), r.Width - 10f * canvas.Scale, 14f * canvas.Scale, 0.6f * canvas.Scale, uppercase: true);
-        if (canvas.PaperButton(KitMotion.Id(0x4B0Bu), r, caption, fontSize: 14f)) Open();
-        canvas.Scale = prevScale;
+        try
+        {
+            canvas.Scale = BannerScale();
+            var bounds = ResolveBannerBounds([], canvas.Scale, MeitouHubWindow.BannerHeight);
+            if (MeitouHubWindow.DrawBanner(canvas, player, view, bounds)) Open();
+        }
+        finally
+        {
+            canvas.Scale = prevScale;
+        }
     }
 
     /// <summary>
     /// Computes the non-overlapping screen rectangle for the Hub shortcut above the active right-edge dock or town panel.
     /// </summary>
-    UiRect ResolveBannerBounds(IReadOnlyList<UiControl> controls)
+    UiRect ResolveBannerBounds(IReadOnlyList<UiControl> controls, float s, float logicalHeight)
     {
-        float s = BannerScale();
         float gap = 8f * s;
         float margin = 8f * s;
-        float height = 36f * s;
+        float height = logicalHeight * s;
         float defaultW = MathF.Min(266f * s, player.Width * 0.4f);
 
         UiRect anchor = default;
@@ -272,6 +276,7 @@ sealed class HubWindow(PlayerInterface player)
     internal void Action(MyGuiEvent e)
     {
         if (e.Widget == "CloseButton") Close();
+        else if (e.Widget == "Arena") player.ArenaWindow.Open();
         else if (e.Widget == "PreviousPage") _start = Math.Max(0, _start - PageSize);
         else if (e.Widget == "NextPage") _start += PageSize;
         else if (_offers.TryGetValue(e.Widget, out var order) && player.Viewer.Projects is { Hub: true, Due: 0 } view && view.Tier == order.Selection)
@@ -295,9 +300,10 @@ sealed class HubWindow(PlayerInterface player)
         if (player.Viewer.Projects is not { Hub: true } view) return;
 
         bool funding = view.Tier < 5 && view.Due == 0;
+        PageButton(b, "Arena", Loc.Tr("Arena"), view.Arena != null);
         BindSummary(b, view, funding);
         var actor = funding ? player.Selected().FirstOrDefault(Carrier) : null;
-        if (actor is not null) b.Text["HubCarrier"] = actor.Name.Replace("#", "##") + "   ·   c." + Number(player.Viewer.Money);
+        if (actor is not null) b.Text["HubCarrier"] = actor.Name.Replace("#", "##") + "   /   " + Cats(player.Viewer.Money);
 
         if (!funding || _start >= view.Costs.Count) _start = 0;
         PageButton(b, "PreviousPage", Loc.Tr("Previous"), _start > 0);
@@ -331,15 +337,20 @@ sealed class HubWindow(PlayerInterface player)
         for (int row = 0; row < PageSize; row++)
         {
             int tier = row + 1;
-            if (tier <= view.Tier) b.Text["Milestone" + row] = Benefits(tier) + "   ·   " + Loc.Tr("Completed");
+            if (tier <= view.Tier) b.Text["Milestone" + row] = Benefits(tier) + "   /   " + Loc.Tr("Completed");
         }
     }
 
     /// <summary>
     /// Planned cumulative numbers match the population and construction rules.
     /// </summary>
-    internal static string Benefits(int tier) => Loc.Tr("Tier {1} · Guards {2} · Homes {3} · Merchants {4}",
-        tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
+    internal static string Benefits(int tier)
+    {
+        string benefits = Loc.Tr("Tier {1} / Guards {2} / Homes {3} / Merchants {4}",
+            tier, ProgressionView.Guards(tier), ProgressionView.Homes(tier), HubDistrict.Merchants(tier));
+
+        return tier >= HubArena.First ? Loc.Tr("{1} / Arena pits {2}", benefits, HubArena.Count(tier)) : benefits;
+    }
 
     /// <summary>
     /// Localized record names for both the bill, confirmation and leaderboard.
@@ -351,6 +362,11 @@ sealed class HubWindow(PlayerInterface player)
     /// </summary>
     internal static string ResourceName(string id, string fallback) =>
         id == "cats" ? Loc.Tr("Cats") : Localisation.ShownText.Record(id, fallback);
+
+    /// <summary>
+    /// Show the full unit in narrow fonts that omit punctuation.
+    /// </summary>
+    internal static string Cats(long amount) => Loc.Tr("{1} Cats", Number(amount));
 
     /// <summary>
     /// Group large balances using the player's number format.

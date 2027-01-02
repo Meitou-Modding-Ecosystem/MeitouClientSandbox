@@ -471,6 +471,12 @@ public sealed record ServerScaling
     public float LootRespawnHours { get; init; }
 
     /// <summary>
+    /// Tie guarded lab container refills to restoring missing non-unique spider defenders once all players leave the site
+    /// (<c>--guard-lab-loot</c>; docs/simulation.md "Loot respawn"). Off by default; inactive when <see cref="LootRespawnHours"/> is 0.
+    /// </summary>
+    public bool GuardLabLoot { get; init; }
+
+    /// <summary>
     /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
     /// (<c>--unique-respawn</c>; docs/simulation.md "Unique respawn"); 0, the default: never, as in the game. From 0 to
     /// <see cref="MaxRespawnHours"/>.
@@ -880,6 +886,13 @@ public sealed record ServerScaling
     /// (<c>--npc-relations-change</c>; docs/simulation.md "Fixed NPC relations"). Off by default: on a server those relations stay as they are.
     /// </summary>
     public bool NpcRelationsChange { get; init; }
+
+    /// <summary>
+    /// Resident NPCs (such as Shinobi Thieves) defend allied players against the host town's guards, as in the original
+    /// (<c>--npc-ally-town-fights</c>; docs/simulation.md "Fixed NPC relations"). Off by default on a Clans server so one player's crime in a city
+    /// does not pull resident NPCs and town guards into a prolonged brawl.
+    /// </summary>
+    public bool NpcAllyTownFights { get; init; }
 
     /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
@@ -1364,6 +1377,36 @@ public sealed record ServerScaling
     /// Multiplier on combat XP gained while sparring (<c>--sparring-xp</c>; default 0.5; 0 disables sparring XP, 1 matches normal combat XP).
     /// </summary>
     public float SparringXp { get; init; } = DefaultSparringXp;
+
+    /// <summary>
+    /// Default knock-out timer cap in minutes at 1x speed in Clans mode (<see cref="MaxKoMinutes"/>).
+    /// </summary>
+    public const float DefaultMaxKoMinutes = 15;
+
+    /// <summary>
+    /// Highest allowed value for <see cref="MaxKoMinutes"/> (24 hours at 1x speed).
+    /// </summary>
+    public const float MaxKoMinutesLimit = 1440;
+
+    /// <summary>
+    /// Explicit knock-out timer cap in minutes at 1x speed, or null to follow the server mode.
+    /// </summary>
+    internal float? MaxKoMinutesOverride { get; init; }
+
+    /// <summary>
+    /// Maximum knock-out timer in minutes at 1x speed (<c>--max-ko-minutes</c>; default 15 in Clans, 0 in Co-op, 0 disables).
+    /// </summary>
+    public float MaxKoMinutes
+    {
+        get => MaxKoMinutesOverride ?? DefaultMaxKoMinutes;
+        init => MaxKoMinutesOverride = value;
+    }
+
+    /// <summary>
+    /// Knock-out timer cap in minutes at 1x speed for <paramref name="mode"/> (0 by default in Co-op, <see cref="DefaultMaxKoMinutes"/> in Clans).
+    /// </summary>
+    public float MaxKoMinutesFor(Player.PlayerMode mode) =>
+        MaxKoMinutesOverride ?? (mode == Player.PlayerMode.FreeClans ? DefaultMaxKoMinutes : 0);
 
     /// <summary>
     /// Allows new faction and building names in any script.

@@ -590,11 +590,13 @@ start chooser, save/load slots and confirmations, the in-game Esc menu, the load
 audio system (main theme, interface sounds, ambience, music and world emitters, with the saved volume sliders).
 Photo mode (P, [viewer](viewer.md#photo-mode)) runs on the shared `PhotoMode`, wired in `MetalGameLoop`'s `Photo mode` region and its
 key, pointer, wheel, frame, overlay-pass and picture hooks; its panel and guides draw into the overlay's one pass. The depth of field runs
-(`DepthOfField`, [post](render-post.md#depth-of-field)), so the Focus tab's rows act. A picture is cut to its frame as on Vulkan, but the
-Picture size row does not draw it larger: Metal saves the frame at the size drawn.
+(`DepthOfField`, [post](render-post.md#depth-of-field)), so the Focus tab's rows act. Photo Mode's Picture size supersampling (`DrawLarger`)
+and `screens.cfg` `multiplier` tiled screenshots (`SaveTiles`, with `GameScreenshots.TileGuard` / `BlitTile` and GPU-pinned exposure via
+`PostComposite.HoldExposure`) run offscreen on Metal (**Verified** on Apple M1 Pro under `MTL_DEBUG_LAYER=1`).
 World particles, water and wet surfaces use the interpolated game clock and stop during pause, including in photo mode.
 The title scene uses real time.
-Still missing: the pointer sprite, the free camera and the cinema camera, and the tiled screenshot of `screens.cfg`'s `multiplier`.
+The cinematic camera (`Cinema`, F6 editor, keyframe flights, lens keys, PNG sequence takes, replay/duel sync) and
+`PostOptions.CinematicView` run on Metal too, matching Vulkan.
 
 **Current Metal mode (2026-10-22).** Terrain textures, water, foliage, terrain shadows and cloud shadows are on.
 Turn any of them off for diagnosis with `MEITOU_METAL_FOLIAGE=0`, `_WATER=0`, `_SHADOWS=0`, `_CLOUD_SHADOWS=0` or
@@ -642,7 +644,8 @@ and the shared trade/dialogue/build/editor interaction layer are wired. The rema
    rocks, factions, tooltips, editor previews) now come from `ConfigurePlayerInterface`.
 2. **Full UI input.** The panel keys (I/C, M/T/Y, Esc, F7) and pointer hover/clicks/scroll work; the loop now also
    feeds the camera, selection, box select, move orders, F8/F11/F12, F10 settings and Alt+Enter. The highlight key
-   labels ground items and lights the signs. Still missing: the pointer sprite and the cinema camera.
+   labels ground items and lights the signs. The pointer sprite, free camera, and cinematic camera (F6 editor,
+   keyframe flights, lens keys, PNG takes) are now wired on Metal too.
 3. **Still acceptance.** `--ui-panel <name>` and the full `--ui-showcase` panel set now go through the shared still
    preparation and Metal's frozen warm-up loop; verify the pictures and the `--ticks`/`--move-to` state.
 4. Acceptance for the UI slice: the Hub's HUD and panels match Vulkan at the same size; every panel that does not
@@ -769,7 +772,8 @@ and the HUD floor arrows step `viewedFloor`. `InteriorMaskRenderer` takes `IGpuC
 size with the scene's jittered near-view projection, then sets it on the terrain, objects and foliage for their
 colour draws. The mask's `texelFetch` reads the same pixel grid as the scene, so no V flip is involved. Observed at
 the Hub: entering a house shows its floor and furniture and hides the near walls and roof; its indoor characters
-are drawn, and characters above the viewed floor are left out.
+are drawn, and characters above the viewed floor are left out. While the title shows, its scene's own view holds (the bar of the Deadlands
+scene) and `UpdateInteriorView` does not run, as on Vulkan.
 
 **Shadow casters now write the right depths on Metal.** The shared caster shader writes the cascade matrix's 0..1
 depth as `gl_FragCoord.z` on both backends (Vulkan has no depth-clip-control mapping any more; `uShadowBias.w` is
@@ -795,7 +799,8 @@ shared still preparation as Vulkan. Runtime images (portraits, icons, editor sta
 because both draw them with the engine's y-up clip space. Metal uses the shared character draw list, so the editor
 stage applies race, gender, slider and clothes changes instead of the interface-less world list.
 
-**What is not wired:** the pointer sprite and the cinema camera. The shared trade/dialogue/build/editor screens use the
+**Shared UI and camera parity:** the pointer sprite, free camera and cinema camera (F6 editor, keyframe flights, lens keys,
+PNG takes) are wired on Metal. The shared trade/dialogue/build/editor screens use the
 host callbacks `ConfigurePlayerInterface` supplies (build services, rocks, factions, tooltips, editor previews); the
 character editor opens on a new game. The settings panel, title, New Game, save/load and audio are wired; the panel
 keys and pointer hover/clicks/scroll work, and camera movement, selection and orders belong to the interactive loop.
@@ -1131,6 +1136,12 @@ refresh in front, 20 a second while the window is not in front. Play presents ev
 and at 182 with the pacing, a window in front and full screen at 185; at High full screen 56.7 fps and a background window 54 to 55, where a
 full-screen run that had lost the direct scan-out sat at 16.7 ms a frame through its lighter half. Two drawables instead of three also lift the
 cap (161 fps at Low) but left 46 to 71 frames over 33 ms a run at High against 1 to 3.
+
+### HDR output (EDR)
+
+Native macOS HDR uses Extended Dynamic Range on `CAMetalLayer` (`MetalDisplay.ApplyHdr`): when `HDR output` (`--hdr` or `UserConfig.Hdr`) is enabled outside `--headless` and `NSWindow.screen` reports `maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0`, the layer switches after `MetalContext.Finish()` to `RGBA16Float`, `wantsExtendedDynamicRangeContent = true`, and CoreGraphics `kCGColorSpaceExtendedLinearSRGB` (falling back cleanly to SDR `BGRA8Unorm` on SDR displays or `--headless`). Live headroom (`maximumExtendedDynamicRangeColorComponentValue`) is polled at ~1 Hz so display-brightness changes and dragging the window between XDR and SDR screens are followed without restarting; `MetalGameLoop` exposes display capability via `SettingsMenu.HdrSupported` so the `HDR output` toggle is locked with an unavailable-display hint on SDR screens.
+
+`PostComposite` binds `uHdrPeak` and switches `_ldr`, `_ldrFxaa`, and mod picture passes to `Rgba16F` when `HdrPeak > 1`. `MetalContext` allocates `_backbuffer` and `_picture` as `Rgba16F` storing gamma-2.2 values (`[0..uHdrPeak]` for the world, `[0..1]` for overlays blended directly on the backbuffer with no extra UI pass); `PresentMsl` (compiled with `FastMathEnabled = false` and an `isfinite` guard) decodes `pow(rgb, 2.2) * paperScale` into Extended Linear sRGB (`PostOptions.EdrToneFor`, clamping the highlight ceiling to the live EDR headroom and placing Automatic paper white at `1.0`). Because Apple Silicon lossless-compressed private `RGBA16Float` targets (16×16 and larger) initialize with `(NaN, 0, NaN, NaN)` (**Observed**, M1 Pro, macOS 27.2.1), `MetalContext.BeginFrame` clears newly allocated `Rgba16F` targets and `MetalLoadingCanvas.BeginLoadingFrame` clears the backbuffer (`LoadOp.Clear`) before alpha-blended `LoadOp.Load` passes (`DebugOverlay`, `MeitouUiRenderer`) draw onto it. Player screenshots zero `HdrPeak` for the SDR composite, `MetalGameLoop.SnapshotWorld` matches `source.Desc.Format`, and `MetalContext.Readback` converts `Rgba16F` via `FramebufferCapture.ConvertHalfRgba`.
 
 ### Headless
 
